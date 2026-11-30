@@ -154,6 +154,10 @@ OLD_PRICE = {"id": "product:sale", "title": "Áo Khoác Gió", "text": "Giá cũ
     # One cited product whose numbers describe another retrieved product, or an answer that never names it.
     ("Dạ áo thun basic giá 299.000đ, shop còn 15 cái ạ.", ["product:polo"], [PRODUCT, TEE], "knowledge_answer_review"),
     ("Dạ áo Polo Dry-Fit giá 199.000đ ạ.", ["product:polo2"], [POLO_SHORT, PRODUCT], "knowledge_answer_review"),
+    ("Dạ áo Polo Dry-Fit giá 299.000đ, áo thun cũng giá 299.000đ và còn hàng ạ.", ["product:polo"], [PRODUCT, TEE],
+     "knowledge_answer_review"),
+    # Words shared with the other product's title ("áo") do not hold a correct answer.
+    ("Dạ áo Polo Dry-Fit giá 299.000đ, shop còn 15 cái ạ.", ["product:polo"], [PRODUCT, TEE], "knowledge_answer"),
     ("Dạ mẫu này giá 299.000đ ạ.", ["product:polo"], [PRODUCT], "knowledge_answer_review"),
     # A product was retrieved but only a document is cited: the stock rule cannot be dodged.
     ("Dạ áo thun basic bên shop còn hàng ạ.", ["document:faq"], [TEE, FAQ], "knowledge_answer_review"),

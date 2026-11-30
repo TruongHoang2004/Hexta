@@ -100,6 +100,11 @@ def attributed(text: str, cited: list[dict], retrieved: list[dict]) -> bool:
         product = cited_products[0]
         if not mentions(text, product["title"]):
             return False
+        # Another retrieved product named even by a short name ("áo thun" for "Áo Thun Basic"): hold the answer if it
+        # uses any word of another product's title that the cited product's title lacks.
+        words, own_words = set(fold(text).split()), set(fold(product["title"]).split())
+        if any(r["id"] != product["id"] and (set(fold(r["title"]).split()) - own_words) & words for r in products):
+            return False
         if any(r["id"] != product["id"] and mentions(text, r["title"]) for r in products):
             return False
         attributes = product["attributes"]

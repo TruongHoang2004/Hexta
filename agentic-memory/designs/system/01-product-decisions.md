@@ -119,7 +119,7 @@ DECIDED: the owner chose "opt-in + gates + review data" to replace D2 for tenant
   - fewer than 100 AI answers auto-sent by the tenant in the last 24 hours (a soft cap).
 - **Per-answer gate (Python).** `knowledge_answer` is given only to answers that pass the existing grounding checks plus a stricter, fail-closed attribution check:
   - no number may come only from the customer's message;
-  - if any product was retrieved or cited: exactly one product is cited, and the answer names it and no other retrieved product (citations are model output, so a model could cite one product while describing another, or cite a document to dodge the stock rule);
+  - if any product was retrieved or cited: exactly one product is cited, and the answer names it and uses no word of another retrieved product's title that the cited title lacks (citations are model output, so a model could cite one product while describing another, or cite a document to dodge the stock rule);
   - that product has a single variant and a known stock above zero, and every number in the answer is its own price or stock, or a contact taken from the tenant knowledge (descriptions and documents are not number sources);
   - with no product retrieved: any number must be the only number across the cited records, so prices in a price list cannot be swapped;
   - no contact was masked.
@@ -130,7 +130,9 @@ DECIDED: the owner chose "opt-in + gates + review data" to replace D2 for tenant
 
 PROPOSAL (to tune from live data): every threshold above (constants `types.AutoAnswer*`, Python `AI_ANSWER_MIN_CONFIDENCE`). The offline answer eval (`services/ai/hexta_ai/knowledge/evaluate.py`) shows the residual risks the gates cannot catch:
 - wrong routing: answering a question that should go to staff or get a clarifying question;
-- wrong claims without digits: availability, prices written in words, policy statements.
+- wrong claims without digits: prices written in words, policy yes/no, sizes and colours (availability is covered by the stock rule);
+- products that retrieval did not return: the gate only knows retrieved titles, so it cannot catch a product the model invents or one the customer names that retrieval missed;
+- synced stock that is out of date at the moment of sending, and Unicode look-alike letters hiding a product name.
 
 Only Jev's routing accuracy and live answer quality, measured live, bound these risks.
 
