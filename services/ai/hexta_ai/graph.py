@@ -65,27 +65,44 @@ def redact(text: str) -> str:
 REVIEW_ONLY_REASON = "knowledge_answer_review"
 
 
-def record_numbers(record: dict) -> set[str]:
-    return numbers(f"{record['title']}\n{record['text']}\n{json.dumps(record['attributes'], ensure_ascii=False)}")
+def fold(text: str) -> str:
+    """Lowercase without Vietnamese diacritics and punctuation, for finding product names inside an answer."""
+    text = unicodedata.normalize("NFD", unicodedata.normalize("NFC", text).lower().replace("đ", "d"))
+    return " ".join(re.findall(r"\w+", "".join(c for c in text if unicodedata.category(c) != "Mn")))
 
 
-def attributed(text: str, records: list[dict]) -> bool:
+def mentions(text: str, title: str) -> bool:
+    folded, name = f" {fold(text)} ", fold(title)
+    return bool(name) and f" {name} " in folded
+
+
+def attributed(text: str, cited: list[dict], retrieved: list[dict]) -> bool:
     """Auto-send attribution, stricter than grounding and fail-closed: an answer is auto-send eligible only when no
-    number in it can have been taken from the wrong place. Wording cannot be trusted to bind a number to a name, so:
+    number or availability claim in it can belong to another record. Citations and wording are model output, so:
 
-    - with a cited product: exactly one product, with a single variant (no price_2/stock_2 attributes), a known
-      positive stock (an availability claim carries no number to check) and every number from that product's record
-      (a cited document could hold another product's price);
-    - without a product: every number must be the only number in all cited records (a price list or policy with
-      several numbers could be swapped).
+    - if any product was retrieved, exactly one product must be cited, and the answer must name it and no other
+      retrieved product (an answer could cite one product and describe another, or cite a document to dodge the
+      stock rule);
+    - that product has a single variant (no price_2/stock_2 attributes) and a known positive stock (an availability
+      claim carries no number to check), and every number is its own price or stock or a contact from the tenant
+      knowledge (a description or a cited document could hold another price);
+    - with no product retrieved, any number must be the only number across the cited records (a price list or policy
+      with several numbers could be swapped).
 
     Anything else stays a staff proposal (knowledge_answer_review)."""
-    products = [r for r in records if r["id"].startswith("product:")]
     found = numbers(text)
-    if products:
-        if len(products) != 1:
+    contacts = {v for v in contact_values("\n".join(r["text"] for r in retrieved)) if v.isdigit()}
+    products = [r for r in retrieved if r["id"].startswith("product:")]
+    cited_products = [r for r in cited if r["id"].startswith("product:")]
+    if products or cited_products:
+        if len(cited_products) != 1:
             return False
-        attributes = products[0]["attributes"]
+        product = cited_products[0]
+        if not mentions(text, product["title"]):
+            return False
+        if any(r["id"] != product["id"] and mentions(text, r["title"]) for r in products):
+            return False
+        attributes = product["attributes"]
         if any(re.search(r"_\d+$", key) for key in attributes):
             return False
         try:
@@ -93,10 +110,13 @@ def attributed(text: str, records: list[dict]) -> bool:
                 return False
         except ValueError:
             return False
-        return found <= record_numbers(products[0])
+        own = numbers(str(attributes.get("price", ""))) | numbers(str(attributes.get("stock", "")))
+        return found <= own | contacts
+    found -= contacts
     if not found:
         return True
-    available = set().union(*(record_numbers(r) for r in records))
+    available = set().union(*(numbers(f"{r['title']}\n{r['text']}\n{json.dumps(r['attributes'], ensure_ascii=False)}")
+                              for r in cited))
     return len(available) == 1 and found <= available
 
 
@@ -371,7 +391,7 @@ def build_graph(provider: BaseAIProvider, *, router=None, knowledge=None, simula
                 # Every price, stock count or other number must come from the cited records.
                 output = handoff(state, "insufficient_information", "ungrounded_number")
             else:
-                strict = attributed(text, [known[i] for i in cited])
+                strict = attributed(text, [known[i] for i in cited], items)
                 output = result(state, "generate", "knowledge_answer" if strict else REVIEW_ONLY_REASON, text,
                                 cited_source_ids=cited, confidence=answer.confidence)
         return {"result": output.model_copy(update={"usage": total}), "usage": total, "steps": steps}

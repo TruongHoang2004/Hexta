@@ -119,8 +119,9 @@ DECIDED: the owner chose "opt-in + gates + review data" to replace D2 for tenant
   - fewer than 100 AI answers auto-sent by the tenant in the last 24 hours (a soft cap).
 - **Per-answer gate (Python).** `knowledge_answer` is given only to answers that pass the existing grounding checks plus a stricter, fail-closed attribution check:
   - no number may come only from the customer's message;
-  - with a product cited: exactly one product, with a single variant and a known stock above zero, and every number taken from that product's own record;
-  - with no product cited: any number must be the only number across the cited records, so prices in a price list cannot be swapped;
+  - if any product was retrieved or cited: exactly one product is cited, and the answer names it and no other retrieved product (citations are model output, so a model could cite one product while describing another, or cite a document to dodge the stock rule);
+  - that product has a single variant and a known stock above zero, and every number in the answer is its own price or stock, or a contact taken from the tenant knowledge (descriptions and documents are not number sources);
+  - with no product retrieved: any number must be the only number across the cited records, so prices in a price list cannot be swapped;
   - no contact was masked.
 
   Wording cannot reliably bind a number to a name, so these rules ignore wording and fail closed.

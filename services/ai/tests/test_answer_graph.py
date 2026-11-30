@@ -130,36 +130,47 @@ FLAT = {"id": "document:flat", "title": "Phí ship", "text": "Phí ship toàn qu
 POLO_SHORT = {"id": "product:polo2", "title": "Áo Polo", "text": "Áo Polo cơ bản.", "attributes": {"price": "199.000đ"}}
 
 
-@pytest.mark.parametrize("text,cited,reason", [
-    # One cited product: grounding is attribution, and policy numbers come from a cited document.
-    ("Dạ áo Polo Dry-Fit giá 299.000đ, shop còn 15 cái ạ.", ["product:polo"], "knowledge_answer"),
-    # A product answer may not borrow a number from a cited document.
+FAQ = {"id": "document:faq", "title": "Câu hỏi thường gặp", "text": "Shop luôn có sẵn hàng mẫu mới.", "attributes": {}}
+OLD_PRICE = {"id": "product:sale", "title": "Áo Khoác Gió", "text": "Giá cũ 350.000đ, nay giảm.",
+             "attributes": {"sku": "K-1", "price": "299.000", "stock": "4"}}
+
+
+@pytest.mark.parametrize("text,cited,retrieved,reason", [
+    # One cited product, named, with its own price and stock; a cited document gives context only.
+    ("Dạ áo Polo Dry-Fit giá 299.000đ, shop còn 15 cái ạ.", ["product:polo"], [PRODUCT, SHIP], "knowledge_answer"),
+    ("Dạ áo Polo Dry-Fit giá 299.000đ, freeship theo chính sách ạ.", ["product:polo", "document:ship"],
+     [PRODUCT, SHIP], "knowledge_answer"),
+    # A document with a single number may be quoted when no product was retrieved.
+    ("Dạ phí ship toàn quốc 30.000đ ạ.", ["document:flat"], [FLAT, SHIP], "knowledge_answer"),
+    # A product answer may not borrow a number from a cited document or from its description.
     ("Dạ áo Polo Dry-Fit giá 299.000đ; đơn từ 500.000đ được freeship ạ.", ["product:polo", "document:ship"],
-     "knowledge_answer_review"),
-    # Several cited products: whatever the wording, a number could be borrowed from another product (fail-closed).
+     [PRODUCT, SHIP], "knowledge_answer_review"),
+    ("Dạ áo khoác gió giá 350.000đ ạ.", ["product:sale"], [OLD_PRICE], "knowledge_answer_review"),
+    # Several cited products: a number could be borrowed from another product, whatever the wording.
     ("Dạ áo Polo Dry-Fit giá 299.000đ và áo thun basic giá 159.000đ ạ.", ["product:polo", "product:tee"],
-     "knowledge_answer_review"),
+     [PRODUCT, TEE], "knowledge_answer_review"),
     ("Dạ áo thun basic có sẵn, còn 159.000đ là giá của áo Polo Dry-Fit ạ.", ["product:tee", "product:polo"],
+     [PRODUCT, TEE], "knowledge_answer_review"),
+    # One cited product whose numbers describe another retrieved product, or an answer that never names it.
+    ("Dạ áo thun basic giá 299.000đ, shop còn 15 cái ạ.", ["product:polo"], [PRODUCT, TEE], "knowledge_answer_review"),
+    ("Dạ áo Polo Dry-Fit giá 199.000đ ạ.", ["product:polo2"], [POLO_SHORT, PRODUCT], "knowledge_answer_review"),
+    ("Dạ mẫu này giá 299.000đ ạ.", ["product:polo"], [PRODUCT], "knowledge_answer_review"),
+    # A product was retrieved but only a document is cited: the stock rule cannot be dodged.
+    ("Dạ áo thun basic bên shop còn hàng ạ.", ["document:faq"], [TEE, FAQ], "knowledge_answer_review"),
+    # Out of stock, unknown stock and variants.
+    ("Dạ áo thun basic giá 159.000đ, còn hàng ạ.", ["product:tee"], [TEE], "knowledge_answer_review"),
+    ("Dạ áo thun basic giá 159.000đ, còn hàng ạ.", ["product:nostock"], [NOSTOCK], "knowledge_answer_review"),
+    ("Dạ áo Polo Dry-Fit size L giá 349.000đ, còn hàng ạ.", ["product:variants"], [VARIANTS], "knowledge_answer_review"),
+    ("Dạ áo Polo Dry-Fit size L giá 299.000đ ạ.", ["product:variants"], [VARIANTS], "knowledge_answer_review"),
+    ("Áo thun basic size M hết\n159.000đ áo Polo Dry-Fit ạ", ["product:polo", "product:tee"], [PRODUCT, TEE],
      "knowledge_answer_review"),
-    ("Dạ áo Polo Dry-Fit giá 199.000đ ạ.", ["product:polo2", "product:polo"], "knowledge_answer_review"),
-    ("Áo thun basic size M hết\n159.000đ áo Polo Dry-Fit ạ", ["product:polo", "product:tee"], "knowledge_answer_review"),
-    # An out-of-stock product: an availability claim has no number to check.
-    ("Dạ áo thun basic giá 159.000đ, còn hàng ạ.", ["product:tee"], "knowledge_answer_review"),
-    # Variants: a later variant's stock or price can be misattributed.
-    ("Dạ áo Polo Dry-Fit size L giá 349.000đ, còn hàng ạ.", ["product:variants"], "knowledge_answer_review"),
-    ("Dạ áo Polo Dry-Fit size L giá 299.000đ ạ.", ["product:variants"], "knowledge_answer_review"),
-    # No inventory record: stock is unknown.
-    ("Dạ áo thun basic giá 159.000đ, còn hàng ạ.", ["product:nostock"], "knowledge_answer_review"),
-    # A price list document (several numbers), alone or next to a product: prices could be swapped.
-    ("Dạ áo Polo Dry-Fit giá 159.000đ ạ.", ["document:prices"], "knowledge_answer_review"),
-    ("Dạ áo Polo Dry-Fit giá 159.000đ ạ.", ["product:polo", "document:prices"], "knowledge_answer_review"),
-    # A document with a single number may be quoted; a product's own numbers too, with documents cited for context.
-    ("Dạ phí ship toàn quốc 30.000đ ạ.", ["document:flat"], "knowledge_answer"),
-    ("Dạ áo Polo Dry-Fit giá 299.000đ, freeship theo chính sách ạ.", ["product:polo", "document:ship"], "knowledge_answer"),
+    # A price list document (several numbers), alone or next to a product.
+    ("Dạ áo Polo Dry-Fit giá 159.000đ ạ.", ["document:prices"], [PRICES], "knowledge_answer_review"),
+    ("Dạ áo Polo Dry-Fit giá 159.000đ ạ.", ["product:polo", "document:prices"], [PRODUCT, PRICES],
+     "knowledge_answer_review"),
 ])
-def test_auto_send_attribution(text, cited, reason):
-    knowledge = MemoryKnowledge([PRODUCT, TEE, SHIP, POLO_SHORT, VARIANTS, NOSTOCK, PRICES, FLAT])
-    result, _ = run(AnswerProvider(good(text=text, cited_source_ids=cited)), knowledge=knowledge)
+def test_auto_send_attribution(text, cited, retrieved, reason):
+    result, _ = run(AnswerProvider(good(text=text, cited_source_ids=cited)), knowledge=MemoryKnowledge(retrieved))
     assert result.route == "generate" and result.requires_review and result.reason == reason
 
 
@@ -176,7 +187,7 @@ def test_numbers_only_from_the_message_and_masked_contacts_are_review_only():
     result, _ = run(AnswerProvider(good(text=nfd)))
     assert result.reason == "knowledge_answer"
     # The tenant hotline from the knowledge is kept and does not block auto-send.
-    result, _ = run(AnswerProvider(good(text="Dạ áo Polo giá 299.000đ, hotline 0912 345 678 ạ.")))
+    result, _ = run(AnswerProvider(good(text="Dạ áo Polo Dry-Fit giá 299.000đ, hotline 0912 345 678 ạ.")))
     assert result.reason == "knowledge_answer"
 
 
