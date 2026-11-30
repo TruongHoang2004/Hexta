@@ -120,14 +120,22 @@ SHIP = {"id": "document:ship", "title": "Chính sách giao hàng", "text": "Đơ
         "attributes": {}}
 
 
+VARIANTS = {"id": "product:variants", "title": "Áo Polo Dry-Fit", "text": "Phân loại: M, L",
+            "attributes": {"sku": "P-M", "price": "299.000", "stock": "15", "sku_2": "P-L", "price_2": "349.000",
+                           "stock_2": "0"}}
+NOSTOCK = {"id": "product:nostock", "title": "Áo Thun Basic", "text": "Áo Thun Basic.", "attributes": {"price": "159.000"}}
+PRICES = {"id": "document:prices", "title": "Bảng giá", "text": "Áo Polo Dry-Fit: 299.000đ. Áo Thun Basic: 159.000đ.",
+          "attributes": {}}
+FLAT = {"id": "document:flat", "title": "Phí ship", "text": "Phí ship toàn quốc 30.000đ.", "attributes": {}}
 POLO_SHORT = {"id": "product:polo2", "title": "Áo Polo", "text": "Áo Polo cơ bản.", "attributes": {"price": "199.000đ"}}
 
 
 @pytest.mark.parametrize("text,cited,reason", [
     # One cited product: grounding is attribution, and policy numbers come from a cited document.
     ("Dạ áo Polo Dry-Fit giá 299.000đ, shop còn 15 cái ạ.", ["product:polo"], "knowledge_answer"),
+    # A product answer may not borrow a number from a cited document.
     ("Dạ áo Polo Dry-Fit giá 299.000đ; đơn từ 500.000đ được freeship ạ.", ["product:polo", "document:ship"],
-     "knowledge_answer"),
+     "knowledge_answer_review"),
     # Several cited products: whatever the wording, a number could be borrowed from another product (fail-closed).
     ("Dạ áo Polo Dry-Fit giá 299.000đ và áo thun basic giá 159.000đ ạ.", ["product:polo", "product:tee"],
      "knowledge_answer_review"),
@@ -137,9 +145,20 @@ POLO_SHORT = {"id": "product:polo2", "title": "Áo Polo", "text": "Áo Polo cơ 
     ("Áo thun basic size M hết\n159.000đ áo Polo Dry-Fit ạ", ["product:polo", "product:tee"], "knowledge_answer_review"),
     # An out-of-stock product: an availability claim has no number to check.
     ("Dạ áo thun basic giá 159.000đ, còn hàng ạ.", ["product:tee"], "knowledge_answer_review"),
+    # Variants: a later variant's stock or price can be misattributed.
+    ("Dạ áo Polo Dry-Fit size L giá 349.000đ, còn hàng ạ.", ["product:variants"], "knowledge_answer_review"),
+    ("Dạ áo Polo Dry-Fit size L giá 299.000đ ạ.", ["product:variants"], "knowledge_answer_review"),
+    # No inventory record: stock is unknown.
+    ("Dạ áo thun basic giá 159.000đ, còn hàng ạ.", ["product:nostock"], "knowledge_answer_review"),
+    # A price list document (several numbers), alone or next to a product: prices could be swapped.
+    ("Dạ áo Polo Dry-Fit giá 159.000đ ạ.", ["document:prices"], "knowledge_answer_review"),
+    ("Dạ áo Polo Dry-Fit giá 159.000đ ạ.", ["product:polo", "document:prices"], "knowledge_answer_review"),
+    # A document with a single number may be quoted; a product's own numbers too, with documents cited for context.
+    ("Dạ phí ship toàn quốc 30.000đ ạ.", ["document:flat"], "knowledge_answer"),
+    ("Dạ áo Polo Dry-Fit giá 299.000đ, freeship theo chính sách ạ.", ["product:polo", "document:ship"], "knowledge_answer"),
 ])
 def test_auto_send_attribution(text, cited, reason):
-    knowledge = MemoryKnowledge([PRODUCT, TEE, SHIP, POLO_SHORT])
+    knowledge = MemoryKnowledge([PRODUCT, TEE, SHIP, POLO_SHORT, VARIANTS, NOSTOCK, PRICES, FLAT])
     result, _ = run(AnswerProvider(good(text=text, cited_source_ids=cited)), knowledge=knowledge)
     assert result.route == "generate" and result.requires_review and result.reason == reason
 

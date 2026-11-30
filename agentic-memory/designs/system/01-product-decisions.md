@@ -118,10 +118,12 @@ DECIDED: the owner chose "opt-in + gates + review data" to replace D2 for tenant
   - answer confidence ≥ 0.85;
   - fewer than 100 AI answers auto-sent by the tenant in the last 24 hours (a soft cap).
 - **Per-answer gate (Python).** `knowledge_answer` is given only to answers that pass the existing grounding checks plus a stricter, fail-closed attribution check:
-  - every number comes from a cited record, never only from the customer's message;
-  - at most one product is cited, because wording cannot reliably bind a price to a product;
-  - no cited product is out of stock;
+  - no number may come only from the customer's message;
+  - with a product cited: exactly one product, with a single variant and a known stock above zero, and every number taken from that product's own record;
+  - with no product cited: any number must be the only number across the cited records, so prices in a price list cannot be swapped;
   - no contact was masked.
+
+  Wording cannot reliably bind a number to a name, so these rules ignore wording and fail closed.
 
   Other grounded answers get `knowledge_answer_review` and stay staff proposals.
 

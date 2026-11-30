@@ -65,19 +65,39 @@ def redact(text: str) -> str:
 REVIEW_ONLY_REASON = "knowledge_answer_review"
 
 
+def record_numbers(record: dict) -> set[str]:
+    return numbers(f"{record['title']}\n{record['text']}\n{json.dumps(record['attributes'], ensure_ascii=False)}")
+
+
 def attributed(text: str, records: list[dict]) -> bool:
-    """Auto-send attribution, stricter than grounding and fail-closed. Every number comes from the cited records (never
-    only from the customer's message); at most one product is cited, so no price or stock count can be borrowed from
-    another product (wording cannot be trusted to bind a number to a name); and no cited product is out of stock, since
-    a wrong availability claim carries no number to check. Anything else stays a staff proposal."""
+    """Auto-send attribution, stricter than grounding and fail-closed: an answer is auto-send eligible only when no
+    number in it can have been taken from the wrong place. Wording cannot be trusted to bind a number to a name, so:
+
+    - with a cited product: exactly one product, with a single variant (no price_2/stock_2 attributes), a known
+      positive stock (an availability claim carries no number to check) and every number from that product's record
+      (a cited document could hold another product's price);
+    - without a product: every number must be the only number in all cited records (a price list or policy with
+      several numbers could be swapped).
+
+    Anything else stays a staff proposal (knowledge_answer_review)."""
     products = [r for r in records if r["id"].startswith("product:")]
-    if len(products) > 1:
-        return False
-    if any(numbers(str(r["attributes"].get("stock", ""))) == {"0"} for r in products):
-        return False
-    found = set().union(*(numbers(f"{r['title']}\n{r['text']}\n{json.dumps(r['attributes'], ensure_ascii=False)}")
-                          for r in records))
-    return numbers(text) <= found
+    found = numbers(text)
+    if products:
+        if len(products) != 1:
+            return False
+        attributes = products[0]["attributes"]
+        if any(re.search(r"_\d+$", key) for key in attributes):
+            return False
+        try:
+            if int(str(attributes.get("stock", "")).strip()) <= 0:
+                return False
+        except ValueError:
+            return False
+        return found <= record_numbers(products[0])
+    if not found:
+        return True
+    available = set().union(*(record_numbers(r) for r in records))
+    return len(available) == 1 and found <= available
 
 
 def numbers(text: str) -> set[str]:

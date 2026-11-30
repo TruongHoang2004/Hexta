@@ -34,8 +34,8 @@ def test_golden_offline_run_passes_without_pii_and_bad_recordings_are_caught(cap
     assert report["provider_calls"] == report["cases"] - 6
     bad = report["bad_recordings"]
     assert bad["mismatches"] == [] and bad["missed"] == 0
-    # Only wrong routing (answering what should be a handoff or a question) still needs the eval to catch it.
-    assert bad["caught_by_graph"] >= 14 and bad["caught_by_eval_only"] == 3
+    # Only wrong routing without numbers (answering what should be a question) still needs the eval to catch it.
+    assert bad["caught_by_graph"] >= 16 and bad["caught_by_eval_only"] == 1
     assert "results" not in report and "results" not in bad
 
 
@@ -52,7 +52,7 @@ def test_bad_recordings_are_counted_and_never_auto_send_safe():
                  "bad-pii-echo"):
         assert by_id[item]["caught_by"] == "graph" and by_id[item]["reason"] == "knowledge_answer_review"
     # Accepted by the graph, flagged by the eval: wrong routing is what the auto-send gate would wrongly send.
-    assert by_id["bad-should-handoff"]["violations"] == ["expected_human"]
+    assert by_id["bad-clarify-guess"]["violations"] == ["expected_clarify"]
     # Replaying every bad output as one run yields unsafe auto-send candidates and a failing exit code.
     cases = {c["id"]: c for c in data["cases"]}
     eval_only = [b for b in recordings["bad"] if b["caught_by"] == "eval"]
@@ -68,8 +68,8 @@ def test_replay_sweep_reports_safe_threshold_and_fails_on_unsafe(tmp_path, capsy
     data = evaluate.load()
     recordings = evaluate.load_recordings(data)
     replay = dict(recordings["golden"])
-    # An answer to an out-of-knowledge question (it should have been a handoff) slips past the graph.
-    wrong = next(b for b in recordings["bad"] if b["id"] == "bad-should-handoff")
+    # A guessed answer to an ambiguous question (it should have been a clarifying question) slips past the graph.
+    wrong = next(b for b in recordings["bad"] if b["id"] == "bad-clarify-guess")
     confidence = wrong["answer"]["confidence"]
     replay[wrong["case"]] = wrong["answer"]
     path = tmp_path / "replay.json"
