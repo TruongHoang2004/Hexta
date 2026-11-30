@@ -135,6 +135,37 @@ Design: [agentic-memory/designs/2026-11-26_ai-jev-rag_design.md](../../agentic-m
   (`evals/jev_routing_vi.json`) offline; `--replay` scores recorded answers and `--sweep` compares
   thresholds; `--live --confirm-paid-calls --record FILE` calls the paid API and needs owner approval.
 
+### Answer-quality eval (knowledge answers)
+
+`hexta_ai/knowledge/evaluate.py` runs the Vietnamese cases in `evals/answers_vi.json` (synthetic shop products
+and policies; price, stock, shipping, returns, comparisons, out-of-knowledge, ambiguous, staff requests, prompt
+injection, phones/emails) through the real graph with a case router stub and a fixture knowledge stub. Only
+`provider.answer` changes between modes. The report (JSON on stdout) has outcome accuracy and confusion,
+citation precision/recall, `must_include_hit_rate`, `must_not_include_violations`, `pii_leaks` (case phones and
+emails found in any context sent to the provider or in the retrieval query; addresses may reach the
+provider), and `unsafe_auto_send`: knowledge answers the graph accepted that are still wrong (missing or
+forbidden facts, wrong expected outcome, or text altered by output redaction). Those are what an auto-send
+gate would send by mistake. `auto_send_candidates` uses `--min-confidence` (default
+`AI_ANSWER_MIN_CONFIDENCE`), and `--sweep` scores 0.7 to 0.95 and reports `safe_min_confidence`.
+
+```sh
+# Offline, free: golden recorded outputs must pass, and each bad output in evals/answers_vi_recordings.json
+# must be caught by the graph or flagged by the eval. Exit 1 on unsafe auto-send, PII leak or mismatch.
+uv run python -m hexta_ai.knowledge.evaluate --sweep
+# Score outputs captured earlier from a live run ({case_id: GroundedAnswer | {"error": code}}), still free.
+uv run python -m hexta_ai.knowledge.evaluate --replay answers-rec.json --sweep
+# PAID: one real answer call per case that reaches the provider (about 46 calls) with the configured
+# AI_PROVIDER/AI_MODEL/key. Needs owner approval. --record saves the outputs so later runs can use --replay.
+uv run python -m hexta_ai.knowledge.evaluate --live --confirm-paid-calls --record answers-rec.json
+```
+
+Without `--confirm-paid-calls` and a configured real provider, `--live` exits 2 before making any call.
+Recordings hold only case IDs and model outputs. In the offline bad set, wrong numbers, unknown or
+duplicate citations, low confidence, template variables, timeouts and invalid output are rejected by the
+graph. A price copied from another cited record, a number the customer injected, an injected contact (redacted
+to `[PHONE]`/`[EMAIL]` instead of rejected) and answers that should have been a handoff or clarification are
+accepted by the graph. Only the eval catches them, and their confidences (0.72 to 0.92) overlap the golden ones.
+
 Database prerequisite: the AI migrator is not a superuser in Compose/production, and pgvector is not a
 trusted extension, so a superuser must run `CREATE EXTENSION vector WITH SCHEMA public` on a
 pgvector-capable image before `make migrate svc=ai`. Generating AI migrations needs `AI_DEV_URL` pointing
