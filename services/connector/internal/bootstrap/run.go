@@ -23,32 +23,26 @@ import (
 )
 
 func Run(ctx context.Context) error {
-	for _, key := range []string{"CONNECTOR_DATABASE_URL", "KAFKA_BROKERS", "META_APP_ID", "META_APP_SECRET_FILE", "META_VERIFY_TOKEN_FILE", "CONNECTOR_MANAGEMENT_TOKEN_FILE", "CONNECTOR_CREDENTIAL_KEY_FILE"} {
+	for _, key := range []string{"CONNECTOR_DATABASE_URL", "KAFKA_BROKERS", "META_APP_ID"} {
 		if os.Getenv(key) == "" {
 			return errors.New("missing connector configuration")
 		}
 	}
-	read := func(key string) ([]byte, error) {
-		v, err := os.ReadFile(os.Getenv(key))
-		if err != nil || len(strings.TrimSpace(string(v))) < 16 {
-			return nil, errors.New("invalid secret file")
-		}
-		return []byte(strings.TrimSpace(string(v))), nil
-	}
-	appSecret, err := read("META_APP_SECRET_FILE")
+	read := func(name string) ([]byte, error) { return LoadSecret(os.Getenv, os.ReadFile, name) }
+	appSecret, err := read("META_APP_SECRET")
 	if err != nil {
 		return err
 	}
-	verify, err := read("META_VERIFY_TOKEN_FILE")
+	verify, err := read("META_VERIFY_TOKEN")
 	if err != nil {
 		return err
 	}
-	management, err := read("CONNECTOR_MANAGEMENT_TOKEN_FILE")
+	management, err := read("CONNECTOR_MANAGEMENT_TOKEN")
 	if err != nil {
 		return err
 	}
 	// 32-byte AES-256-GCM key as 64 hex characters; rotating it requires owners to reconnect Pages.
-	keyFile, err := read("CONNECTOR_CREDENTIAL_KEY_FILE")
+	keyFile, err := read("CONNECTOR_CREDENTIAL_KEY")
 	if err != nil {
 		return err
 	}

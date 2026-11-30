@@ -337,17 +337,14 @@ services:
       CONNECTOR_DATABASE_URL: postgres://hexta_connector:${CONNECTOR_DB_PASSWORD}@postgres:5432/hexta_connector?sslmode=disable
       KAFKA_BROKERS: kafka:9092
       CONNECTOR_LISTEN_ADDR: 0.0.0.0:8091
-      CONNECTOR_MANAGEMENT_TOKEN_FILE: /run/secrets/connector_management_token
-      CONNECTOR_CREDENTIAL_KEY_FILE: /run/secrets/connector_credential_key
+      # Secrets come from prod/.env (owner decision 2026-12-01: one place for now; a secret manager comes with a
+      # later environment). scripts/prod.sh falls back to the older prod/secrets/ files when a value is absent.
+      CONNECTOR_MANAGEMENT_TOKEN: ${CONNECTOR_MANAGEMENT_TOKEN:?Set CONNECTOR_MANAGEMENT_TOKEN}
+      CONNECTOR_CREDENTIAL_KEY: ${CONNECTOR_CREDENTIAL_KEY:?Set CONNECTOR_CREDENTIAL_KEY}
       META_APP_ID: ${META_APP_ID:-facebook-disabled}
-      META_APP_SECRET_FILE: /run/secrets/meta_app_secret
-      META_VERIFY_TOKEN_FILE: /run/secrets/meta_verify_token
+      META_APP_SECRET: ${META_APP_SECRET:?Set META_APP_SECRET}
+      META_VERIFY_TOKEN: ${META_VERIFY_TOKEN:?Set META_VERIFY_TOKEN}
       TELEGRAM_WEBHOOK_BASE_URL: https://${DOMAIN}
-    secrets:
-      - connector_management_token
-      - connector_credential_key
-      - meta_app_secret
-      - meta_verify_token
     read_only: true
     security_opt:
       - no-new-privileges:true
@@ -368,16 +365,6 @@ services:
       retries: 15
     mem_limit: 512m
     logging: *logging
-
-secrets:
-  connector_management_token:
-    file: ./prod/secrets/connector_management_token
-  connector_credential_key:
-    file: ./prod/secrets/connector_credential_key
-  meta_app_secret:
-    file: ./prod/secrets/meta_app_secret
-  meta_verify_token:
-    file: ./prod/secrets/meta_verify_token
 
 volumes:
   postgres_data:
