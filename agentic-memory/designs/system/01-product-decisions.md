@@ -151,3 +151,20 @@ DECIDED (owner-approved scope):
 PROPOSAL (owner to confirm): the outcome set `order_placed`, `consulted`, `price_inquiry`, `complaint`, `no_response`, `other`. Implementation choices also awaiting confirmation: a draft can link only to an open session; a customer message whose source time falls between the last activity and a manual close opens a new session (it is not folded into the closed one); "last handler" is the last staff assignee and survives return to the bot.
 
 IMPLEMENTED (unmerged): migrations `20261126900000`–`20261126900200`, `GET /conversations/{id}/sessions`, `POST /turns/{id}/close`, `POST /turns/{id}/outcome`. See the EPIC-004 conversation-sessions session.
+
+## Media service — owner 2026-12-01
+
+DECIDED:
+- **Separate service.** Customer media (images, videos, files, avatars) lives in a separate `media` service with an
+  internal gRPC API and its own database, stored in a private Cloudflare R2 bucket.
+- **Processing.** Images get thumbnails and an EXIF-free re-encode. Videos get a poster frame only; they are not
+  transcoded.
+- **Limits.** Images up to 10 MB, videos up to 100 MB, other files up to 100 MB.
+- **Automatic deletion** after a retention period.
+
+PROPOSAL:
+- 180-day retention.
+- Image originals are not kept.
+- Daily avatar refresh.
+
+Design: [media service](../2026-12-01_media-service_design.md).
