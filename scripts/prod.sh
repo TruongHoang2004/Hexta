@@ -31,5 +31,19 @@ if [ -z "${HEXTA_IMAGE_TAG:-}" ] && [ -s infrastructure/prod/state/deployed ]; t
     HEXTA_IMAGE_TAG=$(cat infrastructure/prod/state/deployed)
     export HEXTA_IMAGE_TAG
 fi
+# Host overlays: HEXTA_COMPOSE_OVERLAYS in .env lists Compose files (space separated, relative to the repository root)
+# that every command on this host needs, e.g. the shared-edge and external-infra overlays. Applying them here means
+# a command typed without them (or the deploy agent) cannot start the wrong stack.
+overlays=$(sed -n 's/^HEXTA_COMPOSE_OVERLAYS=//p' "$env_file" | tail -n 1 | tr -d "\"'")
+overlay_args=""
+for f in $overlays; do
+    case "$f" in
+        infrastructure/compose.prod.*.yml) ;;
+        *) echo "HEXTA_COMPOSE_OVERLAYS: $f is not an infrastructure/compose.prod.*.yml file" >&2; exit 1 ;;
+    esac
+    [ -f "$f" ] || { echo "HEXTA_COMPOSE_OVERLAYS: missing $f" >&2; exit 1; }
+    overlay_args="$overlay_args -f $f"
+done
 # Extra -f files (local build override) must come before the Compose command; see compose.prod.build.yml.
-exec docker compose --env-file "$env_file" -f infrastructure/compose.prod.yml "$@"
+# shellcheck disable=SC2086 # overlay_args holds validated paths without spaces.
+exec docker compose --env-file "$env_file" -f infrastructure/compose.prod.yml $overlay_args "$@"
