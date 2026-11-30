@@ -11,17 +11,15 @@ import { useInboxConversations } from "../../hooks/use-inbox-conversations";
 import { useTenantMembers } from "../../hooks/use-tenant-members";
 import { useWaitingCount } from "../../hooks/use-waiting-count";
 import { ConversationList } from "./conversation-list";
-import { InboundSimulator } from "./inbound-simulator";
 import { ThreadPanel } from "./thread-panel";
 import { WaitingStaffButton } from "./waiting-staff-button";
 
-/** The desk: conversation list, selected conversation and the inbound simulator. */
+/** The desk: conversation list and the selected conversation. */
 export function InboxScreen() {
   const { tenant, isOwner } = useWorkspace();
   const t = useT();
   const tenantID = tenant?.id ?? "";
   const [refresh, setRefresh] = useState(0);
-  const [detailRefresh, setDetailRefresh] = useState(0);
   const [selected, setSelected] = useState("");
   // Pushed events reach the open conversation through `subscribe`; the list refreshes quietly from them.
   const [liveList, setLiveList] = useState(0);
@@ -80,7 +78,6 @@ export function InboxScreen() {
             owner={isOwner}
             members={members}
             connections={connections}
-            externalRefresh={detailRefresh}
             subscribe={subscribe}
             onChanged={reloadList}
           />
@@ -90,15 +87,6 @@ export function InboxScreen() {
           </div>
         )}
       </div>
-      <InboundSimulator
-        tenantID={tenant.id}
-        onSaved={(threadID) => {
-          list.setFilter("all");
-          setSelected(threadID);
-          reloadList();
-          setDetailRefresh((v) => v + 1);
-        }}
-      />
     </div>
   );
 }

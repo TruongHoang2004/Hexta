@@ -76,7 +76,10 @@ products, active scripts and Settings › Tài liệu documents to the AI knowle
 
 1. Settings › Reply mode: choose `suggest` or `auto_send`. Add a product (Sales › Products) or a document
    (Settings › Tài liệu, owner only) and wait until its sync badge shows the bot can use it.
-2. Simulate a customer message such as `áo thun basic giá bao nhiêu` or `đổi trả trong bao lâu`.
+2. Send a customer message such as `áo thun basic giá bao nhiêu` or `đổi trả trong bao lâu` through a connected
+   Telegram bot or Facebook Page. The Desk no longer has a simulator form; without a channel, an authenticated member
+   can still post a simulated message to `POST /api/v1/tenants/{tenantId}/simulator/messages`
+   (`external_key`, `display_name`, `body`, `request_key`).
 3. The Desk shows an AI answer proposal with its sources ("Nguồn: …") that stays pending for staff review in
    every mode; vague messages (`alo`) get the Vietnamese clarifying question, staff requests hand off.
 

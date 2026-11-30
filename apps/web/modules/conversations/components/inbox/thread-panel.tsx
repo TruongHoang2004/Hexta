@@ -31,7 +31,6 @@ export function ThreadPanel({
   owner,
   members,
   connections,
-  externalRefresh,
   subscribe,
   onChanged,
 }: {
@@ -41,14 +40,13 @@ export function ThreadPanel({
   members: TenantMember[];
   // null while unknown; the API still rejects sends on inactive connections.
   connections: ChannelConnection[] | null;
-  externalRefresh: number;
   subscribe: (listener: StreamListener) => () => void;
   onChanged: () => void;
 }) {
   const t = useT();
   const memberName = useMemberName(members);
   const userID = useAuthStore((state) => state.user?.id);
-  const thread = useThread({ tenantID, threadID, externalRefresh, subscribe, onChanged });
+  const thread = useThread({ tenantID, threadID, subscribe, onChanged });
   const { detail } = thread;
   const platform = threadPlatform(detail);
   const sender = useReplySender({

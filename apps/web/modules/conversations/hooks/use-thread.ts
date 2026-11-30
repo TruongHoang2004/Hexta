@@ -31,18 +31,17 @@ const maxJumpPages = 40;
 
 /**
  * Loads one conversation with its newest messages, pages older ones and runs turn commands
- * (claim, assign, handoff, return to bot). Reloads when `externalRefresh` changes. Through `subscribe` it also
+ * (claim, assign, handoff, return to bot). Through `subscribe` it also
  * appends messages pushed for this thread the moment they arrive, patches delivery state, and quietly reloads the
  * turn (its version feeds `expected_version`), keeping older pages already loaded.
  */
 export function useThread(args: {
   tenantID: string;
   threadID: string;
-  externalRefresh: number;
   subscribe: (listener: StreamListener) => () => void;
   onChanged: () => void;
 }) {
-  const { tenantID, threadID, externalRefresh, subscribe, onChanged } = args;
+  const { tenantID, threadID, subscribe, onChanged } = args;
   const errorText = useErrorText();
   const [detail, setDetail] = useState<MessagingDetail | null>(null);
   const [refresh, setRefresh] = useState(0);
@@ -75,7 +74,7 @@ export function useThread(args: {
     }
     void load();
     return () => controller.abort();
-  }, [tenantID, threadID, refresh, externalRefresh, live, errorText]);
+  }, [tenantID, threadID, refresh, live, errorText]);
 
   const reload = () => setRefresh((v) => v + 1);
   const poll = () => {

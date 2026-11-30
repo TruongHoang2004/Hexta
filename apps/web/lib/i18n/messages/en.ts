@@ -62,7 +62,7 @@ export const en: Messages = {
   desk: {
     title: "Inbox",
     subtitle: "Claim conversations, reply to customers and hand over between the bot and staff.",
-    notice: "Facebook, Telegram and simulator conversations appear here. A turn closes after 24 hours without activity unless it still needs a person. The bot follows the reply mode set in Settings › Reply mode. New messages and delivery status appear automatically; use Refresh if the connection drops.",
+    notice: "Facebook and Telegram conversations appear here. A turn closes after 24 hours without activity unless it still needs a person. The bot follows the reply mode set in Settings › Reply mode. New messages and delivery status appear automatically; use Refresh if the connection drops.",
     refresh: "Refresh",
     liveOn: "Live updates on",
     liveOff: "Reconnecting…",
@@ -77,7 +77,7 @@ export const en: Messages = {
     },
     loadingList: "Loading conversations…",
     emptyTitle: "No conversations",
-    emptyBody: "Connect Facebook or Telegram, or add a simulated message to start.",
+    emptyBody: "Connect Facebook or Telegram to start receiving customer messages.",
     connectChannels: "Connect a channel",
     firstPage: "First page",
     nextPage: "Next page",
@@ -289,15 +289,6 @@ export const en: Messages = {
       createDraft: "Create draft order",
       askConsultant: "Ask the consultant",
       draftHint: "Opens Orders to create a draft for this customer.",
-    },
-    simulator: {
-      title: "Simulate a customer message",
-      help: "Use the same customer reference to continue a conversation. This creates test messages only.",
-      reference: "Customer reference",
-      name: "Customer name",
-      message: "Customer message",
-      saving: "Saving…",
-      submit: "Add simulated message",
     },
     expired: {
       title: "Channel authorization expired for {names}.",
