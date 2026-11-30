@@ -154,19 +154,32 @@ Connector secrets (owner decision 2026-12-01) are plain `.env` values, generated
 with the real Meta app secret when Facebook is used) and `META_VERIFY_TOKEN` (entered in the Meta webhook settings).
 The connector shares `CONNECTOR_MANAGEMENT_TOKEN` with the API.
 
-Servers set up before this change keep their values in `secrets/` files; `scripts/prod.sh` still reads a value from
-its file when `.env` lacks it (run it as a user that can read the files, e.g. root). To move to `.env`, keep the
-same values (a new `CONNECTOR_CREDENTIAL_KEY` disconnects every channel):
+### Move connector secrets to `.env` (servers set up before 2026-12-01)
+
+Older servers keep these three values as uid-10001 files in `secrets/`. `scripts/prod.sh` falls back to a file only
+when the current user can read it: root can, but the deploy agent runs as `deploy` and cannot. **Before merging the
+first release PR that contains this change**, copy the values into `.env` (as root, keeping the same values: a new
+`CONNECTOR_CREDENTIAL_KEY` disconnects every channel):
 
 ```sh
 cd /opt/hexta/infrastructure/prod
 for pair in CONNECTOR_CREDENTIAL_KEY:connector_credential_key META_APP_SECRET:meta_app_secret META_VERIFY_TOKEN:meta_verify_token; do
-  k=${pair%%:*}; v=$(sudo cat "secrets/${pair#*:}" | tr -d '\n')
-  grep -q "^$k=" .env && sed -i "s|^$k=.*|$k=$v|" .env || printf '%s=%s\n' "$k" "$v" >> .env
+  k=${pair%%:*}; f=secrets/${pair#*:}
+  sudo test -s "$f" || { echo "missing $f"; break; }
+  v=$(sudo cat "$f" | tr -d '\n')
+  sed -i "/^$k=/d" .env && printf '%s=%s\n' "$k" "$v" >> .env
 done
+grep -cE '^(CONNECTOR_CREDENTIAL_KEY|META_APP_SECRET|META_VERIFY_TOKEN)=.+' .env   # must print 3
 ```
 
-Back up `.env` (and any remaining `secrets/`) to a password manager or another offline store. Losing `CONNECTOR_CREDENTIAL_KEY` makes stored Facebook Page tokens and Telegram Bot Tokens unreadable, and owners must reconnect.
+If the agent already rejected the release (Telegram "FAILED", `state/failed` holds its tag), run the move, then
+`rm /opt/hexta/infrastructure/prod/state/failed` so the next agent run deploys it again.
+
+**Keep the `secrets/` files** (same values) until no rollback target is older than this change: an older release's
+compose and `prod.sh` still require them, so the agent's automatic rollback, "Revert release PR" and the emergency
+rollback all need them.
+
+Back up `.env` (and `secrets/`, while it is kept for rollbacks) to a password manager or another offline store. Losing `CONNECTOR_CREDENTIAL_KEY` makes stored Facebook Page tokens and Telegram Bot Tokens unreadable, and owners must reconnect.
 
 ## 5. First deployment
 
