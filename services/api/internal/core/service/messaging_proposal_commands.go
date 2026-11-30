@@ -102,7 +102,8 @@ func (s *MessagingCommandService) SendProposal(ctx context.Context, tenant, acto
 		if message == nil {
 			return apperrors.ErrConflict(ctx, "conversation channel", "is not active; sending is unavailable ("+reason+")")
 		}
-		p.Status, p.DecidedBy, p.SentMessageID = types.ProposalSent, actor, message.ID
+		edited := text != p.Text
+		p.Status, p.DecidedBy, p.SentMessageID, p.Edited = types.ProposalSent, actor, message.ID, &edited
 		p.Version++
 		p.UpdatedAt = now
 		if err := r.SaveProposal(ctx, *p); err != nil {
@@ -110,7 +111,7 @@ func (s *MessagingCommandService) SendProposal(ctx context.Context, tenant, acto
 		}
 		result = message
 		return r.Audit(ctx, tenant, actor, "messaging.proposal_sent", "messaging_turn", turnID, map[string]any{
-			"proposal_id": p.ID, "message_id": message.ID, "intent_id": intentID, "edited": text != p.Text,
+			"proposal_id": p.ID, "message_id": message.ID, "intent_id": intentID, "edited": edited,
 			"route": p.Route, "source": p.Source, "script_version_id": p.ScriptVersionID, "ai_run_id": p.AIRunID,
 			"claimed": claimed, "control_generation": turn.ControlGeneration, "cancelled_bot_sends": cancelled,
 		})

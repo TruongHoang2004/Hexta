@@ -4,7 +4,7 @@
 
 ## Why
 
-Owners want the bot to answer repetitive questions but fear wrong prices or unreviewed sends. The owner decides the bot's freedom (off, suggest only, or auto-send), common answers come from approved scripts, answers the AI writes itself are always reviewed by a person, and anything uncertain goes to a person.
+Owners want the bot to answer repetitive questions but fear wrong prices or unreviewed sends. The owner decides the bot's freedom (off, suggest only, or auto-send), common answers come from approved scripts, answers the AI writes itself are reviewed by a person unless the owner opts in to automatic AI answers after enough reviewed answers (owner decision 2026-11-30), and anything uncertain goes to a person.
 
 ## Users
 
@@ -28,7 +28,7 @@ Owner (policy, permissions), Members with granted script permissions, Sale (revi
 
 | ID | Requirement | Priority |
 | --- | --- | --- |
-| FR-5.1 | Reply mode, set by the owner: **Off** (default for every workspace; new conversations wait for staff exactly as in MVP 4, the bot does nothing), **Suggest** (bot proposes, sale reviews) or **Auto-send** (while Bot handling, the bot sends script answers and clarifying questions itself; answers written by the AI are always proposals for review) | Must |
+| FR-5.1 | Reply mode, set by the owner: **Off** (default for every workspace; new conversations wait for staff exactly as in MVP 4, the bot does nothing), **Suggest** (bot proposes, sale reviews) or **Auto-send** (while Bot handling, the bot sends script answers and clarifying questions itself; answers written by the AI are proposals for review unless the owner opted in to automatic AI answers, which needs a readiness bar of staff-reviewed AI answers and per-answer grounding, attribution, confidence and Jev routing gates; see the product decisions "Automatic AI answers") | Must |
 | FR-5.2 | Per message, route to script, AI answer, clarification question or human handoff | Must |
 | FR-5.3 | Proposal: send as-is, edit then send, discard | Must |
 | FR-5.4 | New scripts inactive; editing an active script creates a new version; one active version; archive keeps history | Must |

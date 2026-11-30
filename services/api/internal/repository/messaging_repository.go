@@ -45,6 +45,7 @@ type MessagingStore interface {
 	CancelUndispatchedSends(context.Context, string, string, time.Time) (int, *apperrors.Error)
 	SaveSessionOutcome(context.Context, types.MessagingTurn) *apperrors.Error
 	ScriptVersionActive(context.Context, string, string) (bool, *apperrors.Error)
+	AIAnswerStats(context.Context, string, time.Time, time.Time) (types.AIAnswerStats, *apperrors.Error)
 }
 type MessagingRepository struct {
 	*SalesRepository

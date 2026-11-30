@@ -114,6 +114,43 @@ def test_numbers_in_the_question_and_tenant_hotline_are_allowed():
     assert result.route == "generate" and result.text == text
 
 
+TEE = {"id": "product:tee", "title": "Áo Thun Basic", "text": "Áo Thun Basic cotton.",
+       "attributes": {"price": "159.000đ", "stock": "0"}}
+SHIP = {"id": "document:ship", "title": "Chính sách giao hàng", "text": "Đơn từ 500.000đ được miễn phí giao hàng.",
+        "attributes": {}}
+
+
+@pytest.mark.parametrize("text,cited,reason", [
+    # One cited record: grounding is attribution.
+    ("Dạ áo Polo Dry-Fit giá 299.000đ, shop còn 15 cái ạ.", ["product:polo"], "knowledge_answer"),
+    # Each price follows the product it belongs to; the policy number comes from the only non-product record.
+    ("Dạ áo Polo Dry-Fit giá 299.000đ và áo thun basic giá 159.000đ; đơn từ 500.000đ được freeship ạ.",
+     ["product:polo", "product:tee", "document:ship"], "knowledge_answer"),
+    # Prices swapped between two cited products: grounded, but held for review.
+    ("Dạ áo Polo Dry-Fit giá 159.000đ và áo thun basic giá 299.000đ ạ.", ["product:polo", "product:tee"],
+     "knowledge_answer_review"),
+    # A product number with no product named before it is ambiguous.
+    ("Dạ giá 159.000đ ạ, mẫu áo Polo Dry-Fit và áo thun basic đều có.", ["product:polo", "product:tee"],
+     "knowledge_answer_review"),
+])
+def test_auto_send_attribution(text, cited, reason):
+    knowledge = MemoryKnowledge([PRODUCT, TEE, SHIP])
+    result, _ = run(AnswerProvider(good(text=text, cited_source_ids=cited)), knowledge=knowledge)
+    assert result.route == "generate" and result.requires_review and result.reason == reason
+
+
+def test_numbers_only_from_the_message_and_masked_contacts_are_review_only():
+    # Grounded for review, but a number that only the customer wrote is never auto-sent.
+    result, _ = run(AnswerProvider(good(text="Dạ size 42 áo Polo giá 299.000đ ạ.")), request(message="size 42 giá bao nhiêu"))
+    assert result.route == "generate" and result.reason == "knowledge_answer_review"
+    # A contact not in the knowledge is masked, and masked text is never auto-sent.
+    result, _ = run(AnswerProvider(good(text="Dạ áo Polo giá 299.000đ, liên hệ a.b@gmail.com ạ.")))
+    assert result.route == "generate" and "a.b@gmail.com" not in result.text and result.reason == "knowledge_answer_review"
+    # The tenant hotline from the knowledge is kept and does not block auto-send.
+    result, _ = run(AnswerProvider(good(text="Dạ áo Polo giá 299.000đ, hotline 0912 345 678 ạ.")))
+    assert result.reason == "knowledge_answer"
+
+
 def test_clarify_from_model_requires_review():
     result, _ = run(AnswerProvider(good(kind="clarify", text="Bạn muốn hỏi size nào ạ?", cited_source_ids=[])))
     assert result.route == "clarify" and result.candidate_kind == "clarify" and result.requires_review

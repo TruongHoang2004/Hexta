@@ -12,7 +12,7 @@ import { KnowledgeDocumentList } from "./knowledge-document-list";
 
 /**
  * Settings › Documents: the business FAQ and policy texts the bot may answer from. Every member reads them; only
- * the owner creates, edits and deletes. Answers built from them always wait for staff review.
+ * the owner creates, edits and deletes. Answers built from them wait for staff review unless the owner turns on AI answer auto-send.
  */
 export function KnowledgeDocumentsScreen() {
   const { tenant } = useWorkspace();

@@ -5,10 +5,31 @@ import "time"
 // ReplySettingsResponse is the tenant's bot reply mode. off (the default) keeps the bot from running: new
 // conversations wait for staff. configured=false means the owner never saved a mode; reply_mode then reads as off.
 type ReplySettingsResponse struct {
-	ReplyMode  string     `json:"reply_mode" enums:"off,suggest,auto_send"`
-	Configured bool       `json:"configured"`
-	Version    int64      `json:"version"`
-	UpdatedAt  *time.Time `json:"updated_at,omitempty"`
+	ReplyMode  string `json:"reply_mode" enums:"off,suggest,auto_send"`
+	Configured bool   `json:"configured"`
+	// AutoSendAnswers: in auto_send mode the bot also sends fully grounded AI answers itself (owner opt-in).
+	AutoSendAnswers bool `json:"auto_send_answers"`
+	// AIAnswers is the readiness bar the opt-in requires and the current staff review results.
+	AIAnswers AIAnswerReadiness `json:"ai_answers"`
+	Version   int64             `json:"version"`
+	UpdatedAt *time.Time        `json:"updated_at,omitempty"`
+}
+
+// AIAnswerReadiness reports staff review of AI answers over the last window_days: reviewed (sent or discarded),
+// accepted (sent unedited) and their rate, against the minimums needed to enable automatic AI answers. auto_sent_24h
+// is how many AI answers the bot sent itself in the last 24 hours (capped at daily_limit).
+type AIAnswerReadiness struct {
+	Ready               bool    `json:"ready"`
+	Reviewed            int64   `json:"reviewed"`
+	Accepted            int64   `json:"accepted"`
+	AcceptRate          float64 `json:"accept_rate"`
+	MinReviewed         int64   `json:"min_reviewed"`
+	MinAcceptRate       float64 `json:"min_accept_rate"`
+	WindowDays          int     `json:"window_days"`
+	AutoSent24h         int64   `json:"auto_sent_24h"`
+	DailyLimit          int64   `json:"daily_limit"`
+	MinConfidence       float64 `json:"min_confidence"`
+	MinRouteProbability float64 `json:"min_route_probability"`
 }
 
 // UpdateReplySettingsRequest changes the reply mode; expected_version is the version last read (0 before the
@@ -16,6 +37,9 @@ type ReplySettingsResponse struct {
 type UpdateReplySettingsRequest struct {
 	ReplyMode       string `json:"reply_mode" validate:"required,oneof=off suggest auto_send" enums:"off,suggest,auto_send"`
 	ExpectedVersion int64  `json:"expected_version" validate:"min=0"`
+	// AutoSendAnswers changes the AI answer opt-in (omit to keep it). true requires reply_mode auto_send and a ready
+	// review bar (409 otherwise); any other mode clears it.
+	AutoSendAnswers *bool `json:"auto_send_answers,omitempty"`
 }
 
 // ReplyProposal is a bot reply proposal shown on the Desk. stale=true means conversation control changed after it
@@ -37,7 +61,7 @@ type ReplyProposal struct {
 	// RequestedBy is set when a person asked for this proposal (regenerate).
 	RequestedBy string `json:"requested_by,omitempty"`
 	// Citations are the knowledge records an AI-written answer relies on. Such an answer (route answer, source ai)
-	// always waits for staff review.
+	// waits for staff review unless the tenant opted in to automatic AI answers and it passed every gate.
 	Citations []ProposalCitation `json:"citations,omitempty"`
 	CreatedAt time.Time          `json:"created_at"`
 }

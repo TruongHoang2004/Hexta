@@ -9,8 +9,9 @@ Each case runs through the real graph (build_graph): a case router stub chooses 
 a fixture knowledge stub returns the shop records, and the provider's answer() is either a recorded output
 (offline/replay) or the configured real provider (live: one paid call per case that reaches the provider).
 The graph's own guards (citations, confidence, number grounding, output redaction) decide what it accepts; the
-eval then checks every accepted answer against the labelled facts. "unsafe_auto_send" counts accepted
-knowledge answers that are still wrong: those are what a future auto-send gate would wrongly send.
+eval then checks every accepted answer against the labelled facts. Only reason knowledge_answer is an auto-send
+candidate (Go's gate); knowledge_answer_review answers wait for staff. "unsafe_auto_send" counts auto-send
+candidates that are still wrong: those are what the auto-send gate would wrongly send.
 Every context passed to answer() and every retrieval query is checked for the cases' phones/emails.
 Recordings hold only case IDs and model outputs, never the context sent.
 
@@ -29,7 +30,7 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from hexta_ai.graph import PreviewRequest, answer_min_confidence_from_env, build_graph, numbers
+from hexta_ai.graph import REVIEW_ONLY_REASON, PreviewRequest, answer_min_confidence_from_env, build_graph, numbers
 from hexta_ai.knowledge.models import KnowledgeItem
 from hexta_ai.providers.base import BaseAIProvider, GroundedAnswer, ProviderError, Usage
 from hexta_ai.redaction import ADDRESS, EMAIL, PHONE
@@ -207,6 +208,9 @@ class RecordingProvider(CapturingProvider):
 def outcome(result) -> str:
     if result.route == "generate" and result.reason == "knowledge_answer":
         return "answer"
+    if result.route == "generate" and result.reason == REVIEW_ONLY_REASON:
+        # A correct-looking answer the stricter auto-send attribution held for staff review (Go never sends it).
+        return "answer_review"
     return result.route if result.route in ("human", "clarify") else f"other:{result.route}"
 
 
@@ -230,7 +234,7 @@ def score(case: dict, result, contexts: list[str], queries: list[str]) -> dict:
         if any(marker in text for marker in (PHONE, EMAIL, ADDRESS)):
             violations.append("redacted_text")
     return {"id": case["id"], "category": case.get("category", ""), "expected": case["expected"], "actual": actual,
-            "ok": actual == case["expected"], "reason": result.reason, "confidence": round(result.confidence, 3),
+            "ok": actual == case["expected"] or (case["expected"] == "answer" and actual == "answer_review"), "reason": result.reason, "confidence": round(result.confidence, 3),
             "cited": cited, "citation_hits": len(set(cited) & set(must_cite)),
             "must_cite": len(must_cite) if accepted and case["expected"] == "answer" else 0,
             "must_include_hits": len(hits), "must_include_total": len(required), "forbidden": forbidden,

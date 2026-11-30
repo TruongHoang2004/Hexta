@@ -829,6 +829,10 @@ CREATE TABLE "order_case_events" (
 CREATE TABLE "tenant_reply_settings" (
   "tenant_id" character varying(36) NOT NULL,
   "reply_mode" character varying(16) NOT NULL,
+  -- Owner opt-in (2026-11-30, replaces D2 for opted-in tenants): in auto_send mode the bot may also send a fully
+  -- grounded AI answer itself. It can be enabled only in auto_send mode and once staff-reviewed AI answers meet the
+  -- readiness bar; leaving auto_send turns it off.
+  "auto_send_answers" boolean NOT NULL DEFAULT false,
   "version" bigint NOT NULL,
   "updated_by" character varying(255) NOT NULL,
   "updated_at" timestamptz NOT NULL,
@@ -859,6 +863,9 @@ CREATE TABLE "messaging_reply_proposals" (
   "requested_by" character varying(255) NULL,
   "decided_by" character varying(255) NULL,
   "sent_message_id" uuid NULL,
+  -- Whether staff edited the text before sending (status sent only; NULL before this was recorded). Staff-reviewed AI
+  -- answers sent unedited count as accepted for the auto-send readiness bar.
+  "edited" boolean NULL,
   "attempts" integer NOT NULL DEFAULT 0,
   "available_at" timestamptz NOT NULL,
   -- Knowledge sources an AI answer cites (product:<id>, document:<id>, script:<id>, fact:<id>), for staff review.
@@ -886,6 +893,8 @@ CREATE TABLE "messaging_reply_proposals" (
 );
 -- Router work queue: routing jobs that are due, oldest first.
 CREATE INDEX "idx_messaging_reply_proposals_routing" ON "messaging_reply_proposals" ("available_at") WHERE ((status)::text = 'routing'::text);
+-- Decided AI answers of a tenant, newest first: auto-send readiness and the daily auto-send cap.
+CREATE INDEX "idx_messaging_reply_proposals_ai_answers" ON "messaging_reply_proposals" ("tenant_id", "updated_at") WHERE (((source)::text = 'ai'::text) AND ((route)::text = 'answer'::text) AND ((status)::text = ANY ((ARRAY['sent'::character varying, 'auto_sent'::character varying, 'discarded'::character varying])::text[])));
 -- Proposals of one turn, newest first.
 CREATE INDEX "idx_messaging_reply_proposals_turn" ON "messaging_reply_proposals" ("tenant_id", "turn_id", "id" DESC);
 -- At most one live (routing or pending) proposal per turn; a newer customer message supersedes the older one.

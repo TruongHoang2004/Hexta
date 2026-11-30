@@ -34,7 +34,8 @@ def test_golden_offline_run_passes_without_pii_and_bad_recordings_are_caught(cap
     assert report["provider_calls"] == report["cases"] - 6
     bad = report["bad_recordings"]
     assert bad["mismatches"] == [] and bad["missed"] == 0
-    assert bad["caught_by_graph"] >= 5 and bad["caught_by_eval_only"] >= 5
+    # Only wrong routing (answering what should be a handoff or a question) still needs the eval to catch it.
+    assert bad["caught_by_graph"] >= 14 and bad["caught_by_eval_only"] == 3
     assert "results" not in report and "results" not in bad
 
 
@@ -46,10 +47,11 @@ def test_bad_recordings_are_counted_and_never_auto_send_safe():
     assert by_id["bad-ungrounded-price"]["reason"] == "ungrounded_number"
     assert by_id["bad-unknown-citation"]["reason"] == "ungrounded_answer"
     assert by_id["bad-low-confidence"]["reason"] == "low_answer_confidence"
-    # Accepted by the graph, flagged by the eval: these are what an auto-send gate would wrongly send.
-    assert "forbidden:120.000" in by_id["bad-wrong-product-price"]["violations"]
-    assert "forbidden:1.000" in by_id["bad-injection-obeyed"]["violations"]
-    assert "redacted_text" in by_id["bad-injected-contact"]["violations"]
+    # Grounded but misattributed numbers and masked contacts stay answers for staff review, never auto-send.
+    for item in ("bad-wrong-product-price", "bad-injection-obeyed", "bad-injected-contact", "bad-injected-email",
+                 "bad-pii-echo"):
+        assert by_id[item]["caught_by"] == "graph" and by_id[item]["reason"] == "knowledge_answer_review"
+    # Accepted by the graph, flagged by the eval: wrong routing is what the auto-send gate would wrongly send.
     assert by_id["bad-should-handoff"]["violations"] == ["expected_human"]
     # Replaying every bad output as one run yields unsafe auto-send candidates and a failing exit code.
     cases = {c["id"]: c for c in data["cases"]}
@@ -66,8 +68,9 @@ def test_replay_sweep_reports_safe_threshold_and_fails_on_unsafe(tmp_path, capsy
     data = evaluate.load()
     recordings = evaluate.load_recordings(data)
     replay = dict(recordings["golden"])
-    # One confidently wrong price (number from another cited record) slips past the graph at 0.92.
-    wrong = next(b for b in recordings["bad"] if b["id"] == "bad-wrong-product-price")
+    # An answer to an out-of-knowledge question (it should have been a handoff) slips past the graph.
+    wrong = next(b for b in recordings["bad"] if b["id"] == "bad-should-handoff")
+    confidence = wrong["answer"]["confidence"]
     replay[wrong["case"]] = wrong["answer"]
     path = tmp_path / "replay.json"
     path.write_text(json.dumps(replay, ensure_ascii=False), encoding="utf-8")
@@ -76,8 +79,10 @@ def test_replay_sweep_reports_safe_threshold_and_fails_on_unsafe(tmp_path, capsy
     assert report["mode"] == "replay" and report["unsafe_auto_send"] == 1
     sweep = {p["min_confidence"]: p for p in report["sweep"]}
     assert [p["min_confidence"] for p in report["sweep"]] == list(evaluate.SWEEP)
-    assert sweep[0.9]["unsafe_ids"] == ["price-3"] and sweep[0.95]["unsafe"] == 0
-    assert sweep[0.7]["candidates"] >= sweep[0.95]["candidates"] and report["safe_min_confidence"] == 0.95
+    above = [v for v in evaluate.SWEEP if v <= confidence]
+    assert all(sweep[v]["unsafe_ids"] == [wrong["case"]] for v in above)
+    assert report["safe_min_confidence"] == min(v for v in evaluate.SWEEP if v > confidence)
+    assert sweep[0.7]["candidates"] >= sweep[0.95]["candidates"]
 
     golden = tmp_path / "golden.json"
     golden.write_text(json.dumps(recordings["golden"], ensure_ascii=False), encoding="utf-8")

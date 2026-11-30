@@ -103,6 +103,29 @@ Owner decisions for MVP 5 bot replies (PRD `docs/specs/prd/mvp-5-bot-replies.md`
 
 IMPLEMENTED (unmerged, branch `integrate/mvp5-6`): migration `20261126800000_reply_mode_off_and_review_pending` (`off` mode, `bot_off` reason, `messaging_turns.review_pending` with a CHECK that it is only set on open BOT_ACTIVE turns, projected to `messaging_conversation_views.review_pending` through `messaging.conversation.changed`). See the EPIC-004 reply-mode session.
 
+## Automatic AI answers — owner 2026-11-30
+
+DECIDED: the owner chose "opt-in + gates + review data" to replace D2 for tenants that opt in. D2 stays the default: without the opt-in, AI-written answers wait for staff in every mode.
+
+- **Opt-in.** The tenant owner turns on `auto_send_answers`. This works only in `auto_send` mode and only while staff review of AI answers meets the readiness bar. Any other mode clears the opt-in.
+- **Readiness bar.** Over the last 30 days, staff must have reviewed (sent or discarded) at least 30 AI answers and sent at least 85% of them unedited. Edits are recorded per proposal (`messaging_reply_proposals.edited`). The router rechecks the bar before every automatic AI answer.
+- **Per-answer gate (Go).** All of these must hold:
+  - the run is real (not simulated);
+  - the reason is `knowledge_answer`;
+  - at least one valid citation;
+  - Jev did the routing itself (no fallback router);
+  - Jev route probability ≥ 0.8;
+  - answer confidence ≥ 0.85;
+  - fewer than 100 AI answers auto-sent by the tenant in the last 24 hours (a soft cap).
+- **Per-answer gate (Python).** `knowledge_answer` is given only to answers that pass the existing grounding checks plus a stricter attribution check:
+  - every number comes from a cited record, never only from the customer's message;
+  - when an answer cites several records, each number belongs to the record named closest before it, or to the only non-product record that holds it;
+  - no contact was masked.
+
+  Other grounded answers get `knowledge_answer_review` and stay staff proposals.
+
+PROPOSAL (to tune from live data): every threshold above (constants `types.AutoAnswer*`, Python `AI_ANSWER_MIN_CONFIDENCE`). The offline answer eval (`services/ai/hexta_ai/knowledge/evaluate.py`) shows the residual risk the gates cannot catch: wrong routing, i.e. answering a question that should go to staff or get a clarifying question. Only Jev's routing accuracy, measured live, bounds that risk.
+
 ## Conversation sessions — owner 2026-11-26
 
 DECIDED (owner-approved scope):
