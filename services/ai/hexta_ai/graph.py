@@ -76,6 +76,13 @@ def mentions(text: str, title: str) -> bool:
     return bool(name) and f" {name} " in folded
 
 
+def identity_words(record: dict) -> set[str]:
+    """Words that name a product: its title, category line ("Danh mục: ...") and SKUs."""
+    category = " ".join(line.split(":", 1)[1] for line in record["text"].splitlines() if line.startswith("Danh mục:"))
+    skus = " ".join(str(v) for k, v in record["attributes"].items() if re.fullmatch(r"sku(_\d+)?", k))
+    return set(fold(f"{record['title']} {category} {skus}").split())
+
+
 def attributed(text: str, cited: list[dict], retrieved: list[dict]) -> bool:
     """Auto-send attribution, stricter than grounding and fail-closed: an answer is auto-send eligible only when no
     number or availability claim in it can belong to another record. Citations and wording are model output, so:
@@ -103,7 +110,7 @@ def attributed(text: str, cited: list[dict], retrieved: list[dict]) -> bool:
         # Another retrieved product named even by a short name ("áo thun" for "Áo Thun Basic"): hold the answer if it
         # uses any word of another product's title that the cited product's title lacks.
         words, own_words = set(fold(text).split()), set(fold(product["title"]).split())
-        if any(r["id"] != product["id"] and (set(fold(r["title"]).split()) - own_words) & words for r in products):
+        if any(r["id"] != product["id"] and (identity_words(r) - own_words) & words for r in products):
             return False
         if any(r["id"] != product["id"] and mentions(text, r["title"]) for r in products):
             return False

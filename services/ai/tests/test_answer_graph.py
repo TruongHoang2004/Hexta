@@ -130,6 +130,8 @@ FLAT = {"id": "document:flat", "title": "Phí ship", "text": "Phí ship toàn qu
 POLO_SHORT = {"id": "product:polo2", "title": "Áo Polo", "text": "Áo Polo cơ bản.", "attributes": {"price": "199.000đ"}}
 
 
+TEE_FULL = {"id": "product:teefull", "title": "Áo Thun Basic", "text": "Danh mục: Áo phông\nPhân loại: M (SKU AT-M)",
+            "attributes": {"sku": "AT-M", "price": "159.000", "stock": "0"}}
 FAQ = {"id": "document:faq", "title": "Câu hỏi thường gặp", "text": "Shop luôn có sẵn hàng mẫu mới.", "attributes": {}}
 OLD_PRICE = {"id": "product:sale", "title": "Áo Khoác Gió", "text": "Giá cũ 350.000đ, nay giảm.",
              "attributes": {"sku": "K-1", "price": "299.000", "stock": "4"}}
@@ -155,6 +157,11 @@ OLD_PRICE = {"id": "product:sale", "title": "Áo Khoác Gió", "text": "Giá cũ
     ("Dạ áo thun basic giá 299.000đ, shop còn 15 cái ạ.", ["product:polo"], [PRODUCT, TEE], "knowledge_answer_review"),
     ("Dạ áo Polo Dry-Fit giá 199.000đ ạ.", ["product:polo2"], [POLO_SHORT, PRODUCT], "knowledge_answer_review"),
     ("Dạ áo Polo Dry-Fit giá 299.000đ, áo thun cũng giá 299.000đ và còn hàng ạ.", ["product:polo"], [PRODUCT, TEE],
+     "knowledge_answer_review"),
+    # Another retrieved product named by its category or SKU.
+    ("Dạ áo Polo Dry-Fit giá 299.000đ, áo phông cũng giá 299.000đ ạ.", ["product:polo"], [PRODUCT, TEE_FULL],
+     "knowledge_answer_review"),
+    ("Dạ áo Polo Dry-Fit giá 299.000đ, mã AT-M cũng vậy ạ.", ["product:polo"], [PRODUCT, TEE_FULL],
      "knowledge_answer_review"),
     # Words shared with the other product's title ("áo") do not hold a correct answer.
     ("Dạ áo Polo Dry-Fit giá 299.000đ, shop còn 15 cái ạ.", ["product:polo"], [PRODUCT, TEE], "knowledge_answer"),
