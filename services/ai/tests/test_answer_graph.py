@@ -120,21 +120,26 @@ SHIP = {"id": "document:ship", "title": "Chính sách giao hàng", "text": "Đơ
         "attributes": {}}
 
 
+POLO_SHORT = {"id": "product:polo2", "title": "Áo Polo", "text": "Áo Polo cơ bản.", "attributes": {"price": "199.000đ"}}
+
+
 @pytest.mark.parametrize("text,cited,reason", [
-    # One cited record: grounding is attribution.
+    # One cited product: grounding is attribution, and policy numbers come from a cited document.
     ("Dạ áo Polo Dry-Fit giá 299.000đ, shop còn 15 cái ạ.", ["product:polo"], "knowledge_answer"),
-    # Each price follows the product it belongs to; the policy number comes from the only non-product record.
-    ("Dạ áo Polo Dry-Fit giá 299.000đ và áo thun basic giá 159.000đ; đơn từ 500.000đ được freeship ạ.",
-     ["product:polo", "product:tee", "document:ship"], "knowledge_answer"),
-    # Prices swapped between two cited products: grounded, but held for review.
-    ("Dạ áo Polo Dry-Fit giá 159.000đ và áo thun basic giá 299.000đ ạ.", ["product:polo", "product:tee"],
+    ("Dạ áo Polo Dry-Fit giá 299.000đ; đơn từ 500.000đ được freeship ạ.", ["product:polo", "document:ship"],
+     "knowledge_answer"),
+    # Several cited products: whatever the wording, a number could be borrowed from another product (fail-closed).
+    ("Dạ áo Polo Dry-Fit giá 299.000đ và áo thun basic giá 159.000đ ạ.", ["product:polo", "product:tee"],
      "knowledge_answer_review"),
-    # A product number with no product named before it is ambiguous.
-    ("Dạ giá 159.000đ ạ, mẫu áo Polo Dry-Fit và áo thun basic đều có.", ["product:polo", "product:tee"],
+    ("Dạ áo thun basic có sẵn, còn 159.000đ là giá của áo Polo Dry-Fit ạ.", ["product:tee", "product:polo"],
      "knowledge_answer_review"),
+    ("Dạ áo Polo Dry-Fit giá 199.000đ ạ.", ["product:polo2", "product:polo"], "knowledge_answer_review"),
+    ("Áo thun basic size M hết\n159.000đ áo Polo Dry-Fit ạ", ["product:polo", "product:tee"], "knowledge_answer_review"),
+    # An out-of-stock product: an availability claim has no number to check.
+    ("Dạ áo thun basic giá 159.000đ, còn hàng ạ.", ["product:tee"], "knowledge_answer_review"),
 ])
 def test_auto_send_attribution(text, cited, reason):
-    knowledge = MemoryKnowledge([PRODUCT, TEE, SHIP])
+    knowledge = MemoryKnowledge([PRODUCT, TEE, SHIP, POLO_SHORT])
     result, _ = run(AnswerProvider(good(text=text, cited_source_ids=cited)), knowledge=knowledge)
     assert result.route == "generate" and result.requires_review and result.reason == reason
 
@@ -146,6 +151,11 @@ def test_numbers_only_from_the_message_and_masked_contacts_are_review_only():
     # A contact not in the knowledge is masked, and masked text is never auto-sent.
     result, _ = run(AnswerProvider(good(text="Dạ áo Polo giá 299.000đ, liên hệ a.b@gmail.com ạ.")))
     assert result.route == "generate" and "a.b@gmail.com" not in result.text and result.reason == "knowledge_answer_review"
+    # Decomposed (NFD) text that masks nothing is not mistaken for a masked answer.
+    import unicodedata
+    nfd = unicodedata.normalize("NFD", "Dạ áo Polo Dry-Fit giá 299.000đ ạ.")
+    result, _ = run(AnswerProvider(good(text=nfd)))
+    assert result.reason == "knowledge_answer"
     # The tenant hotline from the knowledge is kept and does not block auto-send.
     result, _ = run(AnswerProvider(good(text="Dạ áo Polo giá 299.000đ, hotline 0912 345 678 ạ.")))
     assert result.reason == "knowledge_answer"

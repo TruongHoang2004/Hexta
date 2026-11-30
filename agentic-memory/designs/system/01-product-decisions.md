@@ -117,14 +117,21 @@ DECIDED: the owner chose "opt-in + gates + review data" to replace D2 for tenant
   - Jev route probability ≥ 0.8;
   - answer confidence ≥ 0.85;
   - fewer than 100 AI answers auto-sent by the tenant in the last 24 hours (a soft cap).
-- **Per-answer gate (Python).** `knowledge_answer` is given only to answers that pass the existing grounding checks plus a stricter attribution check:
+- **Per-answer gate (Python).** `knowledge_answer` is given only to answers that pass the existing grounding checks plus a stricter, fail-closed attribution check:
   - every number comes from a cited record, never only from the customer's message;
-  - when an answer cites several records, each number belongs to the record named closest before it, or to the only non-product record that holds it;
+  - at most one product is cited, because wording cannot reliably bind a price to a product;
+  - no cited product is out of stock;
   - no contact was masked.
 
   Other grounded answers get `knowledge_answer_review` and stay staff proposals.
 
-PROPOSAL (to tune from live data): every threshold above (constants `types.AutoAnswer*`, Python `AI_ANSWER_MIN_CONFIDENCE`). The offline answer eval (`services/ai/hexta_ai/knowledge/evaluate.py`) shows the residual risk the gates cannot catch: wrong routing, i.e. answering a question that should go to staff or get a clarifying question. Only Jev's routing accuracy, measured live, bounds that risk.
+PROPOSAL (to tune from live data): every threshold above (constants `types.AutoAnswer*`, Python `AI_ANSWER_MIN_CONFIDENCE`). The offline answer eval (`services/ai/hexta_ai/knowledge/evaluate.py`) shows the residual risks the gates cannot catch:
+- wrong routing: answering a question that should go to staff or get a clarifying question;
+- wrong claims without digits: availability, prices written in words, policy statements.
+
+Only Jev's routing accuracy and live answer quality, measured live, bound these risks.
+
+OPEN (owner): what measures the quality of answers that were auto-sent. Readiness counts only staff-reviewed answers, so after opt-in the bar is fed by held answers. It can lapse when too few are reviewed in 30 days, and auto-sending then pauses: fail-safe, but it can switch on and off. Options: route a sample of eligible answers to staff review, or measure the eligible population. Discards made before the edit flag existed count as rejections, so the accept rate reads low for up to 30 days after deploy.
 
 ## Conversation sessions — owner 2026-11-26
 

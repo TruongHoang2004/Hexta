@@ -68,7 +68,14 @@ export function useReplyMode(tenantID: string) {
       setSavedAnswers(on);
       return true;
     } catch (err) {
+      // A 409 is either a stale version or a readiness bar no longer met: show it and refresh the shown version and
+      // readiness so the owner sees the current state.
       setError(errorText(err));
+      try {
+        setSettings(await replyMode.get(tenantID));
+      } catch {
+        // Keep the original error; the next load retries.
+      }
       return false;
     } finally {
       setSaving(false);

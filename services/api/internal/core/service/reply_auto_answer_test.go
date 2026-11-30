@@ -144,6 +144,20 @@ func TestAutoAnswerSendsOnlyGroundedAnswersOfOptedInTenant(t *testing.T) {
 		t.Fatalf("the turn stays under bot handling: %+v", turn)
 	}
 
+	// After the owner opts out, the next grounded answer waits for staff again.
+	if _, err := b.optIn(t, false); err != nil {
+		t.Fatal(err)
+	}
+	b.ai.run = groundedAnswer()
+	out := b.customer(t, "auto-off", "áo thun giá bao nhiêu")
+	b.route(t)
+	if d := b.detail(t, out.ThreadID); len(outbound(d)) != 0 || !d.Conversation.Turn.ReviewPending {
+		t.Fatal("an opted-out tenant must not auto-send AI answers")
+	}
+	if _, err := b.optIn(t, true); err != nil {
+		t.Fatal(err)
+	}
+
 	low := groundedAnswer()
 	low.Confidence = 0.6
 	b.ai.run = low

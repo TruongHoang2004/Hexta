@@ -235,20 +235,18 @@ func (r *MessagingRepository) ScriptVersionActive(ctx context.Context, tenant, v
 
 // AIAnswerStats counts decided AI answers (source ai, route answer): staff-reviewed ones (sent with a recorded edit
 // flag, or discarded by a person) decided since reviewedSince, and bot-sent ones decided since autoSince. A
-// discarded stale proposal still counts as a rejection.
+// discarded stale proposal still counts as a rejection; sends from before the edit flag existed are not counted. The
+// source/route/status values are literals so the partial index idx_messaging_reply_proposals_ai_answers also applies
+// to generic prepared plans.
 func (r *MessagingRepository) AIAnswerStats(ctx context.Context, tenant string, reviewedSince, autoSince time.Time) (types.AIAnswerStats, *apperrors.Error) {
 	var row struct{ Reviewed, Accepted, AutoSent int64 }
 	if err := r.db.WithContext(ctx).Raw(`SELECT
-  count(*) FILTER (WHERE updated_at >= ? AND ((status = ? AND edited IS NOT NULL) OR status = ?)) AS reviewed,
-  count(*) FILTER (WHERE updated_at >= ? AND status = ? AND edited = false) AS accepted,
-  count(*) FILTER (WHERE updated_at >= ? AND status = ?) AS auto_sent
+  count(*) FILTER (WHERE updated_at >= ? AND ((status = 'sent' AND edited IS NOT NULL) OR status = 'discarded')) AS reviewed,
+  count(*) FILTER (WHERE updated_at >= ? AND status = 'sent' AND edited = false) AS accepted,
+  count(*) FILTER (WHERE updated_at >= ? AND status = 'auto_sent') AS auto_sent
 FROM messaging_reply_proposals
-WHERE tenant_id = ? AND source = ? AND route = ? AND status IN ? AND updated_at >= ?`,
-		reviewedSince, types.ProposalSent, types.ProposalDiscarded,
-		reviewedSince, types.ProposalSent,
-		autoSince, types.ProposalAutoSent,
-		tenant, types.SourceAI, types.RouteAnswer, []string{types.ProposalSent, types.ProposalAutoSent, types.ProposalDiscarded},
-		minTime(reviewedSince, autoSince)).Scan(&row).Error; err != nil {
+WHERE tenant_id = ? AND source = 'ai' AND route = 'answer' AND status IN ('sent', 'auto_sent', 'discarded') AND updated_at >= ?`,
+		reviewedSince, reviewedSince, autoSince, tenant, minTime(reviewedSince, autoSince)).Scan(&row).Error; err != nil {
 		return types.AIAnswerStats{}, salesDBError(ctx, err)
 	}
 	return types.AIAnswerStats{Reviewed: row.Reviewed, Accepted: row.Accepted, AutoSent: row.AutoSent}, nil

@@ -369,10 +369,15 @@ func autoAnswerEligible(candidate types.ReplyCandidate) bool {
 }
 
 // autoAnswerAllowed applies the tenant-level conditions for an eligible AI answer: the owner opted in, staff review
-// results still meet the readiness bar, and the bot has not reached its daily AI answer cap (a soft cap: concurrent
-// routers may each send one more).
-func (s *ReplyRouterService) autoAnswerAllowed(ctx context.Context, r repository.MessagingStore, settings types.ReplySettings, now time.Time) (bool, string, *apperrors.Error) {
-	if !settings.AutoSendAnswers {
+// results still meet the readiness bar, and the bot has not reached its daily AI answer cap. The settings row is read
+// again under a row lock, so an owner opt-out (or mode change) waits for an in-flight automatic answer and every later
+// one sees it; it also serializes a tenant's automatic AI answers, which keeps the daily cap exact.
+func (s *ReplyRouterService) autoAnswerAllowed(ctx context.Context, r repository.MessagingStore, tenant string, now time.Time) (bool, string, *apperrors.Error) {
+	settings, err := r.ReplySettings(ctx, tenant, true)
+	if err != nil {
+		return false, "", err
+	}
+	if settings.Mode != types.ReplyModeAutoSend || !settings.AutoSendAnswers {
 		return false, "", nil
 	}
 	stats, err := r.AIAnswerStats(ctx, settings.TenantID, now.Add(-types.AutoAnswerWindow), now.Add(-24*time.Hour))
@@ -457,7 +462,7 @@ func (s *ReplyRouterService) apply(ctx context.Context, job types.ReplyProposal,
 			p.Status = types.ProposalPending
 			eligible := autoSendEligible(*candidate)
 			if !eligible && state == "BOT_ACTIVE" && !person && settings.Mode == types.ReplyModeAutoSend && autoAnswerEligible(*candidate) {
-				allowed, reason, err := s.autoAnswerAllowed(ctx, r, settings, now)
+				allowed, reason, err := s.autoAnswerAllowed(ctx, r, job.TenantID, now)
 				if err != nil {
 					return err
 				}
