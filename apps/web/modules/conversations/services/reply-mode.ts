@@ -3,10 +3,31 @@ import { sdk } from "@/lib/sdk";
 /** off is every tenant's default: the bot never runs and new conversations wait for staff. */
 export type ReplyMode = "off" | "suggest" | "auto_send";
 
+/**
+ * Staff review of AI-written answers over the last `window_days`, against the bar the owner must meet before the bot
+ * may send AI answers itself: `reviewed` (sent or discarded) and `accepted` (sent unedited).
+ */
+export interface AIAnswerReadiness {
+  ready: boolean;
+  reviewed: number;
+  accepted: number;
+  accept_rate: number;
+  min_reviewed: number;
+  min_accept_rate: number;
+  window_days: number;
+  auto_sent_24h: number;
+  daily_limit: number;
+  min_confidence: number;
+  min_route_probability: number;
+}
+
 /** The tenant's bot reply mode. `configured` is false until the owner first saves one; the mode then reads as off. */
 export interface ReplySettings {
   reply_mode: ReplyMode;
   configured: boolean;
+  /** auto_send only: the bot also sends grounded AI answers itself (owner opt-in). */
+  auto_send_answers: boolean;
+  ai_answers: AIAnswerReadiness;
   version: number;
   updated_at?: string;
 }
@@ -20,10 +41,11 @@ export const replyMode = {
     return res.data.data;
   },
   /** expected_version is the version last read; a stale version is rejected with 409. */
-  async update(tenant: string, mode: ReplyMode, expectedVersion: number): Promise<ReplySettings> {
+  async update(tenant: string, mode: ReplyMode, expectedVersion: number, autoSendAnswers?: boolean): Promise<ReplySettings> {
     const res = await sdk.client.put<{ data: ReplySettings }>(base(tenant), {
       reply_mode: mode,
       expected_version: expectedVersion,
+      ...(autoSendAnswers === undefined ? {} : { auto_send_answers: autoSendAnswers }),
     });
     return res.data.data;
   },

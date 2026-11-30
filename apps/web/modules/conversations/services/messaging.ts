@@ -84,7 +84,7 @@ export interface ReplyProposal {
   control_generation: number;
   stale: boolean;
   requested_by?: string;
-  /** Knowledge sources of an AI-written answer (route answer, source ai), which always waits for staff review. */
+  /** Knowledge sources of an AI-written answer (route answer, source ai), which waits for staff review unless AI answer auto-send sent it. */
   citations?: ProposalCitation[];
   created_at: string;
 }

@@ -14,7 +14,7 @@ const (
 	// ReplyModeSuggest: the bot only proposes; nothing reaches the customer until a sale sends it.
 	ReplyModeSuggest = "suggest"
 	// ReplyModeAutoSend: the bot sends script answers and clarifying questions itself while the turn is BOT_ACTIVE.
-	// AI-written answers still wait for staff review.
+	// AI-written answers wait for staff review unless the owner opted in to AutoSendAnswers (see AutoAnswerPolicy).
 	ReplyModeAutoSend = "auto_send"
 
 	// HandoffReasonBotOff is the handoff reason when a customer writes on a bot-handled turn while the bot is off.
@@ -32,8 +32,10 @@ const (
 type ReplySettings struct {
 	TenantID, Mode, UpdatedBy string
 	Configured                bool
-	Version                   int64
-	UpdatedAt                 time.Time
+	// AutoSendAnswers is the owner's opt-in to automatic sending of fully grounded AI answers (auto_send mode only).
+	AutoSendAnswers bool
+	Version         int64
+	UpdatedAt       time.Time
 }
 
 // BotOn reports whether the bot may handle turns (suggest or auto_send).
@@ -48,6 +50,50 @@ func ValidReplyMode(mode string) bool {
 type ReplySettingsUpdate struct {
 	Mode            string
 	ExpectedVersion int64
+	// AutoSendAnswers changes the AI answer opt-in; nil keeps it (it is always cleared outside auto_send).
+	AutoSendAnswers *bool
+}
+
+// Auto-send policy for AI-written answers (owner decision 2026-11-30, replacing D2 for opted-in tenants). The values
+// are PROPOSAL defaults chosen before any live measurement; tune them from the answer eval and suggest-mode data.
+const (
+	// AutoAnswerWindow is the period of staff-reviewed AI answers the readiness bar looks at.
+	AutoAnswerWindow = 30 * 24 * time.Hour
+	// AutoAnswerMinReviewed is how many AI answers staff must have reviewed (sent or discarded) in the window.
+	AutoAnswerMinReviewed = 30
+	// AutoAnswerMinAcceptRate is the share of reviewed AI answers staff sent unedited.
+	AutoAnswerMinAcceptRate = 0.85
+	// AutoAnswerMinConfidence is the answer model's own confidence an auto-sent answer needs.
+	AutoAnswerMinConfidence = 0.85
+	// AutoAnswerMinRouteProbability is the Jev routing probability an auto-sent answer needs.
+	AutoAnswerMinRouteProbability = 0.8
+	// AutoAnswerDailyLimit caps AI answers the bot sends by itself per tenant in any 24 hours; more wait for staff.
+	AutoAnswerDailyLimit = 100
+)
+
+// AIAnswerStats counts a tenant's decided AI answers: Reviewed (sent or discarded by staff since the window start),
+// Accepted (sent unedited) and AutoSent (sent by the bot in the last 24 hours).
+type AIAnswerStats struct {
+	Reviewed, Accepted, AutoSent int64
+}
+
+// AcceptRate is Accepted/Reviewed (0 without reviews).
+func (s AIAnswerStats) AcceptRate() float64 {
+	if s.Reviewed == 0 {
+		return 0
+	}
+	return float64(s.Accepted) / float64(s.Reviewed)
+}
+
+// Ready reports whether staff review results meet the bar for enabling automatic AI answers.
+func (s AIAnswerStats) Ready() bool {
+	return s.Reviewed >= AutoAnswerMinReviewed && s.AcceptRate() >= AutoAnswerMinAcceptRate
+}
+
+// ReplySettingsView is the settings with the AI answer readiness the owner sees before opting in.
+type ReplySettingsView struct {
+	ReplySettings
+	Stats AIAnswerStats
 }
 
 // Proposal statuses. routing is a durable router job; pending is a proposal waiting for a sale. The rest are terminal.
@@ -81,6 +127,8 @@ type ReplyProposal struct {
 	Status, Route, Source, ScriptVersionID, AIRunID  string
 	Text, Reason, RequestedBy, DecidedBy             string
 	SentMessageID                                    string
+	// Edited reports, for a proposal staff sent, whether they changed the text (nil when not recorded).
+	Edited *bool
 	// CitedSourceIDs are the knowledge sources of an AI answer (empty for scripts and handoffs).
 	CitedSourceIDs       []string
 	Attempts             int
@@ -129,8 +177,12 @@ type ReplyCandidate struct {
 	Reason string
 	// CitedSourceIDs are the validated knowledge sources an AI answer relies on, shown to staff with the proposal.
 	CitedSourceIDs []string
-	// RequiresReview marks model-authored text that must wait for staff (never auto-sent).
+	// RequiresReview marks model-authored text that must wait for staff unless the AI answer policy allows it.
 	RequiresReview bool
+	// Router metadata and the answer model's confidence, used only by the AI answer auto-send gate.
+	Router, RouterFallbackReason string
+	RouteProbability, Confidence float64
+	Simulated                    bool
 }
 
 // AI run contract (transport-neutral mirror of the internal gRPC run).
@@ -177,6 +229,10 @@ type AIRun struct {
 	// Router metadata for review and diagnostics only (jev, deterministic, provider).
 	Router, RouterModel, RouterFallbackReason string
 	RouteProbability                          float64
+	// Confidence is the candidate's confidence (the answer model's own for a knowledge answer).
+	Confidence float64
+	// Simulated marks an offline (fake provider) run; it is never sent automatically as an AI answer.
+	Simulated bool
 }
 
 // ErrAIUnavailable means no AI service is configured; the router then hands the conversation to staff.

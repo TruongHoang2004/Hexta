@@ -114,6 +114,94 @@ def test_numbers_in_the_question_and_tenant_hotline_are_allowed():
     assert result.route == "generate" and result.text == text
 
 
+TEE = {"id": "product:tee", "title": "Áo Thun Basic", "text": "Áo Thun Basic cotton.",
+       "attributes": {"price": "159.000đ", "stock": "0"}}
+SHIP = {"id": "document:ship", "title": "Chính sách giao hàng", "text": "Đơn từ 500.000đ được miễn phí giao hàng.",
+        "attributes": {}}
+
+
+VARIANTS = {"id": "product:variants", "title": "Áo Polo Dry-Fit", "text": "Phân loại: M, L",
+            "attributes": {"sku": "P-M", "price": "299.000", "stock": "15", "sku_2": "P-L", "price_2": "349.000",
+                           "stock_2": "0"}}
+NOSTOCK = {"id": "product:nostock", "title": "Áo Thun Basic", "text": "Áo Thun Basic.", "attributes": {"price": "159.000"}}
+PRICES = {"id": "document:prices", "title": "Bảng giá", "text": "Áo Polo Dry-Fit: 299.000đ. Áo Thun Basic: 159.000đ.",
+          "attributes": {}}
+FLAT = {"id": "document:flat", "title": "Phí ship", "text": "Phí ship toàn quốc 30.000đ.", "attributes": {}}
+POLO_SHORT = {"id": "product:polo2", "title": "Áo Polo", "text": "Áo Polo cơ bản.", "attributes": {"price": "199.000đ"}}
+
+
+TEE_FULL = {"id": "product:teefull", "title": "Áo Thun Basic", "text": "Danh mục: Áo phông\nPhân loại: M (SKU AT-M)",
+            "attributes": {"sku": "AT-M", "price": "159.000", "stock": "0"}}
+FAQ = {"id": "document:faq", "title": "Câu hỏi thường gặp", "text": "Shop luôn có sẵn hàng mẫu mới.", "attributes": {}}
+OLD_PRICE = {"id": "product:sale", "title": "Áo Khoác Gió", "text": "Giá cũ 350.000đ, nay giảm.",
+             "attributes": {"sku": "K-1", "price": "299.000", "stock": "4"}}
+
+
+@pytest.mark.parametrize("text,cited,retrieved,reason", [
+    # One cited product, named, with its own price and stock; a cited document gives context only.
+    ("Dạ áo Polo Dry-Fit giá 299.000đ, shop còn 15 cái ạ.", ["product:polo"], [PRODUCT, SHIP], "knowledge_answer"),
+    ("Dạ áo Polo Dry-Fit giá 299.000đ, freeship theo chính sách ạ.", ["product:polo", "document:ship"],
+     [PRODUCT, SHIP], "knowledge_answer"),
+    # A document with a single number may be quoted when no product was retrieved.
+    ("Dạ phí ship toàn quốc 30.000đ ạ.", ["document:flat"], [FLAT, SHIP], "knowledge_answer"),
+    # A product answer may not borrow a number from a cited document or from its description.
+    ("Dạ áo Polo Dry-Fit giá 299.000đ; đơn từ 500.000đ được freeship ạ.", ["product:polo", "document:ship"],
+     [PRODUCT, SHIP], "knowledge_answer_review"),
+    ("Dạ áo khoác gió giá 350.000đ ạ.", ["product:sale"], [OLD_PRICE], "knowledge_answer_review"),
+    # Several cited products: a number could be borrowed from another product, whatever the wording.
+    ("Dạ áo Polo Dry-Fit giá 299.000đ và áo thun basic giá 159.000đ ạ.", ["product:polo", "product:tee"],
+     [PRODUCT, TEE], "knowledge_answer_review"),
+    ("Dạ áo thun basic có sẵn, còn 159.000đ là giá của áo Polo Dry-Fit ạ.", ["product:tee", "product:polo"],
+     [PRODUCT, TEE], "knowledge_answer_review"),
+    # One cited product whose numbers describe another retrieved product, or an answer that never names it.
+    ("Dạ áo thun basic giá 299.000đ, shop còn 15 cái ạ.", ["product:polo"], [PRODUCT, TEE], "knowledge_answer_review"),
+    ("Dạ áo Polo Dry-Fit giá 199.000đ ạ.", ["product:polo2"], [POLO_SHORT, PRODUCT], "knowledge_answer_review"),
+    ("Dạ áo Polo Dry-Fit giá 299.000đ, áo thun cũng giá 299.000đ và còn hàng ạ.", ["product:polo"], [PRODUCT, TEE],
+     "knowledge_answer_review"),
+    # Another retrieved product named by its category or SKU.
+    ("Dạ áo Polo Dry-Fit giá 299.000đ, áo phông cũng giá 299.000đ ạ.", ["product:polo"], [PRODUCT, TEE_FULL],
+     "knowledge_answer_review"),
+    ("Dạ áo Polo Dry-Fit giá 299.000đ, mã AT-M cũng vậy ạ.", ["product:polo"], [PRODUCT, TEE_FULL],
+     "knowledge_answer_review"),
+    # Words shared with the other product's title ("áo") do not hold a correct answer.
+    ("Dạ áo Polo Dry-Fit giá 299.000đ, shop còn 15 cái ạ.", ["product:polo"], [PRODUCT, TEE], "knowledge_answer"),
+    ("Dạ mẫu này giá 299.000đ ạ.", ["product:polo"], [PRODUCT], "knowledge_answer_review"),
+    # A product was retrieved but only a document is cited: the stock rule cannot be dodged.
+    ("Dạ áo thun basic bên shop còn hàng ạ.", ["document:faq"], [TEE, FAQ], "knowledge_answer_review"),
+    # Out of stock, unknown stock and variants.
+    ("Dạ áo thun basic giá 159.000đ, còn hàng ạ.", ["product:tee"], [TEE], "knowledge_answer_review"),
+    ("Dạ áo thun basic giá 159.000đ, còn hàng ạ.", ["product:nostock"], [NOSTOCK], "knowledge_answer_review"),
+    ("Dạ áo Polo Dry-Fit size L giá 349.000đ, còn hàng ạ.", ["product:variants"], [VARIANTS], "knowledge_answer_review"),
+    ("Dạ áo Polo Dry-Fit size L giá 299.000đ ạ.", ["product:variants"], [VARIANTS], "knowledge_answer_review"),
+    ("Áo thun basic size M hết\n159.000đ áo Polo Dry-Fit ạ", ["product:polo", "product:tee"], [PRODUCT, TEE],
+     "knowledge_answer_review"),
+    # A price list document (several numbers), alone or next to a product.
+    ("Dạ áo Polo Dry-Fit giá 159.000đ ạ.", ["document:prices"], [PRICES], "knowledge_answer_review"),
+    ("Dạ áo Polo Dry-Fit giá 159.000đ ạ.", ["product:polo", "document:prices"], [PRODUCT, PRICES],
+     "knowledge_answer_review"),
+])
+def test_auto_send_attribution(text, cited, retrieved, reason):
+    result, _ = run(AnswerProvider(good(text=text, cited_source_ids=cited)), knowledge=MemoryKnowledge(retrieved))
+    assert result.route == "generate" and result.requires_review and result.reason == reason
+
+
+def test_numbers_only_from_the_message_and_masked_contacts_are_review_only():
+    # Grounded for review, but a number that only the customer wrote is never auto-sent.
+    result, _ = run(AnswerProvider(good(text="Dạ size 42 áo Polo giá 299.000đ ạ.")), request(message="size 42 giá bao nhiêu"))
+    assert result.route == "generate" and result.reason == "knowledge_answer_review"
+    # A contact not in the knowledge is masked, and masked text is never auto-sent.
+    result, _ = run(AnswerProvider(good(text="Dạ áo Polo giá 299.000đ, liên hệ a.b@gmail.com ạ.")))
+    assert result.route == "generate" and "a.b@gmail.com" not in result.text and result.reason == "knowledge_answer_review"
+    # Decomposed (NFD) text that masks nothing is not mistaken for a masked answer.
+    import unicodedata
+    nfd = unicodedata.normalize("NFD", "Dạ áo Polo Dry-Fit giá 299.000đ ạ.")
+    result, _ = run(AnswerProvider(good(text=nfd)))
+    assert result.reason == "knowledge_answer"
+    # The tenant hotline from the knowledge is kept and does not block auto-send.
+    result, _ = run(AnswerProvider(good(text="Dạ áo Polo Dry-Fit giá 299.000đ, hotline 0912 345 678 ạ.")))
+    assert result.reason == "knowledge_answer"
+
+
 def test_clarify_from_model_requires_review():
     result, _ = run(AnswerProvider(good(kind="clarify", text="Bạn muốn hỏi size nào ạ?", cited_source_ids=[])))
     assert result.route == "clarify" and result.candidate_kind == "clarify" and result.requires_review

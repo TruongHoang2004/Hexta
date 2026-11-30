@@ -24,6 +24,9 @@ type ReplySettingsStore interface {
 	ReplySettings(context.Context, string, bool) (types.ReplySettings, *apperrors.Error)
 	// SaveReplySettings inserts the first row (create) or updates the row whose version is value.Version-1.
 	SaveReplySettings(context.Context, types.ReplySettings, bool) *apperrors.Error
+	// AIAnswerStats counts the tenant's staff-reviewed AI answers since the first time and bot-sent ones since the
+	// second.
+	AIAnswerStats(context.Context, string, time.Time, time.Time) (types.AIAnswerStats, *apperrors.Error)
 	Audit(context.Context, string, string, string, string, string, any) *apperrors.Error
 }
 
@@ -73,7 +76,7 @@ func (r *MessagingRepository) SaveReplySettings(ctx context.Context, value types
 		return nil
 	}
 	result := r.db.WithContext(ctx).Model(&replymodel.Settings{}).Where("tenant_id = ? AND version = ?", value.TenantID, value.Version-1).
-		Select("reply_mode", "version", "updated_by", "updated_at").Updates(&row)
+		Select("reply_mode", "auto_send_answers", "version", "updated_by", "updated_at").Updates(&row)
 	if result.Error != nil {
 		return salesDBError(ctx, result.Error)
 	}
@@ -116,7 +119,7 @@ func (r *MessagingRepository) Proposal(ctx context.Context, tenant, id string, l
 func (r *MessagingRepository) SaveProposal(ctx context.Context, value types.ReplyProposal) *apperrors.Error {
 	row := replymap.ProposalRow(value)
 	result := r.db.WithContext(ctx).Model(&replymodel.Proposal{}).Where("tenant_id = ? AND id = ? AND version = ?", value.TenantID, value.ID, value.Version-1).
-		Select("status", "route", "source", "script_version_id", "ai_run_id", "text", "reason", "decided_by", "sent_message_id", "cited_source_ids", "attempts", "available_at", "version", "updated_at").
+		Select("status", "route", "source", "script_version_id", "ai_run_id", "text", "reason", "decided_by", "sent_message_id", "edited", "cited_source_ids", "attempts", "available_at", "version", "updated_at").
 		Updates(&row)
 	if result.Error != nil {
 		return salesDBError(ctx, result.Error)
@@ -228,6 +231,32 @@ func (r *MessagingRepository) ScriptVersionActive(ctx context.Context, tenant, v
 		return false, salesDBError(ctx, err)
 	}
 	return len(ids) == 1, nil
+}
+
+// AIAnswerStats counts decided AI answers (source ai, route answer): staff-reviewed ones (sent with a recorded edit
+// flag, or discarded by a person) decided since reviewedSince, and bot-sent ones decided since autoSince. A
+// discarded stale proposal still counts as a rejection; sends from before the edit flag existed are not counted. The
+// source/route/status values are literals so the partial index idx_messaging_reply_proposals_ai_answers also applies
+// to generic prepared plans.
+func (r *MessagingRepository) AIAnswerStats(ctx context.Context, tenant string, reviewedSince, autoSince time.Time) (types.AIAnswerStats, *apperrors.Error) {
+	var row struct{ Reviewed, Accepted, AutoSent int64 }
+	if err := r.db.WithContext(ctx).Raw(`SELECT
+  count(*) FILTER (WHERE updated_at >= ? AND ((status = 'sent' AND edited IS NOT NULL) OR status = 'discarded')) AS reviewed,
+  count(*) FILTER (WHERE updated_at >= ? AND status = 'sent' AND edited = false) AS accepted,
+  count(*) FILTER (WHERE updated_at >= ? AND status = 'auto_sent') AS auto_sent
+FROM messaging_reply_proposals
+WHERE tenant_id = ? AND source = 'ai' AND route = 'answer' AND status IN ('sent', 'auto_sent', 'discarded') AND updated_at >= ?`,
+		reviewedSince, reviewedSince, autoSince, tenant, minTime(reviewedSince, autoSince)).Scan(&row).Error; err != nil {
+		return types.AIAnswerStats{}, salesDBError(ctx, err)
+	}
+	return types.AIAnswerStats{Reviewed: row.Reviewed, Accepted: row.Accepted, AutoSent: row.AutoSent}, nil
+}
+
+func minTime(a, b time.Time) time.Time {
+	if a.Before(b) {
+		return a
+	}
+	return b
 }
 
 func (r *MessagingRepository) RoutingDue(ctx context.Context, now time.Time, limit int) ([]types.ProposalRef, *apperrors.Error) {

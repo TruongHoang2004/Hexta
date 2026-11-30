@@ -13,6 +13,7 @@ export function useReplyMode(tenantID: string) {
   const [error, setError] = useState("");
   const [conflict, setConflict] = useState(false);
   const [saved, setSaved] = useState<ReplyMode | null>(null);
+  const [savedAnswers, setSavedAnswers] = useState<boolean | null>(null);
   const [revision, setRevision] = useState(0);
 
   useEffect(() => {
@@ -41,6 +42,7 @@ export function useReplyMode(tenantID: string) {
     setSaving(true);
     setError("");
     setSaved(null);
+    setSavedAnswers(null);
     try {
       setSettings(await replyMode.update(tenantID, mode, settings.version));
       setSaved(mode);
@@ -54,8 +56,36 @@ export function useReplyMode(tenantID: string) {
     }
   }
 
+  /** Turns automatic AI answers on or off (auto_send only); a not-ready tenant is rejected with 409 by the API. */
+  async function saveAnswers(on: boolean): Promise<boolean> {
+    if (!settings || saving) return false;
+    setSaving(true);
+    setError("");
+    setSaved(null);
+    setSavedAnswers(null);
+    try {
+      setSettings(await replyMode.update(tenantID, settings.reply_mode, settings.version, on));
+      setSavedAnswers(on);
+      return true;
+    } catch (err) {
+      // A 409 is either a stale version or a readiness bar no longer met: show it and refresh the shown version and
+      // readiness so the owner sees the current state.
+      setError(errorText(err));
+      try {
+        setSettings(await replyMode.get(tenantID));
+      } catch {
+        // Keep the original error; the next load retries.
+      }
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return {
     settings,
+    savedAnswers,
+    saveAnswers,
     loading,
     saving,
     error,

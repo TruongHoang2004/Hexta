@@ -60,6 +60,78 @@ def redact(text: str) -> str:
     return re.sub(r"(?<!\w)\+?\d[\d ().-]{6,}\d(?!\w)", "[REDACTED_NUMBER]", text)
 
 
+# Reason of a knowledge answer that passed every grounding check but not the stricter auto-send checks: it stays a
+# candidate for staff review and Go never sends it automatically (Go auto-sends only reason knowledge_answer).
+REVIEW_ONLY_REASON = "knowledge_answer_review"
+
+
+def fold(text: str) -> str:
+    """Lowercase without Vietnamese diacritics and punctuation, for finding product names inside an answer."""
+    text = unicodedata.normalize("NFD", unicodedata.normalize("NFC", text).lower().replace("đ", "d"))
+    return " ".join(re.findall(r"\w+", "".join(c for c in text if unicodedata.category(c) != "Mn")))
+
+
+def mentions(text: str, title: str) -> bool:
+    folded, name = f" {fold(text)} ", fold(title)
+    return bool(name) and f" {name} " in folded
+
+
+def identity_words(record: dict) -> set[str]:
+    """Words that name a product: its title, category line ("Danh mục: ...") and SKUs."""
+    category = " ".join(line.split(":", 1)[1] for line in record["text"].splitlines() if line.startswith("Danh mục:"))
+    skus = " ".join(str(v) for k, v in record["attributes"].items() if re.fullmatch(r"sku(_\d+)?", k))
+    return set(fold(f"{record['title']} {category} {skus}").split())
+
+
+def attributed(text: str, cited: list[dict], retrieved: list[dict]) -> bool:
+    """Auto-send attribution, stricter than grounding and fail-closed: an answer is auto-send eligible only when no
+    number or availability claim in it can belong to another record. Citations and wording are model output, so:
+
+    - if any product was retrieved, exactly one product must be cited, and the answer must name it and no other
+      retrieved product (an answer could cite one product and describe another, or cite a document to dodge the
+      stock rule);
+    - that product has a single variant (no price_2/stock_2 attributes) and a known positive stock (an availability
+      claim carries no number to check), and every number is its own price or stock or a contact from the tenant
+      knowledge (a description or a cited document could hold another price);
+    - with no product retrieved, any number must be the only number across the cited records (a price list or policy
+      with several numbers could be swapped).
+
+    Anything else stays a staff proposal (knowledge_answer_review)."""
+    found = numbers(text)
+    contacts = {v for v in contact_values("\n".join(r["text"] for r in retrieved)) if v.isdigit()}
+    products = [r for r in retrieved if r["id"].startswith("product:")]
+    cited_products = [r for r in cited if r["id"].startswith("product:")]
+    if products or cited_products:
+        if len(cited_products) != 1:
+            return False
+        product = cited_products[0]
+        if not mentions(text, product["title"]):
+            return False
+        # Another retrieved product named even by a short name ("áo thun" for "Áo Thun Basic"): hold the answer if it
+        # uses any word of another product's title that the cited product's title lacks.
+        words, own_words = set(fold(text).split()), set(fold(product["title"]).split())
+        if any(r["id"] != product["id"] and (identity_words(r) - own_words) & words for r in products):
+            return False
+        if any(r["id"] != product["id"] and mentions(text, r["title"]) for r in products):
+            return False
+        attributes = product["attributes"]
+        if any(re.search(r"_\d+$", key) for key in attributes):
+            return False
+        try:
+            if int(str(attributes.get("stock", "")).strip()) <= 0:
+                return False
+        except ValueError:
+            return False
+        own = numbers(str(attributes.get("price", ""))) | numbers(str(attributes.get("stock", "")))
+        return found <= own | contacts
+    found -= contacts
+    if not found:
+        return True
+    available = set().union(*(numbers(f"{r['title']}\n{r['text']}\n{json.dumps(r['attributes'], ensure_ascii=False)}")
+                              for r in cited))
+    return len(available) == 1 and found <= available
+
+
 def numbers(text: str) -> set[str]:
     """Digit sequences with thousand/decimal separators removed ("1.250.000" -> "1250000")."""
     return {re.sub(r"\D", "", m) for m in re.findall(r"\d(?:[\d.,\s]*\d)?", text)} - {""}
@@ -331,8 +403,9 @@ def build_graph(provider: BaseAIProvider, *, router=None, knowledge=None, simula
                 # Every price, stock count or other number must come from the cited records.
                 output = handoff(state, "insufficient_information", "ungrounded_number")
             else:
-                output = result(state, "generate", "knowledge_answer", text, cited_source_ids=cited,
-                                confidence=answer.confidence)
+                strict = attributed(text, [known[i] for i in cited], items)
+                output = result(state, "generate", "knowledge_answer" if strict else REVIEW_ONLY_REASON, text,
+                                cited_source_ids=cited, confidence=answer.confidence)
         return {"result": output.model_copy(update={"usage": total}), "usage": total, "steps": steps}
 
     def ask_clarification(state):
@@ -357,7 +430,14 @@ def build_graph(provider: BaseAIProvider, *, router=None, knowledge=None, simula
         elif text and output.requires_review:
             # Model text keeps tenant numbers (prices, hotline) but never contacts absent from the knowledge.
             allowed = contact_values("\n".join(i["text"] for i in state.get("knowledge") or []))
-            output = output.model_copy(update={"text": redact_pii(sanitize(text), addresses=False, keep=allowed)})
+            clean = unicodedata.normalize("NFC", sanitize(text))
+            redacted = redact_pii(clean, addresses=False, keep=allowed)
+            update = {"text": redacted}
+            if redacted != clean and output.reason == "knowledge_answer":
+                # A contact the knowledge does not hold (injected or echoed from the customer) was masked: the
+                # placeholder text is never sent automatically.
+                update["reason"] = REVIEW_ONLY_REASON
+            output = output.model_copy(update=update)
         elif text:
             text = redact(sanitize(text))
             if not text or len(text) > 4000:

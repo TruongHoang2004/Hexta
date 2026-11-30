@@ -31,11 +31,11 @@ func Settings(row replymodel.Settings) (types.ReplySettings, error) {
 	if !types.ValidReplyMode(row.ReplyMode) {
 		return types.ReplySettings{}, ErrStoredMode
 	}
-	return types.ReplySettings{TenantID: row.TenantID, Mode: row.ReplyMode, Configured: true, Version: row.Version, UpdatedBy: row.UpdatedBy, UpdatedAt: row.UpdatedAt}, nil
+	return types.ReplySettings{TenantID: row.TenantID, Mode: row.ReplyMode, Configured: true, AutoSendAnswers: row.AutoSendAnswers, Version: row.Version, UpdatedBy: row.UpdatedBy, UpdatedAt: row.UpdatedAt}, nil
 }
 
 func SettingsRow(value types.ReplySettings) replymodel.Settings {
-	return replymodel.Settings{TenantID: value.TenantID, ReplyMode: value.Mode, Version: value.Version, UpdatedBy: value.UpdatedBy, UpdatedAt: value.UpdatedAt}
+	return replymodel.Settings{TenantID: value.TenantID, ReplyMode: value.Mode, AutoSendAnswers: value.AutoSendAnswers, Version: value.Version, UpdatedBy: value.UpdatedBy, UpdatedAt: value.UpdatedAt}
 }
 
 // citations decodes the stored cited source list. Citations only label a proposal for review (they grant
@@ -65,7 +65,7 @@ func Proposal(row replymodel.Proposal) types.ReplyProposal {
 		ControlGeneration: row.ControlGeneration, ContextRevision: row.ContextRevision, Status: row.Status,
 		Route: text(row.Route), Source: text(row.Source), ScriptVersionID: text(row.ScriptVersionID), AIRunID: text(row.AIRunID),
 		Text: text(row.Text), Reason: text(row.Reason), RequestedBy: text(row.RequestedBy), DecidedBy: text(row.DecidedBy),
-		SentMessageID: text(row.SentMessageID), CitedSourceIDs: citations(row.CitedSourceIDs), Attempts: row.Attempts, AvailableAt: row.AvailableAt, Version: row.Version,
+		SentMessageID: text(row.SentMessageID), Edited: row.Edited, CitedSourceIDs: citations(row.CitedSourceIDs), Attempts: row.Attempts, AvailableAt: row.AvailableAt, Version: row.Version,
 		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 	}
 }
@@ -76,7 +76,7 @@ func ProposalRow(value types.ReplyProposal) replymodel.Proposal {
 		ControlGeneration: value.ControlGeneration, ContextRevision: value.ContextRevision, Status: value.Status,
 		Route: optional(value.Route), Source: optional(value.Source), ScriptVersionID: optional(value.ScriptVersionID), AIRunID: optional(value.AIRunID),
 		Text: optional(value.Text), Reason: optional(value.Reason), RequestedBy: optional(value.RequestedBy), DecidedBy: optional(value.DecidedBy),
-		SentMessageID: optional(value.SentMessageID), CitedSourceIDs: citationsColumn(value.CitedSourceIDs), Attempts: value.Attempts, AvailableAt: value.AvailableAt, Version: value.Version,
+		SentMessageID: optional(value.SentMessageID), Edited: value.Edited, CitedSourceIDs: citationsColumn(value.CitedSourceIDs), Attempts: value.Attempts, AvailableAt: value.AvailableAt, Version: value.Version,
 		CreatedAt: value.CreatedAt, UpdatedAt: value.UpdatedAt,
 	}
 }

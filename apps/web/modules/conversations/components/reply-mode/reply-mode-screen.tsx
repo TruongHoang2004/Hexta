@@ -7,6 +7,7 @@ import { useWorkspace } from "@/components/layout/workspace-context";
 import { useT } from "@/lib/i18n/provider";
 import { useReplyMode } from "../../hooks/use-reply-mode";
 import type { ReplyMode } from "../../services/reply-mode";
+import { AutoAnswerCard } from "./auto-answer-card";
 import { ReplyModeFlow } from "./reply-mode-flow";
 import { ReplyModeOption } from "./reply-mode-option";
 
@@ -35,7 +36,14 @@ export function ReplyModeScreen() {
       {state.conflict ? (
         <ConflictBanner message={t("replyMode.conflict")} actionLabel={t("replyMode.reload")} onReload={state.reload} />
       ) : (
-        <Notice error={state.error} success={state.saved ? t("replyMode.saved", { mode: t(`replyMode.modes.${state.saved}.name`) }) : ""} />
+        <Notice error={state.error} success={
+            state.saved
+              ? t("replyMode.saved", { mode: t(`replyMode.modes.${state.saved}.name`) })
+              : state.savedAnswers === null
+                ? ""
+                : t(state.savedAnswers ? "replyMode.answers.savedOn" : "replyMode.answers.savedOff")
+          }
+        />
       )}
       {!isOwner && <p className="text-sm text-muted">{t("replyMode.ownerOnly")}</p>}
       {state.loading && !settings ? (
@@ -63,6 +71,9 @@ export function ReplyModeScreen() {
             </ToggleGroup>
           </div>
         )
+      )}
+      {settings?.reply_mode === "auto_send" && (
+        <AutoAnswerCard settings={settings} isOwner={isOwner} saving={state.saving} onSave={state.saveAnswers} />
       )}
       <ReplyModeFlow />
       <ConfirmDialog

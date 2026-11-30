@@ -103,6 +103,42 @@ Owner decisions for MVP 5 bot replies (PRD `docs/specs/prd/mvp-5-bot-replies.md`
 
 IMPLEMENTED (unmerged, branch `integrate/mvp5-6`): migration `20261126800000_reply_mode_off_and_review_pending` (`off` mode, `bot_off` reason, `messaging_turns.review_pending` with a CHECK that it is only set on open BOT_ACTIVE turns, projected to `messaging_conversation_views.review_pending` through `messaging.conversation.changed`). See the EPIC-004 reply-mode session.
 
+## Automatic AI answers — owner 2026-11-30
+
+DECIDED: the owner chose "opt-in + gates + review data" to replace D2 for tenants that opt in. D2 stays the default: without the opt-in, AI-written answers wait for staff in every mode.
+
+- **Opt-in.** The tenant owner turns on `auto_send_answers`. This works only in `auto_send` mode and only while staff review of AI answers meets the readiness bar. Any other mode clears the opt-in.
+- **Readiness bar.** Over the last 30 days, staff must have reviewed (sent or discarded) at least 30 AI answers and sent at least 85% of them unedited. Edits are recorded per proposal (`messaging_reply_proposals.edited`). The router rechecks the bar before every automatic AI answer.
+- **Per-answer gate (Go).** All of these must hold:
+  - the run is real (not simulated);
+  - the reason is `knowledge_answer`;
+  - at least one valid citation;
+  - Jev did the routing itself (no fallback router);
+  - Jev route probability ≥ 0.8;
+  - answer confidence ≥ 0.85;
+  - fewer than 100 AI answers auto-sent by the tenant in the last 24 hours (a soft cap).
+- **Per-answer gate (Python).** `knowledge_answer` is given only to answers that pass the existing grounding checks plus a stricter, fail-closed attribution check:
+  - no number may come only from the customer's message;
+  - if any product was retrieved or cited: exactly one product is cited, and the answer names it and uses no title, category or SKU word of another retrieved product that the cited title lacks (citations are model output, so a model could cite one product while describing another, or cite a document to dodge the stock rule);
+  - that product has a single variant and a known stock above zero, and every number in the answer is its own price or stock, or a contact taken from the tenant knowledge (descriptions and documents are not number sources);
+  - with no product retrieved: any number must be the only number across the cited records, so prices in a price list cannot be swapped;
+  - no contact was masked.
+
+  Wording cannot reliably bind a number to a name, so these rules ignore wording and fail closed.
+
+  Other grounded answers get `knowledge_answer_review` and stay staff proposals.
+
+PROPOSAL (to tune from live data): every threshold above (constants `types.AutoAnswer*`, Python `AI_ANSWER_MIN_CONFIDENCE`). The offline answer eval (`services/ai/hexta_ai/knowledge/evaluate.py`) shows the residual risks the gates cannot catch:
+- wrong routing: answering a question that should go to staff or get a clarifying question;
+- wrong claims without digits: prices written in words, policy yes/no, sizes and colours (availability is covered by the stock rule);
+- products that retrieval did not return: the gate only knows retrieved titles, so it cannot catch a product the model invents or one the customer names that retrieval missed;
+- a retrieved product mentioned without any of its title, category or SKU words, such as a synonym or "mẫu còn lại" ("the other one");
+- synced stock that is out of date at the moment of sending, and Unicode look-alike letters hiding a product name.
+
+Only Jev's routing accuracy and live answer quality, measured live, bound these risks.
+
+OPEN (owner): what measures the quality of answers that were auto-sent. Readiness counts only staff-reviewed answers, so after opt-in the bar is fed by held answers. It can lapse when too few are reviewed in 30 days, and auto-sending then pauses: fail-safe, but it can switch on and off. Options: route a sample of eligible answers to staff review, or measure the eligible population. Discards made before the edit flag existed count as rejections, so the accept rate reads low for up to 30 days after deploy.
+
 ## Conversation sessions — owner 2026-11-26
 
 DECIDED (owner-approved scope):
