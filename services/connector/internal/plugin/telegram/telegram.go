@@ -60,7 +60,10 @@ func (TelegramPlugin) Parse(body []byte, received time.Time) ([]plugin.Item, err
 		MessageID int64 `json:"message_id"`
 		Date      int64 `json:"date"`
 		From      *struct {
-			ID int64 `json:"id"`
+			ID        int64  `json:"id"`
+			FirstName string `json:"first_name"`
+			LastName  string `json:"last_name"`
+			Username  string `json:"username"`
 		} `json:"from"`
 		Chat struct {
 			ID   int64  `json:"id"`
@@ -83,6 +86,9 @@ func (TelegramPlugin) Parse(body []byte, received time.Time) ([]plugin.Item, err
 		sender = strconv.FormatInt(m.From.ID, 10)
 	}
 	e := messaging.MessageReceived{Platform: "telegram", Sender: sender, ConversationKey: chat, Direction: messaging.DirectionInbound, SourceAt: time.Unix(m.Date, 0).UTC(), Meta: events.Meta{OccurredAt: received}, Acquisition: "webhook", Purpose: "live"}
+	if m.From != nil {
+		e.SenderName = senderName(m.From.FirstName, m.From.LastName, m.From.Username)
+	}
 	item := plugin.Item{}
 	if m.MessageID > 0 {
 		e.MessageID = strconv.FormatInt(m.MessageID, 10)
@@ -113,6 +119,17 @@ func (TelegramPlugin) Parse(body []byte, received time.Time) ([]plugin.Item, err
 	}
 	item.Event = e
 	return []plugin.Item{item}, nil
+}
+
+// senderName is the sender's "first last" name, falling back to @username; empty when Telegram sent neither.
+func senderName(first, last, username string) string {
+	if name := messaging.SanitizeSenderName(first + " " + last); name != "" {
+		return name
+	}
+	if username = messaging.SanitizeSenderName(username); username != "" {
+		return messaging.SanitizeSenderName("@" + username)
+	}
+	return ""
 }
 
 var _ plugin.Plugin = TelegramPlugin{}

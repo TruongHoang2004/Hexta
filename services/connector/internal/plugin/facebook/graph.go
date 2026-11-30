@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/delivery"
+	"github.com/TruongHoang2004/Hexta/packages/shared/events/messaging"
 	"io"
 	"net/http"
 	"net/url"
@@ -76,7 +77,9 @@ func (g *Graph) do(req *http.Request, out any) error {
 			} `json:"error"`
 		}
 		_ = json.Unmarshal(data, &body)
-		return Classify(res.StatusCode, body.Error.Code, body.Error.Subcode)
+		pe := Classify(res.StatusCode, body.Error.Code, body.Error.Subcode)
+		pe.Status = res.StatusCode
+		return pe
 	}
 	if out != nil && json.Unmarshal(data, out) != nil {
 		return &plugin.ProviderError{Category: delivery.ErrorTransport, Code: "decode", Unknown: true}
@@ -168,5 +171,29 @@ func (g *Graph) SendText(ctx context.Context, pageID, token, recipient, text str
 	return out.MessageID, nil
 }
 
+// SenderName reads a Messenger user's display name with the Page token: GET /{PSID}?fields=first_name,last_name,name
+// (Messenger User Profile API). It prefers Graph's formatted name, which keeps the user's own name order (a
+// Vietnamese "Nguyễn Văn A" has first_name "A" and last_name "Nguyễn"), and falls back to "first last" only when
+// name is absent. The result is sanitized and may be empty. The caller bounds the call with its context; errors
+// never include the token or the name.
+func (g *Graph) SenderName(ctx context.Context, token, psid string) (string, error) {
+	if token == "" || psid == "" {
+		return "", errors.New("invalid profile request")
+	}
+	var out struct {
+		FirstName string `json:"first_name"`
+		LastName  string `json:"last_name"`
+		Name      string `json:"name"`
+	}
+	if err := g.get(ctx, url.PathEscape(psid)+"?fields=first_name,last_name,name", token, &out); err != nil {
+		return "", err
+	}
+	if name := messaging.SanitizeSenderName(out.Name); name != "" {
+		return name, nil
+	}
+	return messaging.SanitizeSenderName(out.FirstName + " " + out.LastName), nil
+}
+
 var _ plugin.Provisioner = (*Graph)(nil)
+var _ plugin.ProfileLookup = (*Graph)(nil)
 var _ plugin.TextSender = (*Graph)(nil)

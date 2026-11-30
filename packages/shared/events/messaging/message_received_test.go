@@ -76,12 +76,68 @@ func TestMessageReceivedValidate(t *testing.T) {
 		"unknown media":    func(e *MessageReceived) { e.Text, e.UnsupportedMedia = "", []string{"template"} },
 		"too much media":   func(e *MessageReceived) { e.Text, e.UnsupportedMedia = "", make([]string, MaxUnsupportedMedia+1) },
 		"invalid encoding": func(e *MessageReceived) { e.Text = "\xff" },
+		"name encoding":    func(e *MessageReceived) { e.SenderName = "An\xff" },
+		"name too long":    func(e *MessageReceived) { e.SenderName = strings.Repeat("ắ", MaxSenderNameRunes+1) },
+		"name control":     func(e *MessageReceived) { e.SenderName = "An\nB" },
+		"name format char": func(e *MessageReceived) { e.SenderName = "An‮B" },
+		"name padded":      func(e *MessageReceived) { e.SenderName = " An" },
+		"name on media":    func(e *MessageReceived) { e.Text, e.UnsupportedMedia, e.SenderName = "", []string{"image"}, "\x00" },
 	}
 	for name, mutate := range cases {
 		e := message()
 		mutate(&e)
 		if e.Validate() == nil {
 			t.Error(name)
+		}
+	}
+}
+
+func TestMessageReceivedSenderNameIsOptionalAndAdditive(t *testing.T) {
+	// An event written before the field existed carries no sender_name and stays valid.
+	legacy := message()
+	b, _ := json.Marshal(legacy)
+	if strings.Contains(string(b), "sender_name") {
+		t.Fatal("empty sender name must be omitted from the wire")
+	}
+	var got MessageReceived
+	if json.Unmarshal(b, &got) != nil || got.Validate() != nil || got.SenderName != "" {
+		t.Fatal("legacy event")
+	}
+	named := message()
+	named.SenderName = "Nguyễn Văn A"
+	b, _ = json.Marshal(named)
+	if json.Unmarshal(b, &got) != nil || got.Validate() != nil || got.SenderName != "Nguyễn Văn A" || got.Identity() != named.Identity() {
+		t.Fatal("named event round trip")
+	}
+}
+
+func TestSanitizeSenderName(t *testing.T) {
+	for in, want := range map[string]string{
+		"":                     "",
+		"   ":                  "",
+		"  Nguyễn   Văn\tA \n": "Nguyễn Văn A",
+		"An\x00\x1b[31mB":      "An[31mB",
+		"Bad\xffUTF":           "BadUTF",
+		"Zero​Width‮!":         "ZeroWidth!",
+	} {
+		if got := SanitizeSenderName(in); got != want {
+			t.Errorf("%q: got %q want %q", in, got, want)
+		}
+	}
+	long := SanitizeSenderName(strings.Repeat("ắ", 150))
+	if n := len([]rune(long)); n != MaxSenderNameRunes {
+		t.Fatal("not truncated", n)
+	}
+	// Truncation never leaves a trailing space.
+	spaced := SanitizeSenderName(strings.Repeat("a", MaxSenderNameRunes-1) + " bcd")
+	if strings.HasSuffix(spaced, " ") || len([]rune(spaced)) != MaxSenderNameRunes-1 {
+		t.Fatalf("trailing space %q", spaced)
+	}
+	for _, in := range []string{"  Nguyễn   Văn\tA \n", "An\x00B", strings.Repeat("ắ ", 120), "‮​"} {
+		e := message()
+		e.SenderName = SanitizeSenderName(in)
+		if e.Validate() != nil {
+			t.Errorf("sanitized %q invalid", in)
 		}
 	}
 }

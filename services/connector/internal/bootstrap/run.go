@@ -3,6 +3,7 @@ package bootstrap
 import (
 	"context"
 	"errors"
+	"expvar"
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/connection"
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/delivery"
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/messaging"
@@ -76,6 +77,11 @@ func Run(ctx context.Context) error {
 	graph := facebook.NewGraph(os.Getenv("META_GRAPH_URL"), os.Getenv("META_GRAPH_VERSION"), os.Getenv("META_APP_ID"), appSecret)
 	bots := telegram.NewBotAPI(os.Getenv("TELEGRAM_API_URL"))
 	channels := &service.ChannelService{Store: store, Provider: graph, Sealer: sealer, KeyVer: sealer.Version, AppID: os.Getenv("META_APP_ID"), Bots: bots, WebhookBase: webhookBase}
+	// Facebook customer names are looked up in the inbound relay below, never in the webhook transaction.
+	names := &service.SenderNames{Store: store, Sealer: sealer, Lookup: graph}
+	// Failure counts by sanitized category only (no PSID, name or token), in the process expvar registry. No
+	// listener serves /debug/vars today; the counters are for a future private metrics endpoint or a debugger.
+	expvar.Publish("connector_sender_name_failures", &names.Failures)
 	sender := &service.OutboundService{Store: store, Senders: map[string]plugin.TextSender{"facebook": graph, "telegram": bots}, Sealer: sealer}
 	h := &transport.Handler{Inbound: inbound, Plugin: p, AppID: os.Getenv("META_APP_ID"), Secret: appSecret, VerifyToken: string(verify), ManagementToken: string(management), Channels: channels, Telegram: tg}
 	addr := os.Getenv("CONNECTOR_LISTEN_ADDR")
@@ -109,7 +115,7 @@ func Run(ctx context.Context) error {
 						break
 					}
 					call, stop := context.WithTimeout(workerCtx, 10*time.Second)
-					err = service.Publish(call, pub, v.Payload)
+					err = service.Publish(call, pub, names, v.Payload)
 					stop()
 					if store.Finish(workerCtx, v, err == nil) != nil || err != nil {
 						break

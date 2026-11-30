@@ -4,9 +4,10 @@ import { StatusChip } from "@/components/primitives";
 import { useT } from "@/lib/i18n/provider";
 import { useAuthStore } from "@/store/useAuthStore";
 import type { Conversation } from "../../services/messaging";
-import { initialOf, turnState } from "../../utils";
+import { turnState } from "../../utils";
+import { CustomerAvatar } from "./customer-avatar";
 
-/** A row in the conversation list: name, channel, state, assignee and last activity. */
+/** A row in the conversation list: customer name with a channel badge, state, assignee and last activity. */
 export function ConversationListItem({
   row,
   active,
@@ -30,12 +31,7 @@ export function ConversationListItem({
         onClick={onSelect}
       >
         <span className="flex items-start gap-3">
-          <span
-            aria-hidden="true"
-            className="grid size-9 shrink-0 place-items-center rounded-full bg-primary/90 text-sm font-bold text-white"
-          >
-            {initialOf(row.thread.display_name)}
-          </span>
+          <CustomerAvatar name={row.thread.display_name} source={row.source} />
           <span className="flex min-w-0 flex-1 flex-col gap-1">
             <span className="flex items-center justify-between gap-2">
               <span className="truncate font-semibold">{row.thread.display_name}</span>
@@ -45,7 +41,6 @@ export function ConversationListItem({
               </span>
             </span>
             <span className="flex flex-wrap items-center gap-1.5">
-              <StatusChip>{t(`desk.sources.${row.source}`)}</StatusChip>
               <StatusChip tone={state.tone}>{state.label}</StatusChip>
               {row.turn?.needs_human && row.turn.lifecycle === "open" && (
                 <StatusChip tone="warning">{t("desk.needsHuman")}</StatusChip>

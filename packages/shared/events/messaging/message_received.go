@@ -3,7 +3,9 @@ package messaging
 
 import (
 	"errors"
+	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/TruongHoang2004/Hexta/packages/shared/events"
@@ -21,6 +23,8 @@ const (
 const (
 	MaxTextRunes        = 4000
 	MaxUnsupportedMedia = 10
+	// MaxSenderNameRunes bounds SenderName; it fits the API thread display_name column (varchar(120)).
+	MaxSenderNameRunes = 100
 )
 
 // MediaKinds are the attachment kinds a message may report. Media binaries and URLs are never fetched or stored.
@@ -48,6 +52,58 @@ type MessageReceived struct {
 	SourceAt         time.Time `json:"source_timestamp"`
 	Acquisition      string    `json:"acquisition"`
 	Purpose          string    `json:"purpose"`
+	// SenderName is the customer's provider display name (additive and optional, so older events stay valid).
+	// Producers pass it through SanitizeSenderName; it is absent when the provider gave none or a lookup failed.
+	// It is customer data: never log it.
+	SenderName string `json:"sender_name,omitempty"`
+}
+
+// SanitizeSenderName trims a provider display name, drops control, format and invalid UTF-8 characters, collapses
+// inner whitespace runs to one space and truncates to MaxSenderNameRunes. The result always passes Validate.
+func SanitizeSenderName(name string) string {
+	var b strings.Builder
+	runes, space := 0, false
+	for _, r := range strings.ToValidUTF8(name, "") {
+		if unicode.IsSpace(r) {
+			space = runes > 0
+			continue
+		}
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
+			continue
+		}
+		need := 1
+		if space {
+			need = 2
+		}
+		if runes+need > MaxSenderNameRunes {
+			break
+		}
+		if space {
+			b.WriteByte(' ')
+			runes++
+			space = false
+		}
+		b.WriteRune(r)
+		runes++
+	}
+	return b.String()
+}
+
+// validSenderName accepts an empty name or one SanitizeSenderName would leave unchanged in kind: valid UTF-8, at most
+// MaxSenderNameRunes, no surrounding whitespace and no control or format characters.
+func validSenderName(name string) bool {
+	if name == "" {
+		return true
+	}
+	if !utf8.ValidString(name) || utf8.RuneCountInString(name) > MaxSenderNameRunes || strings.TrimSpace(name) != name {
+		return false
+	}
+	for _, r := range name {
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
+			return false
+		}
+	}
+	return true
 }
 
 // Key orders messages per conversation of one connection.
@@ -78,6 +134,9 @@ func (e MessageReceived) Validate() error {
 	}
 	if e.Purpose != "live" && e.Purpose != "history" && e.Purpose != "reconciliation" {
 		return errors.New("invalid message purpose")
+	}
+	if !validSenderName(e.SenderName) {
+		return errors.New("invalid sender name")
 	}
 	if len(e.UnsupportedMedia) > 0 {
 		if e.Text != "" || len(e.UnsupportedMedia) > MaxUnsupportedMedia {
