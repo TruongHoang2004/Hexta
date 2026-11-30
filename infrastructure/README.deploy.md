@@ -660,6 +660,24 @@ Use this when another app's nginx already owns ports 80/443 (for example the ezt
 
 The deploy agent does not pass the overlay; until it does, update by hand (step 2 with the new tag). Upstreams in `Caddyfile.shared-edge` are container names (`hexta-prod-<service>-1`) because the shared network can hold other apps' `api`/`postgres`/`redis` aliases.
 
+### Shared data services (eztech)
+
+On a host whose Postgres, Redis and Kafka already run in a shared stack (`/opt/infra`, containers `shared-postgres`,
+`shared-redis`, `shared-kafka` on the external Docker network `hexta-data`, Postgres image
+`pgvector/pgvector:*-bookworm`), add [compose.prod.external-infra.yml](compose.prod.external-infra.yml): the bundled
+data services move behind a profile that is never enabled and the app services join `hexta-data`. The pgvector image
+switch in section 10a does not apply there. Once, and again after changing the database passwords in `.env`, run
+[shared-infra/provision-hexta.sh](shared-infra/provision-hexta.sh) to create the roles, databases, schemas and the
+`vector` extension. Every command then takes both overlays:
+
+```sh
+P="./scripts/prod.sh -f infrastructure/compose.prod.shared-edge.yml -f infrastructure/compose.prod.external-infra.yml"
+echo sha-<7 chars> > infrastructure/prod/state/deployed
+$P pull && $P up -d --wait --remove-orphans
+```
+
+Back up with `docker exec shared-postgres pg_dump -U postgres -Fc <db>` for `hexta` and `hexta_connector`.
+
 ## Known limits
 
 - One host, no high availability. Disk loss means restoring from an off-server backup.
