@@ -2,7 +2,7 @@
 # server) instead of the Postgres/Redis/Kafka bundled in compose.prod.yml. The bundled data services move behind a
 # profile that is never enabled, and every service that talks to them joins the external `hexta-data` network,
 # where the shared stack publishes the aliases postgres / redis / kafka. Combine with compose.prod.shared-edge.yml:
-#   ./scripts/prod.sh -f infrastructure/compose.prod.shared-edge.yml -f infrastructure/compose.prod.external-infra.yml up -d --wait
+#   HEXTA_COMPOSE_OVERLAYS="infrastructure/compose.prod.shared-edge.yml infrastructure/compose.prod.external-infra.yml" in prod/.env, then ./scripts/prod.sh up -d --wait
 # Requires the shared stack to be up and infrastructure/shared-infra/provision-hexta.sh to have run once.
 x-data: &data
   networks:

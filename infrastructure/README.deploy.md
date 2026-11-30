@@ -649,16 +649,16 @@ Never run `down -v` on the server: it deletes the database volume. Never print `
 Use this when another app's nginx already owns ports 80/443 (for example the eztech host, where a shared nginx serves other sites on the Docker network `infra-net`). Caddy then publishes no port, joins that network as `hexta-edge` and keeps Hexta's routing over plain HTTP; nginx terminates TLS. The overlay also lowers the Kafka heap for ~4 GB hosts.
 
 1. DNS on Cloudflare: `A app.hexta.org → <server IP>`, proxied. Set `DOMAIN=app.hexta.org` and `HEXTA_EDGE_NETWORK=infra-net` in `prod/.env`; `ACME_EMAIL` must still be non-empty but is unused.
-2. Start the stack with the overlay on every command (`prod.sh` takes extra `-f` files before the Compose command):
+2. Set `HEXTA_COMPOSE_OVERLAYS="infrastructure/compose.prod.shared-edge.yml"` in `prod/.env` (add the external-infra overlay too when the data services are shared, see below). `prod.sh`, and so the deploy agent, then applies the overlay to every command, so `prod.sh up …` can never start the stack without it:
    ```sh
    echo sha-<7 chars> > infrastructure/prod/state/deployed
-   ./scripts/prod.sh -f infrastructure/compose.prod.shared-edge.yml pull
-   ./scripts/prod.sh -f infrastructure/compose.prod.shared-edge.yml up -d --wait
+   ./scripts/prod.sh pull
+   ./scripts/prod.sh up -d --wait
    ```
 3. Origin certificate: Cloudflare → SSL/TLS → Origin Server → Create certificate (covers `hexta.org` and `*.hexta.org`, 15 years). Save the certificate and key on the server as `cert.pem`/`key.pem` (key mode 600) in the directory the proxy mounts at `/etc/letsencrypt/hexta-origin/`, then set SSL/TLS mode to **Full (strict)**. Cloudflare serves the public certificate, so certbot is not needed.
 4. Copy [prod/nginx-shared-edge.conf](prod/nginx-shared-edge.conf) into the proxy's `conf.d`, run `nginx -t`, and reload.
 
-The deploy agent does not pass the overlay; until it does, update by hand (step 2 with the new tag). Upstreams in `Caddyfile.shared-edge` are container names (`hexta-prod-<service>-1`) because the shared network can hold other apps' `api`/`postgres`/`redis` aliases.
+The deploy agent goes through `prod.sh`, so it uses the overlays too. Upstreams in `Caddyfile.shared-edge` are container names (`hexta-prod-<service>-1`) because the shared network can hold other apps' `api`/`postgres`/`redis` aliases.
 
 ### Shared data services (eztech)
 
@@ -668,13 +668,22 @@ On a host whose Postgres, Redis and Kafka already run in a shared stack (`/opt/i
 data services move behind a profile that is never enabled and the app services join `hexta-data`. The pgvector image
 switch in section 10a does not apply there. Once, and again after changing the database passwords in `.env`, run
 [shared-infra/provision-hexta.sh](shared-infra/provision-hexta.sh) to create the roles, databases, schemas and the
-`vector` extension. Every command then takes both overlays:
+`vector` extension. List both overlays in `prod/.env`:
 
 ```sh
-P="./scripts/prod.sh -f infrastructure/compose.prod.shared-edge.yml -f infrastructure/compose.prod.external-infra.yml"
-echo sha-<7 chars> > infrastructure/prod/state/deployed
-$P pull && $P up -d --wait --remove-orphans
+HEXTA_COMPOSE_OVERLAYS="infrastructure/compose.prod.shared-edge.yml infrastructure/compose.prod.external-infra.yml"
 ```
+
+Then plain `prod.sh` commands work; to deploy a tag by hand:
+
+```sh
+echo sha-<7 chars> > infrastructure/prod/state/deployed
+./scripts/prod.sh pull && ./scripts/prod.sh up -d --wait --remove-orphans
+```
+
+Without the external-infra overlay, `up` starts the bundled Postgres, Redis and Kafka next to the shared ones, under
+the same `postgres`/`redis`/`kafka` aliases. The deploy agent's pre-deploy backup only covers the bundled Postgres,
+so with shared data services it backs up nothing: back up the shared databases yourself before a release.
 
 Back up with `docker exec shared-postgres pg_dump -U postgres -Fc <db>` for `hexta` and `hexta_connector`.
 
