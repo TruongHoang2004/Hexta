@@ -82,7 +82,7 @@ export const en: Messages = {
     firstPage: "First page",
     nextPage: "Next page",
     selectPrompt: "Select a conversation to see its messages.",
-    sources: { facebook: "Messenger", telegram: "Telegram", simulator: "Simulated" },
+    sources: { facebook: "Facebook Messenger", telegram: "Telegram", simulator: "Simulated" },
     states: {
       BOT_ACTIVE: "Bot handling",
       WAITING_STAFF: "Waiting for staff",

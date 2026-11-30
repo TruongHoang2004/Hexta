@@ -82,7 +82,7 @@ export const vi = {
     firstPage: "Trang đầu",
     nextPage: "Trang sau",
     selectPrompt: "Chọn một hội thoại để xem tin nhắn.",
-    sources: { facebook: "Messenger", telegram: "Telegram", simulator: "Mô phỏng" },
+    sources: { facebook: "Facebook Messenger", telegram: "Telegram", simulator: "Mô phỏng" },
     states: {
       BOT_ACTIVE: "Bot đang xử lý",
       WAITING_STAFF: "Chờ nhân viên",

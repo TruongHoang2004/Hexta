@@ -4,7 +4,8 @@ import Link from "next/link";
 import { StatusChip, buttonClass, secondaryClass } from "@/components/primitives";
 import { useT } from "@/lib/i18n/provider";
 import type { MessagingDetail } from "../../services/messaging";
-import { initialOf } from "../../utils";
+import { CustomerAvatar } from "./customer-avatar";
+import { PlatformIcon } from "./platform-icon";
 
 /** Customer facts and shortcuts beside the conversation; `children` holds owner-only controls. */
 export function CustomerPanel({
@@ -31,17 +32,19 @@ export function CustomerPanel({
         <dl className="space-y-1 text-sm">
           <dt className="sr-only">{t("desk.conversation")}</dt>
           <dd className="flex items-center gap-3">
-            <span
-              aria-hidden="true"
-              className="grid size-10 shrink-0 place-items-center rounded-full bg-primary text-sm font-bold text-white"
-            >
-              {initialOf(detail.conversation.thread.display_name)}
-            </span>
-            <span className="font-medium">{detail.conversation.thread.display_name}</span>
+            <CustomerAvatar name={detail.conversation.thread.display_name} source={detail.conversation.source} size="lg" />
+            <span className="min-w-0 break-words font-medium">{detail.conversation.thread.display_name}</span>
           </dd>
-          <dd>
-            <StatusChip>{source ? t(`desk.sources.${source}`) : ""}</StatusChip>
-          </dd>
+          {source && (
+            <dd>
+              <StatusChip>
+                <span className="inline-flex items-center gap-1.5">
+                  <PlatformIcon source={source} className="size-3.5" decorative />
+                  {t(`desk.sources.${source}`)}
+                </span>
+              </StatusChip>
+            </dd>
+          )}
         </dl>
       )}
       <Link href={draftHref} className={`${buttonClass} text-center`} aria-describedby="draft-hint">

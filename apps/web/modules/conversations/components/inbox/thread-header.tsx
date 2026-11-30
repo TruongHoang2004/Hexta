@@ -6,6 +6,7 @@ import { useAuthStore } from "@/store/useAuthStore";
 import type { MessagingDetail } from "../../services/messaging";
 import type { ThreadAccess } from "../../utils";
 import { turnState } from "../../utils";
+import { PlatformIcon } from "./platform-icon";
 
 /** Conversation title, handling state and the claim / handoff / return / refresh actions. */
 export function ThreadHeader({
@@ -36,8 +37,9 @@ export function ThreadHeader({
   return (
     <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border p-4">
       <div className="min-w-0">
-        <h2 className="truncate text-lg font-semibold">
-          {detail?.conversation.thread.display_name ?? t("desk.conversation")}
+        <h2 className="flex min-w-0 items-center gap-2 text-lg font-semibold">
+          {source && <PlatformIcon source={source} className="size-5" />}
+          <span className="truncate">{detail?.conversation.thread.display_name ?? t("desk.conversation")}</span>
         </h2>
         {turn && (
           <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted">
@@ -45,7 +47,6 @@ export function ThreadHeader({
             {turn.needs_human && turn.lifecycle === "open" && (
               <StatusChip tone="warning">{t("desk.needsHuman")}</StatusChip>
             )}
-            <span>{source ? t(`desk.sources.${source}`) : ""}</span>
           </div>
         )}
       </div>
