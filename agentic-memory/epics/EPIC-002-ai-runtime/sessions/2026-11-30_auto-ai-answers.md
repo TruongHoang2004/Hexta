@@ -1,8 +1,8 @@
 ---
 epic: EPIC-002
 session: 2026-11-30_auto-ai-answers
-status: in-progress
-completed: false
+status: merged
+completed: true
 date: 2026-11-30
 ---
 
@@ -46,18 +46,23 @@ Affects EPIC-004 (messaging router and settings).
   - `go vet`: passed.
   - `go test -race ./...` with a disposable pgvector Postgres (`API_TEST_DATABASE_URL`): all packages ok.
   - The migration history matches the desired schema (`atlas schema diff`: no diff apart from the revisions table).
-- **Python:** `uv run pytest` with an Atlas-migrated disposable AI DB: 370 passed.
+- **Python:** `uv run pytest` with an Atlas-migrated disposable AI DB: 388 passed (final head).
 - **Offline answer eval:**
   - Outcome accuracy 1.0 and unsafe auto-send 0.
-  - Bad recordings: 14 caught by the graph, 3 caught only by the eval (wrong routing).
+  - Bad recordings: 16 caught by the graph, 1 caught only by the eval (wrong routing).
+  - Auto-send eligibility is fail-closed: 12 of 36 correct answers qualify; the rest stay staff proposals.
 - **Web:** `pnpm --filter web lint` and `build` both pass.
 - **NOT_RUN:**
   - live Jev/Claude/Gemini eval (it needs keys and a budget);
   - browser acceptance;
   - production rollout.
 
+- **Review:** five subagent review rounds. Rounds 1–4 found attribution bypasses (cross-product prices, variants, unknown stock, price-list documents, citation choice, short names), all fixed with tests. Round 5: MERGE.
+- **Delivery:** PR #103 merged into `main` as `500cf3e` on 2026-11-30, with CI green on head `36b3d8a`.
+
 ## Remaining work and handoff
 
 - Run the live eval: `--live --confirm-paid-calls --record`. Then tune the thresholds.
 - Deploy using `infrastructure/README.deploy.md` §10a and configure the AI keys.
 - Collect at least 30 days of suggest-mode review data before opting in.
+- OPEN owner decision: how to measure the quality of auto-sent answers (see the product decisions "Automatic AI answers").
