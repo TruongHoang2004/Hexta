@@ -187,6 +187,30 @@ func TestSenderNameBreakerBoundsRelayDelay(t *testing.T) {
 	}
 }
 
+func TestSenderNameCredentialFailuresDoNotResetBreaker(t *testing.T) {
+	e := inboundFacebook()
+	lookup := &profileLookup{block: true}
+	names, _ := newNames(e, lookup)
+	names.Timeout = 20 * time.Millisecond
+	// One sender of a connection whose credential does not match for every Graph timeout: the timeouts must still
+	// open the breaker.
+	for i := 0; i < 2*SenderNameBreakerThreshold; i++ {
+		v := e
+		v.Sender = "psid-" + strconv.Itoa(i)
+		names.Enrich(context.Background(), v)
+		bad := e
+		bad.AccountID = "other-page"
+		bad.Sender = "bad-" + strconv.Itoa(i)
+		names.Enrich(context.Background(), bad)
+	}
+	if lookup.calls != SenderNameBreakerThreshold {
+		t.Fatal("credential failures kept the breaker closed", lookup.calls)
+	}
+	if counter(names, NameFailureCredential) == 0 {
+		t.Fatal("credential failures not counted")
+	}
+}
+
 func TestSenderNameBreakerRecoversAfterCooldown(t *testing.T) {
 	now := time.Unix(1_800_000_000, 0)
 	e := inboundFacebook()

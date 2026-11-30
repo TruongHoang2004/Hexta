@@ -115,7 +115,11 @@ func (s *SenderNames) Enrich(ctx context.Context, e messaging.MessageReceived) m
 	if ctx.Err() != nil {
 		return e
 	}
-	s.record(slow)
+	// A credential failure never reached Graph: it says nothing about Graph's health, so it neither counts toward the
+	// breaker nor resets it (otherwise one Page with a broken credential could keep the breaker closed).
+	if failure != NameFailureCredential {
+		s.record(slow)
+	}
 	ttl := orDefault(s.TTL, SenderNameTTL)
 	if failure != "" {
 		s.Failures.Add(failure, 1)
@@ -134,6 +138,10 @@ func (s *SenderNames) Enrich(ctx context.Context, e messaging.MessageReceived) m
 // lookup returns the sanitized name, or a failure category and whether the failure means Graph is slow/unavailable.
 func (s *SenderNames) lookup(ctx context.Context, e messaging.MessageReceived) (name, failure string, slow bool) {
 	c, sealed, err := s.Store.ConnectionCredential(ctx, e.ConnectionID)
+	if err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		// The credential read itself used up the lookup budget: count it as slow so the breaker bounds it.
+		return "", NameFailureTimeout, true
+	}
 	if err != nil || sealed == nil || c.Platform != e.Platform || c.AccountID != e.AccountID {
 		return "", NameFailureCredential, false
 	}
