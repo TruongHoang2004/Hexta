@@ -87,6 +87,8 @@ type ProviderError struct {
 	Category string
 	Code     string
 	Unknown  bool
+	// Status is the provider's HTTP status for an error response; 0 when no response was read.
+	Status int
 }
 
 func (e *ProviderError) Error() string { return "provider request failed: " + e.Category }
