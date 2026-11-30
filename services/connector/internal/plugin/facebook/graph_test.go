@@ -72,3 +72,38 @@ func TestGraphKeepsSecretsOutOfErrorsAndURLs(t *testing.T) {
 		t.Fatal("network failure must be unknown and sanitized", err)
 	}
 }
+
+func TestGraphSenderName(t *testing.T) {
+	var path, query, auth string
+	reply := `{"first_name":" Nguyễn","last_name":"Văn\u0000 A","name":"ignored","id":"psid-1"}`
+	status := http.StatusOK
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path, query, auth = r.URL.Path, r.URL.RawQuery, r.Header.Get("Authorization")
+		w.WriteHeader(status)
+		io.WriteString(w, reply)
+	}))
+	defer srv.Close()
+	g := NewGraph(srv.URL, "v21.0", "app", []byte("app-secret-value"))
+	name, err := g.SenderName(context.Background(), "page-token", "psid-1")
+	if err != nil || name != "Nguyễn Văn A" {
+		t.Fatalf("name %q %v", name, err)
+	}
+	if path != "/v21.0/psid-1" || query != "fields=first_name,last_name,name" || auth != "Bearer page-token" {
+		t.Fatal("request shape", path, query)
+	}
+	reply = `{"name":"Shop Fan"}`
+	if name, err = g.SenderName(context.Background(), "page-token", "psid-1"); err != nil || name != "Shop Fan" {
+		t.Fatal("name fallback", name, err)
+	}
+	reply = `{"id":"psid-1"}`
+	if name, err = g.SenderName(context.Background(), "page-token", "psid-1"); err != nil || name != "" {
+		t.Fatal("no name", name, err)
+	}
+	status, reply = http.StatusBadRequest, `{"error":{"message":"bad page-token","code":100}}`
+	if _, err = g.SenderName(context.Background(), "page-token", "psid-1"); err == nil || strings.Contains(err.Error(), "page-token") {
+		t.Fatal("error must be sanitized", err)
+	}
+	if _, err = g.SenderName(context.Background(), "", "psid-1"); err == nil {
+		t.Fatal("missing token accepted")
+	}
+}

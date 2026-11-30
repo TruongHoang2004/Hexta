@@ -1,6 +1,7 @@
 package telegram
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -37,6 +38,26 @@ func TestParsePrivateTextAndMedia(t *testing.T) {
 	items, _ = TelegramPlugin{}.Parse([]byte(`{"update_id":12,"message":{"message_id":9,"date":1700000000,"from":{"id":42},"chat":{"id":42,"type":"private"},"location":{"latitude":1,"longitude":2}}}`), now)
 	if len(items) != 1 || items[0].Reason != "unsupported_event" {
 		t.Fatal("unsupported private content must be quarantined", items)
+	}
+}
+
+func TestParseSenderName(t *testing.T) {
+	for from, want := range map[string]string{
+		`{"id":42,"first_name":"Nguyễn","last_name":"Văn A","username":"vana"}`: "Nguyễn Văn A",
+		`{"id":42,"first_name":" An\u0000 ","username":"an"}`:                   "An",
+		`{"id":42,"last_name":"Trần"}`:                                          "Trần",
+		`{"id":42,"username":"vana"}`:                                           "@vana",
+		`{"id":42}`:                                                             "",
+	} {
+		items, err := TelegramPlugin{}.Parse([]byte(`{"update_id":10,"message":{"message_id":7,"date":1700000000,"from":`+from+`,"chat":{"id":42,"type":"private"},"text":"hi"}}`), time.Now())
+		if err != nil || len(items) != 1 || items[0].Reason != "" || items[0].Event.SenderName != want {
+			t.Fatalf("%s: got %+v", from, items)
+		}
+	}
+	long := `{"id":42,"first_name":"` + strings.Repeat("ắ", 80) + `","last_name":"` + strings.Repeat("b", 80) + `"}`
+	items, _ := TelegramPlugin{}.Parse([]byte(`{"update_id":10,"message":{"message_id":7,"date":1700000000,"from":`+long+`,"chat":{"id":42,"type":"private"},"text":"hi"}}`), time.Now())
+	if len([]rune(items[0].Event.SenderName)) > messaging.MaxSenderNameRunes {
+		t.Fatal("name not truncated")
 	}
 }
 

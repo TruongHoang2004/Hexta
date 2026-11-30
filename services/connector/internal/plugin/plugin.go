@@ -76,6 +76,12 @@ type TextSender interface {
 	SendText(ctx context.Context, accountID, token, recipient, text string) (string, error)
 }
 
+// ProfileLookup reads a customer's display name with an account token (Facebook: PSID → name). The result is
+// sanitized and may be empty; it is customer data and must never be logged.
+type ProfileLookup interface {
+	SenderName(ctx context.Context, token, userID string) (string, error)
+}
+
 // ProviderError is a sanitized provider failure. Unknown means the request may have reached the provider.
 type ProviderError struct {
 	Category string

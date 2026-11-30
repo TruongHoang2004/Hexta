@@ -27,12 +27,12 @@ func TestPublicationFailureAndRetryIdentity(t *testing.T) {
 	e := messaging.MessageReceived{Meta: events.Meta{EventID: uuid.NewString(), CorrelationID: uuid.NewString(), TenantID: "tenant", OccurredAt: time.Now()}, Platform: "facebook", ConnectionID: uuid.NewString(), ConnectionVersion: 1, AccountID: "page", ConversationKey: "thread", SourceIdentity: "message:1", Text: "hello", Sender: "customer", Recipient: "page", Direction: "inbound", SourceAt: time.Now(), Acquisition: "webhook", Purpose: "live"}
 	payload, _ := json.Marshal(e)
 	p := &failingPublisher{failed: true}
-	if Publish(context.Background(), p, payload) == nil {
+	if Publish(context.Background(), p, nil, payload) == nil {
 		t.Fatal("broker failure hidden")
 	}
 	key := p.key
 	p.failed = false
-	if Publish(context.Background(), p, payload) != nil || p.key != key || key != e.Key() {
+	if Publish(context.Background(), p, nil, payload) != nil || p.key != key || key != e.Key() {
 		t.Fatal("retry identity changed")
 	}
 }

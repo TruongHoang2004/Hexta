@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/delivery"
+	"github.com/TruongHoang2004/Hexta/packages/shared/events/messaging"
 	"io"
 	"net/http"
 	"net/url"
@@ -168,5 +169,27 @@ func (g *Graph) SendText(ctx context.Context, pageID, token, recipient, text str
 	return out.MessageID, nil
 }
 
+// SenderName reads a Messenger user's display name with the Page token: GET /{PSID}?fields=first_name,last_name,name
+// (Messenger User Profile API). It prefers "first last", falls back to name, and returns a sanitized value that may
+// be empty. The caller bounds the call with its context; errors never include the token or the name.
+func (g *Graph) SenderName(ctx context.Context, token, psid string) (string, error) {
+	if token == "" || psid == "" {
+		return "", errors.New("invalid profile request")
+	}
+	var out struct {
+		FirstName string `json:"first_name"`
+		LastName  string `json:"last_name"`
+		Name      string `json:"name"`
+	}
+	if err := g.get(ctx, url.PathEscape(psid)+"?fields=first_name,last_name,name", token, &out); err != nil {
+		return "", err
+	}
+	if name := messaging.SanitizeSenderName(out.FirstName + " " + out.LastName); name != "" {
+		return name, nil
+	}
+	return messaging.SanitizeSenderName(out.Name), nil
+}
+
 var _ plugin.Provisioner = (*Graph)(nil)
+var _ plugin.ProfileLookup = (*Graph)(nil)
 var _ plugin.TextSender = (*Graph)(nil)
