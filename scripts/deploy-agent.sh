@@ -9,7 +9,8 @@
 # Everything runs inside main() so a checkout that replaces this file cannot affect the running copy.
 set -euo pipefail
 
-SERVICES="api connector ai web migrator media"
+# Images every release needs; optional overlays add theirs (see images_for_overlays).
+SERVICES="api connector ai web migrator"
 # Compose volume of the production database and the glibc marker written by README.deploy.md section 10a.
 PG_VOLUME="hexta-prod_postgres_data"
 PG_MARKER="HEXTA_GLIBC_COLLATION_OK"
@@ -55,7 +56,7 @@ main() {
         fail_release "$desired" "commit not found on origin"
         return 1
     }
-    for svc in $SERVICES; do
+    for svc in $SERVICES $(images_for_overlays); do
         if ! docker manifest inspect "$registry/$svc:$desired" >/dev/null 2>&1; then
             # CI may still be publishing; retry on the next run without marking the release failed.
             log "image $svc:$desired not available yet"
@@ -169,6 +170,14 @@ fail_release() {
     echo "$1" >"infrastructure/prod/state/failed"
     log "release $1 rejected: $2"
     notify "Hexta: release $1 rejected: $2"
+}
+
+# images_for_overlays: images of optional services enabled through HEXTA_COMPOSE_OVERLAYS in prod/.env. The media
+# image is required only when compose.prod.media.yml is listed, so hosts without media still deploy.
+images_for_overlays() {
+    case " $(env_value HEXTA_COMPOSE_OVERLAYS | tr -d "\"'") " in
+        *" infrastructure/compose.prod.media.yml "*) echo media ;;
+    esac
 }
 
 # env_value KEY: one value from infrastructure/prod/.env without sourcing the file.

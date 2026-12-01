@@ -10,8 +10,6 @@ services:
     build: *migrator_build
   migrate-connector:
     build: *migrator_build
-  migrate-media:
-    build: *migrator_build
   api:
     build:
       context: ..
@@ -23,10 +21,6 @@ services:
     build:
       context: ..
       dockerfile: services/connector/Dockerfile
-  media:
-    build:
-      context: ..
-      dockerfile: services/media/Dockerfile
   web:
     build:
       context: ..

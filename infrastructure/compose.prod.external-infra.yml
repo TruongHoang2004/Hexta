@@ -29,9 +29,6 @@ services:
   migrate-connector:
     <<: *data
     depends_on: !reset []
-  migrate-media:
-    <<: *data
-    depends_on: !reset []
   postgres-extensions:
     <<: *data
     depends_on: !reset []
@@ -60,8 +57,6 @@ services:
   ai:
     <<: *data
   connector:
-    <<: *data
-  media:
     <<: *data
 
 networks:
