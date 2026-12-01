@@ -281,7 +281,8 @@ IMPLEMENTED (not yet merged or deployed; VERIFIED only by the local checks liste
   (leases with fence, backoff, 6 attempts; SSRF-hardened download; magic-byte typing; image variants; video poster;
   files as-is; sealed remote URLs), daily retention and garbage collection, and a purge loop for R2 keys.
 - `migrations/schema/media.sql`, `migrations/media`, Atlas env `media`, `migrate.sh`, Makefile.
-- Compose (`media`, `migrate-media`, shared-infra overlay), provisioning, CI image and tests, deploy runbook.
+- Compose as the optional overlays `compose.prod.media.yml` and `compose.prod.media-external-infra.yml` (review
+  2026-12-01: a host without media settings must still deploy), provisioning, CI image and tests, deploy runbook.
 
 Deviations and refinements (PROPOSAL until the owner reviews them):
 - Schema: the per-kind size limit is two CHECK constraints and the queue index predicate is
@@ -298,8 +299,12 @@ Deviations and refinements (PROPOSAL until the owner reviews them):
   re-encoded to at most 1280 px.
 - Lanes: images and avatars two at a time; videos and files one at a time (files share the large lane to bound the
   `/tmp` tmpfs, 160 MB).
-- Deletion marks rows `deleted` (the fence is bumped so in-flight work loses its lease); a purge loop removes R2 keys
-  every 30 seconds. Avatars never expire; deleting replaced avatars is phase 2 work in the API.
+- Deletion marks rows `deleted` (the fence is bumped so in-flight work loses its lease). A purge loop removes every
+  key under the prefix of `deleted` and `failed` objects every 30 seconds and records `purged_at` (column added after
+  review); storage errors are retried. Avatars never expire; deleting replaced avatars is phase 2 work in the API.
+- Memory (review 2026-12-01): the image limit is 16 MP plus a 160 MB per-format decode estimate (the design's 40 MP
+  could need over 500 MB), one decode or ffmpeg run at a time, ffmpeg `-max_pixels`, `mem_limit` 512m (design:
+  384m). Leases are 10 minutes with a job deadline; downloads have a 30 s idle timeout within a 5-minute budget
+  (design: 30 s total).
 - `remote_sources` has no key-version column; the sealer uses version 1 and a key rotation fails pending jobs only.
-- The runtime image (`debian:bookworm-slim` + `ffmpeg`) measured about 730 MB locally, far above the 90 MB estimate;
-  an Alpine-based image with ffmpeg is the obvious alternative if size matters.
+- The runtime image is `alpine:3.21` + `ffmpeg` instead of Debian slim: about 200 MB unpacked (58 MB gzipped) locally, against about 730 MB for Debian.
