@@ -142,6 +142,17 @@ func TestGraphSendMedia(t *testing.T) {
 	if pe, ok := err.(*plugin.ProviderError); !ok || pe.Category != delivery.ErrorWindow24h || pe.Unknown || strings.Contains(err.Error(), "secret-signature") {
 		t.Fatal("media send uses the Send API classification", err)
 	}
+	for _, sub := range []string{"2018047", "2018294"} {
+		status, reply = http.StatusBadRequest, `{"error":{"message":"(#100) Upload attachment failure.","code":100,"error_subcode":`+sub+`}}`
+		_, err = g.SendMedia(context.Background(), "p1", "page-token", "psid", plugin.OutboundMedia{Kind: "video", URL: presigned})
+		if pe, ok := err.(*plugin.ProviderError); !ok || pe.Category != plugin.ErrorMediaRejected || pe.Unknown || pe.Status != http.StatusBadRequest || strings.Contains(err.Error(), "secret-signature") {
+			t.Fatal("an attachment Meta could not fetch is media_rejected", sub, err)
+		}
+	}
+	status, reply = http.StatusBadRequest, `{"error":{"message":"invalid parameter","code":100}}`
+	if _, err = g.SendText(context.Background(), "p1", "page-token", "psid", "hi"); err.(*plugin.ProviderError).Category == plugin.ErrorMediaRejected {
+		t.Fatal("text sends never classify as media_rejected", err)
+	}
 	status, reply = http.StatusInternalServerError, `{}`
 	if _, err = g.SendMedia(context.Background(), "p1", "page-token", "psid", plugin.OutboundMedia{Kind: "file", URL: presigned}); err.(*plugin.ProviderError).Unknown != true {
 		t.Fatal("5xx must be unknown", err)
