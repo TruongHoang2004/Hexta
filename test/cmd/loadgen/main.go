@@ -121,7 +121,7 @@ func (r *runState) body(seq int, at time.Time) []byte {
 	customer := int64(seq % r.o.customers)
 	text := "lg:" + r.id + ":" + strconv.Itoa(seq) + " load test message"
 	if r.o.platform == "facebook" {
-		return mockplatform.FacebookMessage(r.o.account, fmt.Sprintf("8%09d", customer), "m_lg_"+r.id+"_"+strconv.Itoa(seq), text, "", at)
+		return mockplatform.FacebookMessage(r.o.account, fmt.Sprintf("8%09d", customer), "m_lg_"+r.id+"_"+strconv.Itoa(seq), text, "", "", at)
 	}
 	// Telegram deduplicates by chat + message_id, so IDs must not repeat across runs for the same chats.
 	id := r.idBase + int64(seq)

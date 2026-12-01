@@ -174,6 +174,18 @@ Facebook and Telegram send/receive need a provider. Locally there are two modes;
 
 The mock keeps state in memory. After it restarts, Facebook Pages keep working (their tokens are deterministic), but Telegram bots lose their webhook until you pause and resume them in Hexta. The `meta_app_secret` local secret signs mock Facebook webhooks, as Meta's app secret would.
 
+**Media (images, videos, files, avatars) without R2.** `./scripts/local.sh --media …` adds [`compose.media.local.yml`](compose.media.local.yml) on top of `--mock`. The overlay runs:
+
+- the media service on a local S3 gateway (Versity, at `http://s3.localhost:59000`; browsers resolve `*.localhost` to loopback);
+- an https listener on the mock, because Messenger attachment URLs must be https.
+
+The media service may fetch from the mock only because `MEDIA_ENV=local` allows `MEDIA_FETCH_LOCAL_HOSTS`; production refuses both settings. On the mock page you can then send a photo, video or PDF. The Desk shows the media and the customer's avatar, and staff can attach files in the composer. The fault `media_rejected` makes the provider refuse attachments.
+
+```sh
+./scripts/local.sh --media up --build -d --wait
+HEXTA_LOCAL_E2E=1 go test ./test/e2e/media -v -count=1   # from test/: inbound, staff uploads and provider refusals
+```
+
 **Live Telegram through a tunnel.** Telegram needs a public HTTPS webhook. Without `--mock`, the connector calls the real Bot API and registers `TELEGRAM_WEBHOOK_BASE_URL`. `webhook-proxy` publishes only `/webhooks/*` on `127.0.0.1:58092`, so the tunnel never exposes the connector's `/internal/*` API.
 
 ```sh

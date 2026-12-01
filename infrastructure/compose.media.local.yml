@@ -1,0 +1,136 @@
+# Local media overlay: ./scripts/local.sh --mock --media <compose args>
+# Runs the media service against a local S3-compatible gateway so inbound customer media, avatars and staff uploads work
+# without Cloudflare R2. Use it together with compose.mock.yml: the media service may then download from the
+# provider mock (MEDIA_FETCH_LOCAL_HOSTS, allowed only with MEDIA_ENV=local) and trusts the mock's self-signed
+# certificate, because Facebook attachment URLs must be https. Never used in production.
+#
+# Presigned URLs use http://s3.localhost:59000. Browsers resolve *.localhost to loopback (the published port);
+# containers resolve the same name through the network alias below, so one URL works for the Desk, the media
+# service and the provider mock that fetches outbound media.
+services:
+  # Versity S3 gateway on a local directory (MinIO no longer publishes images). Buckets are top-level directories.
+  s3:
+    image: versity/versitygw:v1.0.20
+    command: ["--port", ":59000", "posix", "/data"]
+    environment:
+      ROOT_ACCESS_KEY_ID: hexta-local
+      ROOT_SECRET_ACCESS_KEY: local-s3-only-secret
+      # The media service signs for region "auto" (Cloudflare R2).
+      VGW_REGION: auto
+      VGW_CORS_ALLOW_ORIGIN: http://localhost:3000
+    ports:
+      - "127.0.0.1:59000:59000"
+    volumes:
+      - demo_s3:/data
+    networks:
+      default:
+        aliases:
+          - s3.localhost
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:59000/ 2>&1 | grep -qv refused"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  # Creates the bucket through the S3 API (idempotent: 409 BucketAlreadyOwnedByYou is fine).
+  s3-init:
+    image: curlimages/curl:8.11.1
+    depends_on:
+      s3:
+        condition: service_healthy
+    command:
+      - -sS
+      - -o
+      - /dev/null
+      - -w
+      - "%{http_code}\n"
+      # curl resolves *.localhost to loopback itself; connect to the service while signing for s3.localhost.
+      - --connect-to
+      - s3.localhost:59000:s3:59000
+      - --aws-sigv4
+      - aws:amz:auto:s3
+      - --user
+      - hexta-local:local-s3-only-secret
+      - -X
+      - PUT
+      - http://s3.localhost:59000/hexta-media
+  migrate-media:
+    build:
+      context: ..
+      dockerfile: Dockerfile.migrate
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    environment:
+      MIGRATE_TARGET: media
+      MEDIA_DATABASE_URL: postgres://hexta_media:local-media-only@postgres:5432/hexta_media?sslmode=disable
+    volumes:
+      - ../atlas.hcl:/workspace/atlas.hcl:ro
+      - ../migrations:/workspace/migrations:ro
+  media:
+    build:
+      context: ..
+      dockerfile: services/media/Dockerfile
+    depends_on:
+      migrate-media:
+        condition: service_completed_successfully
+      s3-init:
+        condition: service_completed_successfully
+      mockplatform:
+        condition: service_healthy
+    environment:
+      MEDIA_ENV: local
+      MEDIA_DATABASE_URL: postgres://hexta_media:local-media-only@postgres:5432/hexta_media?sslmode=disable
+      MEDIA_GRPC_ADDR: 0.0.0.0:50052
+      MEDIA_HEALTH_ADDR: 0.0.0.0:8092
+      MEDIA_TEMP_DIR: /tmp
+      MEDIA_INTERNAL_TOKEN: ${DEMO_MEDIA_INTERNAL_TOKEN:?Set DEMO_MEDIA_INTERNAL_TOKEN}
+      MEDIA_URL_KEY: ${LOCAL_MEDIA_URL_KEY:?Set LOCAL_MEDIA_URL_KEY}
+      MEDIA_S3_ENDPOINT: http://s3.localhost:59000
+      R2_ACCESS_KEY_ID: hexta-local
+      R2_SECRET_ACCESS_KEY: local-s3-only-secret
+      R2_BUCKET: hexta-media
+      MEDIA_FETCH_LOCAL_HOSTS: mockplatform
+      MEDIA_FETCH_CA_FILE: /certs/mockplatform.pem
+    volumes:
+      - mock_certs:/certs:ro
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:size=160m,mode=1777
+    security_opt:
+      - no-new-privileges:true
+  mockplatform:
+    environment:
+      MOCK_TLS_ADDR: 0.0.0.0:8443
+      MOCK_TLS_HOSTS: mockplatform
+      MOCK_TLS_CERT_OUT: /certs/mockplatform.pem
+      MOCK_MEDIA_URL: https://mockplatform:8443
+      # The media scenario connects a fresh tenant per run and a Page belongs to one tenant; Graph lists 100 at most.
+      MOCK_PAGES: "100"
+    volumes:
+      - mock_certs:/certs
+  connector:
+    depends_on:
+      media:
+        condition: service_healthy
+    environment:
+      MEDIA_GRPC_ADDR: media:50052
+      MEDIA_INTERNAL_TOKEN: ${DEMO_MEDIA_INTERNAL_TOKEN:?Set DEMO_MEDIA_INTERNAL_TOKEN}
+  api:
+    environment:
+      MEDIA_GRPC_ADDR: media:50052
+      MEDIA_INTERNAL_TOKEN: ${DEMO_MEDIA_INTERNAL_TOKEN:?Set DEMO_MEDIA_INTERNAL_TOKEN}
+  messaging-command:
+    depends_on:
+      media:
+        condition: service_healthy
+    environment:
+      MEDIA_GRPC_ADDR: media:50052
+      MEDIA_INTERNAL_TOKEN: ${DEMO_MEDIA_INTERNAL_TOKEN:?Set DEMO_MEDIA_INTERNAL_TOKEN}
+  ingress:
+    environment:
+      MEDIA_GRPC_ADDR: media:50052
+      MEDIA_INTERNAL_TOKEN: ${DEMO_MEDIA_INTERNAL_TOKEN:?Set DEMO_MEDIA_INTERNAL_TOKEN}
+volumes:
+  demo_s3:
+  mock_certs:

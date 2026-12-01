@@ -4,8 +4,9 @@ set -eu
 cd "$(dirname "$0")/.."
 env_file=infrastructure/.env.local
 # Every local secret the stack needs. Missing keys are appended, so older env files keep their values.
-# LOCAL_CONNECTOR_CREDENTIAL_KEY is a 32-byte AES key as 64 hex characters; the rest are URL-safe tokens.
-keys="DEMO_AI_INTERNAL_TOKEN LOCAL_JWT_ACCESS_SECRET LOCAL_JWT_REFRESH_SECRET LOCAL_CONNECTOR_MANAGEMENT_TOKEN LOCAL_CONNECTOR_CREDENTIAL_KEY LOCAL_META_APP_SECRET LOCAL_META_VERIFY_TOKEN"
+# LOCAL_CONNECTOR_CREDENTIAL_KEY and LOCAL_MEDIA_URL_KEY are 32-byte AES keys as 64 hex characters; the rest are
+# URL-safe tokens.
+keys="DEMO_AI_INTERNAL_TOKEN LOCAL_JWT_ACCESS_SECRET LOCAL_JWT_REFRESH_SECRET LOCAL_CONNECTOR_MANAGEMENT_TOKEN LOCAL_CONNECTOR_CREDENTIAL_KEY LOCAL_META_APP_SECRET LOCAL_META_VERIFY_TOKEN DEMO_MEDIA_INTERNAL_TOKEN LOCAL_MEDIA_URL_KEY"
 missing=""
 for key in $keys; do
     if [ ! -f "$env_file" ] || ! grep -q "^$key=" "$env_file"; then
@@ -21,7 +22,7 @@ if [ -n "$missing" ]; then
         # Ensure the appended keys start on a new line.
         if [ -s "$temp_file" ] && [ "$(tail -c 1 "$temp_file")" != "" ]; then echo >> "$temp_file"; fi
     fi
-    docker run --rm python:3.14-slim python -c 'import secrets, sys; print("\n".join(k+"="+(secrets.token_hex(32) if k=="LOCAL_CONNECTOR_CREDENTIAL_KEY" else secrets.token_urlsafe(32)) for k in sys.argv[1:]))' $missing >> "$temp_file"
+    docker run --rm python:3.14-slim python -c 'import secrets, sys; print("\n".join(k+"="+(secrets.token_hex(32) if k in ("LOCAL_CONNECTOR_CREDENTIAL_KEY","LOCAL_MEDIA_URL_KEY") else secrets.token_urlsafe(32)) for k in sys.argv[1:]))' $missing >> "$temp_file"
     mv "$temp_file" "$env_file"
     trap - EXIT HUP INT TERM
 fi
@@ -36,11 +37,23 @@ for pair in connector_management_token:LOCAL_CONNECTOR_MANAGEMENT_TOKEN connecto
     key=${pair#*:}
     (umask 022; grep "^$key=" "$env_file" | head -n 1 | cut -d= -f2- | tr -d '\n' > "$secrets_dir/$name")
 done
-# --mock adds the simulated Meta/Telegram providers (infrastructure/compose.mock.yml).
+# --mock adds the simulated Meta/Telegram providers (infrastructure/compose.mock.yml); --media adds the media
+# service on MinIO (infrastructure/compose.media.local.yml) and implies --mock.
 files="-f infrastructure/compose.demo.yml"
-if [ "${1:-}" = "--mock" ]; then
+mock=false
+media=false
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --mock) mock=true; shift ;;
+        --media) mock=true; media=true; shift ;;
+        *) break ;;
+    esac
+done
+if [ "$mock" = true ]; then
     files="$files -f infrastructure/compose.mock.yml"
-    shift
+fi
+if [ "$media" = true ]; then
+    files="$files -f infrastructure/compose.media.local.yml"
 fi
 if [ "$#" -eq 0 ]; then
     set -- up --build -d --wait

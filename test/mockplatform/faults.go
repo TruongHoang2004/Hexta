@@ -15,6 +15,7 @@ const (
 	FaultAuthExpired      = "auth_expired"   // Meta code 190 / Telegram 401
 	FaultChatNotFound     = "chat_not_found" // Telegram 400 chat not found / Meta invalid recipient
 	FaultWindow24h        = "window_24h"     // Meta code 10 subcode 2018278; Telegram treats it as server_error
+	FaultMediaRejected    = "media_rejected" // media sends only: Meta 100/2018047, Telegram "failed to get HTTP URL content"
 	maxInjectedLatencyMS  = 120000
 	defaultFaultErrorKind = FaultServerError
 )
@@ -38,7 +39,7 @@ func (f Faults) valid() bool {
 		}
 	}
 	switch f.ErrorKind {
-	case "", FaultServerError, FaultRateLimit, FaultBlocked, FaultAuthExpired, FaultChatNotFound, FaultWindow24h:
+	case "", FaultServerError, FaultRateLimit, FaultBlocked, FaultAuthExpired, FaultChatNotFound, FaultWindow24h, FaultMediaRejected:
 		return true
 	}
 	return false

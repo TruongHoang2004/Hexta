@@ -19,12 +19,13 @@ type customerInput struct {
 
 func (in customerInput) valid() bool {
 	text := strings.TrimSpace(in.Text)
-	return in.AccountID != "" && in.Customer != "" && len(in.Customer) <= 64 && (in.Media == MediaImage || (text != "" && len([]rune(in.Text)) <= 4000)) && (in.Media == "" || in.Media == MediaImage)
+	_, media := mediaFixtures[in.Media]
+	return in.AccountID != "" && in.Customer != "" && len(in.Customer) <= 64 && (media || (text != "" && len([]rune(in.Text)) <= 4000)) && (in.Media == "" || media)
 }
 
 func (in customerInput) shown() string {
-	if in.Media == MediaImage {
-		return "[image]"
+	if in.Media != "" {
+		return "[" + in.Media + "]"
 	}
 	return in.Text
 }
@@ -33,7 +34,7 @@ func (in customerInput) shown() string {
 func (s *Server) customerFacebook(w http.ResponseWriter, r *http.Request) {
 	var in customerInput
 	if !decodeJSON(r, &in) || !in.valid() {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "account_id, customer and text or media=image are required"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "account_id, customer and text or media=image|video|file are required"})
 		return
 	}
 	s.mu.Lock()
@@ -50,7 +51,7 @@ func (s *Server) customerFacebook(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "page is unknown or not subscribed; connect it in Hexta first"})
 		return
 	}
-	status := s.deliverFacebook(FacebookMessage(in.AccountID, in.Customer, mid, in.Text, in.Media, time.Now()), "facebook.customer")
+	status := s.deliverFacebook(FacebookMessage(in.AccountID, in.Customer, mid, in.Text, in.Media, s.facebookMediaURL(mediaFixtures[in.Media], mid), time.Now()), "facebook.customer")
 	s.record(Message{Platform: "facebook", AccountID: in.AccountID, Customer: in.Customer, Direction: "inbound", Text: in.shown(), Status: status, At: time.Now()})
 	writeJSON(w, http.StatusOK, map[string]any{"webhook_status": status, "message_id": mid})
 }
@@ -59,7 +60,7 @@ func (s *Server) customerFacebook(w http.ResponseWriter, r *http.Request) {
 func (s *Server) customerTelegram(w http.ResponseWriter, r *http.Request) {
 	var in customerInput
 	if !decodeJSON(r, &in) || !in.valid() {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "account_id, customer and text or media=image are required"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "account_id, customer and text or media=image|video|file are required"})
 		return
 	}
 	chat, err := strconv.ParseInt(in.Customer, 10, 64)
