@@ -1,0 +1,494 @@
+{
+  "messages": [
+    {
+      "seq": 133,
+      "platform": "telegram",
+      "account_id": "716828776",
+      "customer": "724312281",
+      "direction": "inbound",
+      "text": "[image]",
+      "status": 200,
+      "at": "2026-12-01T19:24:11.388576883Z"
+    },
+    {
+      "seq": 134,
+      "platform": "telegram",
+      "account_id": "716828776",
+      "customer": "724312281",
+      "direction": "inbound",
+      "text": "[video]",
+      "status": 200,
+      "at": "2026-12-01T19:24:11.393779174Z"
+    },
+    {
+      "seq": 135,
+      "platform": "telegram",
+      "account_id": "716828776",
+      "customer": "724312281",
+      "direction": "inbound",
+      "text": "[file]",
+      "status": 200,
+      "at": "2026-12-01T19:24:11.397293633Z"
+    },
+    {
+      "seq": 141,
+      "platform": "telegram",
+      "account_id": "716828776",
+      "customer": "744033071",
+      "direction": "inbound",
+      "text": "giờ mở cửa",
+      "status": 200,
+      "at": "2026-12-01T19:24:20.656776512Z"
+    },
+    {
+      "seq": 142,
+      "platform": "telegram",
+      "account_id": "716828776",
+      "customer": "730529117",
+      "direction": "inbound",
+      "text": "Chính sách đổi trả của shop thế nào vậy?",
+      "status": 200,
+      "at": "2026-12-01T19:24:20.661170387Z"
+    },
+    {
+      "seq": 143,
+      "platform": "telegram",
+      "account_id": "716828776",
+      "customer": "729370310",
+      "direction": "inbound",
+      "text": "cho mình gặp nhân viên với",
+      "status": 200,
+      "at": "2026-12-01T19:24:20.664544054Z"
+    },
+    {
+      "seq": 144,
+      "platform": "telegram",
+      "account_id": "716828776",
+      "customer": "744033071",
+      "direction": "outbound",
+      "text": "Shop mở cửa từ 8h đến 22h mỗi ngày ạ.",
+      "status": 200,
+      "at": "2026-12-01T19:24:21.428398638Z"
+    },
+    {
+      "seq": 146,
+      "platform": "telegram",
+      "account_id": "716828776",
+      "customer": "796153544",
+      "direction": "inbound",
+      "text": "Chào shop, mình muốn mua áo polo cá sấu màu xanh navy",
+      "status": 200,
+      "at": "2026-12-01T19:32:24.496997166Z"
+    },
+    {
+      "seq": 147,
+      "platform": "telegram",
+      "account_id": "716828776",
+      "customer": "796153544",
+      "direction": "inbound",
+      "text": "Mình cao 1m72 nặng 68kg",
+      "status": 200,
+      "at": "2026-12-01T19:32:25.713567042Z"
+    },
+    {
+      "seq": 148,
+      "platform": "telegram",
+      "account_id": "716828776",
+      "customer": "796153544",
+      "direction": "inbound",
+      "text": "Size L có vừa không shop",
+      "status": 200,
+      "at": "2026-12-01T19:32:26.939447709Z"
+    },
+    {
+      "seq": 149,
+      "platform": "telegram",
+      "account_id": "716828776",
+      "customer": "796153544",
+      "direction": "inbound",
+      "text": "Mình ở Quận 7 TP.HCM",
+      "status": 200,
+      "at": "2026-12-01T19:32:28.160418835Z"
+    },
+    {
+      "seq": 150,
+      "platform": "telegram",
+      "account_id": "716828776",
+      "customer": "796153544",
+      "direction": "inbound",
+      "text": "Giao hàng mất mấy ngày vậy",
+      "status": 200,
+      "at": "2026-12-01T19:32:29.371061294Z"
+    },
+    {
+      "seq": 151,
+      "platform": "telegram",
+      "account_id": "716828776",
+      "customer": "796153544",
+      "direction": "inbound",
+      "text": "À mình muốn lấy thêm 1 cái màu trắng",
+      "status": 200,
+      "at": "2026-12-01T19:32:30.586623669Z"
+    },
+    {
+      "seq": 152,
+      "platform": "telegram",
+      "account_id": "716828776",
+      "customer": "796153544",
+      "direction": "inbound",
+      "text": "Có khuyến mãi khi mua 2 cái không",
+      "status": 200,
+      "at": "2026-12-01T19:32:31.80777992Z"
+    },
+    {
+      "seq": 153,
+      "platform": "telegram",
+      "account_id": "716828776",
+      "customer": "796153544",
+      "direction": "inbound",
+      "text": "Mình thanh toán khi nhận hàng được không",
+      "status": 200,
+      "at": "2026-12-01T19:32:33.031101254Z"
+    },
+    {
+      "seq": 154,
+      "platform": "telegram",
+      "account_id": "716828776",
+      "customer": "796153544",
+      "direction": "inbound",
+      "text": "Áo có bị co sau khi giặt không",
+      "status": 200,
+      "at": "2026-12-01T19:32:34.250219463Z"
+    },
+    {
+      "seq": 155,
+      "platform": "telegram",
+      "account_id": "716828776",
+      "customer": "796153544",
+      "direction": "inbound",
+      "text": "Nếu không vừa thì đổi được không",
+      "status": 200,
+      "at": "2026-12-01T19:32:35.47270613Z"
+    },
+    {
+      "seq": 156,
+      "platform": "telegram",
+      "account_id": "716828776",
+      "customer": "796153544",
+      "direction": "inbound",
+      "text": "Chính sách đổi trả thế nào",
+      "status": 200,
+      "at": "2026-12-01T19:32:36.688386756Z"
+    },
+    {
+      "seq": 157,
+      "platform": "telegram",
+      "account_id": "716828776",
+      "customer": "796153544",
+      "direction": "inbound",
+      "text": "Mình cần trước thứ 7",
+      "status": 200,
+      "at": "2026-12-01T19:32:37.899370423Z"
+    },
+    {
+      "seq": 158,
+      "platform": "telegram",
+      "account_id": "716828776",
+      "customer": "796153544",
+      "direction": "inbound",
+      "text": "Shop có gói quà không",
+      "status": 200,
+      "at": "2026-12-01T19:32:39.123542382Z"
+    },
+    {
+      "seq": 159,
+      "platform": "telegram",
+      "account_id": "716828776",
+      "customer": "796153544",
+      "direction": "inbound",
+      "text": "Ok mình suy nghĩ thêm",
+      "status": 200,
+      "at": "2026-12-01T19:32:40.340493091Z"
+    },
+    {
+      "seq": 160,
+      "platform": "telegram",
+      "account_id": "716828776",
+      "customer": "796153544",
+      "direction": "inbound",
+      "text": "À cho mình hỏi lại",
+      "status": 200,
+      "at": "2026-12-01T19:32:41.554561883Z"
+    },
+    {
+      "seq": 161,
+      "platform": "telegram",
+      "account_id": "716828776",
+      "customer": "796153544",
+      "direction": "inbound",
+      "text": "Màu xanh navy còn size L không",
+      "status": 200,
+      "at": "2026-12-01T19:32:42.773466342Z"
+    },
+    {
+      "seq": 162,
+      "platform": "telegram",
+      "account_id": "716828776",
+      "customer": "796153544",
+      "direction": "inbound",
+      "text": "Còn màu trắng size L không",
+      "status": 200,
+      "at": "2026-12-01T19:32:43.993586009Z"
+    },
+    {
+      "seq": 163,
+      "platform": "telegram",
+      "account_id": "716828776",
+      "customer": "796153544",
+      "direction": "inbound",
+      "text": "Tổng cộng 2 áo bao nhiêu",
+      "status": 200,
+      "at": "2026-12-01T19:32:45.219432385Z"
+    },
+    {
+      "seq": 164,
+      "platform": "telegram",
+      "account_id": "716828776",
+      "customer": "796153544",
+      "direction": "inbound",
+      "text": "Phí ship bao nhiêu",
+      "status": 200,
+      "at": "2026-12-01T19:32:46.438922927Z"
+    },
+    {
+      "seq": 165,
+      "platform": "telegram",
+      "account_id": "716828776",
+      "customer": "796153544",
+      "direction": "inbound",
+      "text": "Chính sách đổi trả của shop thế nào vậy?",
+      "status": 200,
+      "at": "2026-12-01T19:32:47.656981094Z"
+    },
+    {
+      "seq": 166,
+      "platform": "telegram",
+      "account_id": "716828776",
+      "customer": "796153602",
+      "direction": "inbound",
+      "text": "Chào shop, mình muốn mua áo polo cá sấu màu xanh navy",
+      "status": 200,
+      "at": "2026-12-01T19:33:22.208517638Z"
+    },
+    {
+      "seq": 167,
+      "platform": "telegram",
+      "account_id": "716828776",
+      "customer": "796153602",
+      "direction": "inbound",
+      "text": "Mình cao 1m72 nặng 68kg thì mặc size nào?",
+      "status": 200,
+      "at": "2026-12-01T19:33:27.290004209Z"
+    },
+    {
+      "seq": 168,
+      "platform": "telegram",
+      "account_id": "716828776",
+      "customer": "796153602",
+      "direction": "outbound",
+      "text": "Dạ với chiều cao cân nặng đó bạn mặc size L vừa ạ.",
+      "status": 200,
+      "at": "2026-12-01T19:33:29.113104669Z"
+    },
+    {
+      "seq": 169,
+      "platform": "telegram",
+      "account_id": "716828776",
+      "customer": "796153602",
+      "direction": "inbound",
+      "text": "Mình ở Quận 7 TP.HCM, giao mấy ngày?",
+      "status": 200,
+      "at": "2026-12-01T19:33:29.353621585Z"
+    },
+    {
+      "seq": 170,
+      "platform": "telegram",
+      "account_id": "716828776",
+      "customer": "796153602",
+      "direction": "outbound",
+      "text": "Dạ nội thành TP.HCM giao 1-2 ngày ạ.",
+      "status": 200,
+      "at": "2026-12-01T19:33:31.175926711Z"
+    },
+    {
+      "seq": 171,
+      "platform": "telegram",
+      "account_id": "716828776",
+      "customer": "796153602",
+      "direction": "inbound",
+      "text": "Mình lấy thêm 1 cái màu trắng size L nữa",
+      "status": 200,
+      "at": "2026-12-01T19:33:31.401964045Z"
+    },
+    {
+      "seq": 172,
+      "platform": "telegram",
+      "account_id": "716828776",
+      "customer": "796153602",
+      "direction": "outbound",
+      "text": "Dạ shop ghi nhận 1 xanh navy và 1 trắng, cùng size L ạ.",
+      "status": 200,
+      "at": "2026-12-01T19:33:33.231021962Z"
+    },
+    {
+      "seq": 173,
+      "platform": "telegram",
+      "account_id": "716828776",
+      "customer": "796153602",
+      "direction": "inbound",
+      "text": "Mình thanh toán khi nhận hàng được không?",
+      "status": 200,
+      "at": "2026-12-01T19:33:33.472103629Z"
+    },
+    {
+      "seq": 174,
+      "platform": "telegram",
+      "account_id": "716828776",
+      "customer": "796153602",
+      "direction": "outbound",
+      "text": "Dạ shop hỗ trợ COD ạ.",
+      "status": 200,
+      "at": "2026-12-01T19:33:35.279962797Z"
+    },
+    {
+      "seq": 175,
+      "platform": "telegram",
+      "account_id": "716828776",
+      "customer": "796153602",
+      "direction": "inbound",
+      "text": "Áo có bị co sau khi giặt không?",
+      "status": 200,
+      "at": "2026-12-01T19:33:35.533576588Z"
+    },
+    {
+      "seq": 176,
+      "platform": "telegram",
+      "account_id": "716828776",
+      "customer": "796153602",
+      "direction": "outbound",
+      "text": "Dạ vải cotton cá sấu, giặt máy không co ạ.",
+      "status": 200,
+      "at": "2026-12-01T19:33:37.336941714Z"
+    },
+    {
+      "seq": 177,
+      "platform": "telegram",
+      "account_id": "716828776",
+      "customer": "796153602",
+      "direction": "inbound",
+      "text": "Mình cần nhận trước thứ 7 nhé",
+      "status": 200,
+      "at": "2026-12-01T19:33:37.580132339Z"
+    },
+    {
+      "seq": 178,
+      "platform": "telegram",
+      "account_id": "716828776",
+      "customer": "796153602",
+      "direction": "outbound",
+      "text": "Dạ shop sẽ giao trước thứ 7 ạ.",
+      "status": 200,
+      "at": "2026-12-01T19:33:39.37798684Z"
+    },
+    {
+      "seq": 179,
+      "platform": "telegram",
+      "account_id": "716828776",
+      "customer": "796153602",
+      "direction": "inbound",
+      "text": "Shop có gói quà không?",
+      "status": 200,
+      "at": "2026-12-01T19:33:39.626424132Z"
+    },
+    {
+      "seq": 180,
+      "platform": "telegram",
+      "account_id": "716828776",
+      "customer": "796153602",
+      "direction": "outbound",
+      "text": "Dạ shop gói quà miễn phí ạ.",
+      "status": 200,
+      "at": "2026-12-01T19:33:41.423255466Z"
+    },
+    {
+      "seq": 181,
+      "platform": "telegram",
+      "account_id": "716828776",
+      "customer": "796153602",
+      "direction": "inbound",
+      "text": "Ok để mình hỏi thêm vài thứ",
+      "status": 200,
+      "at": "2026-12-01T19:33:41.680199466Z"
+    },
+    {
+      "seq": 182,
+      "platform": "telegram",
+      "account_id": "716828776",
+      "customer": "796153602",
+      "direction": "outbound",
+      "text": "Dạ bạn cứ hỏi ạ.",
+      "status": 200,
+      "at": "2026-12-01T19:33:43.480391009Z"
+    },
+    {
+      "seq": 183,
+      "platform": "telegram",
+      "account_id": "716828776",
+      "customer": "796153602",
+      "direction": "inbound",
+      "text": "Màu xanh navy còn đủ size L chứ?",
+      "status": 200,
+      "at": "2026-12-01T19:33:43.737531634Z"
+    },
+    {
+      "seq": 184,
+      "platform": "telegram",
+      "account_id": "716828776",
+      "customer": "796153602",
+      "direction": "outbound",
+      "text": "Dạ còn ạ.",
+      "status": 200,
+      "at": "2026-12-01T19:33:45.522901135Z"
+    },
+    {
+      "seq": 185,
+      "platform": "telegram",
+      "account_id": "716828776",
+      "customer": "796153602",
+      "direction": "inbound",
+      "text": "Mã giảm giá có áp dụng cho 2 áo không?",
+      "status": 200,
+      "at": "2026-12-01T19:33:45.796957218Z"
+    },
+    {
+      "seq": 186,
+      "platform": "telegram",
+      "account_id": "716828776",
+      "customer": "796153602",
+      "direction": "outbound",
+      "text": "Dạ có giảm 10% cho đơn từ 2 sản phẩm ạ.",
+      "status": 200,
+      "at": "2026-12-01T19:33:47.575246011Z"
+    },
+    {
+      "seq": 187,
+      "platform": "telegram",
+      "account_id": "716828776",
+      "customer": "796153602",
+      "direction": "inbound",
+      "text": "Chính sách đổi trả của shop thế nào vậy?",
+      "status": 200,
+      "at": "2026-12-01T19:33:49.880009345Z"
+    }
+  ]
+}

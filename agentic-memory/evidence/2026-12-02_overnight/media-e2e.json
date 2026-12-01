@@ -1,0 +1,242 @@
+{
+  "bot_replies": {
+    "auto_answer_opt_in": {
+      "min_reviewed": 30,
+      "ready": false,
+      "reviewed": 1,
+      "status": 409
+    },
+    "handoff": {
+      "customer_message": "cho mình gặp nhân viên với",
+      "handling_state": "WAITING_STAFF",
+      "needs_human_reason": "customer_requested_staff"
+    },
+    "knowledge_answer_review": {
+      "citations": [
+        {
+          "source_id": "document:df70debf-f96a-4402-98d9-0b94dd67acf5",
+          "kind": "document",
+          "label": "Chính sách đổi trả"
+        }
+      ],
+      "customer_message": "Chính sách đổi trả của shop thế nào vậy?",
+      "draft": "Dạ, về Chính sách đổi trả ạ: Chính sách đổi trả: khách được đổi trả trong vòng 7 ngày kể từ khi nhận hàng, sản phẩm còn nguyên tem mác. Phí ship đổi trả do shop chịu nếu lỗi từ shop. Anh/chị cần shop hỗ trợ thêm gì không ạ?",
+      "provider_received": "Dạ, về Chính sách đổi trả ạ: Chính sách đổi trả: khách được đổi trả trong vòng 7 ngày kể từ khi nhận hàng, sản phẩm còn nguyên tem mác. Phí ship đổi trả do shop chịu nếu lỗi từ shop. Anh/chị cần shop hỗ trợ thêm gì không ạ?"
+    },
+    "script_auto_send": {
+      "customer_message": "giờ mở cửa",
+      "delivery_status": "sent",
+      "desk_actor": "system:bot",
+      "provider_received": "Shop mở cửa từ 8h đến 22h mỗi ngày ạ."
+    }
+  },
+  "inbound_facebook": {
+    "attachments": {
+      "file": {
+        "media_id": "a41dd22b-0d3c-408c-8c5f-f94812ed7660",
+        "kind": "file",
+        "status": "ready",
+        "content_type": "application/pdf",
+        "size_bytes": 595,
+        "filename": ""
+      },
+      "image": {
+        "media_id": "b1dfdbc8-6fe6-4e5e-9e51-ee2b0e638207",
+        "kind": "image",
+        "status": "ready",
+        "content_type": "image/jpeg",
+        "size_bytes": 18274,
+        "filename": ""
+      },
+      "video": {
+        "media_id": "131118e4-e1ad-4370-8b5a-82c5c242b1d1",
+        "kind": "video",
+        "status": "ready",
+        "content_type": "video/mp4",
+        "size_bytes": 11401,
+        "filename": ""
+      }
+    },
+    "avatar_bytes": 885,
+    "display_name": "Khách Facebook 2288",
+    "thread_id": "01a2331a-ac32-78f1-a0ea-87b472dca689"
+  },
+  "inbound_telegram": {
+    "attachments": {
+      "file": {
+        "media_id": "2d3f6c60-0845-4f23-8da1-5d6f3580b3f3",
+        "kind": "file",
+        "status": "ready",
+        "content_type": "application/pdf",
+        "size_bytes": 595,
+        "filename": "bang-gia.pdf"
+      },
+      "image": {
+        "media_id": "c0166bb9-1945-4c7f-bdf9-9ac8aae7de04",
+        "kind": "image",
+        "status": "ready",
+        "content_type": "image/jpeg",
+        "size_bytes": 18274,
+        "filename": ""
+      },
+      "video": {
+        "media_id": "c7619777-a954-4096-a66f-a158fe1c6c36",
+        "kind": "video",
+        "status": "ready",
+        "content_type": "video/mp4",
+        "size_bytes": 11401,
+        "filename": ""
+      }
+    },
+    "avatar_bytes": 885,
+    "display_name": "Mock customer",
+    "thread_id": "01a2331a-a460-7a6b-ac63-d18242bffd45"
+  },
+  "outbound_facebook": {
+    "provider_sends": [
+      {
+        "seq": 205,
+        "platform": "facebook",
+        "account_id": "1000000000000050",
+        "customer": "7718065790031268",
+        "direction": "outbound",
+        "text": "",
+        "status": 200,
+        "attachment": {
+          "kind": "image",
+          "url_host": "s3.localhost:59000",
+          "fetched": true,
+          "content_type": "image/jpeg",
+          "bytes": 16727,
+          "sha256": "5cc6d1932a075198e2c8b6d55a08c736ed30796fb6249749cf255968cd6d5997"
+        }
+      },
+      {
+        "seq": 206,
+        "platform": "facebook",
+        "account_id": "1000000000000050",
+        "customer": "7718065790031268",
+        "direction": "outbound",
+        "text": "",
+        "status": 200,
+        "attachment": {
+          "kind": "video",
+          "url_host": "s3.localhost:59000",
+          "fetched": true,
+          "content_type": "video/mp4",
+          "bytes": 11401,
+          "sha256": "6a6dc211a230fb34169435be60ed289b81fd63f0e8acdf1e851db6e5c849c106"
+        }
+      },
+      {
+        "seq": 207,
+        "platform": "facebook",
+        "account_id": "1000000000000050",
+        "customer": "7718065790031268",
+        "direction": "outbound",
+        "text": "",
+        "status": 200,
+        "attachment": {
+          "kind": "file",
+          "url_host": "s3.localhost:59000",
+          "fetched": true,
+          "content_type": "application/pdf",
+          "bytes": 595,
+          "sha256": "b78caae9f5cc4468c88c634cd901ab92336eda2bab4b3025172ac4edcd8cb083"
+        }
+      },
+      {
+        "seq": 208,
+        "platform": "facebook",
+        "account_id": "1000000000000050",
+        "customer": "7718065790031268",
+        "direction": "outbound",
+        "text": "Gửi bạn ạ",
+        "status": 200,
+        "attachment": null
+      }
+    ],
+    "thread_id": "01a2331a-c396-715e-b573-732cc636caf5"
+  },
+  "outbound_telegram": {
+    "provider_sends": [
+      {
+        "seq": 200,
+        "platform": "telegram",
+        "account_id": "781009012",
+        "customer": "719978032",
+        "direction": "outbound",
+        "text": "",
+        "status": 200,
+        "attachment": {
+          "kind": "image",
+          "url_host": "s3.localhost:59000",
+          "fetched": true,
+          "content_type": "image/jpeg",
+          "bytes": 16727,
+          "sha256": "5cc6d1932a075198e2c8b6d55a08c736ed30796fb6249749cf255968cd6d5997"
+        }
+      },
+      {
+        "seq": 201,
+        "platform": "telegram",
+        "account_id": "781009012",
+        "customer": "719978032",
+        "direction": "outbound",
+        "text": "",
+        "status": 200,
+        "attachment": {
+          "kind": "video",
+          "url_host": "s3.localhost:59000",
+          "fetched": true,
+          "content_type": "video/mp4",
+          "bytes": 11401,
+          "sha256": "6a6dc211a230fb34169435be60ed289b81fd63f0e8acdf1e851db6e5c849c106"
+        }
+      },
+      {
+        "seq": 202,
+        "platform": "telegram",
+        "account_id": "781009012",
+        "customer": "719978032",
+        "direction": "outbound",
+        "text": "",
+        "status": 200,
+        "attachment": {
+          "kind": "file",
+          "url_host": "s3.localhost:59000",
+          "fetched": true,
+          "content_type": "application/pdf",
+          "bytes": 595,
+          "sha256": "b78caae9f5cc4468c88c634cd901ab92336eda2bab4b3025172ac4edcd8cb083"
+        }
+      },
+      {
+        "seq": 203,
+        "platform": "telegram",
+        "account_id": "781009012",
+        "customer": "719978032",
+        "direction": "outbound",
+        "text": "Gửi bạn ạ",
+        "status": 200,
+        "attachment": null
+      }
+    ],
+    "thread_id": "01a2331a-b400-7952-af2f-e35a62e8bc54"
+  },
+  "provider_media_rejected": {
+    "facebook": {
+      "delivery_error_reason": "media_rejected",
+      "delivery_status": "failed"
+    },
+    "telegram": {
+      "delivery_error_reason": "media_rejected",
+      "delivery_status": "failed"
+    }
+  },
+  "rejections": {
+    "complete_without_bytes": "rejected",
+    "oversize": "rejected"
+  },
+  "tenant_id": "59a11b43-74ac-46e4-844e-f0b0de44db87"
+}

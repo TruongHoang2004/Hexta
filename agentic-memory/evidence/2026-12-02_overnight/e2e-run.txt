@@ -1,0 +1,34 @@
+=== RUN   TestBotRepliesThroughTheReplyRouter
+=== RUN   TestBotRepliesThroughTheReplyRouter/script_answer_is_auto-sent
+=== RUN   TestBotRepliesThroughTheReplyRouter/knowledge_answer_waits_for_staff_with_citations
+=== RUN   TestBotRepliesThroughTheReplyRouter/request_for_a_person_hands_off
+=== RUN   TestBotRepliesThroughTheReplyRouter/automatic_AI_answers_need_the_review_bar
+--- PASS: TestBotRepliesThroughTheReplyRouter (7.37s)
+    --- PASS: TestBotRepliesThroughTheReplyRouter/script_answer_is_auto-sent (1.53s)
+    --- PASS: TestBotRepliesThroughTheReplyRouter/knowledge_answer_waits_for_staff_with_citations (3.09s)
+    --- PASS: TestBotRepliesThroughTheReplyRouter/request_for_a_person_hands_off (2.11s)
+    --- PASS: TestBotRepliesThroughTheReplyRouter/automatic_AI_answers_need_the_review_bar (0.01s)
+=== RUN   TestInboundMediaAndAvatarsFromBothPlatforms
+=== RUN   TestInboundMediaAndAvatarsFromBothPlatforms/telegram
+=== RUN   TestInboundMediaAndAvatarsFromBothPlatforms/facebook
+--- PASS: TestInboundMediaAndAvatarsFromBothPlatforms (3.22s)
+    --- PASS: TestInboundMediaAndAvatarsFromBothPlatforms/telegram (1.56s)
+    --- PASS: TestInboundMediaAndAvatarsFromBothPlatforms/facebook (1.57s)
+=== RUN   TestStaffUploadsAreDeliveredToBothPlatforms
+=== RUN   TestStaffUploadsAreDeliveredToBothPlatforms/telegram
+=== RUN   TestStaffUploadsAreDeliveredToBothPlatforms/facebook
+--- PASS: TestStaffUploadsAreDeliveredToBothPlatforms (10.53s)
+    --- PASS: TestStaffUploadsAreDeliveredToBothPlatforms/telegram (4.68s)
+    --- PASS: TestStaffUploadsAreDeliveredToBothPlatforms/facebook (5.75s)
+=== RUN   TestUploadRejectionsAndProviderMediaFailure
+--- PASS: TestUploadRejectionsAndProviderMediaFailure (1.67s)
+=== RUN   TestProviderRejectsMediaShowsMediaRejected
+=== RUN   TestProviderRejectsMediaShowsMediaRejected/telegram
+=== RUN   TestProviderRejectsMediaShowsMediaRejected/facebook
+--- PASS: TestProviderRejectsMediaShowsMediaRejected (7.87s)
+    --- PASS: TestProviderRejectsMediaShowsMediaRejected/telegram (4.14s)
+    --- PASS: TestProviderRejectsMediaShowsMediaRejected/facebook (3.64s)
+=== RUN   TestSeedEvidenceTenant
+--- SKIP: TestSeedEvidenceTenant (0.00s)
+PASS
+ok  	github.com/TruongHoang2004/Hexta/test/e2e/localstack	31.070s

@@ -54,6 +54,7 @@ var httpClient = &http.Client{Timeout: 60 * time.Second, Transport: &http.Transp
 type api struct {
 	t     *testing.T
 	token string
+	email string
 }
 
 // call sends a JSON request to the API and decodes the response's data field into out. It fails the test unless the

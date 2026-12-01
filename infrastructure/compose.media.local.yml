@@ -17,7 +17,6 @@ services:
       ROOT_SECRET_ACCESS_KEY: local-s3-only-secret
       # The media service signs for region "auto" (Cloudflare R2).
       VGW_REGION: auto
-      VGW_CORS_ALLOW_ORIGIN: http://localhost:3000
     ports:
       - "127.0.0.1:59000:59000"
     volumes:
@@ -31,28 +30,15 @@ services:
       interval: 3s
       timeout: 3s
       retries: 20
-  # Creates the bucket through the S3 API (idempotent: 409 BucketAlreadyOwnedByYou is fine).
+  # Creates the bucket and the browser CORS rule for Desk uploads through the S3 API (local/s3-init.sh).
   s3-init:
     image: curlimages/curl:8.11.1
     depends_on:
       s3:
         condition: service_healthy
-    command:
-      - -sS
-      - -o
-      - /dev/null
-      - -w
-      - "%{http_code}\n"
-      # curl resolves *.localhost to loopback itself; connect to the service while signing for s3.localhost.
-      - --connect-to
-      - s3.localhost:59000:s3:59000
-      - --aws-sigv4
-      - aws:amz:auto:s3
-      - --user
-      - hexta-local:local-s3-only-secret
-      - -X
-      - PUT
-      - http://s3.localhost:59000/hexta-media
+    entrypoint: ["/bin/sh", "/s3-init.sh"]
+    volumes:
+      - ./local/s3-init.sh:/s3-init.sh:ro
   migrate-media:
     build:
       context: ..

@@ -1,0 +1,13 @@
+              session_id              | covered_count |       summarizer        |                            summary                            |          created_at           |            used_at            
+--------------------------------------+---------------+-------------------------+---------------------------------------------------------------+-------------------------------+-------------------------------
+ 01a23318-f2d2-7080-a6a2-765816e0fa07 |             9 | fake:deterministic:1500 | Khách: Chào shop, mình muốn mua áo polo cá sấu màu xanh navy +| 2026-12-01 19:33:51.827591+00 | 2026-12-01 19:33:51.827591+00
+                                      |               |                         | Khách: Mình cao 1m72 nặng 68kg thì mặc size nào?             +|                               | 
+                                      |               |                         | Shop: Dạ với chiều cao cân nặng đó bạn mặc size L vừa ạ.     +|                               | 
+                                      |               |                         | Khách: Mình ở Quận 7 TP.HCM, giao mấy ngày?                  +|                               | 
+                                      |               |                         | Shop: Dạ nội thành TP.HCM giao 1-2 ngày ạ.                   +|                               | 
+                                      |               |                         | Khách: Mình lấy thêm 1 cái màu trắng size L nữa              +|                               | 
+                                      |               |                         | Shop: Dạ shop ghi nhận 1 xanh navy và 1 trắng, cùng size L ạ.+|                               | 
+                                      |               |                         | Khách: Mình thanh toán khi nhận hàng được không?             +|                               | 
+                                      |               |                         | Shop: Dạ shop hỗ trợ COD ạ.                                   |                               | 
+(1 row)
+

@@ -1,0 +1,91 @@
+{
+  "messages": [
+    {
+      "seq": 136,
+      "platform": "facebook",
+      "account_id": "1000000000000047",
+      "customer": "7911101478987298",
+      "direction": "inbound",
+      "text": "Shop gửi mình ảnh thật, video và bảng giá với ạ",
+      "status": 200,
+      "at": "2026-12-01T19:24:12.417707383Z"
+    },
+    {
+      "seq": 137,
+      "platform": "facebook",
+      "account_id": "1000000000000047",
+      "customer": "7911101478987298",
+      "direction": "outbound",
+      "text": "",
+      "attachment": {
+        "kind": "image",
+        "url_host": "s3.localhost:59000",
+        "fetched": true,
+        "fetch_status": 200,
+        "content_type": "image/jpeg",
+        "bytes": 16727,
+        "sha256": "5cc6d1932a075198e2c8b6d55a08c736ed30796fb6249749cf255968cd6d5997"
+      },
+      "status": 200,
+      "at": "2026-12-01T19:24:20.328453012Z"
+    },
+    {
+      "seq": 138,
+      "platform": "facebook",
+      "account_id": "1000000000000047",
+      "customer": "7911101478987298",
+      "direction": "outbound",
+      "text": "",
+      "attachment": {
+        "kind": "video",
+        "url_host": "s3.localhost:59000",
+        "fetched": true,
+        "fetch_status": 200,
+        "content_type": "video/mp4",
+        "bytes": 11401,
+        "sha256": "6a6dc211a230fb34169435be60ed289b81fd63f0e8acdf1e851db6e5c849c106"
+      },
+      "status": 200,
+      "at": "2026-12-01T19:24:20.33446747Z"
+    },
+    {
+      "seq": 139,
+      "platform": "facebook",
+      "account_id": "1000000000000047",
+      "customer": "7911101478987298",
+      "direction": "outbound",
+      "text": "",
+      "attachment": {
+        "kind": "file",
+        "url_host": "s3.localhost:59000",
+        "fetched": true,
+        "fetch_status": 200,
+        "content_type": "application/pdf",
+        "bytes": 595,
+        "sha256": "b78caae9f5cc4468c88c634cd901ab92336eda2bab4b3025172ac4edcd8cb083"
+      },
+      "status": 200,
+      "at": "2026-12-01T19:24:20.341523762Z"
+    },
+    {
+      "seq": 140,
+      "platform": "facebook",
+      "account_id": "1000000000000047",
+      "customer": "7911101478987298",
+      "direction": "outbound",
+      "text": "Dạ shop gửi bạn ảnh thật, video và bảng giá ạ",
+      "status": 200,
+      "at": "2026-12-01T19:24:20.347134345Z"
+    },
+    {
+      "seq": 145,
+      "platform": "facebook",
+      "account_id": "1000000000000047",
+      "customer": "7765817414501258",
+      "direction": "inbound",
+      "text": "Gửi mình ảnh mẫu khác nhé",
+      "status": 200,
+      "at": "2026-12-01T19:24:28.67162371Z"
+    }
+  ]
+}

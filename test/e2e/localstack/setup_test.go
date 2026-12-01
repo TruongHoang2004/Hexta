@@ -10,6 +10,9 @@ import (
 	"github.com/google/uuid"
 )
 
+// testPassword is the local test accounts' password (local stack only, never a real credential).
+const testPassword = "Local-e2e-pass1"
+
 // platformDB is the local demo database the platform-operator CLI grants review authority in (local only).
 const platformDB = "postgresql://hexta_demo:local-demo-only@postgres:5432/hexta_demo?sslmode=disable"
 
@@ -22,12 +25,12 @@ type fixture struct {
 }
 
 func register(t *testing.T, prefix string) (*api, string) {
-	a := &api{t: t}
+	a := &api{t: t, email: uniq(prefix) + "@example.test"}
 	var out struct {
 		AccessToken string `json:"access_token"`
 		UserID      string `json:"user_id"`
 	}
-	a.call("POST", "/auth/register", map[string]string{"email": uniq(prefix) + "@example.test", "password": "Local-e2e-pass1"}, &out, 200)
+	a.call("POST", "/auth/register", map[string]string{"email": a.email, "password": testPassword}, &out, 200)
 	a.token = out.AccessToken
 	return a, out.UserID
 }
