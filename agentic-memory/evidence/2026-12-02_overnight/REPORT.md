@@ -14,7 +14,7 @@ No real provider account, paid AI call or production deploy was used.
 | Release of media phase 3 (`sha-cde92bb`) | [#114](https://github.com/TruongHoang2004/Hexta/pull/114) | `f328716` | green |
 | T1+T2+T3: local media stack, provider mock, media and bot-reply e2e, api.yaml and Meta fixes | [#115](https://github.com/TruongHoang2004/Hexta/pull/115) | `c0bdc97` | green |
 | T3b: whole-session AI context, L1/L2/L3 caches, concurrent workers, adaptive polling | [#116](https://github.com/TruongHoang2004/Hexta/pull/116) | `496f511` | green |
-| T4: CORS fix for proxied conversation writes, browser upload CORS, evidence | this PR | see GitHub | see GitHub |
+| T4: CORS fix for proxied conversation writes, browser upload CORS, evidence | [#117](https://github.com/TruongHoang2004/Hexta/pull/117) | see GitHub | see GitHub |
 
 ## Product bugs found and fixed
 
