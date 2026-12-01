@@ -183,7 +183,7 @@ The media service may fetch from the mock only because `MEDIA_ENV=local` allows 
 
 ```sh
 ./scripts/local.sh --media up --build -d --wait
-HEXTA_LOCAL_E2E=1 go test ./test/e2e/media -v -count=1   # from test/: inbound, staff uploads and provider refusals
+HEXTA_LOCAL_E2E=1 go test ./test/e2e/localstack -v -count=1   # from test/: media flows and bot replies
 ```
 
 **Live Telegram through a tunnel.** Telegram needs a public HTTPS webhook. Without `--mock`, the connector calls the real Bot API and registers `TELEGRAM_WEBHOOK_BASE_URL`. `webhook-proxy` publishes only `/webhooks/*` on `127.0.0.1:58092`, so the tunnel never exposes the connector's `/internal/*` API.

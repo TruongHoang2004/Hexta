@@ -47,13 +47,20 @@ Plan: [overnight plan](../../../plans/2026-12-02_overnight-media-ai-autoreply_pl
   - `./scripts/local.sh --media` adds `compose.media.local.yml`: the media service on a Versity S3 gateway at `http://s3.localhost:59000`.
   - MinIO images are no longer published on Docker Hub or Quay.
   - Browsers resolve `*.localhost` to loopback; containers resolve it through a network alias.
-- **E2E suite.** `test/e2e/media` is gated by `HEXTA_LOCAL_E2E=1`.
+- **E2E suite.** `test/e2e/localstack` is gated by `HEXTA_LOCAL_E2E=1`.
+- **Bot replies.** The suite also checks the reply router end to end with the offline AI (fake provider, keyword router, hashing embeddings):
+  - in `auto_send` mode, a script answer is delivered by itself and recorded as sent by `system:bot`;
+  - a knowledge question becomes a cited draft (`route=answer`, `source=ai`) that is never sent before review, then reaches the provider once staff send it;
+  - "gặp nhân viên" hands the turn to staff with `customer_requested_staff`;
+  - opting in to automatic AI answers returns 409 until the review bar is met.
+  - Automatic sending of model-written answers (implemented on `main`, owner decision 2026-11-30) needs a real Jev route and live answer confidence. The offline AI marks every result simulated, so that path is covered by the Go DB tests only. Its local end-to-end run is NOT_RUN.
 
 ## Verification and evidence
 
 | Check | Result |
 |---|---|
-| `HEXTA_LOCAL_E2E=1 go test ./e2e/media -v -count=1` (from `test/`) on a fresh `--media` stack | PASS, twice in a row (inbound for Telegram and Facebook; staff uploads for Telegram and Facebook; upload limits; provider `media_rejected` for Telegram and Facebook) |
+| `HEXTA_LOCAL_E2E=1 go test ./e2e/localstack -v -count=1` (from `test/`) on a fresh `--media` stack | PASS, twice in a row (inbound for Telegram and Facebook; staff uploads for Telegram and Facebook; upload limits; provider `media_rejected` for Telegram and Facebook) |
+| Bot replies (`TestBotRepliesThroughTheReplyRouter`) | PASS three times in a row after waiting for the knowledge sync |
 | `go test ./...` in `services/media` and `services/connector` | PASS |
 | `test/mockplatform` | PASS |
 | `services/api/config` | PASS |

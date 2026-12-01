@@ -1,7 +1,7 @@
-// Package media runs the media end-to-end scenario against the local stack started with
+// Package localstack runs end-to-end scenarios (media, bot replies) against the local stack started with
 // ./scripts/local.sh --media up --build -d --wait (mock providers, media service and local S3). It is skipped unless
 // HEXTA_LOCAL_E2E=1, so `go test ./...` never needs the stack.
-package media
+package localstack
 
 import (
 	"bytes"
@@ -16,6 +16,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 var (
@@ -85,6 +87,9 @@ func (a *api) do(method, path string, body any) (int, []byte) {
 	}
 	req, _ := http.NewRequest(method, target, reader)
 	req.Header.Set("Content-Type", "application/json")
+	if method != http.MethodGet {
+		req.Header.Set("Idempotency-Key", uuid.NewString())
+	}
 	if a.token != "" && strings.HasPrefix(target, apiURL) {
 		req.Header.Set("Authorization", "Bearer "+a.token)
 	}
