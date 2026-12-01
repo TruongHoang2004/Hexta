@@ -74,7 +74,16 @@ The benchmark uses the fake provider with simulated latency and real PostgreSQL:
 - **Prompt size:** stays at about 3.4 KB from 40 to 320 messages. The full history grows to 34.6 KB and exceeds the 16 KB budget from about 160 messages.
 - **L1 cache:** for a 200-message session, the summarizer folds 188 messages instead of 17,766.
 - **L2 cache:** a 90% hit rate on a Zipf question stream.
-- **Workers:** throughput scales with the worker count; see the JSON for the numbers.
+- **Workers:** 120 runs at 1, 4, 8 and 16 workers. Every run succeeded at each level.
+
+| Workers | Runs/s | p95 latency |
+|---|---|---|
+| 1 | 1.44 | 39.4 s |
+| 4 | 5.65 | 10.3 s |
+| 8 | 10.38 | 5.4 s |
+| 16 | 19.85 | 2.85 s |
+
+Summary: [ai-context-bench.md](../../../evidence/2026-12-02_overnight/ai-context-bench.md).
 
 Live providers (real token counts and provider cache hits) are NOT_RUN: paid calls are not approved.
 
