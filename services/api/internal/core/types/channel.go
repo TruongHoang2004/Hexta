@@ -171,6 +171,8 @@ const (
 
 	ContentText             = "text"
 	ContentUnsupportedMedia = "unsupported_media"
+	// ContentMedia is a message whose attachments are stored by the media service.
+	ContentMedia = "media"
 )
 
 type ChannelSendInput struct {

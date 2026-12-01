@@ -1,0 +1,56 @@
+package service
+
+import (
+	"context"
+
+	"github.com/TruongHoang2004/Hexta/services/api/internal/core/types"
+)
+
+// mediaVariants are the variants the Desk shows: image full and thumb, video original and poster, file original.
+// Avatars use thumb. Naming them avoids signing URLs (such as the avatar's small variant) nobody reads.
+var mediaVariants = []string{types.MediaVariantFull, types.MediaVariantThumb, types.MediaVariantPoster, types.MediaVariantOriginal}
+
+// resolveMedia fills attachment status and URLs and thread avatar URLs with one batched media read. The caller has
+// already authorized the reader for these conversations; whoever may read them gets the URLs. A media failure
+// never fails the read: attachments become unavailable and avatars stay empty (the Desk falls back to initials).
+func (s *MessagingQueryService) resolveMedia(ctx context.Context, tenant string, threads []*types.MessagingThread, messages []types.MessagingMessage) {
+	ids := []string{}
+	seen := map[string]bool{}
+	add := func(id string) {
+		if id != "" && !seen[id] {
+			seen[id] = true
+			ids = append(ids, id)
+		}
+	}
+	for _, thread := range threads {
+		add(thread.AvatarMediaID)
+	}
+	for _, message := range messages {
+		for _, attachment := range message.Attachments {
+			add(attachment.MediaID)
+		}
+	}
+	if len(ids) == 0 {
+		return
+	}
+	var found map[string]types.MediaView
+	if s.media != nil {
+		// A failed read leaves found nil: every attachment below becomes unavailable.
+		found, _ = s.media.Media(ctx, tenant, ids, mediaVariants)
+	}
+	for _, thread := range threads {
+		if view, ok := found[thread.AvatarMediaID]; ok && view.Status == types.MediaReady {
+			thread.AvatarURL = view.URLs[types.MediaVariantThumb]
+		}
+	}
+	for i := range messages {
+		for j := range messages[i].Attachments {
+			attachment := &messages[i].Attachments[j]
+			view, ok := found[attachment.MediaID]
+			if !ok {
+				view = types.MediaView{Status: types.MediaUnavailable}
+			}
+			attachment.Media = &view
+		}
+	}
+}

@@ -35,6 +35,9 @@ type InboundStore interface {
 type InboundService struct {
 	Registry *plugin.Registry
 	Store    InboundStore
+	// Sealer and KeyVersion seal attachment references before storage; a nil Sealer stores none (placeholders only).
+	Sealer     Sealer
+	KeyVersion int
 }
 
 func (s *InboundService) Receive(ctx context.Context, app, platform string, body []byte) error {
@@ -50,6 +53,7 @@ func (s *InboundService) Receive(ctx context.Context, app, platform string, body
 	if len(items) == 0 {
 		return errors.New("empty batch")
 	}
+	s.sealMedia(items)
 	return s.Store.Accept(ctx, app, platform, events.Hash(platform, string(body)), items, now)
 }
 
@@ -77,6 +81,8 @@ func (s *InboundService) ReceiveConnection(ctx context.Context, c Connection, bo
 		items[i].Event.AccountID = c.AccountID
 		items[i].Event.Recipient = c.AccountID
 	}
+	// Sealed after binding the account: it is part of the references' associated data.
+	s.sealMedia(items)
 	return s.Store.Accept(ctx, c.AppID, c.Platform, events.Hash(c.Platform, c.ID, string(body)), items, now)
 }
 func Envelope(e messaging.MessageReceived, c Connection) messaging.MessageReceived {

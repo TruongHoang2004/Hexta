@@ -73,11 +73,11 @@ func TestGraphKeepsSecretsOutOfErrorsAndURLs(t *testing.T) {
 	}
 }
 
-func TestGraphSenderName(t *testing.T) {
+func TestGraphSenderProfile(t *testing.T) {
 	var path, query, auth string
 	// Realistic Graph output for a Vietnamese profile: first_name is the given name, last_name the family name, and
 	// name keeps the user's own order. Building "first last" would give "A Nguyễn".
-	reply := `{"first_name":"A","last_name":"Nguyễn","name":" Nguyễn  Văn\u0000 A","id":"psid-1"}`
+	reply := `{"first_name":"A","last_name":"Nguyễn","name":" Nguyễn  Văn\u0000 A","profile_pic":"https://platform-lookaside.fbsbx.com/p?x=1","id":"psid-1"}`
 	status := http.StatusOK
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path, query, auth = r.URL.Path, r.URL.RawQuery, r.Header.Get("Authorization")
@@ -86,27 +86,27 @@ func TestGraphSenderName(t *testing.T) {
 	}))
 	defer srv.Close()
 	g := NewGraph(srv.URL, "v21.0", "app", []byte("app-secret-value"))
-	name, err := g.SenderName(context.Background(), "page-token", "psid-1")
-	if err != nil || name != "Nguyễn Văn A" {
-		t.Fatalf("name %q %v", name, err)
+	p, err := g.SenderProfile(context.Background(), "page-token", "psid-1")
+	if err != nil || p.Name != "Nguyễn Văn A" || p.PictureURL != "https://platform-lookaside.fbsbx.com/p?x=1" {
+		t.Fatalf("profile %+v %v", p, err)
 	}
-	if path != "/v21.0/psid-1" || query != "fields=first_name,last_name,name" || auth != "Bearer page-token" {
+	if path != "/v21.0/psid-1" || query != "fields=first_name,last_name,name,profile_pic" || auth != "Bearer page-token" {
 		t.Fatal("request shape", path, query)
 	}
-	reply = `{"first_name":"Jane","last_name":"Doe","id":"psid-1"}`
-	if name, err = g.SenderName(context.Background(), "page-token", "psid-1"); err != nil || name != "Jane Doe" {
-		t.Fatal("first/last fallback when name is absent", name, err)
+	reply = `{"first_name":"Jane","last_name":"Doe","profile_pic":"http://insecure.example/p","id":"psid-1"}`
+	if p, err = g.SenderProfile(context.Background(), "page-token", "psid-1"); err != nil || p.Name != "Jane Doe" || p.PictureURL != "" {
+		t.Fatal("first/last fallback when name is absent; non-https picture dropped", p, err)
 	}
 	reply = `{"id":"psid-1"}`
-	if name, err = g.SenderName(context.Background(), "page-token", "psid-1"); err != nil || name != "" {
-		t.Fatal("no name", name, err)
+	if p, err = g.SenderProfile(context.Background(), "page-token", "psid-1"); err != nil || p != (plugin.Profile{}) {
+		t.Fatal("no profile", p, err)
 	}
 	status, reply = http.StatusBadRequest, `{"error":{"message":"bad page-token","code":100}}`
-	_, err = g.SenderName(context.Background(), "page-token", "psid-1")
+	_, err = g.SenderProfile(context.Background(), "page-token", "psid-1")
 	if pe, ok := err.(*plugin.ProviderError); !ok || pe.Status != http.StatusBadRequest || strings.Contains(err.Error(), "page-token") {
 		t.Fatal("error must be sanitized and carry the HTTP status", err)
 	}
-	if _, err = g.SenderName(context.Background(), "", "psid-1"); err == nil {
+	if _, err = g.SenderProfile(context.Background(), "", "psid-1"); err == nil {
 		t.Fatal("missing token accepted")
 	}
 }

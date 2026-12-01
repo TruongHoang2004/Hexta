@@ -474,6 +474,8 @@ CREATE TABLE "messaging_threads" (
  -- Real-channel binding used for outbound delivery; NULL for simulator threads.
  "connection_id" uuid NULL,
  "recipient_id" text NULL CHECK (char_length("recipient_id") BETWEEN 1 AND 255),
+ -- Customer avatar object owned by the media service (hexta_media); NULL until one is ingested.
+ "avatar_media_id" uuid NULL,
  UNIQUE ("tenant_id", "id"),
  UNIQUE ("tenant_id", "external_key"),
  CHECK (("connection_id" IS NULL) = ("recipient_id" IS NULL))
@@ -548,6 +550,7 @@ CREATE TABLE "messaging_conversation_views" (
  "closed_at" timestamptz NULL,
  "close_cause" character varying(16) NULL,
  "outcome" character varying(32) NULL,
+ "avatar_media_id" uuid NULL,
  PRIMARY KEY ("tenant_id", "thread_id")
 );
 CREATE INDEX "idx_messaging_conversation_views_list" ON "messaging_conversation_views" ("tenant_id", "thread_id" DESC);
@@ -567,11 +570,12 @@ CREATE TABLE "messaging_messages" (
  -- channel: a real outbound provider message whose progress is tracked by delivery_status.
  "status" character varying(16) NOT NULL CHECK ("status" IN ('simulated', 'received', 'channel')),
  "created_at" timestamptz NOT NULL,
- "content_type" text NOT NULL DEFAULT 'text' CHECK ("content_type" IN ('text', 'unsupported_media')),
+ -- media: attachments stored by the media service (messaging_message_attachments); placeholder_meta still lists every kind.
+ "content_type" text NOT NULL DEFAULT 'text' CHECK ("content_type" IN ('text', 'unsupported_media', 'media')),
  "placeholder_meta" jsonb NULL,
  "delivery_status" text NOT NULL DEFAULT 'received' CHECK ("delivery_status" IN ('received', 'sending', 'sent', 'failed', 'unknown')),
  "delivery_error_reason" text NULL,
- CONSTRAINT "messaging_messages_body_content_check" CHECK ("content_type" = 'unsupported_media' OR char_length("body") >= 1),
+ CONSTRAINT "messaging_messages_body_content_check" CHECK ("content_type" IN ('unsupported_media', 'media') OR char_length("body") >= 1),
  UNIQUE ("tenant_id", "id"),
  UNIQUE ("tenant_id", "request_key"),
  FOREIGN KEY ("tenant_id", "thread_id", "turn_id") REFERENCES "messaging_turns" ("tenant_id", "thread_id", "id")
@@ -579,6 +583,19 @@ CREATE TABLE "messaging_messages" (
 CREATE INDEX "idx_messaging_messages_history" ON "messaging_messages" ("tenant_id", "thread_id", "id" DESC);
 -- Session list: message count and first message of each turn.
 CREATE INDEX "idx_messaging_messages_turn" ON "messaging_messages" ("tenant_id", "turn_id", "id");
+-- Attachments of a media message, in the order the customer sent them. media_id names an object in the media
+-- service's own database (hexta_media), so it has no foreign key; the API reads its status and URLs over gRPC.
+CREATE TABLE "messaging_message_attachments" (
+ "tenant_id" character varying(36) NOT NULL,
+ "message_id" uuid NOT NULL,
+ "position" smallint NOT NULL CHECK ("position" BETWEEN 0 AND 9),
+ "media_id" uuid NOT NULL,
+ "kind" character varying(16) NOT NULL CHECK ("kind" IN ('image', 'video', 'file')),
+ "created_at" timestamptz NOT NULL,
+ PRIMARY KEY ("tenant_id", "message_id", "position"),
+ FOREIGN KEY ("tenant_id", "message_id") REFERENCES "messaging_messages" ("tenant_id", "id") ON DELETE CASCADE
+);
+CREATE INDEX "idx_messaging_message_attachments_media" ON "messaging_message_attachments" ("tenant_id", "media_id");
 
 -- API-owned authority mirror: provisioned by trusted API operator tooling only.
 -- One Page belongs to at most one tenant while not disconnected; disconnected rows are retained for history/FKs.

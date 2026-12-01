@@ -30,6 +30,7 @@ type MessagingStore interface {
 	Audit(context.Context, string, string, string, string, string, any) *apperrors.Error
 	BindThreadChannel(context.Context, string, string, string, string) *apperrors.Error
 	RenameThread(context.Context, string, string, string) *apperrors.Error
+	SetThreadAvatar(context.Context, string, string, string) *apperrors.Error
 	SendConnection(context.Context, string, string) (*types.ChannelConnection, *apperrors.Error)
 	InsertOutbound(context.Context, types.OutboundIntent, types.OutboundAttempt, *model.DomainEvent) *apperrors.Error
 	// Bot reply routing and proposals (MVP 5). See reply_repository.go.
@@ -192,9 +193,27 @@ func (r *MessagingRepository) MessageByKey(ctx context.Context, tenant, key stri
 	value := persistencemap.Message(row)
 	return &value, nil
 }
+
+// InsertMessage stores a message and, for a media message, its attachment rows in the same transaction.
 func (r *MessagingRepository) InsertMessage(ctx context.Context, value types.MessagingMessage) *apperrors.Error {
 	row := persistencemap.MessageRow(value)
 	if err := r.db.WithContext(ctx).Create(&row).Error; err != nil {
+		return salesDBError(ctx, err)
+	}
+	if attachments := persistencemap.AttachmentRows(value); len(attachments) > 0 {
+		if err := r.db.WithContext(ctx).Create(&attachments).Error; err != nil {
+			return salesDBError(ctx, err)
+		}
+	}
+	return nil
+}
+
+// SetThreadAvatar replaces a thread's avatar object. The change is marked so this transaction emits
+// messaging.conversation.changed and the Desk read model follows.
+func (r *MessagingRepository) SetThreadAvatar(ctx context.Context, tenant, thread, mediaID string) *apperrors.Error {
+	r.markConversation(tenant, thread)
+	if err := r.db.WithContext(ctx).Model(&messagingmodel.Thread{}).Where("tenant_id = ? AND id = ?", tenant, thread).
+		Update("avatar_media_id", mediaID).Error; err != nil {
 		return salesDBError(ctx, err)
 	}
 	return nil

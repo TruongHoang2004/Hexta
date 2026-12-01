@@ -131,5 +131,35 @@ func (r *MessagingRepository) Messages(ctx context.Context, tenant, thread strin
 	for i, row := range rows {
 		result[i] = persistencemap.Message(row)
 	}
+	if err := r.loadAttachments(ctx, tenant, result); err != nil {
+		return nil, "", err
+	}
 	return result, next, nil
+}
+
+// loadAttachments fills the stored attachments of the media messages in one query.
+func (r *MessagingRepository) loadAttachments(ctx context.Context, tenant string, messages []types.MessagingMessage) *apperrors.Error {
+	ids := []string{}
+	index := map[string]int{}
+	for i, message := range messages {
+		if message.ContentType == types.ContentMedia {
+			ids = append(ids, message.ID)
+			index[message.ID] = i
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	rows := []messagingmodel.Attachment{}
+	if err := r.db.WithContext(ctx).Where("tenant_id = ? AND message_id IN ?", tenant, ids).Order("message_id, position").Find(&rows).Error; err != nil {
+		return salesDBError(ctx, err)
+	}
+	grouped := map[string][]messagingmodel.Attachment{}
+	for _, row := range rows {
+		grouped[row.MessageID] = append(grouped[row.MessageID], row)
+	}
+	for id, group := range grouped {
+		messages[index[id]].Attachments = persistencemap.Attachments(group)
+	}
+	return nil
 }

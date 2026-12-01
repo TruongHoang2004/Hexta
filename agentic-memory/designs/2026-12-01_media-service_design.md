@@ -1,8 +1,8 @@
 # Media service: customer images, videos and files on Cloudflare R2
 
 Status: DESIGN (owner decisions 2026-12-01 marked DECIDED; the rest is PROPOSAL until implemented and reviewed).
-Phase 1 IMPLEMENTED on branch `worktree-agent-a797acfc768e82de6` (2026-12-01, not merged; see "Phase 1 implementation
-notes" at the end). Phases 2 and 3 are not started.
+Phase 1 IMPLEMENTED and merged (PR #110, 2026-12-01; see "Phase 1 implementation notes"). Phase 2 IMPLEMENTED locally on
+`feat/media-inbound` (2026-12-01, not merged; see "Phase 2 implementation notes"). Phase 3 is not started.
 
 ## 1. Summary
 
@@ -308,3 +308,20 @@ Deviations and refinements (PROPOSAL until the owner reviews them):
   (design: 30 s total).
 - `remote_sources` has no key-version column; the sealer uses version 1 and a key rotation fails pending jobs only.
 - The runtime image is `alpine:3.21` + `ffmpeg` instead of Debian slim: about 200 MB unpacked (58 MB gzipped) locally, against about 730 MB for Debian.
+
+## 9. Phase 2 implementation notes (2026-12-01)
+
+IMPLEMENTED (local, not merged; session `epics/EPIC-008-integrations-deployment/sessions/2026-12-01_media-inbound.md`):
+connector registration of attachments and avatars, the `MessageReceived` and `ConversationChanged` fields, API
+attachments, thread avatar and read-time `GetMedia`, Desk rendering, and the media env in `compose.prod.media.yml`.
+
+Refinements (PROPOSAL until the owner reviews them):
+- The webhook body is not stored, so the connector keeps each attachment's remote reference sealed (AES-GCM, the
+  credential key) in a private `connector_media` field of its outbox row; the relay strips it before Kafka.
+- Only live inbound messages register attachments (the API stores no echo or history message).
+- Kinds: audio is stored as `file`; Facebook stickers as `image`; Telegram stickers and files over 20 MB (Bot API
+  `getFile` limit) are not stored and keep their placeholder. Captions stay dropped (text stays empty with media).
+- `placeholder_meta.media_kinds` is kept for `media` messages too, so kinds that were not stored still render.
+- A realtime push of a new media message carries its attachments as `pending` without URLs; the Desk re-reads.
+- The conversation view keeps the current avatar when a snapshot has none (avatars are only replaced in phase 2).
+- The replaced avatar is deleted by the ingress after commit (best effort); a failure leaves one unreferenced object.

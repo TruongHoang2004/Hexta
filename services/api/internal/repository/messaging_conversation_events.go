@@ -58,6 +58,6 @@ func ConversationChangedOf(thread types.MessagingThread, turn types.MessagingTur
 		TurnID: turn.ID, Lifecycle: turn.Lifecycle, Control: turn.Control, AssigneeID: turn.AssigneeID,
 		NeedsHuman: turn.NeedsHuman, NeedsHumanReason: turn.NeedsHumanReason, ContextRevision: turn.ContextRevision, ControlGeneration: turn.ControlGeneration,
 		TurnVersion: turn.Version, LastActivityAt: turn.LastActivityAt, ReviewPending: turn.ReviewPending,
-		ClosedAt: turn.ClosedAt, CloseCause: turn.CloseCause, Outcome: turn.Outcome,
+		ClosedAt: turn.ClosedAt, CloseCause: turn.CloseCause, Outcome: turn.Outcome, AvatarMediaID: thread.AvatarMediaID,
 	}
 }

@@ -131,7 +131,8 @@ func (s *ReplyRouterService) route(ctx context.Context, ref types.ProposalRef) (
 
 // decide chooses the router branch. wait=true means an accepted AI run is still in progress.
 func (s *ReplyRouterService) decide(ctx context.Context, job types.ReplyProposal, message types.MessagingMessage) (*types.ReplyCandidate, bool, *apperrors.Error) {
-	if message.ContentType == types.ContentUnsupportedMedia || strings.TrimSpace(message.Body) == "" {
+	// The bot reads text only: media (stored or not) goes to staff.
+	if message.ContentType == types.ContentUnsupportedMedia || message.ContentType == types.ContentMedia || strings.TrimSpace(message.Body) == "" {
 		return handoffCandidate("insufficient_information", "unsupported_media"), false, nil
 	}
 	versions, err := s.scripts.ActiveScriptVersions(ctx, job.TenantID)

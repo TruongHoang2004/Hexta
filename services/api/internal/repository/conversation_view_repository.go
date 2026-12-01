@@ -28,17 +28,18 @@ func NewConversationViewRepository(db *gorm.DB) *ConversationViewRepository {
 // higher version than any of its open snapshots, so a replayed open snapshot never resurrects a closed session.
 // Within one turn the session fields (closed_at, close_cause, outcome) are only ever set, never cleared, so a
 // snapshot written before those fields existed (replayed at the same turn version) keeps the backfilled values.
+// An avatar is only ever replaced, never cleared, so a snapshot without one keeps the current avatar.
 func (r *ConversationViewRepository) Apply(ctx context.Context, tenant string, e messaging.ConversationChanged) *apperrors.Error {
 	err := r.db.WithContext(ctx).Exec(`
 INSERT INTO messaging_conversation_views (tenant_id, thread_id, external_key, display_name, thread_created_at, thread_updated_at,
   connection_id, recipient_id, turn_id, lifecycle, control, assignee_id, needs_human, needs_human_reason, context_revision, control_generation, turn_version, last_activity_at, review_pending,
-  closed_at, close_cause, outcome)
-VALUES (?, ?, ?, ?, ?, ?, NULLIF(?, '')::uuid, NULLIF(?, ''), ?, ?, ?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''))
+  closed_at, close_cause, outcome, avatar_media_id)
+VALUES (?, ?, ?, ?, ?, ?, NULLIF(?, '')::uuid, NULLIF(?, ''), ?, ?, ?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, '')::uuid)
 ON CONFLICT (tenant_id, thread_id) DO UPDATE SET
   external_key = EXCLUDED.external_key, display_name = EXCLUDED.display_name, thread_created_at = EXCLUDED.thread_created_at,
   thread_updated_at = EXCLUDED.thread_updated_at, connection_id = EXCLUDED.connection_id, recipient_id = EXCLUDED.recipient_id,
   turn_id = EXCLUDED.turn_id, lifecycle = EXCLUDED.lifecycle, control = EXCLUDED.control, assignee_id = EXCLUDED.assignee_id,
-  needs_human = EXCLUDED.needs_human, needs_human_reason = EXCLUDED.needs_human_reason, context_revision = EXCLUDED.context_revision,
+  avatar_media_id = COALESCE(EXCLUDED.avatar_media_id, messaging_conversation_views.avatar_media_id), needs_human = EXCLUDED.needs_human, needs_human_reason = EXCLUDED.needs_human_reason, context_revision = EXCLUDED.context_revision,
   control_generation = EXCLUDED.control_generation, turn_version = EXCLUDED.turn_version, review_pending = EXCLUDED.review_pending,
   closed_at = CASE WHEN messaging_conversation_views.turn_id = EXCLUDED.turn_id
     THEN COALESCE(EXCLUDED.closed_at, messaging_conversation_views.closed_at) ELSE EXCLUDED.closed_at END,
@@ -53,7 +54,7 @@ WHERE messaging_conversation_views.turn_id < EXCLUDED.turn_id
     AND (messaging_conversation_views.turn_version, messaging_conversation_views.thread_updated_at) <= (EXCLUDED.turn_version, EXCLUDED.thread_updated_at))`,
 		tenant, e.ThreadID, e.ExternalKey, e.DisplayName, e.ThreadCreatedAt, e.ThreadUpdatedAt,
 		e.ConnectionID, e.RecipientID, e.TurnID, e.Lifecycle, e.Control, e.AssigneeID, e.NeedsHuman, e.NeedsHumanReason, e.ContextRevision, e.ControlGeneration, e.TurnVersion, e.LastActivityAt, e.ReviewPending,
-		e.ClosedAt, e.CloseCause, e.Outcome).Error
+		e.ClosedAt, e.CloseCause, e.Outcome, e.AvatarMediaID).Error
 	if err != nil {
 		return salesDBError(ctx, err)
 	}
@@ -70,10 +71,10 @@ func (r *ConversationViewRepository) Rebuild(ctx context.Context, tenant string)
 		return tx.Exec(`
 INSERT INTO messaging_conversation_views (tenant_id, thread_id, external_key, display_name, thread_created_at, thread_updated_at,
   connection_id, recipient_id, turn_id, lifecycle, control, assignee_id, needs_human, needs_human_reason, context_revision, control_generation, turn_version, last_activity_at, review_pending,
-  closed_at, close_cause, outcome)
+  closed_at, close_cause, outcome, avatar_media_id)
 SELECT th.tenant_id, th.id, th.external_key, th.display_name, th.created_at, th.updated_at, th.connection_id, th.recipient_id,
   t.id, t.lifecycle, t.control, t.assignee_id, t.needs_human, t.needs_human_reason, t.context_revision, t.control_generation, t.version, t.last_activity_at, t.review_pending,
-  t.closed_at, t.close_cause, t.outcome
+  t.closed_at, t.close_cause, t.outcome, th.avatar_media_id
 FROM messaging_threads th
 JOIN LATERAL (
   SELECT * FROM messaging_turns lt WHERE lt.tenant_id = th.tenant_id AND lt.thread_id = th.id

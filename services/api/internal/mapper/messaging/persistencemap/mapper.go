@@ -25,10 +25,10 @@ type placeholderMeta struct {
 }
 
 func Thread(row messagingmodel.Thread) types.MessagingThread {
-	return types.MessagingThread{ID: row.ID, TenantID: row.TenantID, ExternalKey: row.ExternalKey, DisplayName: row.DisplayName, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, ConnectionID: text(row.ConnectionID), RecipientID: text(row.RecipientID)}
+	return types.MessagingThread{ID: row.ID, TenantID: row.TenantID, ExternalKey: row.ExternalKey, DisplayName: row.DisplayName, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, ConnectionID: text(row.ConnectionID), RecipientID: text(row.RecipientID), AvatarMediaID: text(row.AvatarMediaID)}
 }
 func ThreadRow(value types.MessagingThread) messagingmodel.Thread {
-	return messagingmodel.Thread{ID: value.ID, TenantID: value.TenantID, ExternalKey: value.ExternalKey, DisplayName: value.DisplayName, CreatedAt: value.CreatedAt, UpdatedAt: value.UpdatedAt, ConnectionID: optional(value.ConnectionID), RecipientID: optional(value.RecipientID)}
+	return messagingmodel.Thread{ID: value.ID, TenantID: value.TenantID, ExternalKey: value.ExternalKey, DisplayName: value.DisplayName, CreatedAt: value.CreatedAt, UpdatedAt: value.UpdatedAt, ConnectionID: optional(value.ConnectionID), RecipientID: optional(value.RecipientID), AvatarMediaID: optional(value.AvatarMediaID)}
 }
 func Turn(row messagingmodel.Turn) types.MessagingTurn {
 	return types.MessagingTurn{ID: row.ID, TenantID: row.TenantID, ThreadID: row.ThreadID, Lifecycle: row.Lifecycle, Control: row.Control, AssigneeID: row.AssigneeID, NeedsHuman: row.NeedsHuman, NeedsHumanReason: text(row.NeedsHumanReason), ContextRevision: row.ContextRevision, ControlGeneration: row.ControlGeneration, Version: row.Version, LastActivityAt: row.LastActivityAt, ClosedAt: row.ClosedAt, ReviewPending: row.ReviewPending,
@@ -66,9 +66,27 @@ func MessageRow(value types.MessagingMessage) messagingmodel.Message {
 	return row
 }
 
+// Attachments maps a message's attachment rows (ordered by position) to attachments without resolved media.
+func Attachments(rows []messagingmodel.Attachment) []types.MessageAttachment {
+	result := make([]types.MessageAttachment, len(rows))
+	for i, row := range rows {
+		result[i] = types.MessageAttachment{MediaID: row.MediaID, Kind: row.Kind}
+	}
+	return result
+}
+
+// AttachmentRows maps a message's attachments to rows; the position is the attachment's index.
+func AttachmentRows(value types.MessagingMessage) []messagingmodel.Attachment {
+	rows := make([]messagingmodel.Attachment, len(value.Attachments))
+	for i, attachment := range value.Attachments {
+		rows[i] = messagingmodel.Attachment{TenantID: value.TenantID, MessageID: value.ID, Position: int16(i), MediaID: attachment.MediaID, Kind: attachment.Kind, CreatedAt: value.CreatedAt}
+	}
+	return rows
+}
+
 // ConversationView maps a read model row back to the thread and latest turn the API returns.
 func ConversationView(row messagingmodel.ConversationView) (types.MessagingThread, types.MessagingTurn) {
-	thread := types.MessagingThread{ID: row.ThreadID, TenantID: row.TenantID, ExternalKey: row.ExternalKey, DisplayName: row.DisplayName, CreatedAt: row.ThreadCreatedAt, UpdatedAt: row.ThreadUpdatedAt, ConnectionID: text(row.ConnectionID), RecipientID: text(row.RecipientID)}
+	thread := types.MessagingThread{ID: row.ThreadID, TenantID: row.TenantID, ExternalKey: row.ExternalKey, DisplayName: row.DisplayName, CreatedAt: row.ThreadCreatedAt, UpdatedAt: row.ThreadUpdatedAt, ConnectionID: text(row.ConnectionID), RecipientID: text(row.RecipientID), AvatarMediaID: text(row.AvatarMediaID)}
 	turn := types.MessagingTurn{ID: row.TurnID, TenantID: row.TenantID, ThreadID: row.ThreadID, Lifecycle: row.Lifecycle, Control: row.Control, AssigneeID: row.AssigneeID, NeedsHuman: row.NeedsHuman, NeedsHumanReason: text(row.NeedsHumanReason), ContextRevision: row.ContextRevision, ControlGeneration: row.ControlGeneration, Version: row.TurnVersion, LastActivityAt: row.LastActivityAt, ReviewPending: row.ReviewPending,
 		ClosedAt: row.ClosedAt, CloseCause: text(row.CloseCause), Outcome: text(row.Outcome)}
 	return thread, turn

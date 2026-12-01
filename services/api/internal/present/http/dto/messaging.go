@@ -35,9 +35,11 @@ type MessagingThread struct {
 	DisplayName string `json:"display_name"`
 	ExternalKey string `json:"external_key"`
 	// ConnectionID names the bound channel connection of a real conversation; empty for simulator threads.
-	ConnectionID string    `json:"connection_id,omitempty"`
-	CreatedAt    time.Time `json:"created_at"`
-	UpdatedAt    time.Time `json:"updated_at"`
+	ConnectionID string `json:"connection_id,omitempty"`
+	// AvatarURL is a presigned URL (about 10 minutes) of the customer's avatar; omitted when there is none.
+	AvatarURL string    `json:"avatar_url,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 type MessagingTurn struct {
 	ID        string `json:"id"`
@@ -127,20 +129,44 @@ type SendMessageRequest struct {
 	ExpectedVersion int64  `json:"expected_version" validate:"min=1"`
 	ContextRevision int64  `json:"context_revision" validate:"min=1"`
 }
+
+// PlaceholderMetaDTO lists every attachment kind the customer sent (unsupported_media and media messages).
 type PlaceholderMetaDTO struct {
 	MediaKinds []string `json:"media_kinds"`
 }
+
+// MessageAttachment is one stored attachment of a media message. URLs are presigned GET links (about 10 minutes),
+// present only when status is ready: image url (full) and thumb_url, video url (original) and poster_url, file url
+// (downloaded as an attachment). unavailable means the media service could not be read.
+type MessageAttachment struct {
+	MediaID      string     `json:"media_id"`
+	Kind         string     `json:"kind" enums:"image,video,file"`
+	Status       string     `json:"status" enums:"pending,processing,ready,failed,deleted,unavailable"`
+	ContentType  string     `json:"content_type,omitempty"`
+	SizeBytes    int64      `json:"size_bytes,omitempty"`
+	Width        int32      `json:"width,omitempty"`
+	Height       int32      `json:"height,omitempty"`
+	DurationMs   int32      `json:"duration_ms,omitempty"`
+	Filename     string     `json:"filename,omitempty"`
+	URL          string     `json:"url,omitempty"`
+	ThumbURL     string     `json:"thumb_url,omitempty"`
+	PosterURL    string     `json:"poster_url,omitempty"`
+	URLsExpireAt *time.Time `json:"urls_expire_at,omitempty"`
+}
 type MessagingMessage struct {
-	ID                  string              `json:"id"`
-	ThreadID            string              `json:"thread_id"`
-	TurnID              string              `json:"turn_id"`
-	Direction           string              `json:"direction"`
-	ActorID             string              `json:"actor_id"`
-	Body                string              `json:"body"`
-	Status              string              `json:"status"`
-	CreatedAt           time.Time           `json:"created_at"`
-	ContentType         string              `json:"content_type"`
-	PlaceholderMeta     *PlaceholderMetaDTO `json:"placeholder_meta"`
+	ID              string              `json:"id"`
+	ThreadID        string              `json:"thread_id"`
+	TurnID          string              `json:"turn_id"`
+	Direction       string              `json:"direction"`
+	ActorID         string              `json:"actor_id"`
+	Body            string              `json:"body"`
+	Status          string              `json:"status"`
+	CreatedAt       time.Time           `json:"created_at"`
+	ContentType     string              `json:"content_type" enums:"text,unsupported_media,media"`
+	PlaceholderMeta *PlaceholderMetaDTO `json:"placeholder_meta"`
+	// Attachments are the stored attachments of a media message in the order sent; empty for other messages and
+	// possibly fewer than placeholder_meta.media_kinds.
+	Attachments         []MessageAttachment `json:"attachments"`
 	DeliveryStatus      string              `json:"delivery_status"`
 	DeliveryErrorReason string              `json:"delivery_error_reason"`
 }

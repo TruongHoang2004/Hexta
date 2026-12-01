@@ -8,7 +8,9 @@ import (
 	"errors"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/TruongHoang2004/Hexta/packages/shared/events"
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/messaging"
@@ -36,7 +38,8 @@ func (TelegramPlugin) Verify(_ []byte, header string, secret []byte) error {
 
 func (TelegramPlugin) Challenge(url.Values, string) (string, error) { return "", plugin.ErrUnsupported }
 
-// mediaKinds maps Telegram message fields to placeholder kinds; media is never downloaded.
+// mediaKinds maps Telegram message fields to placeholder kinds, in placeholder order. The connector never downloads
+// media itself; the media service fetches registered files.
 var mediaKinds = []struct {
 	field, kind string
 }{{"photo", "image"}, {"video", "video"}, {"animation", "video"}, {"video_note", "video"}, {"audio", "audio"}, {"voice", "audio"}, {"document", "file"}, {"sticker", "sticker"}}
@@ -99,9 +102,15 @@ func (TelegramPlugin) Parse(body []byte, received time.Time) ([]plugin.Item, err
 		e.ReplyTo = strconv.FormatInt(m.Reply.MessageID, 10)
 	}
 	for _, media := range mediaKinds {
-		if _, ok := fields[media.field]; ok {
-			e.UnsupportedMedia = append(e.UnsupportedMedia, media.kind)
+		raw, ok := fields[media.field]
+		if !ok {
+			continue
 		}
+		if ref, ok := remoteMedia(media.field, raw, fields); ok {
+			ref.Index = len(e.UnsupportedMedia)
+			item.Media = append(item.Media, ref)
+		}
+		e.UnsupportedMedia = append(e.UnsupportedMedia, media.kind)
 	}
 	switch {
 	case len(e.UnsupportedMedia) > 0:
@@ -119,6 +128,60 @@ func (TelegramPlugin) Parse(body []byte, received time.Time) ([]plugin.Item, err
 	}
 	item.Event = e
 	return []plugin.Item{item}, nil
+}
+
+// storedKinds maps Telegram media fields to the media service kind. Stickers are not registered.
+var storedKinds = map[string]string{"photo": "image", "video": "video", "animation": "video", "video_note": "video", "audio": "file", "voice": "file", "document": "file"}
+
+// telegramFile is the common shape of Telegram's Video, Animation, VideoNote, Audio, Voice, Document and PhotoSize.
+type telegramFile struct {
+	FileID   string `json:"file_id"`
+	FileSize int64  `json:"file_size"`
+	FileName string `json:"file_name"`
+	Width    int    `json:"width"`
+	Height   int    `json:"height"`
+}
+
+// remoteMedia returns the file reference of one media field. A photo uses its largest size. Files over the Bot API
+// getFile limit, malformed fields and the document Telegram duplicates next to an animation are skipped; they stay
+// placeholders.
+func remoteMedia(field string, raw json.RawMessage, fields map[string]json.RawMessage) (plugin.RemoteMedia, bool) {
+	kind := storedKinds[field]
+	if kind == "" {
+		return plugin.RemoteMedia{}, false
+	}
+	if _, animation := fields["animation"]; field == "document" && animation {
+		return plugin.RemoteMedia{}, false
+	}
+	var f telegramFile
+	if field == "photo" {
+		var sizes []telegramFile
+		if json.Unmarshal(raw, &sizes) != nil {
+			return plugin.RemoteMedia{}, false
+		}
+		for _, s := range sizes {
+			if s.FileID != "" && (f.FileID == "" || s.Width*s.Height > f.Width*f.Height || (s.Width*s.Height == f.Width*f.Height && s.FileSize > f.FileSize)) {
+				f = s
+			}
+		}
+		f.FileName = ""
+	} else if json.Unmarshal(raw, &f) != nil {
+		return plugin.RemoteMedia{}, false
+	}
+	if f.FileID == "" || len(f.FileID) > 512 || f.FileSize < 0 || f.FileSize > plugin.MaxTelegramFileBytes {
+		return plugin.RemoteMedia{}, false
+	}
+	return plugin.RemoteMedia{Kind: kind, FileID: f.FileID, FileSize: f.FileSize, Filename: filenameHint(f.FileName)}, true
+}
+
+// filenameHint bounds a provider file name to 255 bytes of valid UTF-8; the media service sanitizes it further.
+func filenameHint(name string) string {
+	name = strings.ToValidUTF8(strings.TrimSpace(name), "")
+	for len(name) > 255 {
+		_, size := utf8.DecodeLastRuneInString(name)
+		name = name[:len(name)-size]
+	}
+	return name
 }
 
 // senderName is the sender's "first last" name, falling back to @username; empty when Telegram sent neither.

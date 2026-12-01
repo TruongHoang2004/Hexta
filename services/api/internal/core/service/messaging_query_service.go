@@ -11,11 +11,19 @@ import (
 
 // MessagingQueryService is the read side of messaging: it never mutates state.
 type MessagingQueryService struct {
-	repo repository.MessagingQueryStore
+	repo  repository.MessagingQueryStore
+	media MediaCatalog
 }
 
 func NewMessagingQueryService(repo repository.MessagingQueryStore) *MessagingQueryService {
 	return &MessagingQueryService{repo: repo}
+}
+
+// WithMedia resolves attachment status and presigned URLs, and avatar URLs, after each read. Without it attachments
+// read as unavailable and threads have no avatar URL.
+func (s *MessagingQueryService) WithMedia(media MediaCatalog) *MessagingQueryService {
+	s.media = media
+	return s
 }
 func (s *MessagingQueryService) authorized(ctx context.Context, tenant, actor string, fn func(repository.MessagingQueryStore) *apperrors.Error) *apperrors.Error {
 	if actor == "" {
@@ -60,6 +68,13 @@ func (s *MessagingQueryService) Conversations(ctx context.Context, tenant, actor
 		result, err = r.Conversations(ctx, tenant, actor, input)
 		return err
 	})
+	if err == nil {
+		threads := make([]*types.MessagingThread, len(result.Items))
+		for i := range result.Items {
+			threads[i] = &result.Items[i].Thread
+		}
+		s.resolveMedia(ctx, tenant, threads, nil)
+	}
 	return result, err
 }
 func (s *MessagingQueryService) Detail(ctx context.Context, tenant, actor, id string, input types.MessagingQuery) (types.MessagingDetail, *apperrors.Error) {
@@ -90,6 +105,10 @@ func (s *MessagingQueryService) Detail(ctx context.Context, tenant, actor, id st
 		}
 		return nil
 	})
+	if err == nil {
+		// Outside the read transaction: no network I/O while a transaction is open.
+		s.resolveMedia(ctx, tenant, []*types.MessagingThread{&result.Conversation.Thread}, result.Messages)
+	}
 	return result, err
 }
 

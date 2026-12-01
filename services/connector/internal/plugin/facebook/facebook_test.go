@@ -5,7 +5,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/messaging"
+	"github.com/TruongHoang2004/Hexta/services/connector/internal/plugin"
 	"net/url"
+	"reflect"
 	"testing"
 	"time"
 )
@@ -62,5 +64,43 @@ func TestMediaBecomesPlaceholderWithoutBinaryReferences(t *testing.T) {
 	}
 	if items[3].Reason != "unsupported_attachment" {
 		t.Fatal("unknown attachment kind must stay quarantined")
+	}
+}
+
+func TestParseCapturesRemoteMediaAlignedWithPlaceholders(t *testing.T) {
+	msg := func(mid, attachments string) string {
+		return `{"sender":{"id":"u"},"recipient":{"id":"p1"},"timestamp":1700000000000,"message":{"mid":"` + mid + `","attachments":` + attachments + `}}`
+	}
+	cases := []struct {
+		name, attachments string
+		kinds             []string
+		media             []plugin.RemoteMedia
+	}{
+		{"image", `[{"type":"image","payload":{"url":"https://scontent.fbcdn.net/a.jpg"}}]`, []string{"image"},
+			[]plugin.RemoteMedia{{Index: 0, Kind: "image", URL: "https://scontent.fbcdn.net/a.jpg"}}},
+		{"sticker is an image", `[{"type":"image","payload":{"url":"https://scontent.fbcdn.net/s.png","sticker_id":1}}]`, []string{"sticker"},
+			[]plugin.RemoteMedia{{Index: 0, Kind: "image", URL: "https://scontent.fbcdn.net/s.png"}}},
+		{"audio is a file and order is kept", `[{"type":"video","payload":{"url":"https://video.fbcdn.net/v.mp4"}},{"type":"audio","payload":{"url":"https://cdn.fbsbx.com/a.mp4"}},{"type":"file","payload":{"url":"https://cdn.fbsbx.com/f.pdf"}}]`, []string{"video", "audio", "file"},
+			[]plugin.RemoteMedia{{Index: 0, Kind: "video", URL: "https://video.fbcdn.net/v.mp4"}, {Index: 1, Kind: "file", URL: "https://cdn.fbsbx.com/a.mp4"}, {Index: 2, Kind: "file", URL: "https://cdn.fbsbx.com/f.pdf"}}},
+		{"missing or non-https url keeps the placeholder only", `[{"type":"image"},{"type":"image","payload":{"url":"http://scontent.fbcdn.net/b.jpg"}},{"type":"file","payload":{"url":"https://cdn.fbsbx.com/f.pdf"}}]`, []string{"image", "image", "file"},
+			[]plugin.RemoteMedia{{Index: 2, Kind: "file", URL: "https://cdn.fbsbx.com/f.pdf"}}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			body := []byte(`{"object":"page","entry":[{"id":"p1","messaging":[` + msg("m1", c.attachments) + `]}]}`)
+			items, err := FacebookPlugin{}.Parse(body, time.Now())
+			if err != nil || len(items) != 1 || items[0].Reason != "" {
+				t.Fatal(err, items)
+			}
+			if !reflect.DeepEqual(items[0].Event.UnsupportedMedia, c.kinds) || !reflect.DeepEqual(items[0].Media, c.media) {
+				t.Fatalf("kinds %v media %+v", items[0].Event.UnsupportedMedia, items[0].Media)
+			}
+		})
+	}
+	// Unsupported attachment types (template, fallback, location) are never registered.
+	body := []byte(`{"object":"page","entry":[{"id":"p1","messaging":[` + msg("m2", `[{"type":"fallback","payload":{"url":"https://example.com/x"}}]`) + `]}]}`)
+	items, err := FacebookPlugin{}.Parse(body, time.Now())
+	if err != nil || len(items) != 1 || len(items[0].Media) != 0 {
+		t.Fatal("unsupported attachment registered", err)
 	}
 }

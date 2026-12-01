@@ -32,7 +32,12 @@ export function CustomerPanel({
         <dl className="space-y-1 text-sm">
           <dt className="sr-only">{t("desk.conversation")}</dt>
           <dd className="flex items-center gap-3">
-            <CustomerAvatar name={detail.conversation.thread.display_name} source={detail.conversation.source} size="lg" />
+            <CustomerAvatar
+              name={detail.conversation.thread.display_name}
+              avatarURL={detail.conversation.thread.avatar_url}
+              source={detail.conversation.source}
+              size="lg"
+            />
             <span className="min-w-0 break-words font-medium">{detail.conversation.thread.display_name}</span>
           </dd>
           {source && (

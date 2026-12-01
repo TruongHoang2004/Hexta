@@ -11,10 +11,12 @@ export function MessageBubble({
   message,
   customerName,
   platform,
+  onMediaError,
 }: {
   message: MessagingMessage;
   customerName: string;
   platform: ChannelPlatform | null;
+  onMediaError: (mediaID: string) => void;
 }) {
   const t = useT();
   const channel = platform ? platformLabel[platform] : "";
@@ -42,7 +44,7 @@ export function MessageBubble({
       <p className={`text-xs ${outbound && !bot ? "opacity-80" : "text-muted"}`}>
         {sender} · {new Date(message.created_at).toLocaleString()}
       </p>
-      <MessageContent message={message} platform={platform} />
+      <MessageContent message={message} platform={platform} onMediaError={onMediaError} />
       <DeliveryStatus message={message} platform={platform} />
     </li>
   );

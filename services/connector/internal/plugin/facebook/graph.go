@@ -171,27 +171,33 @@ func (g *Graph) SendText(ctx context.Context, pageID, token, recipient, text str
 	return out.MessageID, nil
 }
 
-// SenderName reads a Messenger user's display name with the Page token: GET /{PSID}?fields=first_name,last_name,name
-// (Messenger User Profile API). It prefers Graph's formatted name, which keeps the user's own name order (a
-// Vietnamese "Nguyễn Văn A" has first_name "A" and last_name "Nguyễn"), and falls back to "first last" only when
-// name is absent. The result is sanitized and may be empty. The caller bounds the call with its context; errors
-// never include the token or the name.
-func (g *Graph) SenderName(ctx context.Context, token, psid string) (string, error) {
+// SenderProfile reads a Messenger user's display name and profile picture with the Page token in one call:
+// GET /{PSID}?fields=first_name,last_name,name,profile_pic (Messenger User Profile API). It prefers Graph's formatted
+// name, which keeps the user's own name order (a Vietnamese "Nguyễn Văn A" has first_name "A" and last_name "Nguyễn"),
+// and falls back to "first last" only when name is absent. The name is sanitized and may be empty; profile_pic is a
+// signed, expiring CDN URL kept only when it is an absolute https URL. The caller bounds the call with its context;
+// errors never include the token, the name or the URL.
+func (g *Graph) SenderProfile(ctx context.Context, token, psid string) (plugin.Profile, error) {
 	if token == "" || psid == "" {
-		return "", errors.New("invalid profile request")
+		return plugin.Profile{}, errors.New("invalid profile request")
 	}
 	var out struct {
-		FirstName string `json:"first_name"`
-		LastName  string `json:"last_name"`
-		Name      string `json:"name"`
+		FirstName  string `json:"first_name"`
+		LastName   string `json:"last_name"`
+		Name       string `json:"name"`
+		ProfilePic string `json:"profile_pic"`
 	}
-	if err := g.get(ctx, url.PathEscape(psid)+"?fields=first_name,last_name,name", token, &out); err != nil {
-		return "", err
+	if err := g.get(ctx, url.PathEscape(psid)+"?fields=first_name,last_name,name,profile_pic", token, &out); err != nil {
+		return plugin.Profile{}, err
 	}
-	if name := messaging.SanitizeSenderName(out.Name); name != "" {
-		return name, nil
+	p := plugin.Profile{Name: messaging.SanitizeSenderName(out.Name)}
+	if p.Name == "" {
+		p.Name = messaging.SanitizeSenderName(out.FirstName + " " + out.LastName)
 	}
-	return messaging.SanitizeSenderName(out.FirstName + " " + out.LastName), nil
+	if validRemoteURL(out.ProfilePic) {
+		p.PictureURL = out.ProfilePic
+	}
+	return p, nil
 }
 
 var _ plugin.Provisioner = (*Graph)(nil)

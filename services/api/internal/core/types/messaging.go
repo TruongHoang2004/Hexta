@@ -8,6 +8,9 @@ type MessagingThread struct {
 	CreatedAt, UpdatedAt                   time.Time
 	// ConnectionID/RecipientID bind a real-channel thread for outbound delivery; empty for simulator threads.
 	ConnectionID, RecipientID string
+	// AvatarMediaID is the customer's avatar object in the media service; AvatarURL is its presigned URL, resolved
+	// at read time only.
+	AvatarMediaID, AvatarURL string
 }
 type MessagingTurn struct {
 	ID, TenantID, ThreadID, Lifecycle, Control string
@@ -122,8 +125,10 @@ type MessagingMessage struct {
 	ID, TenantID, ThreadID, TurnID, Direction, ActorID, Body, RequestKey, RequestHash, Status string
 	CreatedAt                                                                                 time.Time
 	ContentType, DeliveryStatus, DeliveryErrorReason                                          string
-	// MediaKinds is set for unsupported_media placeholders (e.g. image, sticker); no media is stored.
+	// MediaKinds lists every attachment kind the customer sent (unsupported_media and media messages).
 	MediaKinds []string
+	// Attachments are the stored attachments of a media message, in the order sent; possibly fewer than MediaKinds.
+	Attachments []MessageAttachment
 }
 type MessagingConversation struct {
 	Thread MessagingThread

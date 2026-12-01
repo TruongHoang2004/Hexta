@@ -141,3 +141,59 @@ func TestSanitizeSenderName(t *testing.T) {
 		}
 	}
 }
+
+func TestMessageReceivedMediaIsOptionalAndAdditive(t *testing.T) {
+	legacy := message()
+	legacy.Text, legacy.UnsupportedMedia = "", []string{"image", "sticker"}
+	b, _ := json.Marshal(legacy)
+	if strings.Contains(string(b), `"media"`) || strings.Contains(string(b), "sender_avatar_media_id") {
+		t.Fatal("absent media fields must be omitted from the wire")
+	}
+	withMedia := legacy
+	withMedia.Media = []MediaItem{{MediaID: uuid.NewString(), Kind: "image"}}
+	withMedia.SenderAvatarMediaID = uuid.NewString()
+	b, _ = json.Marshal(withMedia)
+	var got MessageReceived
+	if json.Unmarshal(b, &got) != nil || got.Validate() != nil || len(got.Media) != 1 || got.Media[0] != withMedia.Media[0] || got.SenderAvatarMediaID != withMedia.SenderAvatarMediaID {
+		t.Fatal("media round trip")
+	}
+	// An older consumer reading only unsupported_media_kinds still sees every placeholder kind.
+	if len(got.UnsupportedMedia) != 2 || got.Identity() != legacy.Identity() {
+		t.Fatal("placeholders must stay and identity must not depend on media")
+	}
+	text := message()
+	text.SenderAvatarMediaID = uuid.NewString()
+	if text.Validate() != nil {
+		t.Fatal("a text message may carry an avatar")
+	}
+}
+
+func TestMessageReceivedRejectsInvalidMedia(t *testing.T) {
+	id := uuid.NewString()
+	cases := map[string]func(*MessageReceived){
+		"media on text": func(e *MessageReceived) { e.Media = []MediaItem{{MediaID: id, Kind: "image"}} },
+		"more than kinds": func(e *MessageReceived) {
+			e.Media = []MediaItem{{MediaID: id, Kind: "image"}, {MediaID: uuid.NewString(), Kind: "file"}}
+		},
+		"bad id":           func(e *MessageReceived) { e.Media = []MediaItem{{MediaID: "x", Kind: "image"}} },
+		"placeholder kind": func(e *MessageReceived) { e.Media = []MediaItem{{MediaID: id, Kind: "sticker"}} },
+		"avatar kind":      func(e *MessageReceived) { e.Media = []MediaItem{{MediaID: id, Kind: "avatar"}} },
+		"bad avatar":       func(e *MessageReceived) { e.SenderAvatarMediaID = "avatar" },
+	}
+	for name, mutate := range cases {
+		e := message()
+		if name != "media on text" {
+			e.Text, e.UnsupportedMedia = "", []string{"image"}
+		}
+		mutate(&e)
+		if e.Validate() == nil {
+			t.Error(name)
+		}
+	}
+	dup := message()
+	dup.Text, dup.UnsupportedMedia = "", []string{"image", "image"}
+	dup.Media = []MediaItem{{MediaID: id, Kind: "image"}, {MediaID: id, Kind: "image"}}
+	if dup.Validate() == nil {
+		t.Error("duplicate media id")
+	}
+}

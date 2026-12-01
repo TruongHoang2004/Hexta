@@ -40,11 +40,12 @@ type CredentialStore interface {
 
 type senderKey struct{ account, sender string }
 type senderEntry struct {
-	name    string
+	profile plugin.Profile
 	expires time.Time
 }
 
-// SenderNames resolves the display name of a Facebook customer for a live inbound event that lacks one.
+// SenderNames resolves the display name (and profile picture URL) of a Facebook customer for a live inbound event
+// that lacks one.
 //
 // Placement: Facebook webhooks carry only the PSID, so the name needs a Graph call with the Page token. The call is
 // made here, in the outbox relay just before Kafka publication, not in the webhook path: Store.Accept must stay free
@@ -53,7 +54,8 @@ type senderEntry struct {
 //
 // Every failure (missing/unreadable credential, Graph error, timeout, open breaker) yields "" and the event is
 // published without a name; the API then keeps the platform name. Results, including definitive misses, are cached
-// in memory per (Page, PSID) in a bounded map. Names and tokens are never logged.
+// in memory per (Page, PSID) in a bounded map, with the picture URL next to the name. Names, picture URLs and
+// tokens are never logged.
 //
 // Breaker: the relay is serial across tenants, so a slow Graph would delay everyone by up to Timeout per uncached
 // sender. After BreakerThreshold consecutive slow or unavailable lookups (timeout, network, HTTP 429 or 5xx) all
@@ -94,26 +96,33 @@ func orDefault[T int | time.Duration](v, d T) T {
 
 // Enrich returns e with SenderName filled when it is a live Facebook inbound message without one and a name is found.
 func (s *SenderNames) Enrich(ctx context.Context, e messaging.MessageReceived) messaging.MessageReceived {
+	e, _ = s.EnrichProfile(ctx, e)
+	return e
+}
+
+// EnrichProfile is Enrich that also returns the sender's profile picture URL (Facebook profile_pic, read in the same
+// Graph call and cached with the name), or "" when none is known. The URL is customer data: never log it.
+func (s *SenderNames) EnrichProfile(ctx context.Context, e messaging.MessageReceived) (messaging.MessageReceived, string) {
 	// History and reconciliation never create or rename an inbox thread, so they need no name.
 	if s == nil || e.SenderName != "" || e.Platform != events.PlatformFacebook || e.Direction != messaging.DirectionInbound || e.Purpose != "live" || e.Sender == "" || e.Sender == e.AccountID {
-		return e
+		return e, ""
 	}
 	key := senderKey{e.AccountID, e.Sender}
-	if name, ok := s.cached(key); ok {
-		e.SenderName = name
-		return e
+	if profile, ok := s.cached(key); ok {
+		e.SenderName = profile.Name
+		return e, profile.PictureURL
 	}
 	if s.breakerOpen() {
 		// Not cached: the sender gets a real lookup once Graph recovers.
 		s.Failures.Add(NameFailureBreakerOpen, 1)
-		return e
+		return e, ""
 	}
 	call, cancel := context.WithTimeout(ctx, orDefault(s.Timeout, SenderNameTimeout))
 	defer cancel()
-	name, failure, slow := s.lookup(call, e)
+	profile, failure, slow := s.lookup(call, e)
 	// A cancelled parent (shutdown) is not the provider's fault; neither count nor cache it.
 	if ctx.Err() != nil {
-		return e
+		return e, ""
 	}
 	// A credential failure never reached Graph: it says nothing about Graph's health, so it neither counts toward the
 	// breaker nor resets it (otherwise one Page with a broken credential could keep the breaker closed).
@@ -124,38 +133,40 @@ func (s *SenderNames) Enrich(ctx context.Context, e messaging.MessageReceived) m
 	if failure != "" {
 		s.Failures.Add(failure, 1)
 	}
-	if failure != "" || name == "" {
+	if failure != "" || profile.Name == "" {
 		ttl = orDefault(s.FailureTTL, SenderNameFailureTTL)
 	}
 	// A slow failure is not cached per sender: the breaker bounds the cost, and the name is fetched once it closes.
 	if !slow {
-		s.remember(key, name, ttl)
+		s.remember(key, profile, ttl)
 	}
-	e.SenderName = name
-	return e
+	e.SenderName = profile.Name
+	return e, profile.PictureURL
 }
 
-// lookup returns the sanitized name, or a failure category and whether the failure means Graph is slow/unavailable.
-func (s *SenderNames) lookup(ctx context.Context, e messaging.MessageReceived) (name, failure string, slow bool) {
+// lookup returns the sanitized profile, or a failure category and whether the failure means Graph is
+// slow/unavailable.
+func (s *SenderNames) lookup(ctx context.Context, e messaging.MessageReceived) (profile plugin.Profile, failure string, slow bool) {
 	c, sealed, err := s.Store.ConnectionCredential(ctx, e.ConnectionID)
 	if err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		// The credential read itself used up the lookup budget: count it as slow so the breaker bounds it.
-		return "", NameFailureTimeout, true
+		return plugin.Profile{}, NameFailureTimeout, true
 	}
 	if err != nil || sealed == nil || c.Platform != e.Platform || c.AccountID != e.AccountID {
-		return "", NameFailureCredential, false
+		return plugin.Profile{}, NameFailureCredential, false
 	}
 	token, err := s.Sealer.Open(sealed.Ciphertext, sealed.KeyVersion, connectionAD(c.ID))
 	if err != nil {
-		return "", NameFailureCredential, false
+		return plugin.Profile{}, NameFailureCredential, false
 	}
-	name, err = s.Lookup.SenderName(ctx, string(token), e.Sender)
+	profile, err = s.Lookup.SenderProfile(ctx, string(token), e.Sender)
 	if err != nil {
 		failure, slow = classifyNameFailure(ctx, err)
-		return "", failure, slow
+		return plugin.Profile{}, failure, slow
 	}
 	// Defensive: the contract must hold even if a lookup returns an unsanitized value.
-	return messaging.SanitizeSenderName(name), "", false
+	profile.Name = messaging.SanitizeSenderName(profile.Name)
+	return profile, "", false
 }
 
 func classifyNameFailure(ctx context.Context, err error) (string, bool) {
@@ -199,21 +210,21 @@ func (s *SenderNames) record(slow bool) {
 	}
 }
 
-func (s *SenderNames) cached(key senderKey) (string, bool) {
+func (s *SenderNames) cached(key senderKey) (plugin.Profile, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	entry, ok := s.cache[key]
 	if !ok {
-		return "", false
+		return plugin.Profile{}, false
 	}
 	if !s.now().Before(entry.expires) {
 		delete(s.cache, key)
-		return "", false
+		return plugin.Profile{}, false
 	}
-	return entry.name, true
+	return entry.profile, true
 }
 
-func (s *SenderNames) remember(key senderKey, name string, ttl time.Duration) {
+func (s *SenderNames) remember(key senderKey, profile plugin.Profile, ttl time.Duration) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.cache == nil {
@@ -235,5 +246,5 @@ func (s *SenderNames) remember(key senderKey, name string, ttl time.Duration) {
 			delete(s.cache, k)
 		}
 	}
-	s.cache[key] = senderEntry{name: name, expires: now.Add(ttl)}
+	s.cache[key] = senderEntry{profile: profile, expires: now.Add(ttl)}
 }

@@ -66,6 +66,12 @@ type Config struct {
 		// CommandPort is the listen port of the messaging command process.
 		CommandPort string `yaml:"command_port" mapstructure:"command_port"`
 	} `yaml:"messaging" mapstructure:"messaging"`
+	// Media is the internal media service (attachments and avatars); an empty address disables media reads, so
+	// attachments read as unavailable and conversations show no avatar.
+	Media struct {
+		GRPCAddr      string `yaml:"grpc_addr" mapstructure:"grpc_addr"`
+		InternalToken string `yaml:"internal_token" mapstructure:"internal_token"`
+	} `yaml:"media" mapstructure:"media"`
 	Facebook struct {
 		AppID        string `yaml:"app_id" mapstructure:"app_id"`
 		GraphVersion string `yaml:"graph_version" mapstructure:"graph_version"`

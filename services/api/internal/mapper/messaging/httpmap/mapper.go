@@ -7,7 +7,7 @@ import (
 )
 
 func Thread(value types.MessagingThread) dto.MessagingThread {
-	return dto.MessagingThread{ID: value.ID, DisplayName: value.DisplayName, ExternalKey: value.ExternalKey, ConnectionID: value.ConnectionID, CreatedAt: value.CreatedAt, UpdatedAt: value.UpdatedAt}
+	return dto.MessagingThread{ID: value.ID, DisplayName: value.DisplayName, ExternalKey: value.ExternalKey, ConnectionID: value.ConnectionID, AvatarURL: value.AvatarURL, CreatedAt: value.CreatedAt, UpdatedAt: value.UpdatedAt}
 }
 func Turn(value types.MessagingTurn) dto.MessagingTurn {
 	return dto.MessagingTurn{ID: value.ID, ThreadID: value.ThreadID, Lifecycle: value.Lifecycle, Control: value.Control, HandlingState: value.ReportedHandlingState(), AssigneeID: value.AssigneeID, NeedsHuman: value.NeedsHuman, NeedsHumanReason: value.NeedsHumanReason, ContextRevision: value.ContextRevision, ControlGeneration: value.ControlGeneration, Version: value.Version, LastActivityAt: value.LastActivityAt, ClosedAt: value.ClosedAt, ReviewPending: value.ReviewPending,
@@ -32,8 +32,39 @@ func Message(value types.MessagingMessage) dto.MessagingMessage {
 	if result.ContentType == "" {
 		result.ContentType = types.ContentText
 	}
-	if value.ContentType == types.ContentUnsupportedMedia {
+	if value.ContentType == types.ContentUnsupportedMedia || value.ContentType == types.ContentMedia {
 		result.PlaceholderMeta = &dto.PlaceholderMetaDTO{MediaKinds: append([]string{}, value.MediaKinds...)}
+	}
+	result.Attachments = make([]dto.MessageAttachment, len(value.Attachments))
+	for i, attachment := range value.Attachments {
+		result.Attachments[i] = Attachment(attachment)
+	}
+	return result
+}
+
+// Attachment maps one attachment. Unresolved media (a realtime push right after ingestion) reads as pending: the
+// media service has just been asked to process it. URLs are mapped per kind.
+func Attachment(value types.MessageAttachment) dto.MessageAttachment {
+	result := dto.MessageAttachment{MediaID: value.MediaID, Kind: value.Kind, Status: types.MediaPending}
+	if value.Media == nil {
+		return result
+	}
+	media := value.Media
+	result.Status, result.ContentType, result.SizeBytes, result.Filename = media.Status, media.ContentType, media.SizeBytes, media.Filename
+	result.Width, result.Height, result.DurationMs = media.Width, media.Height, media.DurationMs
+	if media.Status != types.MediaReady {
+		return result
+	}
+	switch value.Kind {
+	case "image":
+		result.URL, result.ThumbURL = media.URLs[types.MediaVariantFull], media.URLs[types.MediaVariantThumb]
+	case "video":
+		result.URL, result.PosterURL = media.URLs[types.MediaVariantOriginal], media.URLs[types.MediaVariantPoster]
+	default:
+		result.URL = media.URLs[types.MediaVariantOriginal]
+	}
+	if result.URL != "" || result.ThumbURL != "" || result.PosterURL != "" {
+		result.URLsExpireAt = media.URLsExpireAt
 	}
 	return result
 }

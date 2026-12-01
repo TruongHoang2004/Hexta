@@ -558,6 +558,46 @@ definitions:
       version:
         type: integer
     type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.MessageAttachment:
+    properties:
+      content_type:
+        type: string
+      duration_ms:
+        type: integer
+      filename:
+        type: string
+      height:
+        type: integer
+      kind:
+        enum:
+        - image
+        - video
+        - file
+        type: string
+      media_id:
+        type: string
+      poster_url:
+        type: string
+      size_bytes:
+        type: integer
+      status:
+        enum:
+        - pending
+        - processing
+        - ready
+        - failed
+        - deleted
+        - unavailable
+        type: string
+      thumb_url:
+        type: string
+      url:
+        type: string
+      urls_expire_at:
+        type: string
+      width:
+        type: integer
+    type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.MessagingCommandRequest:
     properties:
       assignee_id:
@@ -633,9 +673,20 @@ definitions:
     properties:
       actor_id:
         type: string
+      attachments:
+        description: |-
+          Attachments are the stored attachments of a media message in the order sent; empty for other messages and
+          possibly fewer than placeholder_meta.media_kinds.
+        items:
+          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.MessageAttachment'
+        type: array
       body:
         type: string
       content_type:
+        enum:
+        - text
+        - unsupported_media
+        - media
         type: string
       created_at:
         type: string
@@ -747,6 +798,10 @@ definitions:
     type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.MessagingThread:
     properties:
+      avatar_url:
+        description: AvatarURL is a presigned URL (about 10 minutes) of the customer's
+          avatar; omitted when there is none.
+        type: string
       connection_id:
         description: ConnectionID names the bound channel connection of a real conversation;
           empty for simulator threads.

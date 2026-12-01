@@ -15,6 +15,33 @@ type Item struct {
 	AccountID string
 	Event     messaging.MessageReceived
 	Reason    string
+	// Media holds the provider references of the item's attachments, aligned with Event.UnsupportedMedia. They are
+	// plaintext secrets-in-transit (signed CDN URLs, file ids): the inbound service seals them into SealedMedia and
+	// clears this field before storage; they are never logged.
+	Media []RemoteMedia
+	// SealedMedia is Media sealed for the outbox; nil when there is nothing to register or sealing is disabled.
+	SealedMedia *SealedMedia
+}
+
+// MaxTelegramFileBytes is the Bot API getFile download limit; larger files are left as placeholders.
+const MaxTelegramFileBytes = 20 << 20
+
+// RemoteMedia is one attachment the media service can fetch. Index is its position in Event.UnsupportedMedia; Kind
+// is a stored media kind (image, video or file). Facebook gives a signed CDN URL; Telegram gives a file id that the
+// relay resolves with getFile. URL, FileID and Filename are customer data: never log them.
+type RemoteMedia struct {
+	Index    int    `json:"index"`
+	Kind     string `json:"kind"`
+	URL      string `json:"url,omitempty"`
+	FileID   string `json:"file_id,omitempty"`
+	FileSize int64  `json:"file_size,omitempty"`
+	Filename string `json:"filename,omitempty"`
+}
+
+// SealedMedia is the JSON of an item's []RemoteMedia sealed with the connector credential key.
+type SealedMedia struct {
+	Ciphertext []byte
+	KeyVersion int
 }
 type Webhook interface {
 	Verify([]byte, string, []byte) error
@@ -76,10 +103,38 @@ type TextSender interface {
 	SendText(ctx context.Context, accountID, token, recipient, text string) (string, error)
 }
 
-// ProfileLookup reads a customer's display name with an account token (Facebook: PSID → name). The result is
-// sanitized and may be empty; it is customer data and must never be logged.
+// Profile is a customer's provider profile. Name is sanitized and may be empty; PictureURL is a signed, expiring CDN
+// URL and may be empty. Both are customer data and must never be logged.
+type Profile struct {
+	Name       string
+	PictureURL string
+}
+
+// ProfileLookup reads a customer's profile with an account token (Facebook: PSID → name and picture).
 type ProfileLookup interface {
-	SenderName(ctx context.Context, token, userID string) (string, error)
+	SenderProfile(ctx context.Context, token, userID string) (Profile, error)
+}
+
+// BotFile is a Telegram file resolved by getFile: its download path and size (0 when unknown).
+type BotFile struct {
+	Path string
+	Size int64
+}
+
+// PhotoSize is one size of a Telegram photo.
+type PhotoSize struct {
+	FileID        string
+	Width, Height int
+	FileSize      int64
+}
+
+// BotFiles resolves Telegram files with a bot token. FileURL contains the token: pass it only to the media service,
+// never store or log it.
+type BotFiles interface {
+	GetFile(ctx context.Context, token, fileID string) (BotFile, error)
+	// GetUserProfilePhotos returns the sizes of the user's current profile photo; nil when the user has none.
+	GetUserProfilePhotos(ctx context.Context, token, userID string) ([]PhotoSize, error)
+	FileURL(token, path string) string
 }
 
 // ProviderError is a sanitized provider failure. Unknown means the request may have reached the provider.
