@@ -198,5 +198,5 @@ export function sessionCause(t: Translate, turn: MessagingTurn): string {
   return turn.close_cause === "closed_manually" ? t("desk.sessions.cause.closed_manually") : t("desk.sessions.cause.expired");
 }
 
-/** First letter of a display name for avatars. */
-export const initialOf = (name: string) => (name.trim().charAt(0) || "?").toUpperCase();
+/** First character of a name (whole code point, so emoji and accented names stay intact) for an avatar. */
+export const initialOf = (name: string) => (Array.from(name.trim())[0] ?? "?").toUpperCase();

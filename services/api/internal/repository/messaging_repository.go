@@ -29,6 +29,7 @@ type MessagingStore interface {
 	InsertMessage(context.Context, types.MessagingMessage) *apperrors.Error
 	Audit(context.Context, string, string, string, string, string, any) *apperrors.Error
 	BindThreadChannel(context.Context, string, string, string, string) *apperrors.Error
+	RenameThread(context.Context, string, string, string) *apperrors.Error
 	SendConnection(context.Context, string, string) (*types.ChannelConnection, *apperrors.Error)
 	InsertOutbound(context.Context, types.OutboundIntent, types.OutboundAttempt, *model.DomainEvent) *apperrors.Error
 	// Bot reply routing and proposals (MVP 5). See reply_repository.go.
@@ -204,6 +205,17 @@ func (r *MessagingRepository) BindThreadChannel(ctx context.Context, tenant, thr
 	r.markConversation(tenant, thread)
 	if err := r.db.WithContext(ctx).Model(&messagingmodel.Thread{}).Where("tenant_id = ? AND id = ? AND connection_id IS NULL", tenant, thread).
 		Updates(map[string]any{"connection_id": connection, "recipient_id": recipient}).Error; err != nil {
+		return salesDBError(ctx, err)
+	}
+	return nil
+}
+
+// RenameThread replaces a thread's display name (a customer renamed themselves on the channel). The change is
+// marked so this transaction emits messaging.conversation.changed and the Desk read model follows.
+func (r *MessagingRepository) RenameThread(ctx context.Context, tenant, thread, name string) *apperrors.Error {
+	r.markConversation(tenant, thread)
+	if err := r.db.WithContext(ctx).Model(&messagingmodel.Thread{}).Where("tenant_id = ? AND id = ?", tenant, thread).
+		Update("display_name", name).Error; err != nil {
 		return salesDBError(ctx, err)
 	}
 	return nil

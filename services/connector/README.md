@@ -89,6 +89,10 @@ Isolated tests use a mock Bot API and generate all connector secrets at runtime.
 
 With the isolated variables below also set, run `go test -race -count=1 -v -run TestLiveTelegramWebhookAcceptance ./services/api/internal/bootstrap`, then send the bot a text and a photo in a private chat. The test checks inbound text and placeholder, one live reply (`sent`) and webhook removal on disconnect.
 
+## Customer names
+
+Inbound events carry an optional, sanitized `sender_name` so the inbox can title a conversation with the customer's name. Telegram takes it from `message.from` (first + last name, else `@username`). Facebook webhooks carry only the PSID, so the inbound relay (not the webhook transaction) calls Graph `GET /{PSID}?fields=first_name,last_name,name` (Graph `name` preferred, else first + last) with the connection's Page token just before publishing, for live inbound messages only. Each lookup is bounded to 1.5 s and cached in memory per (Page, PSID) for 6 h (definitive misses for 10 min, at most 10,000 entries). The relay is serial across tenants, so a global breaker skips lookups for 2 min after 5 consecutive timeouts/network/429/5xx failures. Any failure publishes the stored event without a name. Failures are counted by category (`credential`, `timeout`, `graph_<status>`, `breaker_open`) in the expvar map `connector_sender_name_failures`, which no listener serves yet. The outbox row is not rewritten. Names and tokens are never logged.
+
 ## Recovery and operational limits
 
 - One callback supports up to 1 MiB and 1,000 items. All entries are visited. Invalid/malformed/unsupported items are quarantined alongside valid siblings, without raw payload retention. Malformed whole batches receive 503 for retry. Text and echo events are published; image/video/audio/file/sticker attachments are published as `unsupported_media` with kinds only (no URLs or binaries). Other attachment kinds, read/delivery/reaction and other events carry safe quarantine classifications.

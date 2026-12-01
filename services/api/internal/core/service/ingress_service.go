@@ -49,9 +49,21 @@ func (s *IngressService) Consume(ctx context.Context, e messaging.MessageReceive
 		if !ok {
 			return nil
 		}
+		// The customer's provider name titles the thread; without one the platform name stays (older events,
+		// failed Facebook profile lookups).
+		if e.SenderName != "" {
+			name = e.SenderName
+		}
 		thread, err := tx.UpsertThread(ctx, types.MessagingThread{ID: messagingID(), TenantID: e.TenantID, ExternalKey: e.Platform + ":" + e.Key(), DisplayName: name, CreatedAt: e.OccurredAt, UpdatedAt: e.OccurredAt, ConnectionID: e.ConnectionID, RecipientID: e.ConversationKey})
 		if err != nil {
 			return err
+		}
+		// An existing thread follows the customer's current name; an event without a name never renames it.
+		if e.SenderName != "" && thread.DisplayName != e.SenderName {
+			if err = tx.RenameThread(ctx, e.TenantID, thread.ID, e.SenderName); err != nil {
+				return err
+			}
+			thread.DisplayName = e.SenderName
 		}
 		// Threads created before channel binding existed are bound on their next inbound message.
 		if thread.ConnectionID == "" {

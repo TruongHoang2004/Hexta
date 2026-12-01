@@ -121,12 +121,6 @@ export type InboxFilter = "all" | "unassigned" | "mine" | "needs_human" | "waiti
 export interface MessagingSummary {
   waiting_staff_count: number;
 }
-export interface InboundInput {
-  external_key: string;
-  display_name: string;
-  body: string;
-  request_key: string;
-}
 export interface SendInput {
   expected_version: number;
   context_revision: number;
@@ -171,16 +165,6 @@ export const messaging = {
     const result = await sdk.client.get<{ data: MessagingDetail }>(
       `${base(tenant)}/conversations/${thread}/messages`,
       { params: { cursor, limit: 50 }, signal },
-    );
-    return result.data.data;
-  },
-  async inbound(
-    tenant: string,
-    input: InboundInput,
-  ): Promise<MessagingMessage> {
-    const result = await sdk.client.post<{ data: MessagingMessage }>(
-      `${base(tenant)}/simulator/messages`,
-      input,
     );
     return result.data.data;
   },

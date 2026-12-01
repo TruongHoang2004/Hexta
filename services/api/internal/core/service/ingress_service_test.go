@@ -2,8 +2,10 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"github.com/TruongHoang2004/Hexta/packages/shared/events"
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/messaging"
+	"github.com/TruongHoang2004/Hexta/services/api/internal/core/model"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/core/types"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/repository"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/repository/messagingmodel"
@@ -11,6 +13,73 @@ import (
 	"testing"
 	"time"
 )
+
+func TestIngressNamesThreadFromSenderName(t *testing.T) {
+	f := salesTestFixture(t)
+	ctx := context.Background()
+	id := uuid.NewString()
+	if err := f.db.Exec("INSERT INTO messaging_connections(id,tenant_id,version,platform,account_id,enabled) VALUES(?,?,1,'facebook','page',true)", id, f.tenant).Error; err != nil {
+		t.Fatal(err)
+	}
+	s := NewIngressService(repository.NewIngressRepository(f.db))
+	send := func(conversation, message, name string) {
+		t.Helper()
+		e := messaging.MessageReceived{Meta: events.Meta{EventID: uuid.NewString(), CorrelationID: uuid.NewString(), TenantID: f.tenant, OccurredAt: time.Now()}, Platform: "facebook", ConnectionID: id, ConnectionVersion: 1, AccountID: "page", ConversationKey: conversation, MessageID: message, SourceIdentity: "message:" + message, Sender: conversation, Recipient: "page", Direction: "inbound", Text: "hi", SourceAt: time.Now(), Acquisition: "webhook", Purpose: "live", SenderName: name}
+		if err := s.Consume(ctx, e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	thread := func(conversation string) messagingmodel.Thread {
+		t.Helper()
+		var row messagingmodel.Thread
+		if err := f.db.Where("tenant_id = ? AND recipient_id = ?", f.tenant, conversation).First(&row).Error; err != nil {
+			t.Fatal(err)
+		}
+		return row
+	}
+	// Without a name (older connector or failed lookup) the platform name stays.
+	send("anon", "a1", "")
+	if got := thread("anon").DisplayName; got != types.ChannelThreadNames["facebook"] {
+		t.Fatal("unnamed thread", got)
+	}
+	// A later named message renames it.
+	send("anon", "a2", "Trần Thị B")
+	if got := thread("anon").DisplayName; got != "Trần Thị B" {
+		t.Fatal("named later", got)
+	}
+	send("psid", "m1", "Nguyễn Văn A")
+	if got := thread("psid").DisplayName; got != "Nguyễn Văn A" {
+		t.Fatal("new thread name", got)
+	}
+	send("psid", "m2", "")
+	if got := thread("psid").DisplayName; got != "Nguyễn Văn A" {
+		t.Fatal("an event without a name must not rename", got)
+	}
+	send("psid", "m3", "Nguyễn Văn C")
+	row := thread("psid")
+	if row.DisplayName != "Nguyễn Văn C" {
+		t.Fatal("rename", row.DisplayName)
+	}
+	// The rename reaches the Desk read model through the conversation projection.
+	var outbox []model.DomainEvent
+	if err := f.db.Where("aggregate_id = ? AND event_type = ?", row.ID, model.DomainEventConversationChanged).Order("created_at").Find(&outbox).Error; err != nil || len(outbox) == 0 {
+		t.Fatal("no conversation events", err)
+	}
+	views := repository.NewConversationViewRepository(f.db)
+	for _, event := range outbox {
+		var change messaging.ConversationChanged
+		if err := json.Unmarshal([]byte(event.Payload), &change); err != nil {
+			t.Fatal(err)
+		}
+		if err := views.Apply(ctx, f.tenant, change); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var view string
+	if err := f.db.Raw("SELECT display_name FROM messaging_conversation_views WHERE tenant_id = ? AND thread_id = ?", f.tenant, row.ID).Scan(&view).Error; err != nil || view != "Nguyễn Văn C" {
+		t.Fatal("read model name", view, err)
+	}
+}
 
 func TestIngressAuthorityReplayAndNoAISideEffects(t *testing.T) {
 	f := salesTestFixture(t)
