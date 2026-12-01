@@ -62,7 +62,7 @@ def test_failed_startup_releases_storage_pool(monkeypatch):
     stores = []
 
     class MissingSchemaStore:
-        def __init__(self, dsn):
+        def __init__(self, dsn, **pool):
             self.closed = False
             stores.append(self)
 

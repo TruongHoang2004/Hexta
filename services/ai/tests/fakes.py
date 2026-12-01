@@ -53,7 +53,7 @@ class MemoryKnowledge:
         self.error = error
         self.queries = []
 
-    async def retrieve(self, tenant, query, *, active_script_ids):
+    async def retrieve(self, tenant, query, *, active_script_ids, context_query=None):
         self.queries.append((tenant, query, set(active_script_ids)))
         if self.error:
             raise self.error
