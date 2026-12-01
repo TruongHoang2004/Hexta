@@ -6,6 +6,8 @@ package fetch
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"io"
 	"net"
@@ -46,6 +48,20 @@ type Policy struct {
 	Hosts []string
 	// AllowHTTP permits plain http; tests only.
 	AllowHTTP bool
+	// Local lists exact host names a local or test stack serves itself (a provider mock). They may use http, any
+	// port and private addresses. Production leaves it empty; the bootstrap refuses it outside MEDIA_ENV local/test.
+	Local []string
+}
+
+// IsLocal reports whether host (without port) is one of the configured local hosts.
+func (p Policy) IsLocal(host string) bool {
+	host = strings.TrimSuffix(strings.ToLower(host), ".")
+	for _, h := range p.Local {
+		if host != "" && host == strings.ToLower(h) {
+			return true
+		}
+	}
+	return false
 }
 
 // DefaultHosts is the production allowlist (design section 5): Facebook CDN and Telegram file downloads.
@@ -76,6 +92,9 @@ func (p Policy) AllowedHost(host string) bool {
 func (p Policy) AllowedURL(u *url.URL) bool {
 	if u == nil || u.User != nil || u.Host == "" {
 		return false
+	}
+	if p.IsLocal(u.Hostname()) {
+		return u.Scheme == "http" || u.Scheme == "https"
 	}
 	switch u.Scheme {
 	case "https":
@@ -165,6 +184,25 @@ type Fetcher struct {
 
 // New returns a Fetcher on the hardened transport.
 func New(p Policy) *Fetcher { return NewWithTransport(p, HardenedTransport()) }
+
+// LocalTransport is HardenedTransport except that connections to the policy's local hosts skip the address check,
+// and roots (optional) is trusted for TLS in addition to the system pool. Only local and test stacks use it.
+func LocalTransport(p Policy, roots *x509.CertPool) *http.Transport {
+	t := HardenedTransport()
+	hardened := t.DialContext
+	open := (&net.Dialer{Timeout: 10 * time.Second}).DialContext
+	t.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
+		host, _, err := net.SplitHostPort(address)
+		if err == nil && p.IsLocal(host) {
+			return open(ctx, network, address)
+		}
+		return hardened(ctx, network, address)
+	}
+	if roots != nil {
+		t.TLSClientConfig = &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}
+	}
+	return t
+}
 
 // NewWithTransport lets tests reach an httptest server; production uses New.
 func NewWithTransport(p Policy, rt http.RoundTripper) *Fetcher {
