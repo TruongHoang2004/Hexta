@@ -6428,6 +6428,63 @@ const docTemplate = `{
                 }
             }
         },
+        "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.MessageAttachment": {
+            "type": "object",
+            "properties": {
+                "content_type": {
+                    "type": "string"
+                },
+                "duration_ms": {
+                    "type": "integer"
+                },
+                "filename": {
+                    "type": "string"
+                },
+                "height": {
+                    "type": "integer"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "image",
+                        "video",
+                        "file"
+                    ]
+                },
+                "media_id": {
+                    "type": "string"
+                },
+                "poster_url": {
+                    "type": "string"
+                },
+                "size_bytes": {
+                    "type": "integer"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "pending",
+                        "processing",
+                        "ready",
+                        "failed",
+                        "deleted",
+                        "unavailable"
+                    ]
+                },
+                "thumb_url": {
+                    "type": "string"
+                },
+                "url": {
+                    "type": "string"
+                },
+                "urls_expire_at": {
+                    "type": "string"
+                },
+                "width": {
+                    "type": "integer"
+                }
+            }
+        },
         "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.MessagingCommandRequest": {
             "type": "object",
             "properties": {
@@ -6534,11 +6591,23 @@ const docTemplate = `{
                 "actor_id": {
                     "type": "string"
                 },
+                "attachments": {
+                    "description": "Attachments are the stored attachments of a media message in the order sent; empty for other messages and\npossibly fewer than placeholder_meta.media_kinds.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.MessageAttachment"
+                    }
+                },
                 "body": {
                     "type": "string"
                 },
                 "content_type": {
-                    "type": "string"
+                    "type": "string",
+                    "enum": [
+                        "text",
+                        "unsupported_media",
+                        "media"
+                    ]
                 },
                 "created_at": {
                     "type": "string"
@@ -6699,6 +6768,10 @@ const docTemplate = `{
         "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.MessagingThread": {
             "type": "object",
             "properties": {
+                "avatar_url": {
+                    "description": "AvatarURL is a presigned URL (about 10 minutes) of the customer's avatar; omitted when there is none.",
+                    "type": "string"
+                },
                 "connection_id": {
                     "description": "ConnectionID names the bound channel connection of a real conversation; empty for simulator threads.",
                     "type": "string"

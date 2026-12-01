@@ -46,6 +46,10 @@ connector:
   url: ${CONNECTOR_URL}
   management_token: ${CONNECTOR_MANAGEMENT_TOKEN}
 
+media:
+  grpc_addr: ${MEDIA_GRPC_ADDR}
+  internal_token: ${MEDIA_INTERNAL_TOKEN}
+
 facebook:
   app_id: ${META_APP_ID}
   graph_version: ${META_GRAPH_VERSION}

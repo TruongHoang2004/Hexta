@@ -14,6 +14,7 @@ import (
 type IngressService struct {
 	store     repository.IngressStore
 	publisher RealtimePublisher
+	media     MediaCatalog
 }
 
 func NewIngressService(store repository.IngressStore) *IngressService {
@@ -25,11 +26,19 @@ func (s *IngressService) WithPublisher(publisher RealtimePublisher) *IngressServ
 	s.publisher = publisher
 	return s
 }
+
+// WithMedia deletes a customer's replaced avatar object after the new one is committed (best effort).
+func (s *IngressService) WithMedia(media MediaCatalog) *IngressService {
+	s.media = media
+	return s
+}
+
 func (s *IngressService) Consume(ctx context.Context, e messaging.MessageReceived) *apperrors.Error {
 	if e.Validate() != nil {
 		return apperrors.ErrForbidden(ctx).SetDetail("invalid ingress")
 	}
 	var stored *types.MessagingMessage
+	var replacedAvatar string
 	err := s.store.Apply(ctx, e, func(tx repository.MessagingStore, b repository.IngressBinding, duplicate bool) *apperrors.Error {
 		// Disabled/version-stale events are durably ignored, never reassigned to another tenant.
 		if duplicate || !b.Enabled || !b.Active || b.Version != e.ConnectionVersion || b.Platform != e.Platform || b.AccountID != e.AccountID {
@@ -39,12 +48,7 @@ func (s *IngressService) Consume(ctx context.Context, e messaging.MessageReceive
 		if e.Direction != messaging.DirectionInbound || e.Purpose != "live" {
 			return nil
 		}
-		// Validate guarantees text-only or media-only content. Media is a placeholder: kinds are recorded, media is
-		// never fetched or stored.
-		message := types.MessagingMessage{ContentType: types.ContentText, Body: e.Text}
-		if len(e.UnsupportedMedia) > 0 {
-			message.ContentType, message.MediaKinds = types.ContentUnsupportedMedia, append([]string(nil), e.UnsupportedMedia...)
-		}
+		message := inboundContent(e)
 		name, ok := types.ChannelThreadNames[e.Platform]
 		if !ok {
 			return nil
@@ -64,6 +68,14 @@ func (s *IngressService) Consume(ctx context.Context, e messaging.MessageReceive
 				return err
 			}
 			thread.DisplayName = e.SenderName
+		}
+		// The thread follows the customer's latest avatar; an event without one never clears it. The replaced object
+		// is deleted from the media service after commit.
+		if e.SenderAvatarMediaID != "" && thread.AvatarMediaID != e.SenderAvatarMediaID {
+			if err = tx.SetThreadAvatar(ctx, e.TenantID, thread.ID, e.SenderAvatarMediaID); err != nil {
+				return err
+			}
+			replacedAvatar, thread.AvatarMediaID = thread.AvatarMediaID, e.SenderAvatarMediaID
 		}
 		// Threads created before channel binding existed are bound on their next inbound message.
 		if thread.ConnectionID == "" {
@@ -124,5 +136,26 @@ func (s *IngressService) Consume(ctx context.Context, e messaging.MessageReceive
 		// Best effort after commit: clients repair any gap by refetching on reconnect.
 		_ = s.publisher.Publish(ctx, stored.TenantID, types.RealtimeHint{ThreadID: stored.ThreadID, Reason: types.RealtimeMessageCreated, Message: stored})
 	}
+	if err == nil && replacedAvatar != "" && s.media != nil {
+		// Best effort: a failed delete leaves one unreferenced avatar object in the media service, nothing else.
+		_ = s.media.Delete(ctx, e.TenantID, []string{replacedAvatar})
+	}
 	return err
+}
+
+// inboundContent maps the event's content. Validate guarantees text-only or media-only content. A media message
+// keeps every reported kind as placeholder metadata, so kinds the media service did not store still render.
+func inboundContent(e messaging.MessageReceived) types.MessagingMessage {
+	message := types.MessagingMessage{ContentType: types.ContentText, Body: e.Text}
+	if len(e.UnsupportedMedia) == 0 {
+		return message
+	}
+	message.ContentType, message.MediaKinds = types.ContentUnsupportedMedia, append([]string(nil), e.UnsupportedMedia...)
+	if len(e.Media) > 0 {
+		message.ContentType = types.ContentMedia
+		for _, item := range e.Media {
+			message.Attachments = append(message.Attachments, types.MessageAttachment{MediaID: item.MediaID, Kind: item.Kind})
+		}
+	}
+	return message
 }

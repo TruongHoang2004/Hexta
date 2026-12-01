@@ -12,6 +12,7 @@ import (
 	apperrors "github.com/TruongHoang2004/Hexta/packages/shared/pkg/errors"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/core/service"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/infrastructure/cache"
+	"github.com/TruongHoang2004/Hexta/services/api/internal/infrastructure/media"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/repository"
 	"github.com/segmentio/kafka-go"
 	"gorm.io/driver/postgres"
@@ -31,6 +32,15 @@ func RunIngress(ctx context.Context, db *gorm.DB) error {
 	brokers := strings.Split(os.Getenv("KAFKA_BROKERS"), ",")
 	store := repository.NewIngressRepository(db)
 	ingressService := service.NewIngressService(store)
+	// Replaced avatars are deleted from the media service when it is configured (MEDIA_GRPC_ADDR).
+	mediaClient, err := media.NewClient(os.Getenv("MEDIA_GRPC_ADDR"), os.Getenv("MEDIA_INTERNAL_TOKEN"))
+	if err != nil {
+		return err
+	}
+	defer mediaClient.Close()
+	if os.Getenv("MEDIA_GRPC_ADDR") != "" {
+		ingressService.WithMedia(mediaClient)
+	}
 	deliveryStore := repository.NewDeliveryRepository(db)
 	deliveries := service.NewDeliveryService(deliveryStore)
 	views := repository.NewConversationViewRepository(db)
@@ -90,7 +100,7 @@ func RunIngress(ctx context.Context, db *gorm.DB) error {
 			errs <- consumeTopic(ctx, reader, c.quarantine, c.apply)
 		}()
 	}
-	err := <-errs
+	err = <-errs
 	cancel()
 	for i := 1; i < len(consumers); i++ {
 		<-errs

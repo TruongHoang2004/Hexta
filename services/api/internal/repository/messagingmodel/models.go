@@ -3,14 +3,15 @@ package messagingmodel
 import "time"
 
 type Thread struct {
-	ID           string
-	TenantID     string
-	ExternalKey  string
-	DisplayName  string
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
-	ConnectionID *string
-	RecipientID  *string
+	ID            string
+	TenantID      string
+	ExternalKey   string
+	DisplayName   string
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+	ConnectionID  *string
+	RecipientID   *string
+	AvatarMediaID *string
 }
 
 func (Thread) TableName() string { return "messaging_threads" }
@@ -59,6 +60,18 @@ type Message struct {
 }
 
 func (Message) TableName() string { return "messaging_messages" }
+
+// Attachment is one stored attachment of a media message; MediaID names an object in the media service.
+type Attachment struct {
+	TenantID  string
+	MessageID string
+	Position  int16
+	MediaID   string
+	Kind      string
+	CreatedAt time.Time
+}
+
+func (Attachment) TableName() string { return "messaging_message_attachments" }
 
 type Connection struct {
 	ID               string
@@ -148,6 +161,7 @@ type ConversationView struct {
 	ClosedAt          *time.Time
 	CloseCause        *string
 	Outcome           *string
+	AvatarMediaID     *string
 }
 
 func (ConversationView) TableName() string { return "messaging_conversation_views" }

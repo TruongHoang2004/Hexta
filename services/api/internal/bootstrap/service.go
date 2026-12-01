@@ -1,6 +1,7 @@
 package bootstrap
 
 import (
+	"context"
 	"strings"
 
 	"github.com/TruongHoang2004/Hexta/services/api/config"
@@ -8,6 +9,7 @@ import (
 	"github.com/TruongHoang2004/Hexta/services/api/internal/infrastructure/ai"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/infrastructure/cache"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/infrastructure/connector"
+	"github.com/TruongHoang2004/Hexta/services/api/internal/infrastructure/media"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/repository"
 	"go.uber.org/fx"
 )
@@ -21,7 +23,8 @@ func BuildService() fx.Option {
 		service.NewOrderCaseService,
 		service.NewWorkflowService,
 		service.NewOverviewService,
-		service.NewMessagingQueryService,
+		newMediaClient,
+		newMessagingQueryService,
 		newMessagingCommandService,
 		service.NewChannelService,
 		newChannelSettings,
@@ -54,6 +57,21 @@ func BuildService() fx.Option {
 			fx.As(new(service.IAIAgentService)),
 		),
 	)
+}
+
+// newMediaClient connects to the media service from media.grpc_addr; without an address the client is unconfigured.
+func newMediaClient(lc fx.Lifecycle, cfg *config.Config) (*media.Client, error) {
+	client, err := media.NewClient(cfg.Media.GRPCAddr, cfg.Media.InternalToken)
+	if err != nil {
+		return nil, err
+	}
+	lc.Append(fx.Hook{OnStop: func(context.Context) error { return client.Close() }})
+	return client, nil
+}
+
+// newMessagingQueryService resolves attachment and avatar URLs through the media service.
+func newMessagingQueryService(repo repository.MessagingQueryStore, client *media.Client) *service.MessagingQueryService {
+	return service.NewMessagingQueryService(repo).WithMedia(client)
 }
 
 // newMessagingCommandService announces committed messages to connected clients over the realtime bus.
