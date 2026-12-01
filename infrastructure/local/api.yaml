@@ -41,3 +41,8 @@ facebook:
   app_id: ${META_APP_ID}
   graph_version: v21.0
   dialog_url: ${META_OAUTH_DIALOG_URL}
+# Media service (compose.prod.media.yml / compose.media.local.yml). Empty leaves the client unconfigured:
+# attachments show as unavailable and staff uploads are refused.
+media:
+  grpc_addr: ${MEDIA_GRPC_ADDR}
+  internal_token: ${MEDIA_INTERNAL_TOKEN}
