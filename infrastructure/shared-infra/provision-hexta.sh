@@ -8,7 +8,7 @@ set -a
 . infrastructure/prod/.env
 set +a
 c=${SHARED_POSTGRES_CONTAINER:-shared-postgres}
-psqlx() { docker exec -i -e API_DB_PASSWORD -e AI_DB_PASSWORD -e CONNECTOR_DB_PASSWORD "$c" psql -v ON_ERROR_STOP=1 -U postgres "$@"; }
+psqlx() { docker exec -i -e API_DB_PASSWORD -e AI_DB_PASSWORD -e CONNECTOR_DB_PASSWORD -e MEDIA_DB_PASSWORD "$c" psql -v ON_ERROR_STOP=1 -U postgres "$@"; }
 
 psqlx -d postgres <<'SQL'
 \getenv api_pw API_DB_PASSWORD
@@ -26,6 +26,18 @@ GRANT CONNECT ON DATABASE hexta TO hexta_api, hexta_ai;
 REVOKE CONNECT ON DATABASE hexta_connector FROM PUBLIC;
 GRANT CONNECT ON DATABASE hexta_connector TO hexta_connector;
 SQL
+
+# Media is optional (compose.prod.media.yml): provisioned only when MEDIA_DB_PASSWORD is set in .env.
+if [ -n "${MEDIA_DB_PASSWORD:-}" ]; then
+psqlx -d postgres <<'SQL'
+\getenv media_pw MEDIA_DB_PASSWORD
+SELECT 'CREATE ROLE hexta_media LOGIN' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'hexta_media') \gexec
+SELECT format('ALTER ROLE hexta_media PASSWORD %L', :'media_pw') \gexec
+SELECT 'CREATE DATABASE hexta_media OWNER hexta_media' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'hexta_media') \gexec
+REVOKE CONNECT ON DATABASE hexta_media FROM PUBLIC;
+GRANT CONNECT ON DATABASE hexta_media TO hexta_media;
+SQL
+fi
 
 psqlx -d hexta <<'SQL'
 ALTER SCHEMA public OWNER TO hexta_api;

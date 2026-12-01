@@ -51,6 +51,7 @@ jobs:
           --health-interval 5s --health-timeout 3s --health-retries 10
     env:
       API_TEST_DATABASE_URL: postgres://atlas_test:test-only@127.0.0.1:5432/atlas_test?sslmode=disable
+      MEDIA_TEST_DATABASE_URL: postgres://atlas_test:test-only@127.0.0.1:5432/media_fixture?sslmode=disable
 
     steps:
       - name: Checkout Code
@@ -73,11 +74,16 @@ jobs:
         run: go work sync
 
       - name: Run Go Vet
-        run: go vet ./services/api/... ./packages/shared/...
+        run: go vet ./services/api/... ./services/media/... ./packages/shared/...
+
+      - name: Provision the media fixture database (Atlas-migrated, disposable)
+        run: |
+          PGPASSWORD=test-only psql -h 127.0.0.1 -U atlas_test -d atlas_test -v ON_ERROR_STOP=1 -c 'CREATE DATABASE media_fixture'
+          MEDIA_DATABASE_URL="$MEDIA_TEST_DATABASE_URL" MIGRATE_TARGET=media sh scripts/migrate.sh apply
 
       - name: Run Backend Tests
         run: |
-          go test -v -race ./services/api/... ./packages/shared/...
+          go test -v -race ./services/api/... ./services/media/... ./packages/shared/...
 
       - name: Validate Atlas Migration Directory Integrity
         run: |
@@ -91,6 +97,7 @@ jobs:
         run: |
           atlas migrate diff ci_schema_check --env api
           atlas migrate diff ci_schema_check --env ai
+          atlas migrate diff ci_schema_check --env media
           test -z "$(git status --porcelain -- migrations)"
 
       - name: Verify Python AI with Atlas-managed test schema

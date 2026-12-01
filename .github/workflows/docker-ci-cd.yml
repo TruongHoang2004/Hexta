@@ -14,6 +14,7 @@ on:
     paths:
       - 'services/api/**'
       - 'services/connector/**'
+      - 'services/media/**'
       - 'services/ai/**'
       - 'apps/web/**'
       - 'packages/**'
@@ -49,6 +50,9 @@ jobs:
           - name: connector
             context: .
             file: services/connector/Dockerfile
+          - name: media
+            context: .
+            file: services/media/Dockerfile
           - name: ai
             context: services/ai
             file: services/ai/Dockerfile

@@ -20,3 +20,16 @@ PATH="$(go env GOPATH)/bin:$PATH" protoc -I proto --go_out=services/api --go_opt
 Add compatible fields with new field numbers; reserve removed names/numbers. Introduce a new package version for breaking changes. The v1 contract supports candidate routing: additive request fields carry authorized history/facts/constraints and an explicit generation opt-in; Run carries provider/model/confidence/input-output usage and an estimated-usage flag. Existing field numbers and RPC signatures are unchanged. Old callers default to no generation. Python/Go bindings must be regenerated together.
 
 2026-11-26 additive changes: `StartRunRequest.allow_knowledge_answer` (12) opts into knowledge-grounded generated answers; `Run` fields 20–28 (`candidate_kind`, `cited_source_ids`, `needs_human`, `handoff_reason`, `requires_review`, `router`, `router_model`, `route_probability`, `router_fallback_reason`) and the `UpsertKnowledge` / `DeleteKnowledge` RPCs. Existing tags and RPCs are unchanged; old callers never receive generated answers.
+
+## Media service contract (`hexta/media/v1`)
+
+`proto/hexta/media/v1/service.proto` is the internal media gRPC contract (design:
+`agentic-memory/designs/2026-12-01_media-service_design.md`). Its Go bindings are checked in under
+`packages/shared/gen/go/media/v1` (package `mediav1`), next to the identity bindings, so the media service, the API and
+the connector import one binding set; the AI bindings stay API-internal because only the API calls the AI service.
+There are no Python bindings. Generate with the same protoc 34.1 / protoc-gen-go v1.36.11 / protoc-gen-go-grpc 1.6.1
+pins as above:
+
+```sh
+PATH="$(go env GOPATH)/bin:$PATH" protoc -I proto --go_out=packages/shared --go_opt=module=github.com/TruongHoang2004/Hexta/packages/shared --go-grpc_out=packages/shared --go-grpc_opt=module=github.com/TruongHoang2004/Hexta/packages/shared proto/hexta/media/v1/service.proto
+```

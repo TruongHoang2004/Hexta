@@ -1,0 +1,112 @@
+syntax = "proto3";
+
+package hexta.media.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// Generated into packages/shared so the media service, the API and the connector import one binding set.
+option go_package = "github.com/TruongHoang2004/Hexta/packages/shared/gen/go/media/v1;mediav1";
+
+// Internal service-to-service contract for binary media (agentic-memory/designs/2026-12-01_media-service_design.md).
+// Callers authenticate with metadata "authorization: Bearer <MEDIA_INTERNAL_TOKEN>". Media trusts the tenant named by
+// the caller and checks that every object belongs to it; business authorization stays in the Go API.
+// Bytes never travel over this API: uploads use presigned PUT URLs, readers get presigned GET URLs.
+service MediaService {
+  rpc IngestRemote(IngestRemoteRequest) returns (Media);     // connector
+  rpc CreateUpload(CreateUploadRequest) returns (Upload);    // api, phase 3
+  rpc CompleteUpload(CompleteUploadRequest) returns (Media); // api, phase 3
+  rpc GetMedia(GetMediaRequest) returns (GetMediaResponse);  // api (Desk), connector (outbound URL)
+  rpc DeleteMedia(DeleteMediaRequest) returns (DeleteMediaResponse);
+  rpc DeleteTenant(DeleteTenantRequest) returns (DeleteTenantResponse);
+}
+
+enum Kind {
+  KIND_UNSPECIFIED = 0;
+  KIND_AVATAR = 1;
+  KIND_IMAGE = 2;
+  KIND_VIDEO = 3;
+  KIND_FILE = 4;
+}
+
+enum Status {
+  STATUS_UNSPECIFIED = 0;
+  STATUS_PENDING = 1;
+  STATUS_PROCESSING = 2;
+  STATUS_READY = 3;
+  STATUS_FAILED = 4;
+  STATUS_DELETED = 5;
+}
+
+message IngestRemoteRequest {
+  string tenant_id = 1;
+  Kind kind = 2;
+  string idempotency_key = 3;
+  // https URL on an allowlisted host. Never stored in clear text or logged.
+  string url = 4;
+  string filename_hint = 5;
+}
+
+message CreateUploadRequest {
+  string tenant_id = 1;
+  Kind kind = 2;
+  string idempotency_key = 3;
+  string filename = 4;
+  string content_type = 5;
+  int64 size_bytes = 6;
+}
+
+message Upload {
+  Media media = 1;
+  string put_url = 2;
+  map<string, string> put_headers = 3;
+  google.protobuf.Timestamp expires_at = 4;
+}
+
+message CompleteUploadRequest {
+  string tenant_id = 1;
+  string media_id = 2;
+}
+
+message GetMediaRequest {
+  string tenant_id = 1;
+  repeated string media_ids = 2;
+  repeated string variants = 3;
+  int32 url_ttl_seconds = 4;
+}
+
+message GetMediaResponse {
+  repeated Media media = 1;
+}
+
+message Media {
+  string id = 1;
+  Kind kind = 2;
+  Status status = 3;
+  string content_type = 4;
+  int64 size_bytes = 5;
+  int32 width = 6;
+  int32 height = 7;
+  int32 duration_ms = 8;
+  string filename = 9;
+  string error_code = 10;
+  map<string, string> urls = 11; // variant name -> presigned GET (ready only)
+  google.protobuf.Timestamp urls_expire_at = 12;
+  google.protobuf.Timestamp expires_at = 13;
+}
+
+message DeleteMediaRequest {
+  string tenant_id = 1;
+  repeated string media_ids = 2;
+}
+
+message DeleteMediaResponse {
+  int32 deleted = 1;
+}
+
+message DeleteTenantRequest {
+  string tenant_id = 1;
+}
+
+message DeleteTenantResponse {
+  int32 deleted = 1;
+}

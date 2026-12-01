@@ -1,7 +1,9 @@
 #!/bin/sh
 # Runs once, when the Postgres volume is first created (docker-entrypoint-initdb.d).
 # Each service gets its own login: API owns database "hexta" (schema public), AI owns schema ai_runtime in it,
-# and the connector owns a separate database "hexta_connector" that the API login cannot connect to.
+# the connector owns a separate database "hexta_connector" and, when the media overlay sets MEDIA_DB_PASSWORD, the
+# media service owns "hexta_media"; no other login can connect to either. Existing volumes get hexta_media from
+# README.deploy.md, "Media service".
 set -eu
 # This volume was initialized by the Debian (glibc) pgvector image: mark it so postgres-collation-guard
 # (compose.prod.yml) lets later starts through. Never copy this marker onto a volume created by another image.
@@ -27,3 +29,12 @@ CREATE DATABASE hexta_connector OWNER hexta_connector;
 REVOKE CONNECT ON DATABASE hexta_connector FROM PUBLIC;
 GRANT CONNECT ON DATABASE hexta_connector TO hexta_connector;
 SQL
+# Media is optional (compose.prod.media.yml); without its password no media role or database is created.
+if [ -n "${MEDIA_DB_PASSWORD:-}" ]; then
+	psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" -v media_pw="$MEDIA_DB_PASSWORD" <<'SQL'
+CREATE ROLE hexta_media LOGIN PASSWORD :'media_pw';
+CREATE DATABASE hexta_media OWNER hexta_media;
+REVOKE CONNECT ON DATABASE hexta_media FROM PUBLIC;
+GRANT CONNECT ON DATABASE hexta_media TO hexta_media;
+SQL
+fi

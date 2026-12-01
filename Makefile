@@ -61,12 +61,12 @@ clean:
 
 .PHONY: migrate migrate-init migrate-diff migrate-apply migrate-apply-local migrate-status migrate-hash migrate-validate migration-db
 
-# Current database-owning services are api and ai. Use a private migrator URL.
+# Database-owning services: api and ai (database hexta), connector and media (their own databases). Use a private migrator URL.
 # Docker commands reuse the local stack; host commands use exported URLs.
 DOCKER_MIGRATE = ./scripts/local.sh run --build --rm --no-deps --entrypoint atlas migrator
 
 check-svc:
-	@case "$(svc)" in api|ai|connector) ;; *) echo "svc must be api, ai or connector" >&2; exit 1;; esac
+	@case "$(svc)" in api|ai|connector|media) ;; *) echo "svc must be api, ai, connector or media" >&2; exit 1;; esac
 
 migrate-init: check-svc
 	@test -n "$(name)" || { echo "name is required" >&2; exit 1; }
@@ -77,12 +77,12 @@ migrate-diff: check-svc migration-db
 	$(DOCKER_MIGRATE) migrate diff "$(name)" --env "$(svc)"
 
 migration-db:
-	@case "$(if $(svc),$(svc),all)" in api|ai|connector|all) ;; *) echo "svc must be api, ai, connector or all" >&2; exit 1;; esac
+	@case "$(if $(svc),$(svc),all)" in api|ai|connector|media|all) ;; *) echo "svc must be api, ai, connector, media or all" >&2; exit 1;; esac
 	./scripts/local.sh up -d --wait postgres
 	./scripts/local.sh run --rm --no-deps db-init
 
 migrate migrate-apply: migration-db
-	@case "$(if $(svc),$(svc),all)" in api|ai|connector|all) ;; *) echo "svc must be api, ai, connector or all" >&2; exit 1;; esac
+	@case "$(if $(svc),$(svc),all)" in api|ai|connector|media|all) ;; *) echo "svc must be api, ai, connector, media or all" >&2; exit 1;; esac
 	./scripts/local.sh run --build --rm --no-deps -e MIGRATE_TARGET="$(if $(svc),$(svc),all)" migrator
 
 migrate-apply-local:

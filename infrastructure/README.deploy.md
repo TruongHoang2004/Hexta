@@ -5,8 +5,9 @@ Runbook for one Linux host (sized for 2 vCPU / 16 GB RAM) running the whole stac
 | Path | Purpose |
 | --- | --- |
 | `infrastructure/compose.prod.yml` | Production stack: Caddy, Postgres, Redis, Kafka (Confluent `cp-kafka`, KRaft), migrations, api, ingress, ai, connector, web |
+| `infrastructure/compose.prod.media.yml` (+ `compose.prod.media-external-infra.yml`) | Optional media service and its migration job ([Media service](#media-service)) |
 | `infrastructure/compose.prod.build.yml` | Local testing only: builds the same images from the working tree |
-| `.github/workflows/docker-ci-cd.yml` | Builds and pushes `api`, `connector`, `ai`, `web`, `migrator` to GHCR on every `main` commit, then opens or updates the release PR |
+| `.github/workflows/docker-ci-cd.yml` | Builds and pushes `api`, `connector`, `media`, `ai`, `web`, `migrator` to GHCR on every `main` commit, then opens or updates the release PR |
 | `infrastructure/prod/release.env` | Desired production image tag (`sha-<7 chars>`); changed only by the release PR |
 | `scripts/deploy-agent.sh` + `infrastructure/prod/systemd/` | Server agent and its one-minute systemd timer |
 | `infrastructure/prod/Caddyfile` | HTTPS edge and routing |
@@ -24,22 +25,23 @@ Internet ──443──► Caddy ──/api/*───────────�
                     │  /webhooks/telegram/*──► connector:8091 ──► Postgres (db hexta_connector), Kafka
                     └──everything else──────► web:3000
 ingress (Kafka consumer) ◄──► Kafka ──► Postgres (db hexta)
+media:50052 (optional overlay; internal gRPC, no route) ──► Postgres (db hexta_media), Cloudflare R2 (private bucket)
 ```
 
 - One origin (`https://hexta.org`) serves the web app and `/api/*`, so auth cookies stay first-party and no CORS is needed.
-- Only ports 80 and 443 are published. The connector's `/internal/*` control plane, AI, Postgres, Redis and Kafka are reachable only on the Compose network.
-- Each service has its own database login: `hexta_api` owns database `hexta`, `hexta_ai` owns schema `ai_runtime`, and `hexta_connector` owns the separate database `hexta_connector`.
+- Only ports 80 and 443 are published. The connector's `/internal/*` control plane, AI, media, Postgres, Redis and Kafka are reachable only on the Compose network.
+- Each service has its own database login: `hexta_api` owns database `hexta`, `hexta_ai` owns schema `ai_runtime`, `hexta_connector` owns the separate database `hexta_connector`, and, with the media overlay, `hexta_media` owns `hexta_media`.
 - Migrations run as one-shot Atlas jobs before the services that need them; no service changes schema at startup.
-- Memory limits total about 6.5 GB, leaving headroom for the OS.
+- Memory limits total about 7 GB, leaving headroom for the OS.
 - Images come from `ghcr.io/truonghoang2004/hexta/<service>:sha-<7-char commit>`, published by CI for every commit on `main`. The web image calls the API on its own origin, so the same image works on any domain.
 
 ### Release flow
 
 ```
-merge to main ─► Docker CI/CD builds 5 images (sha-X) ─► release PR "Release sha-X to production"
+merge to main ─► Docker CI/CD builds 6 images (sha-X) ─► release PR "Release sha-X to production"
                                                             │ you review and merge (= approval)
 server: hexta-deploy.timer (every minute) ─► deploy-agent.sh sees release.env = sha-X on origin/main
-   ─► checks out commit X (configuration matches the images) ─► all 5 images exist? ─► pg_dumpall backup
+   ─► checks out commit X (configuration matches the images) ─► all 6 images exist? ─► pg_dumpall backup
    ─► pull ─► up -d --wait ─► https health check ─► success: record sha-X ─► Telegram notice (optional)
                                                 └─► failure: back to the previous commit + tag, notify, never retry sha-X
 ```
@@ -95,15 +97,15 @@ Never paste secret values into shell history, chats or tickets. Generate them on
 ```sh
 cd /opt/hexta/infrastructure/prod
 cp .env.example .env && chmod 600 .env
-for k in POSTGRES_PASSWORD API_DB_PASSWORD AI_DB_PASSWORD CONNECTOR_DB_PASSWORD \
+for k in POSTGRES_PASSWORD API_DB_PASSWORD AI_DB_PASSWORD CONNECTOR_DB_PASSWORD MEDIA_DB_PASSWORD \
          JWT_ACCESS_TOKEN_SECRET JWT_REFRESH_TOKEN_SECRET AI_INTERNAL_TOKEN CONNECTOR_MANAGEMENT_TOKEN \
-         CONNECTOR_CREDENTIAL_KEY META_APP_SECRET META_VERIFY_TOKEN; do
+         CONNECTOR_CREDENTIAL_KEY META_APP_SECRET META_VERIFY_TOKEN MEDIA_INTERNAL_TOKEN MEDIA_URL_KEY; do
   sed -i "s|^$k=.*|$k=$(openssl rand -hex 32)|" .env
 done
 sed -i 's|^ACME_EMAIL=.*|ACME_EMAIL=<your email>|' .env
 ```
 
-Then edit `.env` for the optional settings: `GOOGLE_CLIENT_*`, `META_APP_ID` with the real `META_APP_SECRET` (see [Connect channels](#7-connect-channels)), and `DEPLOY_NOTIFY_TELEGRAM_TOKEN` / `DEPLOY_NOTIFY_TELEGRAM_CHAT_ID` for deploy notifications. AI stays off (`AI_PROVIDER=disabled`) until you enable it as described in [AI settings](#ai-settings). Use hex values for passwords because they are embedded in database URLs.
+Then edit `.env` for the optional settings: `GOOGLE_CLIENT_*`, `META_APP_ID` with the real `META_APP_SECRET` (see [Connect channels](#7-connect-channels)), and `DEPLOY_NOTIFY_TELEGRAM_TOKEN` / `DEPLOY_NOTIFY_TELEGRAM_CHAT_ID` for deploy notifications. AI stays off (`AI_PROVIDER=disabled`) until you enable it as described in [AI settings](#ai-settings). The `R2_*` values come from Cloudflare; see [Media service](#media-service). Use hex values for passwords because they are embedded in database URLs.
 
 ### AI settings
 
@@ -179,6 +181,58 @@ If the agent already rejected the release (Telegram "FAILED", `state/failed` hol
 compose and `prod.sh` still require them, so the agent's automatic rollback, "Revert release PR" and the emergency
 rollback all need them.
 
+### Media service
+
+The `media` service (design: `agentic-memory/designs/2026-12-01_media-service_design.md`, code: `services/media`)
+stores customer images, videos and files in a private Cloudflare R2 bucket and serves them only through presigned URLs.
+It listens on `media:50052` (gRPC, bearer `MEDIA_INTERNAL_TOKEN`) and is never routed by Caddy. Phase 1 deploys the
+service alone; nothing calls it until phase 2.
+
+Media is **optional**: it lives in the overlay [compose.prod.media.yml](compose.prod.media.yml), so a host without R2
+settings deploys exactly as before. To enable it:
+
+1. Cloudflare → R2: create a private bucket (no public access, no custom domain) and an R2 API token with **Object Read
+   & Write** on that bucket only. Put `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` and `R2_BUCKET` in
+   `.env`. For uploads from the browser (phase 3), the bucket's CORS policy must allow `PUT` from `https://<DOMAIN>`.
+2. Generate `MEDIA_DB_PASSWORD`, `MEDIA_INTERNAL_TOKEN` (at least 24 characters) and `MEDIA_URL_KEY` (`openssl rand
+   -hex 32` each; the loop in section 4 does it on a new server). `MEDIA_RETENTION_DAYS` defaults to 180.
+3. Create the `hexta_media` role and database:
+   - a new bundled volume: `init-db.sh` creates them when `MEDIA_DB_PASSWORD` is set before the first start;
+   - shared data services: re-run `shared-infra/provision-hexta.sh` (it skips media while `MEDIA_DB_PASSWORD` is empty);
+   - an **existing bundled volume**, once:
+   ```sh
+   cd /opt/hexta && set -a && . infrastructure/prod/.env && set +a
+   ./scripts/prod.sh exec -T -e MEDIA_DB_PASSWORD postgres sh -c 'psql -v ON_ERROR_STOP=1 -U postgres -d postgres -v pw="$MEDIA_DB_PASSWORD"' <<'SQL'
+   SELECT 'CREATE ROLE hexta_media LOGIN' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'hexta_media') \gexec
+   ALTER ROLE hexta_media PASSWORD :'pw';
+   SELECT 'CREATE DATABASE hexta_media OWNER hexta_media' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'hexta_media') \gexec
+   REVOKE CONNECT ON DATABASE hexta_media FROM PUBLIC;
+   GRANT CONNECT ON DATABASE hexta_media TO hexta_media;
+   SQL
+   ```
+4. Add the overlay to `HEXTA_COMPOSE_OVERLAYS` in `.env`, after the existing overlays. With the shared data services
+   also add [compose.prod.media-external-infra.yml](compose.prod.media-external-infra.yml) after it (it puts media
+   on `hexta-data`; it is separate because `compose.prod.external-infra.yml` must keep working without media):
+   ```sh
+   # bundled data services
+   HEXTA_COMPOSE_OVERLAYS="infrastructure/compose.prod.media.yml"
+   # shared edge + shared data services (eztech)
+   HEXTA_COMPOSE_OVERLAYS="infrastructure/compose.prod.shared-edge.yml infrastructure/compose.prod.external-infra.yml infrastructure/compose.prod.media.yml infrastructure/compose.prod.media-external-infra.yml"
+   ```
+5. Apply with `./scripts/prod.sh up -d --wait` (the agent only reacts to new releases). From then on the deploy agent
+   also requires the `media` image of each release; without the overlay it never checks for it. On the bundled data
+   services the overlay adds `MEDIA_DB_PASSWORD` to the `postgres` container, so the first `up` recreates Postgres once
+   (the collation guard still runs first).
+
+The overlay refuses to start without every value above (Compose reports the missing variable). The container runs
+read-only with a 160 MB `/tmp` tmpfs and `mem_limit: 512m`, which covers a 100 MB video in `/tmp`, one image decode
+(bounded at 160 MB, at most 16 MP) or one ffmpeg run (never both at once) and the Go runtime (`GOMEMLIMIT=224MiB`). Its
+log lines carry object ids and error codes only. Check it with `./scripts/prod.sh ps media` (healthy) and
+`./scripts/prod.sh logs --tail=50 media`. Rotating `MEDIA_URL_KEY` only fails downloads that are still pending.
+Deleting the bucket or the R2 token makes every stored file unavailable; the database keeps the metadata. To turn
+media off again, remove the overlays from `HEXTA_COMPOSE_OVERLAYS` and run `./scripts/prod.sh up -d --wait
+--remove-orphans`; the database and the bucket are kept.
+
 Back up `.env` (and `secrets/`, while it is kept for rollbacks) to a password manager or another offline store. Losing `CONNECTOR_CREDENTIAL_KEY` makes stored Facebook Page tokens and Telegram Bot Tokens unreadable, and owners must reconnect.
 
 ## 5. First deployment
@@ -200,8 +254,8 @@ cd /opt/hexta && ./scripts/prod.sh ps -a
 The agent checks out the released commit in detached mode; keep the checkout free of local edits (secrets, `.env`, `state/` and `backups/` are git-ignored). To deploy without waiting for the timer: `sudo systemctl start hexta-deploy`.
 
 Expected:
-- `postgres-collation-guard`, `postgres-extensions`, `migrate-api`, `migrate-ai`, `migrate-connector` and `kafka-topics` show `exited (0)`.
-- `postgres`, `redis`, `kafka`, `api`, `ai`, `web` are `healthy`.
+- `postgres-collation-guard`, `postgres-extensions`, `migrate-api`, `migrate-ai`, `migrate-connector` (and `migrate-media` with the media overlay) and `kafka-topics` show `exited (0)`.
+- `postgres`, `redis`, `kafka`, `api`, `ai`, `web` (and `media` with its overlay) are `healthy`.
 - `connector`, `ingress` and `caddy` are `running`.
 
 The first start also issues TLS certificates; check with `./scripts/prod.sh logs caddy | grep -i certificate`.
@@ -685,7 +739,7 @@ Without the external-infra overlay, `up` starts the bundled Postgres, Redis and 
 the same `postgres`/`redis`/`kafka` aliases. The deploy agent's pre-deploy backup only covers the bundled Postgres,
 so with shared data services it backs up nothing: back up the shared databases yourself before a release.
 
-Back up with `docker exec shared-postgres pg_dump -U postgres -Fc <db>` for `hexta` and `hexta_connector`.
+Back up with `docker exec shared-postgres pg_dump -U postgres -Fc <db>` for `hexta`, `hexta_connector` and (with media) `hexta_media`.
 
 ## Known limits
 
@@ -693,4 +747,5 @@ Back up with `docker exec shared-postgres pg_dump -U postgres -Fc <db>` for `hex
 - Each service uses one login for migrations and runtime; separate migrator/runtime roles are a follow-up.
 - No metrics or alerting are wired beyond deploy notices; use `ps`, `logs` and `docker stats`.
 - The pgvector switch (section 10a) was rehearsed locally on 2026-11-26 with real containers (Compose v5.6): fresh volume starts, an Alpine-created volume is refused by the guard, and the runbook (REINDEX, amcheck, marker) plus its rollback succeed. The fail-closed blocks were rehearsed again the same day (bash 5, Compose v5.8, a throwaway checkout with the previous Alpine release and the guarded release): the superuser check fails with a wrong password, an injected amcheck failure leaves no marker even with every block pasted at once, the rollback refuses a missing or empty copy and restores the musl copy, and a retry then switches cleanly. NOT_RUN on a server.
+- Media service (2026-12-01): the image was built and started locally (read-only, health check) and the Compose files were validated without media variables (base, shared overlays) and with the media overlays. NOT_RUN: the first CI publish of the `media` image, a real R2 bucket and a server deploy.
 - Verified locally on 2026-11-16 by running this stack with `DOMAIN=localhost` and images built through `compose.prod.build.yml` (same Dockerfiles and build args as CI), covering routing, health, migrations, topic creation, and register/login on one origin. The deploy agent was tested in a Linux container against a throwaway git remote with stubbed Docker/Compose: empty release, invalid tag, images not yet published, first deploy, no-op repeat, failed deploy with automatic rollback and backup, no retry of a failed tag, and recovery on the next release. NOT_RUN: the first CI publish of the `connector` and `ai` images and of the release PR, the agent against real Docker on a server, public certificates, DNS, live Facebook/Telegram callbacks and backup restore.

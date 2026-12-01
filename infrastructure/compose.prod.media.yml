@@ -1,0 +1,70 @@
+# Overlay: the media service (agentic-memory/designs/2026-12-01_media-service_design.md). Optional, so a host without
+# R2 settings still deploys. Enable it in prod/.env, after the other overlays:
+#   HEXTA_COMPOSE_OVERLAYS="... infrastructure/compose.prod.media.yml"
+# With the shared data services (compose.prod.external-infra.yml) also add compose.prod.media-external-infra.yml after
+# this file. Set MEDIA_DB_PASSWORD, MEDIA_INTERNAL_TOKEN, MEDIA_URL_KEY and R2_* first (README.deploy.md, "Media
+# service"); the deploy agent then also requires the media image.
+#
+# Customer images, videos and files live on a private Cloudflare R2 bucket and are served only through presigned
+# URLs. Internal gRPC on media:50052 (bearer MEDIA_INTERNAL_TOKEN) for api and connector; never routed by Caddy. The
+# service holds the only R2 credentials.
+#
+# Memory (mem_limit 512m counts the /tmp tmpfs): at most 160 MB of downloads in /tmp (one video or file of up to
+# 100 MB plus two images of up to 10 MB), one image decode at a time (budget 160 MB, 16 MP), one ffmpeg run with
+# -max_pixels, and the Go runtime kept near GOMEMLIMIT.
+services:
+  # Bundled Postgres: init-db.sh creates hexta_media on a new volume when this is set. Adding it recreates the
+  # postgres container once when the overlay is first enabled (postgres-collation-guard still runs first).
+  postgres:
+    environment:
+      MEDIA_DB_PASSWORD: ${MEDIA_DB_PASSWORD:?Set MEDIA_DB_PASSWORD}
+
+  migrate-media:
+    image: ${HEXTA_IMAGE_REGISTRY:-ghcr.io/truonghoang2004/hexta}/migrator:${HEXTA_IMAGE_TAG:?Set HEXTA_IMAGE_TAG}
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      MIGRATE_TARGET: media
+      MEDIA_DATABASE_URL: postgres://hexta_media:${MEDIA_DB_PASSWORD:?Set MEDIA_DB_PASSWORD}@postgres:5432/hexta_media?sslmode=disable
+    command: ["apply"]
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  media:
+    image: ${HEXTA_IMAGE_REGISTRY:-ghcr.io/truonghoang2004/hexta}/media:${HEXTA_IMAGE_TAG:?Set HEXTA_IMAGE_TAG}
+    restart: unless-stopped
+    depends_on:
+      migrate-media:
+        condition: service_completed_successfully
+    environment:
+      MEDIA_DATABASE_URL: postgres://hexta_media:${MEDIA_DB_PASSWORD:?Set MEDIA_DB_PASSWORD}@postgres:5432/hexta_media?sslmode=disable
+      MEDIA_GRPC_ADDR: 0.0.0.0:50052
+      MEDIA_HEALTH_ADDR: 0.0.0.0:8092
+      MEDIA_TEMP_DIR: /tmp
+      MEDIA_INTERNAL_TOKEN: ${MEDIA_INTERNAL_TOKEN:?Set MEDIA_INTERNAL_TOKEN}
+      MEDIA_URL_KEY: ${MEDIA_URL_KEY:?Set MEDIA_URL_KEY}
+      MEDIA_RETENTION_DAYS: ${MEDIA_RETENTION_DAYS:-180}
+      R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:?Set R2_ACCOUNT_ID}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:?Set R2_ACCESS_KEY_ID}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:?Set R2_SECRET_ACCESS_KEY}
+      R2_BUCKET: ${R2_BUCKET:?Set R2_BUCKET}
+      # Soft limit for the Go heap; the rest of mem_limit is the tmpfs and ffmpeg.
+      GOMEMLIMIT: 224MiB
+    healthcheck:
+      test: ["CMD", "./media", "healthcheck"]
+      interval: 10s
+      timeout: 3s
+      retries: 15
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:size=160m,mode=1777
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    logging: *logging
