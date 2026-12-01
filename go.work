@@ -4,5 +4,6 @@ use (
 	./packages/shared
 	./services/api
 	./services/connector
+	./services/media
 	./test
 )
