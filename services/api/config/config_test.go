@@ -110,3 +110,39 @@ func TestConfigFileParsing(t *testing.T) {
 	err = v.Unmarshal(&cfg)
 	assert.NoError(t, err)
 }
+
+// TestDeployedConfigsKeepEveryEnvironmentSetting guards the config files Compose mounts over config.yaml: a setting
+// that config.yaml reads from the environment but a mounted file omits is silently empty in that deployment (the
+// media client was unconfigured in production this way).
+func TestDeployedConfigsKeepEveryEnvironmentSetting(t *testing.T) {
+	envKeys := func(path string) map[string]bool {
+		v := viper.New()
+		v.SetConfigFile(path)
+		if err := v.ReadInConfig(); err != nil {
+			t.Fatalf("%s: %v", path, err)
+		}
+		keys := map[string]bool{}
+		for _, k := range v.AllKeys() {
+			if strings.Contains(v.GetString(k), "${") {
+				keys[k] = true
+			}
+		}
+		return keys
+	}
+	base := envKeys("config.yaml")
+	// Legacy in-process AI settings that no command reads (the Python service owns provider keys).
+	delete(base, "ai.api_key")
+	delete(base, "ai.model")
+	for _, mounted := range []string{"../../../infrastructure/prod/api.yaml", "../../../infrastructure/local/api.yaml"} {
+		v := viper.New()
+		v.SetConfigFile(mounted)
+		if err := v.ReadInConfig(); err != nil {
+			t.Fatalf("%s: %v", mounted, err)
+		}
+		for key := range base {
+			if !v.IsSet(key) {
+				t.Errorf("%s omits %s, which config.yaml reads from the environment", mounted, key)
+			}
+		}
+	}
+}

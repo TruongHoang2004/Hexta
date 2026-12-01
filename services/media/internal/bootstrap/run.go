@@ -3,6 +3,7 @@ package bootstrap
 
 import (
 	"context"
+	"crypto/x509"
 	"errors"
 	"log/slog"
 	"net"
@@ -42,6 +43,10 @@ type Config struct {
 	FFprobe       string
 	FFmpeg        string
 	TempDir       string
+	// FetchLocal and FetchCAFile let a local or test stack download from a provider mock (MEDIA_FETCH_LOCAL_HOSTS,
+	// MEDIA_FETCH_CA_FILE). They are refused unless MEDIA_ENV is local or test.
+	FetchLocal  []string
+	FetchCAFile string
 }
 
 // LoadConfig validates the environment. Errors name the missing setting, never a value.
@@ -99,7 +104,41 @@ func LoadConfig(getenv func(string) string, readFile func(string) ([]byte, error
 	if c.FFmpeg == "" {
 		c.FFmpeg = "ffmpeg"
 	}
+	for _, h := range strings.Split(getenv("MEDIA_FETCH_LOCAL_HOSTS"), ",") {
+		if h = strings.TrimSpace(h); h != "" {
+			if strings.ContainsAny(h, "*/:@ ") {
+				return c, errors.New("invalid MEDIA_FETCH_LOCAL_HOSTS: exact host names only")
+			}
+			c.FetchLocal = append(c.FetchLocal, h)
+		}
+	}
+	c.FetchCAFile = strings.TrimSpace(getenv("MEDIA_FETCH_CA_FILE"))
+	if env := strings.TrimSpace(getenv("MEDIA_ENV")); (len(c.FetchLocal) > 0 || c.FetchCAFile != "") && env != "local" && env != "test" {
+		return c, errors.New("MEDIA_FETCH_LOCAL_HOSTS and MEDIA_FETCH_CA_FILE require MEDIA_ENV=local or test")
+	}
 	return c, nil
+}
+
+// fetcher builds the download client: the hardened production transport, or, with local hosts configured, one
+// that can also reach the local provider mock and trusts its certificate.
+func fetcher(cfg Config, policy fetch.Policy, readFile func(string) ([]byte, error)) (*fetch.Fetcher, error) {
+	if len(policy.Local) == 0 {
+		return fetch.New(policy), nil
+	}
+	var roots *x509.CertPool
+	if cfg.FetchCAFile != "" {
+		pem, err := readFile(cfg.FetchCAFile)
+		if err != nil {
+			return nil, errors.New("MEDIA_FETCH_CA_FILE unreadable")
+		}
+		if roots, err = x509.SystemCertPool(); err != nil || roots == nil {
+			roots = x509.NewCertPool()
+		}
+		if !roots.AppendCertsFromPEM(pem) {
+			return nil, errors.New("MEDIA_FETCH_CA_FILE holds no certificate")
+		}
+	}
+	return fetch.NewWithTransport(policy, fetch.LocalTransport(policy, roots)), nil
 }
 
 func Run(ctx context.Context) error {
@@ -129,12 +168,21 @@ func Run(ctx context.Context) error {
 	}
 	store := &repository.Store{Pool: pool}
 	policy := fetch.DefaultPolicy()
+	policy.Local = cfg.FetchLocal
+	if len(policy.Local) > 0 {
+		log.Warn("media fetch allows local provider hosts", "hosts", strings.Join(policy.Local, ","))
+	}
+	downloads, err := fetcher(cfg, policy, os.ReadFile)
+	if err != nil {
+		log.Error("media configuration invalid", "reason", err.Error())
+		return err
+	}
 	media := &service.Media{Store: store, Objects: objects, Sealer: sealer, Policy: policy, RetentionDays: cfg.RetentionDays}
 	tool := video.New(cfg.FFprobe, cfg.FFmpeg)
 	if !tool.Available() {
 		log.Warn("ffmpeg unavailable: videos are kept without poster")
 	}
-	worker := &service.Worker{Store: store, Objects: objects, Sealer: sealer, Fetcher: fetch.New(policy), Video: tool, TempDir: cfg.TempDir, Log: log}
+	worker := &service.Worker{Store: store, Objects: objects, Sealer: sealer, Fetcher: downloads, Video: tool, TempDir: cfg.TempDir, Log: log}
 
 	listener, err := net.Listen("tcp", cfg.GRPCAddr)
 	if err != nil {

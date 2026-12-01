@@ -169,7 +169,22 @@ func (g *Graph) SendMedia(ctx context.Context, pageID, token, recipient string, 
 		// No request was made, so the failure is definitive.
 		return "", &plugin.ProviderError{Category: plugin.ErrorMediaUnavailable, Code: "invalid_media"}
 	}
-	return g.send(ctx, pageID, token, recipient, map[string]any{"attachment": map[string]any{"type": kind, "payload": map[string]any{"url": m.URL, "is_reusable": false}}})
+	id, err := g.send(ctx, pageID, token, recipient, map[string]any{"attachment": map[string]any{"type": kind, "payload": map[string]any{"url": m.URL, "is_reusable": false}}})
+	return id, classifyMediaError(err)
+}
+
+// mediaRejectionCodes are Send API errors for an attachment Meta could not fetch or accept: "(#100) Upload attachment
+// failure" (code 100, subcode 2018047) and an attachment that exceeds the size limit (code 100, subcode 2018294).
+// They are definitive, so the send is not retried with the same URL.
+var mediaRejectionCodes = map[string]bool{"100/2018047": true, "100/2018294": true}
+
+// classifyMediaError turns a provider refusal of the attachment itself into ErrorMediaRejected.
+func classifyMediaError(err error) error {
+	var pe *plugin.ProviderError
+	if errors.As(err, &pe) && mediaRejectionCodes[pe.Code] {
+		return &plugin.ProviderError{Category: plugin.ErrorMediaRejected, Code: pe.Code, Status: pe.Status}
+	}
+	return err
 }
 
 func (g *Graph) send(ctx context.Context, pageID, token, recipient string, message any) (string, error) {

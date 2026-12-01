@@ -25,6 +25,9 @@ type Config struct {
 	Pages        int
 	// Echo delivers a message_echoes webhook after each successful Facebook send, as Meta does for subscribed Pages.
 	Echo bool
+	// MediaURL is the https base (the mock's TLS listener) that Facebook attachment and profile picture URLs point
+	// to, standing in for Meta's CDN. Empty keeps unreachable placeholder URLs.
+	MediaURL string
 }
 
 // Page is a simulated Facebook Page returned by me/accounts.
@@ -46,14 +49,16 @@ type Bot struct {
 
 // Message is one simulated customer message or one provider send received from the connector.
 type Message struct {
-	Seq       int64     `json:"seq"`
-	Platform  string    `json:"platform"`
-	AccountID string    `json:"account_id"`
-	Customer  string    `json:"customer"`
-	Direction string    `json:"direction"`
-	Text      string    `json:"text"`
-	Status    int       `json:"status"`
-	At        time.Time `json:"at"`
+	Seq       int64  `json:"seq"`
+	Platform  string `json:"platform"`
+	AccountID string `json:"account_id"`
+	Customer  string `json:"customer"`
+	Direction string `json:"direction"`
+	Text      string `json:"text"`
+	// Attachment is set for an outbound media send and describes what the mock downloaded from the sent URL.
+	Attachment *Attachment `json:"attachment,omitempty"`
+	Status     int         `json:"status"`
+	At         time.Time   `json:"at"`
 }
 
 // maxMessages bounds the in-memory message log; older entries are dropped.
@@ -81,6 +86,7 @@ func New(cfg Config) *Server {
 		cfg.Pages = 3
 	}
 	cfg.ConnectorURL = strings.TrimRight(cfg.ConnectorURL, "/")
+	cfg.MediaURL = strings.TrimRight(cfg.MediaURL, "/")
 	s := &Server{cfg: cfg, client: &http.Client{Timeout: 15 * time.Second}, bots: map[string]*Bot{}, codes: map[string]string{}, userToks: map[string]bool{}, counters: map[string]int64{}, startedAt: time.Now()}
 	for i := 1; i <= cfg.Pages; i++ {
 		id := PageID(i)
@@ -117,8 +123,18 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("POST /{version}/{page}/subscribed_apps", s.subscribe)
 	m.HandleFunc("DELETE /{version}/{page}/subscribed_apps", s.unsubscribe)
 	m.HandleFunc("POST /{version}/{page}/messages", s.sendFacebook)
+	m.HandleFunc("GET /{version}/{psid}", s.facebookProfile)
+	m.HandleFunc("GET /media/{name}", s.mediaFile)
 	m.HandleFunc("POST /{bot}/{method}", s.botAPI)
-	return m
+	// Bot API file downloads (/file/bot<token>/<path>) overlap the Graph patterns, so they are routed first.
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if rest, ok := strings.CutPrefix(r.URL.Path, "/file/"); ok && r.Method == http.MethodGet {
+			bot, path, _ := strings.Cut(rest, "/")
+			s.telegramFile(w, r, bot, path)
+			return
+		}
+		m.ServeHTTP(w, r)
+	})
 }
 
 func (s *Server) record(m Message) Message {

@@ -3,8 +3,10 @@ package fetch
 import (
 	"bytes"
 	"context"
+	"crypto/x509"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -158,4 +160,39 @@ func TestRedirectsOnlyToAllowedHosts(t *testing.T) {
 	if p.AllowedURL(&url.URL{Scheme: "http", Host: "api.telegram.org"}) {
 		t.Fatal("http redirect target allowed")
 	}
+}
+
+func TestLocalTransportReachesOnlyConfiguredLocalHosts(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("mock-media")) }))
+	defer srv.Close()
+	roots := x509.NewCertPool()
+	roots.AddCert(srv.Certificate())
+	p := Policy{Hosts: DefaultHosts, Local: []string{"127.0.0.1"}}
+	f := NewWithTransport(p, LocalTransport(p, roots))
+	var buf bytes.Buffer
+	if _, err := f.Fetch(context.Background(), srv.URL+"/media/photo.jpg", 100, &buf); err != nil || buf.String() != "mock-media" {
+		t.Fatal("local host over https on a private address and custom port", err, buf.String())
+	}
+	_, port, _ := net.SplitHostPort(strings.TrimPrefix(srv.URL, "https://"))
+	if _, err := f.Fetch(context.Background(), "https://localhost:"+port+"/x", 100, &buf); !errors.Is(err, ErrHostNotAllowed) {
+		t.Fatal("a non-local host must stay on the allowlist", err)
+	}
+	if !p.AllowedURL(mustURL(t, "http://127.0.0.1:8090/file")) || p.AllowedURL(mustURL(t, "ftp://127.0.0.1/x")) || DefaultPolicy().AllowedURL(mustURL(t, "http://127.0.0.1:8090/file")) {
+		t.Fatal("local policy scope")
+	}
+	// The hardened dial check still applies to allowlisted hosts that resolve to private addresses.
+	q := Policy{Hosts: []string{"localhost"}, Local: []string{"127.0.0.1"}}
+	g := NewWithTransport(q, LocalTransport(q, roots))
+	if _, err := g.Fetch(context.Background(), "https://localhost/x", 100, &buf); !errors.Is(err, ErrBlockedAddress) {
+		t.Fatal("non-local names keep the address check", err)
+	}
+}
+
+func mustURL(t *testing.T, raw string) *url.URL {
+	t.Helper()
+	u, err := url.Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u
 }

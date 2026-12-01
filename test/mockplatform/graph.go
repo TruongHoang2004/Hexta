@@ -7,6 +7,7 @@ import (
 	"html"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -88,8 +89,14 @@ func (s *Server) accounts(w http.ResponseWriter, r *http.Request) {
 		graphError(w, http.StatusBadRequest, 190, 0)
 		return
 	}
-	data := make([]map[string]string, 0, len(s.pages))
-	for _, p := range s.pages {
+	// Graph returns at most ?limit Pages per call (default 25, at most 100), as the real edge does.
+	limit, err := strconv.Atoi(r.URL.Query().Get("limit"))
+	if err != nil || limit <= 0 {
+		limit = 25
+	}
+	limit = min(limit, 100, len(s.pages))
+	data := make([]map[string]string, 0, limit)
+	for _, p := range s.pages[:limit] {
 		data = append(data, map[string]string{"id": p.ID, "name": p.Name, "access_token": p.token})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"data": data})
@@ -138,16 +145,39 @@ func (s *Server) sendFacebook(w http.ResponseWriter, r *http.Request) {
 			ID string `json:"id"`
 		} `json:"recipient"`
 		Message struct {
-			Text string `json:"text"`
+			Text       string `json:"text"`
+			Attachment *struct {
+				Type    string `json:"type"`
+				Payload struct {
+					URL string `json:"url"`
+				} `json:"payload"`
+			} `json:"attachment"`
 		} `json:"message"`
 	}
-	if !decodeJSON(r, &body) || body.Recipient.ID == "" || strings.TrimSpace(body.Message.Text) == "" {
+	if !decodeJSON(r, &body) || body.Recipient.ID == "" {
 		graphError(w, http.StatusBadRequest, 100, 0)
 		return
 	}
-	if fault := s.inject(r.Context(), p.ID); fault != "" {
+	media := ""
+	if a := body.Message.Attachment; a != nil {
+		if _, ok := mediaFixtures[a.Type]; !ok || a.Payload.URL == "" || body.Message.Text != "" {
+			graphError(w, http.StatusBadRequest, 100, 0)
+			return
+		}
+		media = a.Type
+	} else if strings.TrimSpace(body.Message.Text) == "" {
+		graphError(w, http.StatusBadRequest, 100, 0)
+		return
+	}
+	fault := s.inject(r.Context(), p.ID)
+	if fault == FaultMediaRejected && media == "" {
+		fault = "" // a provider only refuses attachments
+	}
+	if fault != "" {
 		s.count("facebook.send." + fault)
 		switch fault {
+		case FaultMediaRejected:
+			graphError(w, http.StatusBadRequest, 100, 2018047)
 		case FaultRateLimit:
 			graphError(w, http.StatusBadRequest, 4, 0)
 		case FaultBlocked:
@@ -163,11 +193,23 @@ func (s *Server) sendFacebook(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	m := s.record(Message{Platform: "facebook", AccountID: p.ID, Customer: body.Recipient.ID, Direction: "outbound", Text: body.Message.Text, Status: http.StatusOK, At: time.Now()})
+	var attachment *Attachment
+	if media != "" {
+		a := s.fetchAttachment(r.Context(), media, body.Message.Attachment.Payload.URL)
+		if !a.Fetched {
+			// Meta answers "(#100) Upload attachment failure." when it cannot fetch the URL.
+			s.record(Message{Platform: "facebook", AccountID: p.ID, Customer: body.Recipient.ID, Direction: "outbound", Attachment: &a, Status: http.StatusBadRequest, At: time.Now()})
+			s.count("facebook.send.media_rejected")
+			graphError(w, http.StatusBadRequest, 100, 2018047)
+			return
+		}
+		attachment = &a
+	}
+	m := s.record(Message{Platform: "facebook", AccountID: p.ID, Customer: body.Recipient.ID, Direction: "outbound", Text: body.Message.Text, Attachment: attachment, Status: http.StatusOK, At: time.Now()})
 	s.count("facebook.send.ok")
 	mid := fmt.Sprintf("m_mock_%d", m.Seq)
 	writeJSON(w, http.StatusOK, map[string]string{"recipient_id": body.Recipient.ID, "message_id": mid})
-	if s.cfg.Echo && p.Subscribed {
+	if s.cfg.Echo && p.Subscribed && media == "" {
 		go s.deliverFacebook(FacebookEcho(p.ID, body.Recipient.ID, mid, body.Message.Text, time.Now()), "facebook.echo")
 	}
 }

@@ -8,10 +8,15 @@
 //	MOCK_LISTEN_ADDR      listen address (default 127.0.0.1:8090)
 //	MOCK_PAGES            number of simulated Pages (default 3)
 //	MOCK_ECHO             deliver message_echoes after Facebook sends (default true)
+//	MOCK_TLS_ADDR         optional https listen address serving the same API; Facebook media URLs must be https
+//	MOCK_TLS_HOSTS        comma-separated certificate names (default mockplatform,localhost)
+//	MOCK_TLS_CERT_OUT     file the self-signed certificate is written to, so a local media service can trust it
+//	MOCK_MEDIA_URL        https base Facebook attachment and profile picture URLs point to (e.g. https://mockplatform:8443)
 package main
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"log"
 	"net/http"
@@ -42,7 +47,7 @@ func main() {
 	if err != nil || pages < 1 || pages > 1000 {
 		log.Fatal("MOCK_PAGES must be between 1 and 1000")
 	}
-	server := mockplatform.New(mockplatform.Config{AppID: env("MOCK_APP_ID", "mock-app"), AppSecret: secret, ConnectorURL: env("MOCK_CONNECTOR_URL", "http://127.0.0.1:8091"), Pages: pages, Echo: env("MOCK_ECHO", "true") == "true"})
+	server := mockplatform.New(mockplatform.Config{AppID: env("MOCK_APP_ID", "mock-app"), AppSecret: secret, ConnectorURL: env("MOCK_CONNECTOR_URL", "http://127.0.0.1:8091"), Pages: pages, Echo: env("MOCK_ECHO", "true") == "true", MediaURL: env("MOCK_MEDIA_URL", "")})
 	addr := env("MOCK_LISTEN_ADDR", "127.0.0.1:8090")
 	// No write timeout: injected latency can hold a send open past the connector's 15 s client timeout.
 	srv := &http.Server{Addr: addr, Handler: server.Handler(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second}
@@ -54,6 +59,23 @@ func main() {
 		defer cancel()
 		_ = srv.Shutdown(shutdown)
 	}()
+	if tlsAddr := env("MOCK_TLS_ADDR", ""); tlsAddr != "" {
+		cert, err := selfSigned(strings.Split(env("MOCK_TLS_HOSTS", "mockplatform,localhost"), ","), env("MOCK_TLS_CERT_OUT", ""))
+		if err != nil {
+			log.Fatal("mock TLS certificate: ", err)
+		}
+		tlsSrv := &http.Server{Addr: tlsAddr, Handler: server.Handler(), TLSConfig: &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second}
+		go func() {
+			<-ctx.Done()
+			_ = tlsSrv.Close()
+		}()
+		go func() {
+			log.Printf("mock platform https listening on %s", tlsAddr)
+			if err := tlsSrv.ListenAndServeTLS("", ""); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				log.Fatal("mock platform https stopped: ", err)
+			}
+		}()
+	}
 	log.Printf("mock platform listening on %s with %d pages", addr, pages)
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Fatal("mock platform stopped: ", err)

@@ -2,6 +2,7 @@ package bootstrap
 
 import (
 	"errors"
+	"github.com/TruongHoang2004/Hexta/services/media/internal/fetch"
 	"strings"
 	"testing"
 )
@@ -67,5 +68,51 @@ func TestLoadConfigRejectsMissingOrInvalid(t *testing.T) {
 				t.Fatal("error leaks a value")
 			}
 		}
+	}
+}
+
+func TestLoadConfigLocalFetchHostsOnlyInLocalOrTest(t *testing.T) {
+	e := baseEnv()
+	e["MEDIA_FETCH_LOCAL_HOSTS"] = "mockplatform, minio.localhost"
+	if _, err := LoadConfig(env(e), noFiles); err == nil {
+		t.Fatal("local hosts must be refused without MEDIA_ENV")
+	}
+	e["MEDIA_ENV"] = "production"
+	if _, err := LoadConfig(env(e), noFiles); err == nil {
+		t.Fatal("local hosts must be refused in production")
+	}
+	delete(e, "MEDIA_FETCH_LOCAL_HOSTS")
+	e["MEDIA_FETCH_CA_FILE"] = "/certs/mock.pem"
+	if _, err := LoadConfig(env(e), noFiles); err == nil {
+		t.Fatal("a CA file must be refused in production")
+	}
+	e["MEDIA_ENV"] = "local"
+	e["MEDIA_FETCH_LOCAL_HOSTS"] = "mockplatform, minio.localhost"
+	c, err := LoadConfig(env(e), noFiles)
+	if err != nil || len(c.FetchLocal) != 2 || c.FetchLocal[0] != "mockplatform" || c.FetchLocal[1] != "minio.localhost" || c.FetchCAFile != "/certs/mock.pem" {
+		t.Fatal("local config", err, c.FetchLocal)
+	}
+	for _, bad := range []string{"*.example.com", "mock:8090", "http://mock", "user@mock"} {
+		e["MEDIA_FETCH_LOCAL_HOSTS"] = bad
+		if _, err := LoadConfig(env(e), noFiles); err == nil {
+			t.Fatal("must reject", bad)
+		}
+	}
+	if c, err := LoadConfig(env(baseEnv()), noFiles); err != nil || len(c.FetchLocal) != 0 {
+		t.Fatal("production default must have no local hosts", err)
+	}
+}
+
+func TestFetcherTrustsOnlyAConfiguredCertificate(t *testing.T) {
+	policy := fetch.Policy{Hosts: fetch.DefaultHosts, Local: []string{"mockplatform"}}
+	if _, err := fetcher(Config{FetchCAFile: "/missing.pem"}, policy, noFiles); err == nil {
+		t.Fatal("unreadable CA file must fail")
+	}
+	garbage := func(string) ([]byte, error) { return []byte("not a certificate"), nil }
+	if _, err := fetcher(Config{FetchCAFile: "/bad.pem"}, policy, garbage); err == nil {
+		t.Fatal("CA file without a certificate must fail")
+	}
+	if f, err := fetcher(Config{}, fetch.DefaultPolicy(), noFiles); err != nil || f == nil {
+		t.Fatal("production fetcher", err)
 	}
 }

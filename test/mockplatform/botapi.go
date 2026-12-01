@@ -1,6 +1,7 @@
 package mockplatform
 
 import (
+	"fmt"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -57,7 +58,25 @@ func (s *Server) botAPI(w http.ResponseWriter, r *http.Request) {
 		s.mu.Unlock()
 		botOK(w, true)
 	case "sendMessage":
-		s.sendTelegram(w, r, id)
+		s.sendTelegram(w, r, id, "")
+	case "sendPhoto":
+		s.sendTelegram(w, r, id, MediaImage)
+	case "sendVideo":
+		s.sendTelegram(w, r, id, MediaVideo)
+	case "sendDocument":
+		s.sendTelegram(w, r, id, MediaFile)
+	case "getFile":
+		var in struct {
+			FileID string `json:"file_id"`
+		}
+		f, ok := fixtureByFileID(func() string { _ = decodeJSON(r, &in); return in.FileID }())
+		if !ok {
+			botError(w, http.StatusBadRequest, "Bad Request: invalid file_id")
+			return
+		}
+		botOK(w, map[string]any{"file_id": f.FileID, "file_unique_id": "u-" + f.FileID, "file_size": len(fixtureBytes(f)), "file_path": f.Path})
+	case "getUserProfilePhotos":
+		botOK(w, map[string]any{"total_count": 1, "photos": [][]map[string]any{{{"file_id": fixtureAvatar.FileID, "file_unique_id": "u-avatar", "width": 128, "height": 128, "file_size": len(fixtureBytes(fixtureAvatar))}}}})
 	default:
 		botError(w, http.StatusNotFound, "Not Found: method not found")
 	}
@@ -80,23 +99,41 @@ func (s *Server) telegramWebhook(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"url": target, "secret_token": secret})
 }
 
-func (s *Server) sendTelegram(w http.ResponseWriter, r *http.Request, botID string) {
-	var in struct {
-		ChatID string `json:"chat_id"`
-		Text   string `json:"text"`
+// telegramMediaFields is the parameter that carries the URL for each send method's media kind.
+var telegramMediaFields = map[string]string{MediaImage: "photo", MediaVideo: "video", MediaFile: "document"}
+
+// sendTelegram serves sendMessage (media empty) and sendPhoto/sendVideo/sendDocument with a URL Telegram fetches.
+func (s *Server) sendTelegram(w http.ResponseWriter, r *http.Request, botID, media string) {
+	var in map[string]any
+	if !decodeJSON(r, &in) {
+		botError(w, http.StatusBadRequest, "Bad Request: invalid request body")
+		return
 	}
-	if !decodeJSON(r, &in) || strings.TrimSpace(in.Text) == "" {
+	chatID := fmt.Sprint(in["chat_id"])
+	text, _ := in["text"].(string)
+	source, _ := in[telegramMediaFields[media]].(string)
+	if media == "" && strings.TrimSpace(text) == "" {
 		botError(w, http.StatusBadRequest, "Bad Request: message text is empty")
 		return
 	}
-	chat, err := strconv.ParseInt(in.ChatID, 10, 64)
+	if media != "" && source == "" {
+		botError(w, http.StatusBadRequest, "Bad Request: there is no "+telegramMediaFields[media]+" in the request")
+		return
+	}
+	chat, err := strconv.ParseInt(chatID, 10, 64)
 	if err != nil || chat == 0 {
 		botError(w, http.StatusBadRequest, "Bad Request: chat not found")
 		return
 	}
-	if fault := s.inject(r.Context(), botID); fault != "" {
+	fault := s.inject(r.Context(), botID)
+	if fault == FaultMediaRejected && media == "" {
+		fault = "" // a provider only refuses attachments
+	}
+	if fault != "" {
 		s.count("telegram.send." + fault)
 		switch fault {
+		case FaultMediaRejected:
+			botError(w, http.StatusBadRequest, "Bad Request: failed to get HTTP URL content")
 		case FaultRateLimit:
 			botError(w, http.StatusTooManyRequests, "Too Many Requests: retry after 1")
 		case FaultBlocked:
@@ -110,7 +147,24 @@ func (s *Server) sendTelegram(w http.ResponseWriter, r *http.Request, botID stri
 		}
 		return
 	}
-	m := s.record(Message{Platform: "telegram", AccountID: botID, Customer: in.ChatID, Direction: "outbound", Text: in.Text, Status: http.StatusOK, At: time.Now()})
+	var attachment *Attachment
+	if media != "" {
+		a := s.fetchAttachment(r.Context(), media, source)
+		if !a.Fetched {
+			s.record(Message{Platform: "telegram", AccountID: botID, Customer: chatID, Direction: "outbound", Attachment: &a, Status: http.StatusBadRequest, At: time.Now()})
+			s.count("telegram.send.media_rejected")
+			botError(w, http.StatusBadRequest, "Bad Request: failed to get HTTP URL content")
+			return
+		}
+		attachment = &a
+	}
+	m := s.record(Message{Platform: "telegram", AccountID: botID, Customer: chatID, Direction: "outbound", Text: text, Attachment: attachment, Status: http.StatusOK, At: time.Now()})
 	s.count("telegram.send.ok")
-	botOK(w, map[string]any{"message_id": m.Seq, "date": m.At.Unix(), "chat": map[string]any{"id": chat, "type": "private"}, "text": in.Text})
+	result := map[string]any{"message_id": m.Seq, "date": m.At.Unix(), "chat": map[string]any{"id": chat, "type": "private"}}
+	if media == "" {
+		result["text"] = text
+	} else {
+		result[telegramMediaFields[media]] = map[string]any{"file_id": "sent-" + strconv.FormatInt(m.Seq, 10)}
+	}
+	botOK(w, result)
 }

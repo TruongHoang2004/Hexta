@@ -27,12 +27,13 @@ FROM alpine:latest
 
 WORKDIR /app
 
-RUN apk add --no-cache ca-certificates tzdata && adduser -D -H -u 10001 mock
+# /certs receives the self-signed certificate of the optional https listener (compose.media.local.yml).
+RUN apk add --no-cache ca-certificates tzdata && adduser -D -H -u 10001 mock && mkdir /certs && chown mock /certs
 
 COPY --from=builder /app/bin/mockplatform /app/bin/loadgen ./
 
 USER mock
 
-EXPOSE 8090
+EXPOSE 8090 8443
 
 CMD ["./mockplatform"]
