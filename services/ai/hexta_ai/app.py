@@ -25,6 +25,22 @@ log = logging.getLogger(__name__)
 _FROM_ENV = object()
 
 
+def sessions_from_env(provider):
+    """Session context builder with the durable L1 summary cache when AI_DATABASE_URL is set. A misconfigured
+    context setting falls back to the defaults with an error log; a missing database disables the cache only."""
+    from hexta_ai.context import ContextConfig, SessionContextBuilder, SummaryStore, context_config_from_env
+    from hexta_ai.store import PostgresPool
+
+    try:
+        config = context_config_from_env()
+    except RuntimeError as error:
+        log.error("Session context uses its defaults: %s (misconfiguration)", error)
+        config = ContextConfig()
+    dsn = os.getenv("AI_DATABASE_URL", "").strip()
+    pool = PostgresPool(dsn, min_size=1, max_size=4) if dsn else None
+    return SessionContextBuilder(provider, SummaryStore(pool) if pool else None, config), pool
+
+
 class RuntimeProfile:
     """Identity checked by durable recovery: paid when the answer model, Jev or embeddings are real. An offline
     router (AI_FAKE_ROUTER) is simulated and keeps the profile simulated."""
@@ -51,7 +67,8 @@ def create_app(internal_token: str | None = None, provider: BaseAIProvider | Non
     router = router_from_env(ai_enabled=enabled, paid_allowed=real) if router is _FROM_ENV else router
     knowledge = knowledge_from_env(paid_embeddings=real) if knowledge is _FROM_ENV else knowledge
     profile = RuntimeProfile(selected, router, knowledge)
-    graph = build_graph(selected, router=router, knowledge=knowledge, simulated=profile.simulated)
+    sessions, summaries_pool = sessions_from_env(selected)
+    graph = build_graph(selected, router=router, knowledge=knowledge, simulated=profile.simulated, sessions=sessions)
     consultant = consultant_graph if enabled else create_consultant_graph(provider="disabled")
     state = ("enabled" if real else "SIMULATED (offline fake provider, no paid call)" if enabled
              else "DISABLED (exact scripts only, everything else to staff)")
@@ -87,6 +104,8 @@ def create_app(internal_token: str | None = None, provider: BaseAIProvider | Non
                 await router.close()
             if knowledge is not None:
                 await knowledge.close()
+            if summaries_pool is not None:
+                await summaries_pool.close()
 
     app = FastAPI(lifespan=lifespan, title="Hexta AI Service", version="0.2.0",
                   docs_url=None, redoc_url=None)

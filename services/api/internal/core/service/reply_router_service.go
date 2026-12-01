@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -28,12 +29,18 @@ type ReplyScriptSource interface {
 const (
 	// ReplyRouterBatch bounds one scan of due routing jobs.
 	ReplyRouterBatch = 20
-	// replyAIPollDelay is how long a job waits before polling an accepted AI run again.
+	// replyAIPollFirst is the first poll delay of an accepted AI run; it doubles up to replyAIPollDelay, so a fast run
+	// is picked up within about a second instead of after a fixed 2 s.
+	replyAIPollFirst = 250 * time.Millisecond
+	// replyAIPollDelay is the steady delay between polls of an AI run still in progress.
 	replyAIPollDelay = 2 * time.Second
-	// replyAIMaxAttempts bounds polling (~80 s) beyond the AI service's 65 s execution budget.
-	replyAIMaxAttempts = 40
-	// replyHistoryLimit is the AI contract's history cap.
-	replyHistoryLimit = 20
+	// replyAIMaxAttempts bounds polling (~80 s: 0.25+0.5+1 s, then 2 s) beyond the AI service's 65 s execution budget.
+	replyAIMaxAttempts = 43
+	// replySessionLimit and replySessionChars cap the session history sent to the AI service (the AI contract's
+	// limits). Whole sessions normally fit; the newest messages are kept when one does not. The AI service keeps the
+	// prompt bounded with a recent window and a cached rolling summary of the older messages.
+	replySessionLimit = 400
+	replySessionChars = 200000
 	// replyAIScriptLimit is the AI contract's script snapshot cap.
 	replyAIScriptLimit = 50
 	// replyTextLimit is the channel text limit; longer candidates are not proposed.
@@ -285,25 +292,11 @@ func safeReason(value string) string {
 }
 
 func (s *ReplyRouterService) aiRequest(ctx context.Context, job types.ReplyProposal, message types.MessagingMessage, versions []types.ActiveScriptVersion) (types.AIRunRequest, *apperrors.Error) {
-	previous, err := s.store.RecentMessages(ctx, job.TenantID, job.TurnID, message.ID, replyHistoryLimit)
+	previous, err := s.store.RecentMessages(ctx, job.TenantID, job.TurnID, message.ID, replySessionLimit)
 	if err != nil {
 		return types.AIRunRequest{}, err
 	}
-	history := make([]types.AIHistoryItem, 0, len(previous))
-	for _, item := range previous {
-		text := []rune(strings.TrimSpace(item.Body))
-		if len(text) == 0 {
-			continue
-		}
-		if len(text) > replyTextLimit {
-			text = text[:replyTextLimit]
-		}
-		role := "assistant"
-		if item.Direction == "inbound" {
-			role = "user"
-		}
-		history = append(history, types.AIHistoryItem{Role: role, Text: string(text)})
-	}
+	history := sessionHistory(previous)
 	// The active scripts are the authorized snapshot for the OPEN model-based script evaluation: the AI service
 	// may pick one (route script), and Go then uses that version's stored content.
 	scripts := make([]types.AIScript, 0, min(len(versions), replyAIScriptLimit))
@@ -329,6 +322,45 @@ func (s *ReplyRouterService) aiRequest(ctx context.Context, job types.ReplyPropo
 		AllowKnowledgeAnswer: true}, nil
 }
 
+// sessionHistory turns the session's earlier messages (oldest first) into AI history: the whole session within
+// replySessionChars, keeping the newest messages when it does not fit. Empty bodies (media placeholders) and
+// outbound messages that failed to reach the customer are left out; each item keeps its message id, which the AI
+// service uses to key its session summary cache.
+func sessionHistory(previous []types.MessagingMessage) []types.AIHistoryItem {
+	history := make([]types.AIHistoryItem, 0, len(previous))
+	budget := replySessionChars
+	for i := len(previous) - 1; i >= 0 && budget > 0; i-- {
+		item := previous[i]
+		text := []rune(strings.TrimSpace(item.Body))
+		if len(text) == 0 || (item.Direction == "outbound" && item.DeliveryStatus == "failed") {
+			continue
+		}
+		if len(text) > replyTextLimit {
+			text = text[:replyTextLimit]
+		}
+		if len(text) > budget {
+			break
+		}
+		budget -= len(text)
+		role := "assistant"
+		if item.Direction == "inbound" {
+			role = "user"
+		}
+		history = append(history, types.AIHistoryItem{ID: item.ID, Role: role, Text: string(text)})
+	}
+	slices.Reverse(history)
+	return history
+}
+
+// aiPollDelay is the wait before the next poll of an AI run after attempts polls: 250 ms doubling to 2 s.
+func aiPollDelay(attempts int) time.Duration {
+	delay := replyAIPollFirst
+	for i := 1; i < attempts && delay < replyAIPollDelay; i++ {
+		delay *= 2
+	}
+	return min(delay, replyAIPollDelay)
+}
+
 // scheduleNextPoll keeps a job whose AI run is still in progress and schedules the next poll.
 func (s *ReplyRouterService) scheduleNextPoll(ctx context.Context, job types.ReplyProposal) *apperrors.Error {
 	return s.store.Within(ctx, func(r repository.MessagingStore) *apperrors.Error {
@@ -338,7 +370,7 @@ func (s *ReplyRouterService) scheduleNextPoll(ctx context.Context, job types.Rep
 		}
 		now := s.now()
 		current.Attempts++
-		current.AvailableAt, current.UpdatedAt = now.Add(replyAIPollDelay), now
+		current.AvailableAt, current.UpdatedAt = now.Add(aiPollDelay(current.Attempts)), now
 		current.Version++
 		return r.SaveProposal(ctx, *current)
 	})

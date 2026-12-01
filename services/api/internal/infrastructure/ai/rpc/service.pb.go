@@ -156,10 +156,11 @@ type StartRunRequest struct {
 	ControlGeneration int64                  `protobuf:"varint,5,opt,name=control_generation,json=controlGeneration,proto3" json:"control_generation,omitempty"`
 	Message           string                 `protobuf:"bytes,6,opt,name=message,proto3" json:"message,omitempty"`
 	Scripts           []*Script              `protobuf:"bytes,7,rep,name=scripts,proto3" json:"scripts,omitempty"`
-	History           []*ConversationMessage `protobuf:"bytes,8,rep,name=history,proto3" json:"history,omitempty"`
-	Facts             []*DomainFact          `protobuf:"bytes,9,rep,name=facts,proto3" json:"facts,omitempty"`
-	Constraints       []string               `protobuf:"bytes,10,rep,name=constraints,proto3" json:"constraints,omitempty"`
-	AllowGeneration   bool                   `protobuf:"varint,11,opt,name=allow_generation,json=allowGeneration,proto3" json:"allow_generation,omitempty"`
+	// Earlier messages of the session (the turn), oldest first: the whole session up to the caller's caps.
+	History         []*ConversationMessage `protobuf:"bytes,8,rep,name=history,proto3" json:"history,omitempty"`
+	Facts           []*DomainFact          `protobuf:"bytes,9,rep,name=facts,proto3" json:"facts,omitempty"`
+	Constraints     []string               `protobuf:"bytes,10,rep,name=constraints,proto3" json:"constraints,omitempty"`
+	AllowGeneration bool                   `protobuf:"varint,11,opt,name=allow_generation,json=allowGeneration,proto3" json:"allow_generation,omitempty"`
 	// Opt-in to knowledge-grounded generated answers. They are always proposals that need staff review
 	// (Run.requires_review); callers that do not set this never receive them.
 	AllowKnowledgeAnswer bool `protobuf:"varint,12,opt,name=allow_knowledge_answer,json=allowKnowledgeAnswer,proto3" json:"allow_knowledge_answer,omitempty"`
@@ -282,9 +283,12 @@ func (x *StartRunRequest) GetAllowKnowledgeAnswer() bool {
 }
 
 type ConversationMessage struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Role          string                 `protobuf:"bytes,1,opt,name=role,proto3" json:"role,omitempty"`
-	Text          string                 `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Role  string                 `protobuf:"bytes,1,opt,name=role,proto3" json:"role,omitempty"`
+	Text  string                 `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
+	// Message id (UUIDv7, time-ordered) within the session (turn_id). It keys the AI service's session summary cache;
+	// empty for callers that predate it.
+	Id            string `protobuf:"bytes,3,opt,name=id,proto3" json:"id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -329,6 +333,13 @@ func (x *ConversationMessage) GetRole() string {
 func (x *ConversationMessage) GetText() string {
 	if x != nil {
 		return x.Text
+	}
+	return ""
+}
+
+func (x *ConversationMessage) GetId() string {
+	if x != nil {
+		return x.Id
 	}
 	return ""
 }
@@ -1094,10 +1105,11 @@ const file_hexta_ai_v1_service_proto_rawDesc = "" +
 	"\vconstraints\x18\n" +
 	" \x03(\tR\vconstraints\x12)\n" +
 	"\x10allow_generation\x18\v \x01(\bR\x0fallowGeneration\x124\n" +
-	"\x16allow_knowledge_answer\x18\f \x01(\bR\x14allowKnowledgeAnswer\"=\n" +
+	"\x16allow_knowledge_answer\x18\f \x01(\bR\x14allowKnowledgeAnswer\"M\n" +
 	"\x13ConversationMessage\x12\x12\n" +
 	"\x04role\x18\x01 \x01(\tR\x04role\x12\x12\n" +
-	"\x04text\x18\x02 \x01(\tR\x04text\"0\n" +
+	"\x04text\x18\x02 \x01(\tR\x04text\x12\x0e\n" +
+	"\x02id\x18\x03 \x01(\tR\x02id\"0\n" +
 	"\n" +
 	"DomainFact\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +

@@ -93,10 +93,21 @@ class KnowledgeService:
                 continue
         raise Retry()
 
-    async def retrieve(self, tenant: str, query: str, *, active_script_ids: set[str]) -> list[KnowledgeItem]:
-        """Top-k tenant chunks above the similarity floor, merged per source, within the context budget."""
-        vector = await self.embeddings.embed_query(query)
-        rows = await self.store.search(tenant, vector, model=self.embeddings.model, limit=self.config.top_k * 2)
+    async def retrieve(self, tenant: str, query: str, *, active_script_ids: set[str],
+                       context_query: str | None = None) -> list[KnowledgeItem]:
+        """Top-k tenant chunks above the similarity floor, merged per source, within the context budget.
+
+        context_query (the message with the latest customer messages) is searched as well, so a follow-up that only
+        refers to an earlier product still finds it; each chunk keeps its higher similarity of the two searches."""
+        queries = [query] + ([context_query] if context_query and context_query != query else [])
+        rows_by_chunk: dict[tuple, dict] = {}
+        for text in queries:
+            vector = await self.embeddings.embed_query(text)
+            for row in await self.store.search(tenant, vector, model=self.embeddings.model, limit=self.config.top_k * 2):
+                key = (row["source_type"], row["source_id"], row["content"])
+                if key not in rows_by_chunk or row["similarity"] > rows_by_chunk[key]["similarity"]:
+                    rows_by_chunk[key] = row
+        rows = sorted(rows_by_chunk.values(), key=lambda r: r["similarity"], reverse=True)
         items: dict[str, KnowledgeItem] = {}
         order: list[str] = []
         budget = self.config.max_context_tokens
@@ -156,4 +167,11 @@ def knowledge_from_env(*, paid_embeddings: bool = True) -> KnowledgeService | No
     except RuntimeError as error:
         log.error("Knowledge retrieval disabled: %s (misconfiguration); answers hand off to staff", error)
         return None
-    return KnowledgeService(KnowledgeStore(dsn), safe_embeddings_from_env(paid_allowed=paid_embeddings), config)
+    from hexta_ai.knowledge.embeddings import cached_embeddings_from_env
+
+    try:
+        embeddings = cached_embeddings_from_env(safe_embeddings_from_env(paid_allowed=paid_embeddings))
+    except RuntimeError as error:
+        log.error("Embedding cache disabled: %s (misconfiguration)", error)
+        embeddings = safe_embeddings_from_env(paid_allowed=paid_embeddings)
+    return KnowledgeService(KnowledgeStore(dsn), embeddings, config)

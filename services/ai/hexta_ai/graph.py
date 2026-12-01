@@ -10,6 +10,7 @@ from typing import Literal, TypedDict
 from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from hexta_ai.context import SessionContext, SessionContextBuilder
 from hexta_ai.providers.base import BaseAIProvider, Classification, ProviderError, Usage
 from hexta_ai.providers.fake import FakeProvider
 from hexta_ai.redaction import contact_values, redact_pii
@@ -156,6 +157,8 @@ class Script(InputModel):
 class ConversationMessage(InputModel):
     role: Literal["user", "assistant"]
     text: str = Field(min_length=1, max_length=2000)
+    # Message id within the session (UUIDv7 from Go); keys the session summary cache. Empty for older callers.
+    id: str = Field(default="", max_length=64)
 
 
 class DomainFact(InputModel):
@@ -166,12 +169,15 @@ class DomainFact(InputModel):
 class PreviewRequest(InputModel):
     message: str = Field(min_length=1, max_length=8000)
     scripts: list[Script] = Field(default_factory=list, max_length=50)
-    history: list[ConversationMessage] = Field(default_factory=list, max_length=20)
+    # The whole session (Go caps it at 400 messages / 200000 characters); the prompt stays bounded (context.py).
+    history: list[ConversationMessage] = Field(default_factory=list, max_length=400)
     facts: list[DomainFact] = Field(default_factory=list, max_length=50)
     constraints: list[str] = Field(default_factory=list, max_length=20)
     allow_generation: bool = False
     allow_knowledge_answer: bool = False
     tenant_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,100}$")
+    # The session (Go turn id); with tenant_id it keys the session summary cache.
+    session_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,100}$")
     context_revision: int = Field(default=0, ge=0)
     control_generation: int = Field(default=0, ge=0)
 
@@ -211,6 +217,11 @@ class PreviewResult(BaseModel):
     router_model: str = ""
     route_probability: float = Field(default=0, ge=0, le=1)
     router_fallback_reason: str = ""
+    # Session context of the run (not part of the gRPC contract): messages received, how many were folded into the
+    # summary, and the L1 cache outcome (none, hit, extended, rebuilt, miss, degraded).
+    context_messages: int = 0
+    context_summarized: int = 0
+    context_cache: str = ""
 
 
 class State(TypedDict, total=False):
@@ -220,6 +231,7 @@ class State(TypedDict, total=False):
     decision: RouteDecision
     knowledge: list
     knowledge_error: str
+    session: SessionContext
     usage: Usage
     result: PreviewResult
     steps: list[str]
@@ -228,13 +240,28 @@ class State(TypedDict, total=False):
 def add_usage(first: Usage, second: Usage) -> Usage:
     return Usage(input_tokens=first.input_tokens + second.input_tokens,
                  output_tokens=first.output_tokens + second.output_tokens,
-                 estimated=first.estimated or second.estimated)
+                 estimated=first.estimated or second.estimated,
+                 cached_input_tokens=first.cached_input_tokens + second.cached_input_tokens)
+
+
+def retrieval_history_from_env() -> int:
+    """AI_RAG_HISTORY_MESSAGES: earlier customer messages added to the retrieval query (0 disables, at most 6)."""
+    try:
+        value = int(os.getenv("AI_RAG_HISTORY_MESSAGES", "2"))
+    except ValueError:
+        value = -1
+    if not 0 <= value <= 6:
+        raise RuntimeError("Invalid AI_RAG_HISTORY_MESSAGES (0-6)")
+    return value
 
 
 def build_graph(provider: BaseAIProvider, *, router=None, knowledge=None, simulated: bool | None = None,
-                answer_min_confidence: float | None = None, clarify_text: str | None = None):
+                answer_min_confidence: float | None = None, clarify_text: str | None = None, sessions=None,
+                retrieval_history: int | None = None):
     """router: optional primary router (JevRouter or the offline KeywordRouter; None = provider classifier).
-    knowledge: optional KnowledgeService."""
+    knowledge: optional KnowledgeService. sessions: SessionContextBuilder (default: no L1 cache)."""
+    sessions = sessions if sessions is not None else SessionContextBuilder(provider)
+    history_queries = retrieval_history_from_env() if retrieval_history is None else retrieval_history
     run_simulated = provider.simulated if simulated is None else simulated
     min_confidence = answer_min_confidence_from_env() if answer_min_confidence is None else answer_min_confidence
     clarification = clarify_text_from_env() if clarify_text is None else checked_clarify_text(clarify_text)
@@ -246,7 +273,12 @@ def build_graph(provider: BaseAIProvider, *, router=None, knowledge=None, simula
 
     async def prepare_context(state):
         request = state["request"]
-        context = request.model_dump(exclude={"tenant_id", "allow_knowledge_answer"})
+        session = await sessions.build(request.tenant_id, request.session_id,
+                                       [h.model_dump() for h in request.history])
+        context = request.model_dump(exclude={"tenant_id", "session_id", "allow_knowledge_answer"})
+        # The prompt gets the recent window verbatim and the rest of the session as a summary (bounded size).
+        context["history"] = [{"role": h["role"], "text": h["text"]} for h in session.recent]
+        context["conversation_summary"] = redact(session.summary)
         context["scripts"] = [s.model_dump() for s in request.scripts if s.active]
         # Redact only content, preserving snapshot identities for exact validation.
         context["message"] = redact(context["message"])
@@ -257,7 +289,7 @@ def build_graph(provider: BaseAIProvider, *, router=None, knowledge=None, simula
         context["constraints"] = [redact(c) for c in context["constraints"]]
         if await provider.estimate_tokens(json.dumps(context, ensure_ascii=False)) > provider.max_input_tokens:
             raise ProviderError("INPUT_BUDGET_EXCEEDED")
-        return {"context": context, "steps": [*state["steps"], "prepare_context"]}
+        return {"context": context, "session": session, "steps": [*state["steps"], "prepare_context"]}
 
     async def provider_decision(state):
         decision, usage = await provider.classify(state["context"])
@@ -277,7 +309,8 @@ def build_graph(provider: BaseAIProvider, *, router=None, knowledge=None, simula
     async def jev_decision(state):
         request = state["request"]
         scripts = [s.model_dump() for s in request.scripts if s.active]
-        history = [h.model_dump() for h in request.history]
+        # The router reads the recent window (Jev takes its newest AI_JEV_HISTORY_MESSAGES of it).
+        history = [{"role": h["role"], "text": h["text"]} for h in state["session"].recent]
         try:
             decision = await router.route(request.message, scripts, history)
             reason = getattr(router, "uncertain_reason", "jev_low_probability")
@@ -312,6 +345,10 @@ def build_graph(provider: BaseAIProvider, *, router=None, knowledge=None, simula
             values["requires_review"] = True
         values.update(fields)
         values.setdefault("confidence", state["classification"].confidence)
+        session = state.get("session")
+        if session is not None:
+            values.update(context_messages=session.total, context_summarized=session.summarized,
+                          context_cache=session.cache)
         return PreviewResult(
             simulated=run_simulated, route=route, reason=reason, text=text,
             script_id=script_id, steps=[], provider=provider.name, model=provider.model,
@@ -350,8 +387,13 @@ def build_graph(provider: BaseAIProvider, *, router=None, knowledge=None, simula
         if knowledge is None or not request.tenant_id:
             return {"knowledge": items, "knowledge_error": "" if items else "knowledge_unavailable", "steps": steps}
         active = {s.id for s in request.scripts if s.active}
+        # Follow-ups ("giá bao nhiêu?") name the product earlier: a second query adds the latest customer messages.
+        earlier = [h["text"] for h in state["session"].recent if h["role"] == "user"][-history_queries:] \
+            if history_queries else []
+        context_query = redact_pii(" ".join([*earlier, request.message])) if earlier else None
         try:
-            found = await knowledge.retrieve(request.tenant_id, redact_pii(request.message), active_script_ids=active)
+            found = await knowledge.retrieve(request.tenant_id, redact_pii(request.message), active_script_ids=active,
+                                             context_query=context_query)
         except Exception:
             # Storage/embedding failure: no answer without grounding; bodies never leave this process.
             log.warning("Knowledge retrieval failed; handing off without logging payloads")
@@ -368,9 +410,12 @@ def build_graph(provider: BaseAIProvider, *, router=None, knowledge=None, simula
             return {"result": handoff(state, "insufficient_information", "knowledge_insufficient"), "steps": steps}
         request = state["request"]
         # Claude needs the question (addresses kept for shipping questions) but not customer phones/emails.
+        session = state["session"]
+        # Session first (stable across consecutive turns, so the provider can cache it), then the per-question part.
         context = {
+            "conversation_summary": session.summary,
+            "conversation": [{"role": h["role"], "text": redact_pii(h["text"], addresses=False)} for h in session.recent],
             "knowledge": items,
-            "conversation": [{"role": h.role, "text": redact_pii(h.text, addresses=False)} for h in request.history],
             "customer_message": redact_pii(request.message, addresses=False),
             "constraints": list(request.constraints),
         }

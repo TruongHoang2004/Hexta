@@ -62,3 +62,21 @@ CREATE TABLE ai_runtime.knowledge_chunks (
 );
 -- Cosine similarity search; queries always filter by tenant and embedding model (iterative scans).
 CREATE INDEX knowledge_chunks_embedding ON ai_runtime.knowledge_chunks USING hnsw (embedding public.vector_cosine_ops);
+-- L1 session context cache (design 2026-12-02_ai-session-context-cache): the rolling summary of a session's older
+-- messages. covered_digest is SHA-256 over the ids and texts of the first covered_count history items; a summary is
+-- reused only when the current request has the same prefix. Rows are a cache: deleting any of them is always safe.
+CREATE TABLE ai_runtime.session_summaries (
+    tenant_id text NOT NULL,
+    session_id text NOT NULL,
+    covered_count integer NOT NULL,
+    covered_digest bytea NOT NULL,
+    summary text NOT NULL,
+    summarizer text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    used_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    PRIMARY KEY (tenant_id, session_id),
+    CONSTRAINT session_summaries_count_check CHECK (covered_count > 0),
+    CONSTRAINT session_summaries_digest_check CHECK (octet_length(covered_digest) = 32),
+    CONSTRAINT session_summaries_summary_check CHECK (char_length(summary) <= 4000)
+);
+CREATE INDEX session_summaries_used_at ON ai_runtime.session_summaries (used_at);

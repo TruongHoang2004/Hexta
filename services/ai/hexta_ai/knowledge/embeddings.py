@@ -142,3 +142,68 @@ def embeddings_from_env():
     if not config.api_key.get_secret_value().strip():
         raise RuntimeError("Gemini embeddings require GEMINI_API_KEY or AI_EMBEDDING_API_KEY")
     return GeminiEmbeddings(config)
+
+
+class CachedEmbeddings:
+    """L2 embedding cache: an in-process LRU with TTL in front of any embeddings model.
+
+    Keys are (model, SHA-256 of the text), so a model change never serves an old vector and no query text is kept as
+    a key. Only query embeddings are cached (questions repeat; documents are embedded once at ingest)."""
+
+    def __init__(self, inner, *, size: int = 4096, ttl_seconds: float = 3600, clock=None):
+        import time
+        from collections import OrderedDict
+
+        self.inner = inner
+        self.size = size
+        self.ttl = ttl_seconds
+        self.clock = clock or time.monotonic
+        self.entries = OrderedDict()
+        self.hits = self.misses = 0
+
+    def __getattr__(self, name):
+        return getattr(self.inner, name)
+
+    @property
+    def model(self):
+        return self.inner.model
+
+    @property
+    def simulated(self):
+        return self.inner.simulated
+
+    async def embed_documents(self, texts):
+        return await self.inner.embed_documents(texts)
+
+    async def embed_query(self, text: str):
+        import hashlib
+
+        key = (self.inner.model, hashlib.sha256(text.encode("utf-8")).digest())
+        now = self.clock()
+        entry = self.entries.get(key)
+        if entry is not None and now - entry[0] < self.ttl:
+            self.entries.move_to_end(key)
+            self.hits += 1
+            return list(entry[1])
+        vector = await self.inner.embed_query(text)
+        self.misses += 1
+        self.entries[key] = (now, tuple(vector))
+        self.entries.move_to_end(key)
+        while len(self.entries) > self.size:
+            self.entries.popitem(last=False)
+        return vector
+
+    async def close(self):
+        await self.inner.close()
+
+
+def cached_embeddings_from_env(inner):
+    """Wrap inner with the L2 cache (AI_EMBED_CACHE_SIZE, default 4096; 0 disables; AI_EMBED_CACHE_TTL_SECONDS)."""
+    try:
+        size = int(os.getenv("AI_EMBED_CACHE_SIZE", "4096"))
+        ttl = float(os.getenv("AI_EMBED_CACHE_TTL_SECONDS", "3600"))
+    except ValueError:
+        raise RuntimeError("Invalid AI_EMBED_CACHE_SIZE or AI_EMBED_CACHE_TTL_SECONDS") from None
+    if not 0 <= size <= 100000 or not 1 <= ttl <= 86400:
+        raise RuntimeError("Invalid AI_EMBED_CACHE_SIZE (0-100000) or AI_EMBED_CACHE_TTL_SECONDS (1-86400)")
+    return CachedEmbeddings(inner, size=size, ttl_seconds=ttl) if size else inner

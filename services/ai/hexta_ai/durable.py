@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import os
 from contextlib import suppress
 
 import grpc
@@ -16,20 +17,39 @@ from hexta_ai.store import InputConflict, RunStore
 log = logging.getLogger(__name__)
 
 
+def worker_concurrency_from_env() -> int:
+    """AI_WORKER_CONCURRENCY: concurrent claim loops per process (1-32, default 4)."""
+    try:
+        value = int(os.getenv("AI_WORKER_CONCURRENCY", "4"))
+    except ValueError:
+        value = 0
+    if not 1 <= value <= 32:
+        raise RuntimeError("Invalid AI_WORKER_CONCURRENCY (1-32)")
+    return value
+
+
 class DurableAIService(AIService):
-    def __init__(self, token, store: RunStore, runner=run_graph, provider=None, knowledge=None):
+    def __init__(self, token, store: RunStore, runner=run_graph, provider=None, knowledge=None,
+                 concurrency: int | None = None):
         super().__init__(token, runner, provider=provider, knowledge=knowledge)
         self.store = store
-        self.worker = None
+        self.concurrency = concurrency if concurrency is not None else worker_concurrency_from_env()
+        self.workers: list[asyncio.Task] = []
+
+    @property
+    def worker(self):
+        """The first worker (kept for callers that check a single worker)."""
+        return self.workers[0] if self.workers else None
 
     async def start(self):
         await self.store.ping()  # Atlas must apply schema changes before service startup.
         if self.knowledge is not None:
             await self.knowledge.ping()
-        self.worker = asyncio.create_task(self.work())
+        # Claims use FOR UPDATE SKIP LOCKED, so concurrent loops (and replicas) never take the same run.
+        self.workers = [asyncio.create_task(self.work()) for _ in range(self.concurrency)]
 
     async def ready(self):
-        if self.worker is None or self.worker.done():
+        if not self.workers or any(w.done() for w in self.workers):
             raise RuntimeError("AI worker is unavailable")
         await self.store.ping()
         if self.knowledge is not None:
@@ -133,9 +153,10 @@ class DurableAIService(AIService):
                     await task
 
     async def close(self):
-        if self.worker:
-            self.worker.cancel()
+        for worker in self.workers:
+            worker.cancel()
+        for worker in self.workers:
             with suppress(asyncio.CancelledError):
-                await self.worker
+                await worker
         # Close storage last: a cancelled worker releases its lease through the pool.
         await self.store.close()

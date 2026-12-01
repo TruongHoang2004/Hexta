@@ -209,3 +209,46 @@ def test_factory_builds_langchain_models_with_bounded_calls_and_no_retry(name):
         finally:
             await provider.close()
     asyncio.run(scenario())
+
+
+def test_anthropic_answer_caches_the_session_part_and_reports_cached_tokens():
+    requests = []
+    answer = {"kind": "answer", "text": "Dạ giá 250.000đ ạ.", "cited_source_ids": ["product:polo"],
+              "confidence": 0.9, "needs_human": False}
+
+    def handler(request):
+        requests.append(json.loads(request.content))
+        body = sdk_response("anthropic", answer)
+        body["usage"].update(cache_read_input_tokens=640, cache_creation_input_tokens=0)
+        return httpx.Response(200, json=body)
+
+    context = {"conversation_summary": "Khách: hỏi áo polo xanh size L",
+               "conversation": [{"role": "user", "text": "còn màu đen không"}],
+               "knowledge": [{"id": "product:polo", "title": "Áo polo", "text": "Giá 250.000đ", "attributes": {}}],
+               "customer_message": "giá bao nhiêu", "constraints": []}
+
+    async def scenario():
+        provider = make_provider("anthropic", handler)
+        try:
+            result, usage = await provider.answer(context)
+        finally:
+            await provider.close()
+        return result, usage
+
+    result, usage = asyncio.run(scenario())
+    assert result.cited_source_ids == ["product:polo"] and usage.cached_input_tokens == 640
+    blocks = requests[0]["messages"][0]["content"]
+    assert len(blocks) == 2 and blocks[0]["cache_control"] == {"type": "ephemeral"} and "cache_control" not in blocks[1]
+    session, rest = json.loads(blocks[0]["text"]), json.loads(blocks[1]["text"])
+    assert list(session) == ["conversation_summary", "conversation"]
+    assert list(rest) == ["knowledge", "customer_message", "constraints"]
+    assert requests[0]["system"][0]["cache_control"] == {"type": "ephemeral"}
+
+
+def test_session_split_applies_only_to_anthropic_and_only_with_a_session():
+    provider = LangChainProvider("openai", CONFIG, chat_model=Mock())
+    payload = json.dumps({"conversation": [{"role": "user", "text": "hi"}], "knowledge": []})
+    assert provider.user_message(payload).content == payload
+    anthropic = LangChainProvider("anthropic", CONFIG, chat_model=Mock())
+    empty = json.dumps({"conversation_summary": "", "conversation": [], "knowledge": []})
+    assert anthropic.user_message(empty).content == empty

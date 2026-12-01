@@ -191,13 +191,19 @@ async def start_server(token: str, address: str, service: AIService | None = Non
             raise RuntimeError("AI_DATABASE_URL is required for the gRPC runtime")
         from hexta_ai.durable import DurableAIService
         from hexta_ai.store import RunStore
-        service = DurableAIService(token, RunStore(dsn), runner=runner, provider=provider, knowledge=knowledge)
+        from hexta_ai.durable import worker_concurrency_from_env
+
+        concurrency = worker_concurrency_from_env()
+        # Each worker holds at most one pooled connection at a time; keep spare connections for RPCs.
+        service = DurableAIService(token, RunStore(dsn, max_size=max(10, concurrency + 6)), runner=runner,
+                                   provider=provider, knowledge=knowledge, concurrency=concurrency)
         try:
             await service.start()
         except BaseException:
             await service.close()
             raise
-    server = grpc.aio.server(options=[("grpc.max_receive_message_length", 1024 * 1024)])
+    # Whole sessions: Go caps history at 400 messages / 200000 characters (at most ~600 KB of UTF-8 text plus scripts).
+    server = grpc.aio.server(options=[("grpc.max_receive_message_length", 8 * 1024 * 1024)])
     rpc.add_AIServiceServicer_to_server(service, server)
     try:
         if not server.add_insecure_port(address):

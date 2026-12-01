@@ -1,5 +1,6 @@
 """One LangChain structured model path for Gemini, OpenAI and Anthropic."""
 
+import json
 from inspect import isawaitable
 
 from langchain.chat_models import init_chat_model
@@ -11,6 +12,9 @@ from hexta_ai.providers.base import INSTRUCTIONS, ProviderError, StructuredProvi
 # Provider stop reasons meaning the model declined or was filtered; mapped to a handoff, never retried.
 REFUSALS = {"refusal", "content_filter", "SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "RECITATION"}
 COMPLETE = {"STOP", "stop", "end_turn", "completed"}
+
+# Keys of the answer context that belong to the session (cacheable across turns), in prompt order.
+SESSION_KEYS = ("conversation_summary", "conversation")
 
 MODEL_PROVIDERS = {"gemini": "google_genai", "openai": "openai", "anthropic": "anthropic"}
 
@@ -43,11 +47,24 @@ class LangChainProvider(StructuredProvider):
                                            "cache_control": {"type": "ephemeral"}}])
         return SystemMessage(content=instructions)
 
+    def user_message(self, payload):
+        """The JSON payload. For Anthropic, the session part (summary and recent conversation) is a separate first
+        block with its own cache breakpoint, so consecutive turns of one session reuse it (L3 prompt cache)."""
+        if self.name == "anthropic":
+            context = json.loads(payload)
+            session = {k: context.pop(k) for k in SESSION_KEYS if k in context}
+            if session.get("conversation") or session.get("conversation_summary"):
+                return HumanMessage(content=[
+                    {"type": "text", "text": json.dumps(session, ensure_ascii=False),
+                     "cache_control": {"type": "ephemeral"}},
+                    {"type": "text", "text": json.dumps(context, ensure_ascii=False)}])
+        return HumanMessage(content=payload)
+
     async def _request(self, schema, payload, instructions=INSTRUCTIONS):
         structured = self.chat_model.with_structured_output(schema, method="json_schema", include_raw=True)
         with tracing_context(enabled=False):
             response = await structured.ainvoke(
-                [self.system_message(instructions), HumanMessage(content=payload)],
+                [self.system_message(instructions), self.user_message(payload)],
                 config={"callbacks": []},
             )
         raw = response.get("raw")
@@ -60,10 +77,11 @@ class LangChainProvider(StructuredProvider):
         if finish is not None and finish not in COMPLETE:
             raise ProviderError("LLM_INVALID_OUTPUT")
         usage = raw.usage_metadata
-        return response["parsed"], (
-            Usage(input_tokens=usage["input_tokens"], output_tokens=usage["output_tokens"])
-            if usage else Usage(estimated=True)
-        )
+        if not usage:
+            return response["parsed"], Usage(estimated=True)
+        details = usage.get("input_token_details") or {}
+        return response["parsed"], Usage(input_tokens=usage["input_tokens"], output_tokens=usage["output_tokens"],
+                                         cached_input_tokens=int(details.get("cache_read") or 0))
 
     async def close(self):
         # LangChain integrations have no common close protocol. Close only clients
