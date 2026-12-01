@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { SDKApiError } from "@hexta/sdk";
 import { useErrorText } from "@/lib/errors";
+import { useT } from "@/lib/i18n/provider";
 import {
   messaging,
   type ChannelSendInput,
@@ -12,10 +13,12 @@ import {
 
 /**
  * Sends a staff reply. Retries after an uncertain failure reuse the same request key or
- * client_message_id, so the API replays instead of duplicating the message.
+ * client_message_id (with the same text and attachments), so the API replays instead of duplicating the message.
+ * Attachments are sent on real channels only.
  */
 export function useReplySender(args: { tenantID: string; realChannel: boolean; onSent: () => void }) {
   const { tenantID, realChannel, onSent } = args;
+  const t = useT();
   const errorText = useErrorText();
   const [body, setBody] = useState("");
   const [busy, setBusy] = useState(false);
@@ -53,15 +56,18 @@ export function useReplySender(args: { tenantID: string; realChannel: boolean; o
     }
   }
 
-  async function sendChannel(turn: MessagingTurn) {
+  async function sendChannel(turn: MessagingTurn, attachments: string[]) {
     if (!pendingChannel.current) {
+      const text = body.trim();
       pendingChannel.current = {
         client_message_id: crypto.randomUUID(),
-        text: body.trim(),
+        ...(text ? { text } : {}),
+        ...(attachments.length ? { attachments } : {}),
         expected_version: turn.version,
         context_revision: turn.context_revision,
       };
     }
+    const withAttachments = !!pendingChannel.current.attachments?.length;
     try {
       await messaging.sendChannel(tenantID, turn.id, pendingChannel.current);
       pendingChannel.current = null;
@@ -70,16 +76,23 @@ export function useReplySender(args: { tenantID: string; realChannel: boolean; o
       const rejected = err instanceof SDKApiError && err.status >= 400 && err.status < 500;
       if (rejected) pendingChannel.current = null;
       setUncertain(!rejected);
-      setError(errorText(err));
+      // A 409 on a send with attachments may name an attachment that is not ready or too large for the channel.
+      setError(
+        withAttachments && err instanceof SDKApiError && err.status === 409 && err.message
+          ? t("desk.attachments.sendRejected", { detail: err.message })
+          : errorText(err),
+      );
     }
   }
 
-  async function send(turn: MessagingTurn) {
-    if (busy || !body.trim()) return;
+  /** `attachments` are ready media ids; ignored on a retry, which resends the pending request unchanged. */
+  async function send(turn: MessagingTurn, attachments: string[] = []) {
+    const files = realChannel ? attachments : [];
+    if (busy || (!body.trim() && !files.length && !pendingChannel.current)) return;
     setBusy(true);
     setError("");
     try {
-      await (realChannel ? sendChannel(turn) : sendSimulated(turn));
+      await (realChannel ? sendChannel(turn, files) : sendSimulated(turn));
     } finally {
       setBusy(false);
     }

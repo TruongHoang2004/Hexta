@@ -7,6 +7,7 @@ import { useMemberName } from "@/lib/members";
 import { platformLabel, type ChannelConnection } from "@/modules/settings";
 import { useAuthStore } from "@/store/useAuthStore";
 import type { StreamListener } from "../../hooks/use-conversation-stream";
+import { useAttachmentUploads } from "../../hooks/use-attachment-uploads";
 import { useReplyMode } from "../../hooks/use-reply-mode";
 import { useReplySender } from "../../hooks/use-reply-sender";
 import { useSessionJump } from "../../hooks/use-session-jump";
@@ -51,10 +52,16 @@ export function ThreadPanel({
   const { detail } = thread;
   const platform = threadPlatform(detail);
   const media = useMediaRefresh({ detail, poll: thread.poll });
+  const uploads = useAttachmentUploads({
+    tenantID,
+    turnID: detail?.conversation.turn?.id ?? null,
+    platform,
+  });
   const sender = useReplySender({
     tenantID,
     realChannel: !!platform,
     onSent: () => {
+      uploads.clear();
       thread.reload();
       onChanged();
     },
@@ -165,8 +172,9 @@ export function ThreadPanel({
             readOnlyReason={access.readOnlyReason}
             busy={busy}
             uncertain={sender.uncertain}
+            attachments={platform ? uploads : null}
             onSubmit={() => {
-              if (turn && access.canReply) void sender.send(turn);
+              if (turn && access.canReply && uploads.ready) void sender.send(turn, uploads.mediaIDs);
             }}
           />
         )}
