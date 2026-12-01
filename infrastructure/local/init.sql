@@ -29,3 +29,16 @@ REVOKE CONNECT ON DATABASE hexta_connector FROM PUBLIC;
 GRANT CONNECT ON DATABASE hexta_connector TO hexta_connector;
 SELECT 'CREATE DATABASE hexta_atlas_dev_connector' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname='hexta_atlas_dev_connector')
 \gexec
+
+-- Media owns a separate database as well (local only; the demo runs no media service yet).
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='hexta_media') THEN
+        CREATE ROLE hexta_media LOGIN PASSWORD 'local-media-only';
+    END IF;
+END $$;
+SELECT 'CREATE DATABASE hexta_media OWNER hexta_media' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname='hexta_media')
+\gexec
+REVOKE CONNECT ON DATABASE hexta_media FROM PUBLIC;
+GRANT CONNECT ON DATABASE hexta_media TO hexta_media;
+SELECT 'CREATE DATABASE hexta_atlas_dev_media' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname='hexta_atlas_dev_media')
+\gexec

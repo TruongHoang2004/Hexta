@@ -119,6 +119,9 @@ services:
       AI_DEV_URL: postgres://hexta_demo:local-demo-only@postgres:5432/hexta_atlas_dev_ai?sslmode=disable
       CONNECTOR_DATABASE_URL: postgres://hexta_connector:local-connector-only@postgres:5432/hexta_connector?sslmode=disable
       CONNECTOR_DEV_URL: postgres://hexta_demo:local-demo-only@postgres:5432/hexta_atlas_dev_connector?sslmode=disable
+      # Media has no demo service yet; these let `make migrate-apply|migrate-diff svc=media` run locally.
+      MEDIA_DATABASE_URL: postgres://hexta_media:local-media-only@postgres:5432/hexta_media?sslmode=disable
+      MEDIA_DEV_URL: postgres://hexta_demo:local-demo-only@postgres:5432/hexta_atlas_dev_media?sslmode=disable
     volumes:
       - ../atlas.hcl:/workspace/atlas.hcl:ro
       - ../migrations:/workspace/migrations
