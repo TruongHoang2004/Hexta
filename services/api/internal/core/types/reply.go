@@ -198,7 +198,8 @@ const (
 type AIScript struct{ ID, Trigger, Text string }
 
 // AIHistoryItem is one prior message: Role is user (customer) or assistant (bot/staff).
-type AIHistoryItem struct{ Role, Text string }
+// AIHistoryItem is one earlier session message for the AI service; ID is the message id (UUIDv7).
+type AIHistoryItem struct{ ID, Role, Text string }
 
 // AIRunRequest asks the AI service for a candidate. RunID is the stable idempotency identity.
 type AIRunRequest struct {

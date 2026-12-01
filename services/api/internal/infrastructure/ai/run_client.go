@@ -174,7 +174,7 @@ func startRunRequest(input types.AIRunRequest) *aiv1.StartRunRequest {
 		request.Scripts = append(request.Scripts, &aiv1.Script{Id: script.ID, Trigger: script.Trigger, Text: script.Text, Active: true})
 	}
 	for _, item := range input.History {
-		request.History = append(request.History, &aiv1.ConversationMessage{Role: item.Role, Text: item.Text})
+		request.History = append(request.History, &aiv1.ConversationMessage{Id: item.ID, Role: item.Role, Text: item.Text})
 	}
 	return request
 }
