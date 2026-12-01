@@ -9,7 +9,7 @@
 # Everything runs inside main() so a checkout that replaces this file cannot affect the running copy.
 set -euo pipefail
 
-SERVICES="api connector ai web migrator"
+SERVICES="api connector ai web migrator media"
 # Compose volume of the production database and the glibc marker written by README.deploy.md section 10a.
 PG_VOLUME="hexta-prod_postgres_data"
 PG_MARKER="HEXTA_GLIBC_COLLATION_OK"
