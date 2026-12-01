@@ -47,6 +47,7 @@ func TestLoadConfigRejectsMissingOrInvalid(t *testing.T) {
 		func(e map[string]string) { delete(e, "MEDIA_DATABASE_URL") },
 		func(e map[string]string) { delete(e, "MEDIA_INTERNAL_TOKEN") },
 		func(e map[string]string) { e["MEDIA_INTERNAL_TOKEN"] = "short" },
+		func(e map[string]string) { e["MEDIA_INTERNAL_TOKEN"] = "twenty-three-characters" },
 		func(e map[string]string) { delete(e, "MEDIA_URL_KEY") },
 		func(e map[string]string) { delete(e, "R2_BUCKET") },
 		func(e map[string]string) { delete(e, "R2_SECRET_ACCESS_KEY") },

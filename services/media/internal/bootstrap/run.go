@@ -26,6 +26,8 @@ const (
 	defaultGRPCAddr   = "127.0.0.1:50052"
 	defaultHealthAddr = "127.0.0.1:8092"
 	defaultRetention  = 180
+	// minTokenLength matches the shared service token rule in infrastructure/prod/.env.example.
+	minTokenLength = 24
 )
 
 // Config is the media configuration read from the environment. Secrets may come from NAME or NAME_FILE.
@@ -52,6 +54,9 @@ func LoadConfig(getenv func(string) string, readFile func(string) ([]byte, error
 	token, err := LoadSecret(getenv, readFile, "MEDIA_INTERNAL_TOKEN")
 	if err != nil {
 		return c, err
+	}
+	if len(token) < minTokenLength {
+		return c, errors.New("invalid secret MEDIA_INTERNAL_TOKEN: shorter than 24 characters")
 	}
 	key, err := LoadSecret(getenv, readFile, "MEDIA_URL_KEY")
 	if err != nil {

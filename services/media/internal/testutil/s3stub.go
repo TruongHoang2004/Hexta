@@ -19,6 +19,8 @@ type S3Stub struct {
 	Server  *httptest.Server
 	mu      sync.Mutex
 	objects map[string]StubObject
+	// failDeletes simulates a storage outage for DELETE.
+	failDeletes bool
 	// Unsigned counts requests without SigV4 authorization (header or presigned query).
 	Unsigned int
 }
@@ -54,6 +56,13 @@ func (s *S3Stub) Keys() []string {
 	}
 	sort.Strings(keys)
 	return keys
+}
+
+// FailDeletes makes DELETE requests fail with 500 until it is called with false.
+func (s *S3Stub) FailDeletes(fail bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.failDeletes = fail
 }
 
 func (s *S3Stub) PutObject(key string, body []byte, contentType string) {
@@ -141,6 +150,10 @@ func (s *S3Stub) serve(w http.ResponseWriter, r *http.Request) {
 			_, _ = w.Write(o.Body)
 		}
 	case r.Method == http.MethodDelete:
+		if s.failDeletes {
+			http.Error(w, "<Error><Code>InternalError</Code></Error>", http.StatusInternalServerError)
+			return
+		}
 		delete(s.objects, key)
 		w.WriteHeader(http.StatusNoContent)
 	default:

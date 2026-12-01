@@ -62,8 +62,17 @@ func New(c Config) (*S3, error) {
 	return &S3{client: client, presign: s3.NewPresignClient(client), bucket: c.Bucket}, nil
 }
 
+// Per-call timeouts: an upload of up to 100 MB gets PutTimeout, metadata calls OpTimeout. A Get body is bounded by
+// the caller's job deadline.
+const (
+	PutTimeout = 4 * time.Minute
+	OpTimeout  = 30 * time.Second
+)
+
 // Put stores body (seekable, so the SDK can sign the payload) under key.
 func (s *S3) Put(ctx context.Context, key, contentType string, body io.ReadSeeker, size int64) error {
+	ctx, cancel := context.WithTimeout(ctx, PutTimeout)
+	defer cancel()
 	_, err := s.client.PutObject(ctx, &s3.PutObjectInput{Bucket: &s.bucket, Key: &key, Body: body, ContentLength: aws.Int64(size), ContentType: &contentType})
 	if err != nil {
 		return ErrStorage
@@ -73,6 +82,8 @@ func (s *S3) Put(ctx context.Context, key, contentType string, body io.ReadSeeke
 
 // Head returns the stored size of key.
 func (s *S3) Head(ctx context.Context, key string) (int64, error) {
+	ctx, cancel := context.WithTimeout(ctx, OpTimeout)
+	defer cancel()
 	out, err := s.client.HeadObject(ctx, &s3.HeadObjectInput{Bucket: &s.bucket, Key: &key})
 	if err != nil {
 		return 0, mapErr(err)
@@ -91,6 +102,8 @@ func (s *S3) Get(ctx context.Context, key string) (io.ReadCloser, error) {
 
 // Delete removes key; a missing key is not an error.
 func (s *S3) Delete(ctx context.Context, key string) error {
+	ctx, cancel := context.WithTimeout(ctx, OpTimeout)
+	defer cancel()
 	if _, err := s.client.DeleteObject(ctx, &s3.DeleteObjectInput{Bucket: &s.bucket, Key: &key}); err != nil && !errors.Is(mapErr(err), ErrNotFound) {
 		return ErrStorage
 	}
@@ -104,7 +117,9 @@ func (s *S3) DeletePrefix(ctx context.Context, prefix string) error {
 	}
 	pages := s3.NewListObjectsV2Paginator(s.client, &s3.ListObjectsV2Input{Bucket: &s.bucket, Prefix: &prefix})
 	for pages.HasMorePages() {
-		page, err := pages.NextPage(ctx)
+		listCtx, cancel := context.WithTimeout(ctx, OpTimeout)
+		page, err := pages.NextPage(listCtx)
+		cancel()
 		if err != nil {
 			return ErrStorage
 		}

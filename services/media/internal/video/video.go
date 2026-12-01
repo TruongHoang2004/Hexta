@@ -16,6 +16,9 @@ import (
 // Timeout bounds each ffprobe or ffmpeg run.
 const Timeout = 30 * time.Second
 
+// MaxPixels caps the decoder's frame size (ffmpeg -max_pixels); larger videos keep their original without poster.
+const MaxPixels = "16000000"
+
 var ErrUnavailable = errors.New("ffmpeg unavailable")
 var ErrFailed = errors.New("video tool failed")
 
@@ -56,7 +59,7 @@ func (t *Tool) Probe(ctx context.Context, path, contentType string) (Info, error
 	if !t.Available() {
 		return Info{}, ErrUnavailable
 	}
-	out, err := t.run(ctx, t.ffprobe, "-v", "error", "-protocol_whitelist", "file", "-f", Demuxer(contentType),
+	out, err := t.run(ctx, t.ffprobe, "-v", "error", "-protocol_whitelist", "file", "-max_pixels", MaxPixels, "-f", Demuxer(contentType),
 		"-select_streams", "v:0", "-show_entries", "stream=width,height:format=duration", "-of", "json", "file:"+path)
 	if err != nil {
 		return Info{}, err
@@ -86,7 +89,7 @@ func (t *Tool) Poster(ctx context.Context, path, contentType, out string) error 
 		return ErrUnavailable
 	}
 	_, err := t.run(ctx, t.ffmpeg, "-nostdin", "-v", "error", "-threads", "1", "-protocol_whitelist", "file",
-		"-f", Demuxer(contentType), "-i", "file:"+path, "-map", "0:v:0", "-frames:v", "1", "-an", "-sn", "-dn",
+		"-max_pixels", MaxPixels, "-f", Demuxer(contentType), "-i", "file:"+path, "-map", "0:v:0", "-frames:v", "1", "-an", "-sn", "-dn",
 		"-c:v", "mjpeg", "-f", "image2", "-update", "1", "-y", "file:"+out)
 	return err
 }

@@ -1,6 +1,7 @@
 // Package fetch downloads remote media with SSRF hardening: https only, a host allowlist checked on every redirect,
-// non-public addresses refused at connect time (after DNS resolution, so rebinding cannot bypass it), a 30s budget
-// and a streamed size cap. Errors never contain the URL, which may carry a provider token.
+// non-public addresses refused at connect time (after DNS resolution, so rebinding cannot bypass it), a 30s idle
+// timeout within a longer transfer budget, and a streamed size cap. Errors never contain the URL, which may carry a
+// provider token.
 package fetch
 
 import (
@@ -12,12 +13,17 @@ import (
 	"net/netip"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
 
-// Timeout bounds one download, including redirects and the body.
-const Timeout = 30 * time.Second
+const (
+	// IdleTimeout fails a download that makes no progress (no response, no body bytes) for this long.
+	IdleTimeout = 30 * time.Second
+	// TransferTimeout bounds a whole download, so a 100 MB video on a slow but steady link can still finish.
+	TransferTimeout = 5 * time.Minute
+)
 
 const maxRedirects = 5
 
@@ -151,7 +157,10 @@ func HardenedTransport() *http.Transport {
 
 type Fetcher struct {
 	Policy Policy
-	client *http.Client
+	// Idle and Transfer override IdleTimeout and TransferTimeout (tests).
+	Idle     time.Duration
+	Transfer time.Duration
+	client   *http.Client
 }
 
 // New returns a Fetcher on the hardened transport.
@@ -179,8 +188,26 @@ func (f *Fetcher) Fetch(ctx context.Context, raw string, max int64, dst io.Write
 	if err != nil {
 		return 0, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, Timeout)
+	idleFor, transfer := f.Idle, f.Transfer
+	if idleFor <= 0 {
+		idleFor = IdleTimeout
+	}
+	if transfer <= 0 {
+		transfer = TransferTimeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, transfer)
 	defer cancel()
+	// The idle timer cancels the request when neither the response nor body bytes arrive in time; every read that
+	// makes progress resets it.
+	var idled atomic.Bool
+	idle := time.AfterFunc(idleFor, func() { idled.Store(true); cancel() })
+	defer idle.Stop()
+	fail := func(n int64, err error) (int64, error) {
+		if idled.Load() {
+			return n, &Error{Code: "idle_timeout", Retry: true}
+		}
+		return n, classify(err)
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
 		return 0, ErrHostNotAllowed
@@ -188,7 +215,7 @@ func (f *Fetcher) Fetch(ctx context.Context, raw string, max int64, dst io.Write
 	req.Header.Set("User-Agent", "hexta-media/1")
 	resp, err := f.client.Do(req)
 	if err != nil {
-		return 0, classify(err)
+		return fail(0, err)
 	}
 	defer resp.Body.Close()
 	switch {
@@ -202,14 +229,30 @@ func (f *Fetcher) Fetch(ctx context.Context, raw string, max int64, dst io.Write
 	if resp.ContentLength > max {
 		return 0, ErrTooLarge
 	}
-	n, err := io.Copy(dst, io.LimitReader(resp.Body, max+1))
+	idle.Reset(idleFor)
+	n, err := io.Copy(dst, &progressReader{r: io.LimitReader(resp.Body, max+1), idle: idle, after: idleFor})
 	if err != nil {
-		return n, classify(err)
+		return fail(n, err)
 	}
 	if n > max {
 		return n, ErrTooLarge
 	}
 	return n, nil
+}
+
+// progressReader resets the idle timer whenever bytes arrive.
+type progressReader struct {
+	r     io.Reader
+	idle  *time.Timer
+	after time.Duration
+}
+
+func (p *progressReader) Read(b []byte) (int, error) {
+	n, err := p.r.Read(b)
+	if n > 0 {
+		p.idle.Reset(p.after)
+	}
+	return n, err
 }
 
 // classify maps client errors to codes without keeping the error text (url.Error embeds the URL).

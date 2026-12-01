@@ -221,11 +221,17 @@ func TestRemoteImageLifecycle(t *testing.T) {
 	if v := f.get(t, o.ID); v.Object.Status != model.StatusDeleted || len(v.URLs) != 0 {
 		t.Fatal("deleted object must have no URLs")
 	}
-	if n, err := f.worker.Purge(ctx); err != nil || n != 1 {
-		t.Fatal("purge", n, err)
+	if n, failed, err := f.worker.Purge(ctx); err != nil || n != 1 || failed != 0 {
+		t.Fatal("purge", n, failed, err)
 	}
 	if keys := f.stub.Keys(); len(keys) != 0 {
 		t.Fatal("R2 keys left after purge", keys)
+	}
+	if f.count(t, "SELECT count(*) FROM media.objects WHERE id=$1 AND purged_at IS NOT NULL", o.ID) != 1 {
+		t.Fatal("purge not recorded")
+	}
+	if n, _, _ := f.worker.Purge(ctx); n != 0 {
+		t.Fatal("a purged object is purged again")
 	}
 }
 
@@ -469,10 +475,112 @@ func TestUploadFlowAndDeleteTenant(t *testing.T) {
 	if err != nil || n != 2 {
 		t.Fatal("delete tenant", n, err)
 	}
-	if _, err := f.worker.Purge(ctx); err != nil {
+	if _, _, err := f.worker.Purge(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if keys := f.stub.Keys(); len(keys) != 0 {
 		t.Fatal("tenant keys left", keys)
+	}
+}
+
+// A worker that uploaded variants and then crashed before Finish leaves keys and a processing row. The lease
+// expires on the last attempt, the object fails, and the purge removes the keys.
+func TestCrashBetweenUploadAndFinishIsCleanedUp(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	f.pages["/p"] = pngBytes(t, 40, 40)
+	o := f.ingest(t, model.KindImage, "/p", "")
+	job, err := f.store.Claim(ctx, ImageKinds, Lease)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The crashed worker's uploads.
+	if _, err := f.worker.process(ctx, job); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.stub.Keys()) != 2 {
+		t.Fatal("variants not uploaded", f.stub.Keys())
+	}
+	f.store.Pool.Exec(ctx, "UPDATE media.objects SET attempts=$2,lease_until=now()-interval '1 second' WHERE id=$1", o.ID, model.MaxAttempts)
+	if worked, _ := f.worker.ProcessOne(ctx, ImageKinds); worked {
+		t.Fatal("an exhausted job must not be claimed")
+	}
+	if v := f.get(t, o.ID); v.Object.Status != model.StatusFailed || v.Object.ErrorCode != "attempts_exhausted" {
+		t.Fatal("exhausted", v.Object.Status)
+	}
+	if n, failed, err := f.worker.Purge(ctx); err != nil || n != 1 || failed != 0 {
+		t.Fatal("purge", n, failed, err)
+	}
+	if keys := f.stub.Keys(); len(keys) != 0 {
+		t.Fatal("keys left after an exhausted job", keys)
+	}
+}
+
+// Keys uploaded before a final failure are purged; a failed purge is retried, not forgotten.
+func TestFailedJobKeysArePurgedWithRetry(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	f.pages["/clip"] = []byte("not a video at all")
+	o := f.ingest(t, model.KindVideo, "/clip", "")
+	prefix := model.Prefix(f.tenant, o.ID, o.CreatedAt)
+	f.stub.PutObject(prefix+"original.mp4", []byte("partial"), "video/mp4") // left by an earlier attempt
+	f.process(t, LargeKinds)
+	if v := f.get(t, o.ID); v.Object.Status != model.StatusFailed {
+		t.Fatal("failed", v.Object.Status)
+	}
+	f.stub.FailDeletes(true)
+	if n, failed, err := f.worker.Purge(ctx); err != nil || n != 0 || failed != 1 {
+		t.Fatal("a storage error must defer the purge", n, failed, err)
+	}
+	if f.count(t, "SELECT count(*) FROM media.objects WHERE id=$1 AND purged_at IS NULL", o.ID) != 1 {
+		t.Fatal("a failed purge must stay queued")
+	}
+	f.stub.FailDeletes(false)
+	if n, _, err := f.worker.Purge(ctx); err != nil || n != 1 || len(f.stub.Keys()) != 0 {
+		t.Fatal("retried purge", n, err, f.stub.Keys())
+	}
+	// A stale worker that loses its lease on a failed object queues another purge.
+	f.stub.PutObject(prefix+"thumb.jpg", []byte("late"), "image/jpeg")
+	f.worker.afterLeaseLost(ctx, repository.Job{ID: o.ID, TenantID: f.tenant, CreatedAt: o.CreatedAt})
+	if n, _, _ := f.worker.Purge(ctx); n != 1 || len(f.stub.Keys()) != 0 {
+		t.Fatal("repurge after lease loss", n, f.stub.Keys())
+	}
+}
+
+func TestConcurrentIngestWithSameKeyCreatesOneObject(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	const callers = 16
+	ids := make(chan string, callers)
+	errs := make(chan error, callers)
+	start := make(chan struct{})
+	for i := 0; i < callers; i++ {
+		go func() {
+			<-start
+			o, err := f.media.IngestRemote(ctx, IngestInput{TenantID: f.tenant, Kind: model.KindImage, IdempotencyKey: "same-key", URL: f.remote.URL + "/p"})
+			if err != nil {
+				errs <- err
+				return
+			}
+			ids <- o.ID
+		}()
+	}
+	close(start)
+	first := ""
+	for i := 0; i < callers; i++ {
+		select {
+		case err := <-errs:
+			t.Fatal(err)
+		case id := <-ids:
+			if first == "" {
+				first = id
+			} else if id != first {
+				t.Fatal("different objects for one idempotency key")
+			}
+		}
+	}
+	if f.count(t, "SELECT count(*) FROM media.objects WHERE tenant_id=$1", f.tenant) != 1 ||
+		f.count(t, "SELECT count(*) FROM media.remote_sources s JOIN media.objects o ON o.id=s.object_id WHERE o.tenant_id=$1", f.tenant) != 1 {
+		t.Fatal("one object and one sealed source expected")
 	}
 }

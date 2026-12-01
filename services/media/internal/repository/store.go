@@ -306,16 +306,16 @@ func (s *Store) Sweep(ctx context.Context, c model.Cutoffs, limit int) (int, err
 	return n, err
 }
 
-// Purgeable is a deleted object whose R2 keys may still exist.
+// Purgeable is a deleted or failed object whose R2 prefix may still hold keys.
 type Purgeable struct {
 	ID        string
 	TenantID  string
 	CreatedAt time.Time
 }
 
-// PurgeCandidates lists deleted objects that still have variant rows.
+// PurgeCandidates lists deleted and failed objects not purged yet, least recently attempted first.
 func (s *Store) PurgeCandidates(ctx context.Context, limit int) ([]Purgeable, error) {
-	rows, err := s.Pool.Query(ctx, `SELECT o.id,o.tenant_id,o.created_at FROM media.objects o WHERE o.status='deleted' AND EXISTS(SELECT 1 FROM media.variants v WHERE v.object_id=o.id) ORDER BY o.deleted_at LIMIT $1`, limit)
+	rows, err := s.Pool.Query(ctx, `SELECT id,tenant_id,created_at FROM media.objects WHERE (status='deleted' OR status='failed') AND purged_at IS NULL ORDER BY updated_at,id LIMIT $1`, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -326,8 +326,32 @@ func (s *Store) PurgeCandidates(ctx context.Context, limit int) ([]Purgeable, er
 	})
 }
 
-// Purged drops the variant rows of a deleted object after its keys were removed from R2.
+// Purged records that the object's prefix is empty and drops its variant rows.
 func (s *Store) Purged(ctx context.Context, id string) error {
-	_, err := s.Pool.Exec(ctx, `DELETE FROM media.variants v USING media.objects o WHERE v.object_id=o.id AND o.id=$1 AND o.status='deleted'`, id)
+	tx, err := s.Pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	tag, err := tx.Exec(ctx, `UPDATE media.objects SET purged_at=now() WHERE id=$1 AND (status='deleted' OR status='failed') AND purged_at IS NULL`, id)
+	if err != nil || tag.RowsAffected() == 0 {
+		return err
+	}
+	if _, err = tx.Exec(ctx, `DELETE FROM media.variants WHERE object_id=$1`, id); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// PurgeDeferred moves a failed purge to the back of the queue; the purge loop retries it later.
+func (s *Store) PurgeDeferred(ctx context.Context, id string) error {
+	_, err := s.Pool.Exec(ctx, `UPDATE media.objects SET updated_at=now() WHERE id=$1 AND purged_at IS NULL`, id)
+	return err
+}
+
+// Repurge queues a deleted or failed object for another purge, for keys a stale worker may have written after an
+// earlier purge.
+func (s *Store) Repurge(ctx context.Context, id string) error {
+	_, err := s.Pool.Exec(ctx, `UPDATE media.objects SET purged_at=NULL,updated_at=now() WHERE id=$1 AND (status='deleted' OR status='failed')`, id)
 	return err
 }

@@ -2,6 +2,7 @@ package imaging
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
 	"errors"
 	"hash/crc32"
@@ -43,7 +44,7 @@ func encodeJPEG(t *testing.T, img image.Image) []byte {
 
 func TestProcessResizesWithoutUpscaling(t *testing.T) {
 	data := encodePNG(t, solid(3000, 1500, color.RGBA{R: 200, A: 255}))
-	res, err := Process(data, []Spec{{"full", 2048}, {"thumb", 320}, {"small", 64}})
+	res, err := Process(context.Background(), data, []Spec{{"full", 2048}, {"thumb", 320}, {"small", 64}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,14 +61,14 @@ func TestProcessResizesWithoutUpscaling(t *testing.T) {
 			t.Fatal("variant must be a JPEG of the reported size", format, err)
 		}
 	}
-	small, err := Process(encodePNG(t, solid(100, 50, color.White)), []Spec{{"full", 2048}})
+	small, err := Process(context.Background(), encodePNG(t, solid(100, 50, color.White)), []Spec{{"full", 2048}})
 	if err != nil || small.Variants[0].Width != 100 || small.Variants[0].Height != 50 {
 		t.Fatal("small images are not upscaled", err)
 	}
 }
 
 func TestProcessFlattensTransparencyOnWhite(t *testing.T) {
-	res, err := Process(encodePNG(t, solid(10, 10, color.RGBA{})), []Spec{{"full", 2048}})
+	res, err := Process(context.Background(), encodePNG(t, solid(10, 10, color.RGBA{})), []Spec{{"full", 2048}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +86,7 @@ func TestProcessDecodesWebP(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res, err := Process(data, []Spec{{"full", 2048}, {"thumb", 10}})
+	res, err := Process(context.Background(), data, []Spec{{"full", 2048}, {"thumb", 10}})
 	if err != nil || res.Width != 40 || res.Height != 20 || res.Variants[1].Width != 10 || res.Variants[1].Height != 5 {
 		t.Fatal("webp", err, res.Width, res.Height)
 	}
@@ -97,10 +98,10 @@ func TestProcessRejectsPixelBombBeforeDecoding(t *testing.T) {
 	binary.BigEndian.PutUint32(data[16:20], 10000)
 	binary.BigEndian.PutUint32(data[20:24], 5000)
 	binary.BigEndian.PutUint32(data[29:33], crc32.ChecksumIEEE(data[12:29]))
-	if _, err := Process(data, []Spec{{"full", 2048}}); !errors.Is(err, ErrTooManyPixels) {
+	if _, err := Process(context.Background(), data, []Spec{{"full", 2048}}); !errors.Is(err, ErrTooManyPixels) {
 		t.Fatal("pixel cap", err)
 	}
-	if _, err := Process([]byte("not an image"), []Spec{{"full", 2048}}); !errors.Is(err, ErrDecode) {
+	if _, err := Process(context.Background(), []byte("not an image"), []Spec{{"full", 2048}}); !errors.Is(err, ErrDecode) {
 		t.Fatal("garbage", err)
 	}
 }
@@ -141,7 +142,7 @@ func TestOrientationIsAppliedAndMetadataDropped(t *testing.T) {
 	if Orientation(data) != 6 || Orientation(withOrientation(encodeJPEG(t, img), 3, binary.LittleEndian)) != 3 {
 		t.Fatal("orientation parse")
 	}
-	res, err := Process(data, []Spec{{"full", 2048}})
+	res, err := Process(context.Background(), data, []Spec{{"full", 2048}})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -28,8 +28,11 @@ var (
 )
 
 const (
-	// Lease covers a 30s download, two 30s ffmpeg runs and the R2 uploads.
-	Lease        = 5 * time.Minute
+	// Lease covers the longest download (fetch.TransferTimeout), two 30s ffmpeg runs and the R2 uploads.
+	Lease = 10 * time.Minute
+	// JobTimeout ends processing before the lease expires, so a slow job fails its attempt instead of racing a
+	// takeover.
+	JobTimeout   = Lease - 30*time.Second
 	posterMax    = 1280
 	purgeBatch   = 50
 	sweepBatch   = 500
@@ -106,12 +109,22 @@ func (w *Worker) ProcessOne(ctx context.Context, kinds []model.Kind) (bool, erro
 	if err != nil {
 		return false, err
 	}
-	result, perr := w.process(ctx, job)
+	jobCtx, cancel := context.WithTimeout(ctx, JobTimeout)
+	result, perr := w.process(jobCtx, job)
+	timedOut := jobCtx.Err() != nil && ctx.Err() == nil
+	cancel()
+	if perr != nil && timedOut {
+		perr = retryable("job_timeout")
+	}
 	if perr == nil {
 		err = w.Store.Finish(ctx, job, result)
 		if err == nil {
 			if job.Source == model.SourceUpload && job.StagingKey != "" {
-				_ = w.Objects.Delete(ctx, job.StagingKey)
+				// The staging key sits under the object's prefix, so a failed delete is retried by the purge
+				// when the object is deleted (retention or DeleteMedia).
+				if w.Objects.Delete(ctx, job.StagingKey) != nil {
+					w.log().Warn("media staging delete failed", "object_id", job.ID)
+				}
 			}
 			return true, nil
 		}
@@ -134,21 +147,23 @@ func (w *Worker) ProcessOne(ctx context.Context, kinds []model.Kind) (bool, erro
 		return true, err
 	}
 	if failed {
-		// Variants uploaded before the failure; a failed upload keeps its staging key until garbage collection.
+		// Keys uploaded before the failure (and an upload's staging key) are removed by the purge loop.
 		w.log().Warn("media failed", "object_id", job.ID, "code", je.code, "attempt", job.Attempts)
-		if job.Source == model.SourceRemote {
-			_ = w.Objects.DeletePrefix(ctx, model.Prefix(job.TenantID, job.ID, job.CreatedAt))
-		}
 	} else {
 		w.log().Info("media retry", "object_id", job.ID, "code", je.code, "attempt", job.Attempts)
 	}
 	return true, nil
 }
 
-// afterLeaseLost removes keys a stale worker may have written for an object deleted meanwhile.
+// afterLeaseLost queues another purge when the object was deleted or failed meanwhile: this stale worker may have
+// written keys after an earlier purge.
 func (w *Worker) afterLeaseLost(ctx context.Context, job repository.Job) {
-	if status, err := w.Store.Status(ctx, job.ID); err == nil && status == model.StatusDeleted {
-		_ = w.Objects.DeletePrefix(ctx, model.Prefix(job.TenantID, job.ID, job.CreatedAt))
+	status, err := w.Store.Status(ctx, job.ID)
+	if err == nil && (status == model.StatusDeleted || status == model.StatusFailed) {
+		err = w.Store.Repurge(ctx, job.ID)
+	}
+	if err != nil {
+		w.log().Error("media lease-loss cleanup failed", "object_id", job.ID)
 	}
 }
 
@@ -249,7 +264,7 @@ func (w *Worker) processImage(ctx context.Context, job repository.Job, f *os.Fil
 	if job.Kind == model.KindAvatar {
 		specs = avatarSpecs
 	}
-	out, err := imaging.Process(data, specs)
+	out, err := imaging.Process(ctx, data, specs)
 	switch {
 	case errors.Is(err, imaging.ErrTooManyPixels):
 		return r, permanent("too_many_pixels")
@@ -282,7 +297,14 @@ func (w *Worker) processVideo(ctx context.Context, job repository.Job, f *os.Fil
 		r.ErrorCode = posterFailed
 		return r, nil
 	}
-	if info, err := w.Video.Probe(ctx, f.Name(), r.ContentType); err == nil {
+	// ffprobe/ffmpeg decode frames, so they share the process-wide decode slot with image decodes.
+	release, err := imaging.Acquire(ctx)
+	if err != nil {
+		return r, retryable("job_timeout")
+	}
+	info, err := w.Video.Probe(ctx, f.Name(), r.ContentType)
+	release()
+	if err == nil {
 		r.Width, r.Height, r.DurationMS = info.Width, info.Height, info.DurationMS
 		original.Width, original.Height = info.Width, info.Height
 		r.Variants[0] = original
@@ -303,14 +325,20 @@ func (w *Worker) processVideo(ctx context.Context, job repository.Job, f *os.Fil
 func (w *Worker) poster(ctx context.Context, job repository.Job, path, contentType string) (model.Variant, error) {
 	frame := path + ".poster.jpg"
 	defer os.Remove(frame)
-	if err := w.Video.Poster(ctx, path, contentType, frame); err != nil {
+	release, err := imaging.Acquire(ctx)
+	if err != nil {
+		return model.Variant{}, retryable("job_timeout")
+	}
+	err = w.Video.Poster(ctx, path, contentType, frame)
+	release()
+	if err != nil {
 		return model.Variant{}, permanent(posterFailed)
 	}
 	data, err := os.ReadFile(frame)
 	if err != nil {
 		return model.Variant{}, permanent(posterFailed)
 	}
-	out, err := imaging.Process(data, []imaging.Spec{{Name: model.VariantPoster, Max: posterMax}})
+	out, err := imaging.Process(ctx, data, []imaging.Spec{{Name: model.VariantPoster, Max: posterMax}})
 	if err != nil {
 		return model.Variant{}, permanent(posterFailed)
 	}
@@ -333,23 +361,28 @@ func (w *Worker) putFile(ctx context.Context, job repository.Job, f *os.File, na
 	return v, nil
 }
 
-// Purge removes the R2 keys of deleted objects in batches. It returns how many objects it purged.
-func (w *Worker) Purge(ctx context.Context) (int, error) {
+// Purge removes every R2 key under the prefix of deleted and failed objects, one batch at a time, and marks them
+// purged. A failed removal is moved to the back of the queue and retried by a later run. It returns how many
+// objects were purged and how many failed.
+func (w *Worker) Purge(ctx context.Context) (purged, failed int, err error) {
 	items, err := w.Store.PurgeCandidates(ctx, purgeBatch)
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
-	purged := 0
 	for _, p := range items {
 		if err := w.Objects.DeletePrefix(ctx, model.Prefix(p.TenantID, p.ID, p.CreatedAt)); err != nil {
-			return purged, err
+			failed++
+			if err := w.Store.PurgeDeferred(ctx, p.ID); err != nil {
+				return purged, failed, err
+			}
+			continue
 		}
 		if err := w.Store.Purged(ctx, p.ID); err != nil {
-			return purged, err
+			return purged, failed, err
 		}
 		purged++
 	}
-	return purged, nil
+	return purged, failed, nil
 }
 
 // Sweep applies retention and garbage collection: expired objects, stale pending objects and old failures.
@@ -387,12 +420,15 @@ func (w *Worker) RunMaintenance(ctx context.Context) {
 			runSweep()
 		case <-purge.C:
 			for {
-				n, err := w.Purge(ctx)
+				n, failed, err := w.Purge(ctx)
+				if failed > 0 {
+					w.log().Warn("media purge deferred", "objects", failed)
+				}
 				if err != nil {
 					w.log().Error("media purge failed")
 					break
 				}
-				if n < purgeBatch {
+				if n < purgeBatch || failed > 0 {
 					break
 				}
 			}

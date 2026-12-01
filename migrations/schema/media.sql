@@ -30,6 +30,8 @@ CREATE TABLE "media"."objects" (
  ready_at timestamptz NULL,
  expires_at timestamptz NULL,
  deleted_at timestamptz NULL,
+ -- Set once every R2 key under the object's prefix is removed (deleted or failed objects); NULL means pending.
+ purged_at timestamptz NULL,
  UNIQUE(tenant_id,idempotency_key),
  CHECK(kind = 'avatar' OR expires_at IS NOT NULL),
  CONSTRAINT "objects_image_size_check" CHECK(size_bytes IS NULL OR size_bytes <= 10485760 OR kind = 'video' OR kind = 'file')
@@ -37,6 +39,8 @@ CREATE TABLE "media"."objects" (
 CREATE INDEX "objects_queue_idx" ON "media"."objects"(available_at) WHERE status = 'pending' OR status = 'processing';
 CREATE INDEX "objects_retention_idx" ON "media"."objects"(expires_at) WHERE status <> 'deleted';
 CREATE INDEX "objects_tenant_created_idx" ON "media"."objects"(tenant_id,created_at);
+-- Purge queue: deleted or failed objects whose R2 prefix has not been removed yet.
+CREATE INDEX "objects_purge_idx" ON "media"."objects"(updated_at) WHERE (status = 'deleted' OR status = 'failed') AND purged_at IS NULL;
 -- The remote URL of a pending remote job, sealed with MEDIA_URL_KEY (AES-256-GCM, object id as associated data).
 -- Deleted once the download succeeds or finally fails.
 CREATE TABLE "media"."remote_sources" (
