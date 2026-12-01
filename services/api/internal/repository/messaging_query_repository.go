@@ -26,6 +26,8 @@ type MessagingQueryStore interface {
 	LiveProposals(context.Context, string, string) ([]types.ProposalView, *apperrors.Error)
 	// Sessions lists a thread's turns newest first with message statistics and linked orders.
 	Sessions(context.Context, string, string, types.MessagingQuery) (types.MessagingSessionPage, *apperrors.Error)
+	// Uploads returns the tenant's staff upload records for the given media ids (absent ids are omitted).
+	Uploads(context.Context, string, []string) (map[string]types.MessagingUpload, *apperrors.Error)
 }
 
 // ReadWithin runs fn in one read-only transaction so multi-query reads share a snapshot.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"github.com/TruongHoang2004/Hexta/packages/shared/events"
+	"strconv"
 	"strings"
 	"time"
 
@@ -18,6 +19,7 @@ import (
 type MessagingCommandService struct {
 	repo      repository.MessagingStore
 	publisher RealtimePublisher
+	media     MediaCatalog
 }
 
 func NewMessagingCommandService(repo repository.MessagingStore) *MessagingCommandService {
@@ -352,16 +354,37 @@ const outboundIntentTTL = 10 * time.Minute
 
 // SendChannel records an authorized real-channel reply and its single-attempt delivery intent in one transaction.
 // The connector performs the provider call later; this request never calls Meta and never retries.
+//
+// Attachments are the actor's ready uploads on this turn. Each is sent as its own message with its own intent (one
+// provider call per intent), in the given order, followed by the text message when there is text. The first message
+// carries client_message_id and is the result; the others use keys derived from it, so a retry is idempotent.
 func (s *MessagingCommandService) SendChannel(ctx context.Context, tenant, actor, id string, input types.ChannelSendInput) (*types.MessagingMessage, *apperrors.Error) {
 	input.Text = strings.TrimSpace(input.Text)
-	if !messagingText(input.Text, delivery.MaxTextRunes) || input.ExpectedVersion < 1 || input.ContextRevision < 1 {
-		return nil, apperrors.ErrBadRequest(ctx).SetDetail("text (1–2000) and positive version/context required")
+	ids, ok := attachmentIDs(input.Attachments)
+	hasText := input.Text != ""
+	if !ok || (!hasText && len(ids) == 0) || (hasText && !messagingText(input.Text, delivery.MaxTextRunes)) || input.ExpectedVersion < 1 || input.ContextRevision < 1 {
+		return nil, apperrors.ErrBadRequest(ctx).SetDetail("text (1–2000) or 1–10 distinct attachment IDs, and positive version/context required")
 	}
 	if _, err := uuid.Parse(input.ClientMessageID); err != nil {
 		return nil, apperrors.ErrBadRequest(ctx).SetDetail("client_message_id must be a UUID")
 	}
+	// A text-only send keeps its original hash, so a retry spanning this change still matches.
 	hash := messagingHash(struct{ Actor, Turn, Text string }{actor, id, input.Text})
+	if len(ids) > 0 {
+		hash = messagingHash(struct {
+			Actor, Turn, Text string
+			Attachments       []string
+		}{actor, id, input.Text, ids})
+	}
+	var attachments []types.MessageAttachment
+	if len(ids) > 0 {
+		var err *apperrors.Error
+		if attachments, err = s.readyAttachments(ctx, tenant, actor, id, ids); err != nil {
+			return nil, err
+		}
+	}
 	var result *types.MessagingMessage
+	var sent []*types.MessagingMessage
 	fresh := false
 	err := s.authorized(ctx, tenant, actor, func(r repository.MessagingStore, _ bool) *apperrors.Error {
 		turn, err := messagingLockedTurn(ctx, r, tenant, id)
@@ -400,12 +423,29 @@ func (s *MessagingCommandService) SendChannel(ctx context.Context, tenant, actor
 			return apperrors.ErrConflict(ctx, conn.Platform+" connection", "is "+conn.Status+"; sending is unavailable")
 		}
 		now := time.Now().UTC()
-		var intentID string
-		result, intentID, err = enqueueChannelReply(ctx, r, *conn, *thread, id, actor, input.Text, input.ClientMessageID, hash, now)
-		fresh = err == nil
-		if err != nil {
-			return err
+		parts := make([]outboundPart, 0, len(attachments)+1)
+		for i := range attachments {
+			parts = append(parts, outboundPart{Attachment: &attachments[i]})
 		}
+		if hasText {
+			parts = append(parts, outboundPart{Text: input.Text})
+		}
+		var intentID string
+		for i, part := range parts {
+			key := input.ClientMessageID
+			if i > 0 {
+				key = uuid.NewSHA1(uuid.MustParse(input.ClientMessageID), []byte("part:"+strconv.Itoa(i))).String()
+			}
+			message, partIntent, err := enqueueChannelMessage(ctx, r, *conn, *thread, id, actor, part, key, hash, now)
+			if err != nil {
+				return err
+			}
+			sent = append(sent, message)
+			if i == 0 {
+				result, intentID = message, partIntent
+			}
+		}
+		fresh = true
 		// A pending channel send is not activity: the turn's inactivity clock advances only when the connector
 		// confirms it was sent (DeliveryService). Failed and unknown outcomes never count.
 		turn.Version++
@@ -417,25 +457,45 @@ func (s *MessagingCommandService) SendChannel(ctx context.Context, tenant, actor
 		if err := r.SaveThread(ctx, *thread); err != nil {
 			return err
 		}
-		return r.Audit(ctx, tenant, actor, "messaging.channel_reply", "messaging_turn", id, map[string]string{"message_id": result.ID, "intent_id": intentID})
+		return r.Audit(ctx, tenant, actor, "messaging.channel_reply", "messaging_turn", id, map[string]string{"message_id": result.ID, "intent_id": intentID, "parts": strconv.Itoa(len(parts))})
 	})
-	s.announce(ctx, result, fresh, err)
+	// A replay (fresh false, nothing sent) returns the original first message without announcing it again.
+	for _, message := range sent {
+		s.announce(ctx, message, fresh, err)
+	}
 	return result, err
+}
+
+// outboundPart is one provider message: text, or one attachment without text.
+type outboundPart struct {
+	Text       string
+	Attachment *types.MessageAttachment
 }
 
 // enqueueChannelReply records an outbound channel message with its single-attempt delivery intent and outbox event.
 // It is the one outbound pipeline for staff replies, proposal sends and bot automatic sends; the caller has locked
 // the thread, authorized the sender and checked that conn is active.
 func enqueueChannelReply(ctx context.Context, r repository.MessagingStore, conn types.ChannelConnection, thread types.MessagingThread, turnID, actor, text, key, hash string, now time.Time) (*types.MessagingMessage, string, *apperrors.Error) {
+	return enqueueChannelMessage(ctx, r, conn, thread, turnID, actor, outboundPart{Text: text}, key, hash, now)
+}
+
+// enqueueChannelMessage records one outbound part (text, or one attachment as a media message) with its intent.
+func enqueueChannelMessage(ctx context.Context, r repository.MessagingStore, conn types.ChannelConnection, thread types.MessagingThread, turnID, actor string, part outboundPart, key, hash string, now time.Time) (*types.MessagingMessage, string, *apperrors.Error) {
 	tenant := thread.TenantID
-	message := &types.MessagingMessage{ID: messagingID(), TenantID: tenant, ThreadID: thread.ID, TurnID: turnID, Direction: "outbound", ActorID: actor, Body: text, RequestKey: key, RequestHash: hash, Status: "channel", CreatedAt: now, ContentType: types.ContentText, DeliveryStatus: types.DeliverySending}
+	message := &types.MessagingMessage{ID: messagingID(), TenantID: tenant, ThreadID: thread.ID, TurnID: turnID, Direction: "outbound", ActorID: actor, Body: part.Text, RequestKey: key, RequestHash: hash, Status: "channel", CreatedAt: now, ContentType: types.ContentText, DeliveryStatus: types.DeliverySending}
+	var attachment *delivery.OutboundAttachment
+	if part.Attachment != nil {
+		message.ContentType, message.MediaKinds = types.ContentMedia, []string{part.Attachment.Kind}
+		message.Attachments = []types.MessageAttachment{*part.Attachment}
+		attachment = &delivery.OutboundAttachment{MediaID: part.Attachment.MediaID, Kind: part.Attachment.Kind}
+	}
 	if err := r.InsertMessage(ctx, *message); err != nil {
 		return nil, "", err
 	}
 	intent := types.OutboundIntent{ID: messagingID(), TenantID: tenant, ConnectionID: conn.ID, MessageID: message.ID, ClientMessageID: key, RequestHash: hash, RecipientID: thread.RecipientID, Status: types.IntentPending, CreatedAt: now, UpdatedAt: now}
 	attempt := types.OutboundAttempt{ID: messagingID(), TenantID: tenant, IntentID: intent.ID, Status: types.IntentPending, ConnectionVersion: conn.Version, CreatedAt: now}
 	meta := events.Meta{EventID: uuid.NewString(), CorrelationID: message.ID, TenantID: tenant, OccurredAt: now}
-	payload, _ := json.Marshal(delivery.SendRequested{Meta: meta, IntentID: intent.ID, AttemptID: attempt.ID, ConnectionID: conn.ID, ConnectionVersion: conn.Version, Platform: conn.Platform, AccountID: conn.AccountID, RecipientID: thread.RecipientID, Text: text, ExpiresAt: now.Add(outboundIntentTTL)})
+	payload, _ := json.Marshal(delivery.SendRequested{Meta: meta, IntentID: intent.ID, AttemptID: attempt.ID, ConnectionID: conn.ID, ConnectionVersion: conn.Version, Platform: conn.Platform, AccountID: conn.AccountID, RecipientID: thread.RecipientID, Text: part.Text, Attachment: attachment, ExpiresAt: now.Add(outboundIntentTTL)})
 	event := &model.DomainEvent{ID: meta.EventID, TenantID: tenant, EventType: model.DomainEventOutboundIntent, AggregateID: intent.ID, Payload: string(payload), State: model.DomainEventStatePending}
 	if err := r.InsertOutbound(ctx, intent, attempt, event); err != nil {
 		return nil, "", err

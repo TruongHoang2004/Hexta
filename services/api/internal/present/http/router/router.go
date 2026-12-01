@@ -107,6 +107,7 @@ func RegisterRoutes(
 	resources.GET("/conversations/stream", conversationStream.Stream)
 	resources.GET("/conversations/:id/messages", messagingQuery.Detail)
 	resources.GET("/conversations/:id/sessions", messagingQuery.Sessions)
+	resources.GET("/turns/:id/attachments/:mediaID", messagingQuery.Attachment)
 	registerMessagingCommandRoutes(resources, messagingCommands.Handle)
 
 	resources.POST("/channels/facebook/oauth/start", channels.StartFacebookOAuth)

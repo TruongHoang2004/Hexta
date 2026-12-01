@@ -73,6 +73,18 @@ type Attachment struct {
 
 func (Attachment) TableName() string { return "messaging_message_attachments" }
 
+// Upload binds a staff upload to its uploader and turn.
+type Upload struct {
+	TenantID  string
+	MediaID   string
+	TurnID    string
+	ActorID   string
+	Kind      string
+	CreatedAt time.Time
+}
+
+func (Upload) TableName() string { return "messaging_uploads" }
+
 type Connection struct {
 	ID               string
 	TenantID         string

@@ -8,6 +8,8 @@ import (
 
 	mediav1 "github.com/TruongHoang2004/Hexta/packages/shared/gen/go/media/v1"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/core/types"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -46,5 +48,17 @@ func TestViewKeepsURLsOnlyForReadyObjects(t *testing.T) {
 	}
 	if unknown := view(&mediav1.Media{Status: mediav1.Status_STATUS_UNSPECIFIED}); unknown.Status != types.MediaUnavailable {
 		t.Fatal("unknown status", unknown)
+	}
+}
+
+func TestMapErrorKeepsActionableOutcomes(t *testing.T) {
+	cases := map[codes.Code]error{codes.ResourceExhausted: types.ErrMediaTooLarge, codes.NotFound: types.ErrMediaNotFound, codes.FailedPrecondition: types.ErrMediaPrecondition, codes.InvalidArgument: types.ErrMediaPrecondition, codes.Unavailable: types.ErrMediaUnavailable, codes.Internal: types.ErrMediaUnavailable}
+	for code, want := range cases {
+		if got := mapError(status.Error(code, "detail")); !errors.Is(got, want) {
+			t.Error(code, got)
+		}
+	}
+	if protoKind("video") != mediav1.Kind_KIND_VIDEO || protoKind("avatar") != mediav1.Kind_KIND_UNSPECIFIED {
+		t.Fatal("kind mapping")
 	}
 }

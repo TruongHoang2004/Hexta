@@ -94,3 +94,11 @@ func Detail(value types.MessagingDetail) dto.MessagingDetail {
 	}
 	return result
 }
+
+func AttachmentUpload(value types.MediaUpload) dto.AttachmentUpload {
+	headers := make(map[string]string, len(value.PutHeaders))
+	for name, header := range value.PutHeaders {
+		headers[name] = header
+	}
+	return dto.AttachmentUpload{MediaID: value.MediaID, Kind: value.Kind, PutURL: value.PutURL, PutHeaders: headers, ExpiresAt: value.ExpiresAt}
+}

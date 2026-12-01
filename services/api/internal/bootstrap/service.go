@@ -75,8 +75,8 @@ func newMessagingQueryService(repo repository.MessagingQueryStore, client *media
 }
 
 // newMessagingCommandService announces committed messages to connected clients over the realtime bus.
-func newMessagingCommandService(repo repository.MessagingStore, bus *cache.RealtimeBus) *service.MessagingCommandService {
-	return service.NewMessagingCommandService(repo).WithPublisher(bus)
+func newMessagingCommandService(repo repository.MessagingStore, bus *cache.RealtimeBus, client *media.Client) *service.MessagingCommandService {
+	return service.NewMessagingCommandService(repo).WithPublisher(bus).WithMedia(client)
 }
 
 // newChannelSettings allows OAuth redirects only to the configured frontend origin (plus localhost outside production).

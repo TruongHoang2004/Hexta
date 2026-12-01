@@ -323,6 +323,25 @@ definitions:
     required:
     - version_id
     type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.AttachmentUpload:
+    properties:
+      expires_at:
+        type: string
+      kind:
+        enum:
+        - image
+        - video
+        - file
+        type: string
+      media_id:
+        type: string
+      put_headers:
+        additionalProperties:
+          type: string
+        type: object
+      put_url:
+        type: string
+    type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ChatMessage:
     properties:
       content:
@@ -404,6 +423,25 @@ definitions:
         type: string
       version:
         type: integer
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.CreateAttachmentRequest:
+    properties:
+      client_upload_id:
+        type: string
+      content_type:
+        maxLength: 100
+        type: string
+      filename:
+        maxLength: 255
+        type: string
+      size_bytes:
+        minimum: 1
+        type: integer
+    required:
+    - client_upload_id
+    - content_type
+    - filename
+    - size_bytes
     type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.CreateKnowledgeDocumentRequest:
     properties:
@@ -1732,6 +1770,11 @@ definitions:
     type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.SendMessageRequest:
     properties:
+      attachments:
+        items:
+          type: string
+        maxItems: 10
+        type: array
       client_message_id:
         type: string
       context_revision:
@@ -1745,7 +1788,6 @@ definitions:
         type: string
     required:
     - client_message_id
-    - text
     type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.SendProposalRequest:
     properties:
@@ -2119,6 +2161,12 @@ definitions:
         type: array
       meta: {}
     type: object
+  ? github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_AttachmentUpload
+  : properties:
+      data:
+        $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.AttachmentUpload'
+      meta: {}
+    type: object
   ? github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_ConnectFacebookPagesResponse
   : properties:
       data:
@@ -2177,6 +2225,12 @@ definitions:
   : properties:
       data:
         $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.MemberScriptPermissionsDTO'
+      meta: {}
+    type: object
+  ? github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_MessageAttachment
+  : properties:
+      data:
+        $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.MessageAttachment'
       meta: {}
     type: object
   ? github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_MessagingDetail
@@ -5296,6 +5350,169 @@ paths:
       summary: Reassign or unassign a conversation as tenant owner
       tags:
       - Messaging
+  /api/v1/tenants/{tenantID}/turns/{id}/attachments:
+    post:
+      consumes:
+      - application/json
+      description: Assigned sale under sales control only. Returns a presigned PUT
+        (15 minutes) for exactly size_bytes; then call complete. A retry with the
+        same client_upload_id returns the same attachment.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Turn ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: File
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.CreateAttachmentRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_AttachmentUpload'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Start uploading a file to send on a turn
+      tags:
+      - Messaging
+  /api/v1/tenants/{tenantID}/turns/{id}/attachments/{mediaID}:
+    get:
+      description: The uploader only. URLs are present once the attachment is ready.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Turn ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Attachment (media) ID
+        in: path
+        name: mediaID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_MessageAttachment'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Read the status of an upload on a turn
+      tags:
+      - Messaging
+  /api/v1/tenants/{tenantID}/turns/{id}/attachments/{mediaID}/complete:
+    post:
+      description: The uploader only. Checks the stored size and queues processing;
+        poll the attachment until ready before sending it.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Turn ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Attachment (media) ID
+        in: path
+        name: mediaID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_MessageAttachment'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Finish an upload and start processing it
+      tags:
+      - Messaging
   /api/v1/tenants/{tenantID}/turns/{id}/claim:
     post:
       consumes:
@@ -5472,12 +5689,16 @@ paths:
     post:
       consumes:
       - application/json
-      description: Assigned sale under sales control only; the conversation's Page/bot
+      description: 'Assigned sale under sales control only; the conversation''s Page/bot
         connection must be active. Records the message as sending with a single-attempt
         delivery intent; the connector reports sent, failed (window_24h, auth_expired,
-        rate_limit, invalid_recipient, bot_blocked, chat_not_found, transport) or
-        unknown. Never retried automatically. Retrying the same client_message_id
-        returns the original message.
+        rate_limit, invalid_recipient, bot_blocked, chat_not_found, transport, media_unavailable,
+        media_rejected) or unknown. Never retried automatically. Retrying the same
+        client_message_id returns the original message. With attachments (the caller''s
+        ready uploads on this turn), each is sent as its own media message before
+        the text message; the response is the first message. 409 when an attachment
+        is not ready or too large for the channel (Telegram: videos and files ≤20
+        MB).'
       parameters:
       - description: Tenant ID
         in: path

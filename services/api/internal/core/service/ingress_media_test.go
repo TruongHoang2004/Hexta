@@ -16,10 +16,12 @@ import (
 
 // fakeMediaCatalog records calls and answers from a fixed set of objects.
 type fakeMediaCatalog struct {
-	objects map[string]types.MediaView
-	fail    bool
-	reads   [][]string
-	deleted []string
+	objects   map[string]types.MediaView
+	fail      bool
+	reads     [][]string
+	deleted   []string
+	uploads   int
+	uploadIDs map[string]string
 }
 
 func (f *fakeMediaCatalog) Media(_ context.Context, _ string, ids, _ []string) (map[string]types.MediaView, error) {
@@ -39,6 +41,30 @@ func (f *fakeMediaCatalog) Media(_ context.Context, _ string, ids, _ []string) (
 func (f *fakeMediaCatalog) Delete(_ context.Context, _ string, ids []string) error {
 	f.deleted = append(f.deleted, ids...)
 	return nil
+}
+
+// CreateUpload returns one media id per idempotency key, like the media service.
+func (f *fakeMediaCatalog) CreateUpload(_ context.Context, _, kind, key, _, _ string, size int64) (types.MediaUpload, error) {
+	f.uploads++
+	if f.uploadIDs == nil {
+		f.uploadIDs = map[string]string{}
+	}
+	id, ok := f.uploadIDs[key]
+	if !ok {
+		id = uuid.NewString()
+		f.uploadIDs[key] = id
+		f.objects[id] = types.MediaView{Status: types.MediaPending, SizeBytes: size}
+	}
+	return types.MediaUpload{MediaID: id, Kind: kind, PutURL: "https://r2/put", PutHeaders: map[string]string{"Content-Type": "image/jpeg"}, ExpiresAt: time.Now().Add(15 * time.Minute)}, nil
+}
+
+func (f *fakeMediaCatalog) CompleteUpload(_ context.Context, _, id string) (types.MediaView, error) {
+	view := f.objects[id]
+	if view.Status == types.MediaPending {
+		view.Status = types.MediaProcessing
+		f.objects[id] = view
+	}
+	return view, nil
 }
 
 func TestInboundContentMapsMediaItems(t *testing.T) {

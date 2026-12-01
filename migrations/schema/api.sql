@@ -596,6 +596,18 @@ CREATE TABLE "messaging_message_attachments" (
  FOREIGN KEY ("tenant_id", "message_id") REFERENCES "messaging_messages" ("tenant_id", "id") ON DELETE CASCADE
 );
 CREATE INDEX "idx_messaging_message_attachments_media" ON "messaging_message_attachments" ("tenant_id", "media_id");
+-- Staff uploads: binds a media service upload to the member who created it and the turn it was created for, so only
+-- that member can complete it, read its status and send it on that turn. media_id names an object in hexta_media.
+CREATE TABLE "messaging_uploads" (
+ "tenant_id" character varying(36) NOT NULL,
+ "media_id" uuid NOT NULL,
+ "turn_id" uuid NOT NULL,
+ "actor_id" character varying(255) NOT NULL,
+ "kind" character varying(16) NOT NULL CHECK ("kind" IN ('image', 'video', 'file')),
+ "created_at" timestamptz NOT NULL,
+ PRIMARY KEY ("tenant_id", "media_id"),
+ FOREIGN KEY ("tenant_id", "turn_id") REFERENCES "messaging_turns" ("tenant_id", "id")
+);
 
 -- API-owned authority mirror: provisioned by trusted API operator tooling only.
 -- One Page belongs to at most one tenant while not disconnected; disconnected rows are retained for history/FKs.

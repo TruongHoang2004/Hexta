@@ -3,7 +3,10 @@ package service
 import (
 	"context"
 
+	apperrors "github.com/TruongHoang2004/Hexta/packages/shared/pkg/errors"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/core/types"
+	"github.com/TruongHoang2004/Hexta/services/api/internal/repository"
+	"github.com/google/uuid"
 )
 
 // mediaVariants are the variants the Desk shows: image full and thumb, video original and poster, file original.
@@ -53,4 +56,31 @@ func (s *MessagingQueryService) resolveMedia(ctx context.Context, tenant string,
 			attachment.Media = &view
 		}
 	}
+}
+
+// Attachment reads the status of the actor's own upload on a turn (the composer polls it until ready). Another
+// member's or another turn's upload is not found.
+func (s *MessagingQueryService) Attachment(ctx context.Context, tenant, actor, turnID, mediaID string) (types.MessageAttachment, *apperrors.Error) {
+	if _, err := uuid.Parse(mediaID); err != nil {
+		return types.MessageAttachment{}, apperrors.ErrBadRequest(ctx).SetDetail("valid attachment ID required")
+	}
+	var upload types.MessagingUpload
+	err := s.authorized(ctx, tenant, actor, func(r repository.MessagingQueryStore) *apperrors.Error {
+		uploads, err := r.Uploads(ctx, tenant, []string{mediaID})
+		if err != nil {
+			return err
+		}
+		found, ok := uploads[mediaID]
+		if !ok || found.ActorID != actor || found.TurnID != turnID {
+			return apperrors.ErrNotFound(ctx, "attachment", "not found")
+		}
+		upload = found
+		return nil
+	})
+	if err != nil {
+		return types.MessageAttachment{}, err
+	}
+	result := []types.MessagingMessage{{Attachments: []types.MessageAttachment{{MediaID: upload.MediaID, Kind: upload.Kind}}}}
+	s.resolveMedia(ctx, tenant, nil, result)
+	return result[0].Attachments[0], nil
 }

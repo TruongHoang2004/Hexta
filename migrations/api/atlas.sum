@@ -1,4 +1,4 @@
-h1:JxKi6kn9PCy+u2iSiIkuoQ8nNDf84i1i8fjugbTeSDk=
+h1:Dq5gLY/43YbesFqvpzw6QeiyEmNQ0vE+BSvXQEc6QXA=
 20260220100303_init.sql h1:3mrrsr6I3qwGgyLmb2B1MG8H9gBz3AqVqp0N6wILozY=
 20260912083721_fix_identities_provider_unique_index.sql h1:FxTqqoD+3fmcLRIzvGQvYV+9h439t7soY5YzOdHOGB4=
 20260912160000_create_tenants.sql h1:gdVoZsjwEkuNmhQRMI6NbiXqUbCzSfxT1XGNXw28HZo=
@@ -32,3 +32,4 @@ h1:JxKi6kn9PCy+u2iSiIkuoQ8nNDf84i1i8fjugbTeSDk=
 20261127100001_backfill_knowledge_sync.sql h1:vt3O9tK05PmMeaB4xoLFasw5oHkSDyPG9Ua/sOn4P+U=
 20261130100000_auto_send_ai_answers.sql h1:3pnpR4i2NAzLrm3UlGBZcVeITRqQ2m7N/a0/1HDmjNI=
 20261201101608_inbound_media_attachments.sql h1:xDhHy7xUnm9OY6zkNiALkuwrkCPsdlLv4MTPuDG3QAQ=
+20261201104925_staff_media_uploads.sql h1:9tsCPN/u5H6N0KSFh4ndpHgIIg4eJcrmLhnVb/UPRYg=
