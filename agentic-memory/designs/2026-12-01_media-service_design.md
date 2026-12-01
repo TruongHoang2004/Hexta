@@ -1,8 +1,9 @@
 # Media service: customer images, videos and files on Cloudflare R2
 
 Status: DESIGN (owner decisions 2026-12-01 marked DECIDED; the rest is PROPOSAL until implemented and reviewed).
-Phase 1 IMPLEMENTED and merged (PR #110, 2026-12-01; see "Phase 1 implementation notes"). Phase 2 IMPLEMENTED locally on
-`feat/media-inbound` (2026-12-01, not merged; see "Phase 2 implementation notes"). Phase 3 is not started.
+Phase 1 IMPLEMENTED and merged (PR #110, 2026-12-01; see "Phase 1 implementation notes"). Phase 2 IMPLEMENTED and merged (PR #111;
+see "Phase 2 implementation notes"). Phase 3 IMPLEMENTED locally on `feat/media-outbound` (2026-12-01, not merged; see
+"Phase 3 implementation notes").
 
 ## 1. Summary
 
@@ -325,3 +326,25 @@ Refinements (PROPOSAL until the owner reviews them):
 - A realtime push of a new media message carries its attachments as `pending` without URLs; the Desk re-reads.
 - The conversation view keeps the current avatar when a snapshot has none (avatars are only replaced in phase 2).
 - The replaced avatar is deleted by the ingress after commit (best effort); a failure leaves one unreferenced object.
+
+## 10. Phase 3 implementation notes (2026-12-01)
+
+IMPLEMENTED (local, not merged; session `epics/EPIC-008-integrations-deployment/sessions/2026-12-01_media-outbound.md`):
+staff uploads (`POST …/turns/{id}/attachments`, `…/{mediaID}/complete`, `GET …/{mediaID}`), sends with
+`attachments`, connector media sends to Facebook and Telegram, and the Desk composer.
+
+Refinements (PROPOSAL until the owner reviews them):
+- **One provider call per intent is kept.** A send with attachments becomes one media message (and one intent) per
+  attachment, in order, then the text message. The first message carries `client_message_id` and is the response;
+  the others use keys derived from it (`uuid.NewSHA1(client_message_id, "part:<i>")`). The turn version moves once.
+  `SendRequested` gains `attachment {media_id, kind}` (then `text` is empty).
+- **Upload ownership.** The API table `messaging_uploads` binds each upload to its uploader and turn; only that member
+  can complete it, read it and send it on that turn. Kind follows the declared content type (jpeg/png/webp/gif image,
+  `video/*` video, else file); the media service still types the bytes.
+- **Readiness and channel limits are checked before the send transaction** (`GetMedia`): a processing, failed or
+  deleted attachment is 409; on Telegram, videos and files over 20 MB (Bot API send-by-URL limit) are 409.
+- **The connector resolves a 1-hour presigned URL at send time** (image `full`, video and file `original`); a media
+  that is not ready fails the intent as `media_unavailable` without a provider call; provider URL rejections are
+  `media_rejected`.
+- Upload and send routes run in the messaging command process, so it gets the media env too.
+- Browser uploads need the R2 bucket CORS rule for `PUT` from the app origin (README.deploy.md, "Media service").
