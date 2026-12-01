@@ -41,6 +41,8 @@ type ConversationChanged struct {
 	ClosedAt   *time.Time `json:"closed_at,omitempty"`
 	CloseCause string     `json:"close_cause,omitempty"`
 	Outcome    string     `json:"outcome,omitempty"`
+	// AvatarMediaID is the customer's avatar object in the media service (additive; absent when none).
+	AvatarMediaID string `json:"avatar_media_id,omitempty"`
 }
 
 // Key orders changes per thread.

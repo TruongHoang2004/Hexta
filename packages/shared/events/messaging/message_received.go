@@ -27,8 +27,18 @@ const (
 	MaxSenderNameRunes = 100
 )
 
-// MediaKinds are the attachment kinds a message may report. Media binaries and URLs are never fetched or stored.
+// MediaKinds are the attachment kinds a message may report as placeholders (UnsupportedMedia).
 var MediaKinds = map[string]bool{"image": true, "video": true, "audio": true, "file": true, "sticker": true}
+
+// StoredMediaKinds are the kinds of a MediaItem: objects the media service stores (audio is stored as a file).
+var StoredMediaKinds = map[string]bool{"image": true, "video": true, "file": true}
+
+// MediaItem references one attachment registered with the media service. The media service owns the bytes and
+// their processing status; the event carries only the id and kind.
+type MediaItem struct {
+	MediaID string `json:"media_id"`
+	Kind    string `json:"kind"`
+}
 
 // MessageReceived is one provider message observed on one connection. Messages are text; a media-only message
 // carries no text and lists its media kinds so the inbox can show a placeholder.
@@ -47,15 +57,21 @@ type MessageReceived struct {
 	Direction         string `json:"direction"`
 	Text              string `json:"text,omitempty"`
 	ReplyTo           string `json:"reply_to,omitempty"`
-	// UnsupportedMedia lists media kinds of a message without text; empty for a text message.
-	UnsupportedMedia []string  `json:"unsupported_media_kinds,omitempty"`
-	SourceAt         time.Time `json:"source_timestamp"`
-	Acquisition      string    `json:"acquisition"`
-	Purpose          string    `json:"purpose"`
+	// UnsupportedMedia lists media kinds of a message without text; empty for a text message. It stays set when
+	// Media is present, so a consumer that does not read Media still renders the placeholder.
+	UnsupportedMedia []string `json:"unsupported_media_kinds,omitempty"`
+	// Media lists the attachments registered with the media service, in attachment order (additive and optional).
+	// Attachments that could not be registered are absent; UnsupportedMedia still lists every kind.
+	Media       []MediaItem `json:"media,omitempty"`
+	SourceAt    time.Time   `json:"source_timestamp"`
+	Acquisition string      `json:"acquisition"`
+	Purpose     string      `json:"purpose"`
 	// SenderName is the customer's provider display name (additive and optional, so older events stay valid).
 	// Producers pass it through SanitizeSenderName; it is absent when the provider gave none or a lookup failed.
 	// It is customer data: never log it.
 	SenderName string `json:"sender_name,omitempty"`
+	// SenderAvatarMediaID is the customer's avatar registered with the media service (additive and optional).
+	SenderAvatarMediaID string `json:"sender_avatar_media_id,omitempty"`
 }
 
 // SanitizeSenderName trims a provider display name, drops control, format and invalid UTF-8 characters, collapses
@@ -106,6 +122,21 @@ func validSenderName(name string) bool {
 	return true
 }
 
+// validMediaItems accepts at most one item per reported placeholder kind, each with a distinct UUID and a stored kind.
+func validMediaItems(items []MediaItem, placeholders int) bool {
+	if len(items) > placeholders {
+		return false
+	}
+	seen := make(map[string]bool, len(items))
+	for _, item := range items {
+		if !StoredMediaKinds[item.Kind] || !events.ValidUUID(item.MediaID) || seen[item.MediaID] {
+			return false
+		}
+		seen[item.MediaID] = true
+	}
+	return true
+}
+
 // Key orders messages per conversation of one connection.
 func (e MessageReceived) Key() string {
 	return events.Hash(e.TenantID, e.ConnectionID, e.ConversationKey)
@@ -137,6 +168,12 @@ func (e MessageReceived) Validate() error {
 	}
 	if !validSenderName(e.SenderName) {
 		return errors.New("invalid sender name")
+	}
+	if e.SenderAvatarMediaID != "" && !events.ValidUUID(e.SenderAvatarMediaID) {
+		return errors.New("invalid sender avatar")
+	}
+	if !validMediaItems(e.Media, len(e.UnsupportedMedia)) {
+		return errors.New("invalid message media")
 	}
 	if len(e.UnsupportedMedia) > 0 {
 		if e.Text != "" || len(e.UnsupportedMedia) > MaxUnsupportedMedia {
