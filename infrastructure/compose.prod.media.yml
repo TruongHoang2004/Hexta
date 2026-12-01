@@ -13,6 +13,22 @@
 # 100 MB plus two images of up to 10 MB), one image decode at a time (budget 160 MB, 16 MP), one ffmpeg run with
 # -max_pixels, and the Go runtime kept near GOMEMLIMIT.
 services:
+  # Media clients (phase 2): the connector registers inbound attachments and avatars, the API resolves attachment
+  # status and presigned URLs for the Desk, and ingress deletes replaced avatars. Without this overlay they run
+  # without media and the Desk shows placeholders.
+  connector:
+    environment:
+      MEDIA_GRPC_ADDR: media:50052
+      MEDIA_INTERNAL_TOKEN: ${MEDIA_INTERNAL_TOKEN:?Set MEDIA_INTERNAL_TOKEN}
+  api:
+    environment:
+      MEDIA_GRPC_ADDR: media:50052
+      MEDIA_INTERNAL_TOKEN: ${MEDIA_INTERNAL_TOKEN:?Set MEDIA_INTERNAL_TOKEN}
+  ingress:
+    environment:
+      MEDIA_GRPC_ADDR: media:50052
+      MEDIA_INTERNAL_TOKEN: ${MEDIA_INTERNAL_TOKEN:?Set MEDIA_INTERNAL_TOKEN}
+
   # Bundled Postgres: init-db.sh creates hexta_media on a new volume when this is set. Adding it recreates the
   # postgres container once when the overlay is first enabled (postgres-collation-guard still runs first).
   postgres:
