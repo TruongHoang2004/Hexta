@@ -8,10 +8,11 @@ def preview_request(request: pb.StartRunRequest) -> PreviewRequest:
     return PreviewRequest(
         message=request.message,
         scripts=[{"id": s.id, "trigger": s.trigger, "text": s.text, "active": s.active} for s in request.scripts],
-        history=[{"role": h.role, "text": h.text} for h in request.history],
+        history=[{"role": h.role, "text": h.text, "id": h.id} for h in request.history],
         facts=[{"id": f.id, "text": f.text} for f in request.facts],
         constraints=list(request.constraints), allow_generation=request.allow_generation,
         allow_knowledge_answer=request.allow_knowledge_answer, tenant_id=request.tenant_id or None,
+        session_id=request.turn_id or None,
         context_revision=request.context_revision, control_generation=request.control_generation,
     )
 

@@ -48,7 +48,8 @@ class JevConfig(BaseModel):
     script_min_probability: float = Field(default=0.6, ge=0, le=1)
     noul_yes: float = Field(default=0.7, ge=0, le=1)
     noul_no: float = Field(default=0.3, ge=0, le=1)
-    history_messages: int = Field(default=2, ge=0, le=6)
+    # Jev's validated maximum; the whole session reaches the answer model through the summary (context.py).
+    history_messages: int = Field(default=6, ge=0, le=6)
     script_excerpt_chars: int = Field(default=300, ge=0, le=1000)
 
     @model_validator(mode="after")

@@ -21,9 +21,11 @@ def route(router, message="áo polo còn size L không", scripts=SCRIPTS, histor
 def test_questions_carry_only_redacted_text_and_local_script_labels():
     router, client = fake_router(jev_response("script", script="s1"))
     decision = route(router, "ship về 12 đường Lê Lợi, Quận 1 bao nhiêu? sdt 0912 345 678",
-                     history=[{"role": "user", "text": "mail mình a.b@gmail.com"},
+                     # Jev takes the newest 6 history items (its maximum); older ones reach only the answer model.
+                     history=[{"role": "user", "text": "older message that is not sent"},
+                              *[{"role": "user", "text": f"tin {i}"} for i in range(5)],
                               {"role": "assistant", "text": "Dạ shop chào bạn"},
-                              {"role": "user", "text": "older message that is not sent"}][::-1])
+                              {"role": "user", "text": "mail mình a.b@gmail.com"}])
     sent = json.dumps(client.calls[0], ensure_ascii=False)
     assert decision.route == "script" and decision.script_id == "ver-ship" and decision.router == "jev"
     assert client.calls[0]["model"] == "jev-1.14.0"
@@ -33,7 +35,7 @@ def test_questions_carry_only_redacted_text_and_local_script_labels():
     questions = client.calls[0]["questions"]
     assert set(questions) == {"intent", "wants_human", "script", "script_fits"}
     assert set(questions["script"]["criteria"]) == {"s1", "s2"}
-    assert len(client.calls[0]["state"]["recent_messages"]) == 2
+    assert len(client.calls[0]["state"]["recent_messages"]) == 6
 
 
 def test_no_scripts_means_no_script_option():

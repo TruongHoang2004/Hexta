@@ -74,7 +74,7 @@ def test_grounded_answer_is_generated_cited_and_requires_review():
     assert result.usage.input_tokens == 100 and provider.classified == 0
     # Claude sees knowledge first, then conversation and message, without customer phone/email.
     context = provider.contexts[0]
-    assert list(context) == ["knowledge", "conversation", "customer_message", "constraints"]
+    assert list(context) == ["conversation_summary", "conversation", "knowledge", "customer_message", "constraints"]
     sent = json.dumps(context, ensure_ascii=False)
     assert "0987" not in sent and "a.b@gmail.com" not in sent and "299.000đ" in sent
     assert knowledge.queries[0][0] == "tenant1" and "0987" not in knowledge.queries[0][1]
