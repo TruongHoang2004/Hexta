@@ -31,3 +31,13 @@ env "connector" {
   revisions_schema = "atlas_connector_revisions"
  }
 }
+
+env "media" {
+ url = getenv("MEDIA_DATABASE_URL")
+ dev = getenv("MEDIA_DEV_URL") != "" ? getenv("MEDIA_DEV_URL") : "docker://postgres/17.7-alpine3.23/dev"
+ src = "file://migrations/schema/media.sql"
+ migration {
+  dir = "file://migrations/media"
+  revisions_schema = "atlas_media_revisions"
+ }
+}
