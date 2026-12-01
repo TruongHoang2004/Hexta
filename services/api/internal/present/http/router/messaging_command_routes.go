@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"strings"
 
 	"github.com/TruongHoang2004/Hexta/services/api/config"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/present/http/controller"
@@ -83,7 +84,31 @@ func NewMessagingCommandGateway(cfg *config.Config) *MessagingCommandGateway {
 	if cfg.Messaging.CommandURL == "" || err != nil || target.Host == "" {
 		return &MessagingCommandGateway{}
 	}
-	return &MessagingCommandGateway{proxy: httputil.NewSingleHostReverseProxy(target)}
+	proxy := httputil.NewSingleHostReverseProxy(target)
+	proxy.ModifyResponse = dropUpstreamCORS
+	return &MessagingCommandGateway{proxy: proxy}
+}
+
+// dropUpstreamCORS removes the command process's CORS headers from a forwarded response. This API's own CORS
+// middleware has already set them on the response; keeping both sends Access-Control-Allow-Origin twice, which
+// browsers reject, so every conversation write from a cross-origin Desk failed (uploads, claims, sends).
+func dropUpstreamCORS(response *http.Response) error {
+	for name := range response.Header {
+		if strings.HasPrefix(name, "Access-Control-") {
+			response.Header.Del(name)
+		}
+	}
+	vary := response.Header.Values("Vary")
+	response.Header.Del("Vary")
+	for _, value := range vary {
+		for _, field := range strings.Split(value, ",") {
+			field = strings.TrimSpace(field)
+			if field != "" && !strings.EqualFold(field, "Origin") && !strings.HasPrefix(strings.ToLower(field), "access-control-") {
+				response.Header.Add("Vary", field)
+			}
+		}
+	}
+	return nil
 }
 
 func (g *MessagingCommandGateway) Handle(string) gin.HandlerFunc {
