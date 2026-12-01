@@ -1,6 +1,8 @@
 # Media service: customer images, videos and files on Cloudflare R2
 
 Status: DESIGN (owner decisions 2026-12-01 marked DECIDED; the rest is PROPOSAL until implemented and reviewed).
+Phase 1 IMPLEMENTED on branch `worktree-agent-a797acfc768e82de6` (2026-12-01, not merged; see "Phase 1 implementation
+notes" at the end). Phases 2 and 3 are not started.
 
 ## 1. Summary
 
@@ -269,3 +271,35 @@ message DeleteTenantResponse { int32 deleted = 1; }
 - Image originals are not kept; only the EXIF-free re-encode is.
 - Avatars are refreshed at most once a day per contact.
 - Presigned GET TTL: 10 minutes for the Desk, 1 hour for outbound sends.
+
+## 8. Phase 1 implementation notes (2026-12-01)
+
+IMPLEMENTED (not yet merged or deployed; VERIFIED only by the local checks listed in the delivery report):
+- `proto/hexta/media/v1/service.proto` exactly as in section 4.1; Go bindings in `packages/shared/gen/go/media/v1`
+  (package `mediav1`) so media, api and connector import one package.
+- `services/media`: all six RPCs (including `CreateUpload`/`CompleteUpload`), bearer token, `GET /healthz`, the worker
+  (leases with fence, backoff, 6 attempts; SSRF-hardened download; magic-byte typing; image variants; video poster;
+  files as-is; sealed remote URLs), daily retention and garbage collection, and a purge loop for R2 keys.
+- `migrations/schema/media.sql`, `migrations/media`, Atlas env `media`, `migrate.sh`, Makefile.
+- Compose (`media`, `migrate-media`, shared-infra overlay), provisioning, CI image and tests, deploy runbook.
+
+Deviations and refinements (PROPOSAL until the owner reviews them):
+- Schema: the per-kind size limit is two CHECK constraints and the queue index predicate is
+  `status = 'pending' OR status = 'processing'`; a `CASE`/`IN` form made `atlas migrate diff` report drift every
+  time. Semantics are unchanged.
+- An upload's staging key (`.../original.upload`) is recorded as its `original` variant row until processing replaces
+  the rows, so the purge also removes uploads that were never completed. Not-yet-completed uploads wait with
+  `available_at = 'infinity'`.
+- `GetMedia` omits unknown ids and other tenants' ids instead of failing the batch; single-object calls
+  (`CompleteUpload`) return `NotFound`.
+- `X-Content-Type-Options: nosniff` cannot be set through an S3/R2 presigned GET (only `response-content-*`
+  overrides exist). Files are served with `Content-Disposition: attachment` and the sniffed type instead.
+- GIF images are accepted (first frame, standard library). Avatars get `full`, `thumb` and `small`. Posters are
+  re-encoded to at most 1280 px.
+- Lanes: images and avatars two at a time; videos and files one at a time (files share the large lane to bound the
+  `/tmp` tmpfs, 160 MB).
+- Deletion marks rows `deleted` (the fence is bumped so in-flight work loses its lease); a purge loop removes R2 keys
+  every 30 seconds. Avatars never expire; deleting replaced avatars is phase 2 work in the API.
+- `remote_sources` has no key-version column; the sealer uses version 1 and a key rotation fails pending jobs only.
+- The runtime image (`debian:bookworm-slim` + `ffmpeg`) measured about 730 MB locally, far above the 90 MB estimate;
+  an Alpine-based image with ffmpeg is the obvious alternative if size matters.
