@@ -30,6 +30,7 @@ export function MessageHistory({
   focus,
   onFocused,
   onLoadOlder,
+  onMediaError,
 }: {
   detail: MessagingDetail;
   /** Known sessions by turn ID; dividers fall back to generic text for sessions not loaded yet. */
@@ -41,6 +42,8 @@ export function MessageHistory({
   /** Called once the history has scrolled to `focus`. */
   onFocused: () => void;
   onLoadOlder: () => void;
+  /** An image or video failed to load; the thread re-reads to get fresh media URLs. */
+  onMediaError: (mediaID: string) => void;
 }) {
   const t = useT();
   const locale = useLocale();
@@ -123,6 +126,7 @@ export function MessageHistory({
                 message={message}
                 customerName={detail.conversation.thread.display_name}
                 platform={platform}
+                onMediaError={onMediaError}
               />
             </Fragment>
           );

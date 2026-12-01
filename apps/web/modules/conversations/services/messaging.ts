@@ -40,6 +40,8 @@ export interface Conversation {
     external_key: string;
     // Bound channel connection of a real conversation; absent for simulator threads.
     connection_id?: string;
+    /** Presigned customer avatar (about 10 minutes); absent when the contact has none. */
+    avatar_url?: string;
     created_at: string;
     updated_at: string;
   };
@@ -56,10 +58,35 @@ export interface MessagingMessage {
   // channel: a real provider reply whose progress is in delivery_status.
   status: "simulated" | "received" | "channel";
   created_at: string;
-  content_type: "text" | "unsupported_media";
+  content_type: "text" | "unsupported_media" | "media";
+  /** Every attachment kind the customer sent (media and unsupported_media messages). */
   placeholder_meta: { media_kinds: string[] } | null;
+  /** Stored attachments in send order; may be fewer than media_kinds. Older API builds omit the field. */
+  attachments?: MessageAttachment[];
   delivery_status: "received" | "sending" | "sent" | "failed" | "unknown";
   delivery_error_reason: string;
+}
+export type AttachmentStatus = "pending" | "processing" | "ready" | "failed" | "deleted" | "unavailable";
+/**
+ * A stored customer attachment. URLs are short-lived presigned links, present only when ready:
+ * image thumb_url (320px) and url (full); video url and optional poster_url; file url (served as a download).
+ * unavailable: the media service could not be reached or does not know the object.
+ */
+export interface MessageAttachment {
+  media_id: string;
+  kind: "image" | "video" | "file";
+  status: AttachmentStatus;
+  content_type?: string;
+  size_bytes?: number;
+  width?: number;
+  height?: number;
+  duration_ms?: number;
+  filename?: string;
+  url?: string;
+  thumb_url?: string;
+  poster_url?: string;
+  /** RFC3339 time the URLs stop working. */
+  urls_expire_at?: string;
 }
 /** A knowledge record an AI-written answer relies on; label is empty when the source was removed. */
 export interface ProposalCitation {

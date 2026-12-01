@@ -1,9 +1,15 @@
 import type { ChipTone } from "@/components/primitives";
 import type { Translate } from "@/lib/i18n/translate";
 import type { ChannelConnection, ChannelPlatform } from "@/modules/settings";
-import type { MessagingDetail, MessagingSession, MessagingTurn } from "./services/messaging";
+import type {
+  MessageAttachment,
+  MessagingDetail,
+  MessagingMessage,
+  MessagingSession,
+  MessagingTurn,
+} from "./services/messaging";
 import { checkoutKey, type ConsultDraft } from "./services/consultant";
-import { needsHumanReasons, sessionOutcomes } from "./types";
+import { mediaKinds, needsHumanReasons, sessionOutcomes, type MediaKind } from "./types";
 
 export function isOneOf<T extends string>(values: readonly T[], value: string): value is T {
   return (values as readonly string[]).includes(value);
@@ -200,3 +206,67 @@ export function sessionCause(t: Translate, turn: MessagingTurn): string {
 
 /** First character of a name (whole code point, so emoji and accented names stay intact) for an avatar. */
 export const initialOf = (name: string) => (Array.from(name.trim())[0] ?? "?").toUpperCase();
+
+/** Attachments of a message; older API builds omit the field. */
+export const attachmentsOf = (message: MessagingMessage): MessageAttachment[] => message.attachments ?? [];
+
+/** The worker has not finished this attachment yet, so a later read may return it ready. */
+export const isMediaPending = (attachment: MessageAttachment) =>
+  attachment.status === "pending" || attachment.status === "processing";
+
+/** Media ids still processing in a conversation, sorted and joined: a newly arrived one changes the key. */
+export function pendingMediaKey(detail: MessagingDetail | null): string {
+  const ids = (detail?.messages ?? []).flatMap((message) =>
+    attachmentsOf(message)
+      .filter(isMediaPending)
+      .map((attachment) => attachment.media_id),
+  );
+  return ids.sort().join(",");
+}
+
+/** Distinct URL expiry times (ms) of ready attachments, ascending and joined. */
+export function mediaExpiryKey(detail: MessagingDetail | null): string {
+  const times = new Set<number>();
+  for (const message of detail?.messages ?? []) {
+    for (const attachment of attachmentsOf(message)) {
+      if (attachment.status !== "ready" || !attachment.urls_expire_at) continue;
+      const at = Date.parse(attachment.urls_expire_at);
+      if (Number.isFinite(at)) times.add(at);
+    }
+  }
+  return [...times].sort((a, b) => a - b).join(",");
+}
+
+/** Kinds the customer sent that have no stored attachment (e.g. stickers, voice): each stored attachment covers one. */
+export function unstoredMediaKinds(message: MessagingMessage): string[] {
+  const remaining = [...(message.placeholder_meta?.media_kinds ?? [])];
+  const attachments = attachmentsOf(message);
+  if (attachments.length >= remaining.length) return [];
+  for (const attachment of attachments) {
+    const index = remaining.indexOf(attachment.kind);
+    remaining.splice(index >= 0 ? index : remaining.length - 1, 1);
+  }
+  return remaining;
+}
+
+/** Human-readable size such as "1,5 MB", in the viewer's locale. */
+export function formatBytes(bytes: number, locale?: string): string {
+  const units = ["byte", "kilobyte", "megabyte", "gigabyte"] as const;
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+  return new Intl.NumberFormat(locale, {
+    style: "unit",
+    unit: units[unit],
+    unitDisplay: "short",
+    maximumFractionDigits: unit === 0 ? 0 : 1,
+  }).format(value);
+}
+
+/** Localized name of one attachment kind ("hình ảnh"), or the generic attachment name for unknown kinds. */
+export function mediaKindName(t: Translate, kind: string): string {
+  return isOneOf<MediaKind>(mediaKinds, kind) ? t(`desk.media.${kind}`) : t("desk.media.attachment");
+}

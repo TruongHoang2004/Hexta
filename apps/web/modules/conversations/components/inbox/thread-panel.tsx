@@ -11,6 +11,7 @@ import { useReplyMode } from "../../hooks/use-reply-mode";
 import { useReplySender } from "../../hooks/use-reply-sender";
 import { useSessionJump } from "../../hooks/use-session-jump";
 import { useSessions } from "../../hooks/use-sessions";
+import { useMediaRefresh } from "../../hooks/use-media-refresh";
 import { useThread } from "../../hooks/use-thread";
 import type { HandoffReason, ThreadCommand } from "../../types";
 import { threadAccess, threadPlatform } from "../../utils";
@@ -49,6 +50,7 @@ export function ThreadPanel({
   const thread = useThread({ tenantID, threadID, subscribe, onChanged });
   const { detail } = thread;
   const platform = threadPlatform(detail);
+  const media = useMediaRefresh({ detail, poll: thread.poll });
   const sender = useReplySender({
     tenantID,
     realChannel: !!platform,
@@ -132,6 +134,7 @@ export function ThreadPanel({
                 focus={jump.focus}
                 onFocused={jump.clearFocus}
                 onLoadOlder={() => void thread.loadOlder()}
+                onMediaError={media.onMediaError}
               />
             )
           )}
