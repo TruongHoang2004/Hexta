@@ -44,6 +44,7 @@ Status records the last verified local/PR snapshot, not live GitHub state. Reche
 
 ## Sessions
 
+- [2026-12-02_ai-session-context-cache](sessions/2026-12-02_ai-session-context-cache.md) — in-review; whole-session context (recent window + cached rolling summary), L1 summary / L2 embedding / L3 prompt caches, history-aware retrieval, concurrent workers, adaptive Go polling; offline benchmark recorded; live providers NOT_RUN.
 - [2026-11-26_ai-knowledge-integration](sessions/2026-11-26_ai-knowledge-integration.md) — in-review; Go adapter (citations, review gate, AI handoff reasons), knowledge sync outbox + knowledge documents, router toggle race fix, pgvector images everywhere, offline keyword router and Vietnamese clarify; Go race + DB, 233 AI tests with pgvector; live providers and prod rollout open.
 - [2026-11-26_ai-jev-rag](sessions/2026-11-26_ai-jev-rag.md) — in-review; Jev router, typed redaction, pgvector knowledge RPCs and Claude grounded answers (Python side); 212 tests with disposable pgvector DB; Go adapter, infra image and live evaluation open.
 - [2026-11-30_auto-ai-answers](sessions/2026-11-30_auto-ai-answers.md) — merged (PR #103, `500cf3e`); owner opt-in for automatic grounded AI answers (readiness bar, fail-closed Go/Python gates), offline answer-quality eval; live eval NOT_RUN.
