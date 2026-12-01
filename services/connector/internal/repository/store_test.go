@@ -271,3 +271,26 @@ func TestAcceptRejectsBatchBeyondPendingCapacity(t *testing.T) {
 		t.Fatal("batch at capacity", err)
 	}
 }
+
+func TestAcceptStoresOnlySealedMediaReferences(t *testing.T) {
+	s, c := fixtureStore(t)
+	ctx := context.Background()
+	now := time.Now().UTC()
+	e := messaging.MessageReceived{Platform: "facebook", AccountID: c.AccountID, ConversationKey: "customer", MessageID: uuid.NewString(), Sender: "customer", Recipient: c.AccountID, Direction: "inbound", UnsupportedMedia: []string{"image"}, SourceAt: now, Meta: events.Meta{OccurredAt: now}, Acquisition: "webhook", Purpose: "live"}
+	e.SourceIdentity = "message:" + e.MessageID
+	const url = "https://scontent.fbcdn.net/private.jpg"
+	// Accept must ignore plaintext references even if a caller forgot to seal them.
+	items := []plugin.Item{{AccountID: c.AccountID, Event: e, Media: []plugin.RemoteMedia{{Index: 0, Kind: "image", URL: url}}, SealedMedia: &plugin.SealedMedia{Ciphertext: []byte("sealed-bytes"), KeyVersion: 1}}}
+	receipt := uuid.NewString()
+	if err := s.Accept(ctx, c.AppID, c.Platform, receipt, items, now); err != nil {
+		t.Fatal(err)
+	}
+	var payload []byte
+	if err := s.Pool.QueryRow(ctx, "SELECT payload FROM connector.events WHERE receipt_id=$1", receipt).Scan(&payload); err != nil {
+		t.Fatal(err)
+	}
+	var stored service.OutboxPayload
+	if strings.Contains(string(payload), "fbcdn") || json.Unmarshal(payload, &stored) != nil || stored.ConnectorMedia == nil || string(stored.ConnectorMedia.Ciphertext) != "sealed-bytes" || stored.TenantID != c.TenantID {
+		t.Fatal("stored payload", string(payload))
+	}
+}

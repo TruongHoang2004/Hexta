@@ -84,8 +84,9 @@ func (FacebookPlugin) Parse(body []byte, received time.Time) ([]plugin.Item, err
 					e.Direction = messaging.DirectionOutbound
 					e.ConversationKey = m.Recipient.ID
 				}
-				// Media is surfaced as a placeholder carrying kinds only; URLs/binaries are never stored.
-				for _, a := range m.Message.Attachments {
+				// Every attachment is a placeholder kind; its CDN URL is kept as a remote reference that the inbound
+				// service seals before storage and the relay registers with the media service.
+				for i, a := range m.Message.Attachments {
 					kind := a.Type
 					if kind == "image" && (len(a.Payload.StickerID) > 0 || len(m.Message.StickerID) > 0) {
 						kind = "sticker"
@@ -94,6 +95,9 @@ func (FacebookPlugin) Parse(body []byte, received time.Time) ([]plugin.Item, err
 						item.Reason = "unsupported_attachment"
 					}
 					e.UnsupportedMedia = append(e.UnsupportedMedia, kind)
+					if stored := storedKinds[kind]; stored != "" && validRemoteURL(a.Payload.URL) {
+						item.Media = append(item.Media, plugin.RemoteMedia{Index: i, Kind: stored, URL: a.Payload.URL})
+					}
 				}
 				if len(e.UnsupportedMedia) > 0 {
 					e.Text = ""
@@ -110,6 +114,18 @@ func (FacebookPlugin) Parse(body []byte, received time.Time) ([]plugin.Item, err
 		}
 	}
 	return result, nil
+}
+
+// storedKinds maps placeholder kinds to the media service kind: audio is stored as a file, a sticker as an image.
+var storedKinds = map[string]string{"image": "image", "video": "video", "file": "file", "audio": "file", "sticker": "image"}
+
+// validRemoteURL accepts a bounded absolute https URL; the media service enforces its host allowlist.
+func validRemoteURL(raw string) bool {
+	if raw == "" || len(raw) > 4096 {
+		return false
+	}
+	u, err := url.Parse(raw)
+	return err == nil && u.Scheme == "https" && u.Host != ""
 }
 
 var _ plugin.Plugin = FacebookPlugin{}

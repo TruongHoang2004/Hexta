@@ -116,3 +116,68 @@ func TestTimeoutIsUnknownAndHidesToken(t *testing.T) {
 		t.Fatal("timeout must be unknown and sanitized", err)
 	}
 }
+
+func TestBotAPIFilesAndProfilePhotos(t *testing.T) {
+	var method string
+	var body map[string]any
+	status, reply := 200, ""
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.URL.Path, "/bot"+fixtureToken+"/") {
+			w.WriteHeader(404)
+			return
+		}
+		method = strings.TrimPrefix(r.URL.Path, "/bot"+fixtureToken+"/")
+		data, _ := io.ReadAll(r.Body)
+		body = map[string]any{}
+		_ = json.Unmarshal(data, &body)
+		w.WriteHeader(status)
+		io.WriteString(w, reply)
+	}))
+	defer server.Close()
+	api := NewBotAPI(server.URL)
+	ctx := context.Background()
+
+	reply = `{"ok":true,"result":{"file_id":"f1","file_unique_id":"u","file_size":1234,"file_path":"photos/file_7.jpg"}}`
+	file, err := api.GetFile(ctx, fixtureToken, "f1")
+	if err != nil || file.Path != "photos/file_7.jpg" || file.Size != 1234 || method != "getFile" || body["file_id"] != "f1" {
+		t.Fatal("getFile", err, file, method, body)
+	}
+	if got := api.FileURL(fixtureToken, file.Path); got != server.URL+"/file/bot"+fixtureToken+"/photos/file_7.jpg" {
+		t.Fatal("file url", got)
+	}
+	for _, bad := range []string{`"../secret"`, `"/etc/passwd"`, `""`, `"a b"`, `"x?y=1"`} {
+		reply = `{"ok":true,"result":{"file_id":"f1","file_path":` + bad + `}}`
+		if _, err := api.GetFile(ctx, fixtureToken, "f1"); err == nil {
+			t.Fatal("unsafe file path accepted", bad)
+		}
+	}
+	status, reply = 400, `{"ok":false,"description":"Bad Request: file is too big"}`
+	_, err = api.GetFile(ctx, fixtureToken, "f1")
+	var pe *plugin.ProviderError
+	if !errors.As(err, &pe) || pe.Code != "400" || strings.Contains(err.Error(), fixtureToken) || strings.Contains(err.Error(), "f1") {
+		t.Fatal("getFile error must be sanitized", err)
+	}
+	if _, err := api.GetFile(ctx, "bad-token", "f1"); !errors.Is(err, ErrInvalidToken) {
+		t.Fatal("malformed token", err)
+	}
+
+	status, reply = 200, `{"ok":true,"result":{"total_count":2,"photos":[[{"file_id":"a","width":160,"height":160,"file_size":10},{"file_id":"b","width":640,"height":640}]]}}`
+	sizes, err := api.GetUserProfilePhotos(ctx, fixtureToken, "42")
+	if err != nil || method != "getUserProfilePhotos" || body["user_id"] != float64(42) || body["limit"] != float64(1) {
+		t.Fatal("getUserProfilePhotos request", err, method, body)
+	}
+	if len(sizes) != 2 || sizes[0] != (plugin.PhotoSize{FileID: "a", Width: 160, Height: 160, FileSize: 10}) || sizes[1].FileID != "b" {
+		t.Fatal("photo sizes", sizes)
+	}
+	reply = `{"ok":true,"result":{"total_count":0,"photos":[]}}`
+	if sizes, err = api.GetUserProfilePhotos(ctx, fixtureToken, "42"); err != nil || sizes != nil {
+		t.Fatal("no photo", sizes, err)
+	}
+	if _, err = api.GetUserProfilePhotos(ctx, fixtureToken, "not-a-user"); err == nil {
+		t.Fatal("invalid user id accepted")
+	}
+	status, reply = 503, `{"ok":false,"description":"Service Unavailable"}`
+	if _, err = api.GetUserProfilePhotos(ctx, fixtureToken, "42"); !errors.As(err, &pe) || !pe.Unknown || pe.Code != "503" {
+		t.Fatal("server error", err)
+	}
+}

@@ -1,11 +1,14 @@
 package telegram
 
 import (
+	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/messaging"
+	"github.com/TruongHoang2004/Hexta/services/connector/internal/plugin"
 )
 
 func TestParsePrivateTextAndMedia(t *testing.T) {
@@ -93,5 +96,52 @@ func TestVerifySecretHeader(t *testing.T) {
 	}
 	if p.Verify(nil, "", nil) == nil {
 		t.Fatal("accepted missing stored secret")
+	}
+}
+
+func TestParseCapturesRemoteMedia(t *testing.T) {
+	big := strconv.Itoa(plugin.MaxTelegramFileBytes + 1)
+	cases := []struct {
+		name, fields string
+		kinds        []string
+		media        []plugin.RemoteMedia
+	}{
+		{"largest photo size", `"photo":[{"file_id":"s","width":90,"height":90,"file_size":1000},{"file_id":"l","width":1280,"height":960,"file_size":90000},{"file_id":"m","width":320,"height":240,"file_size":9000}],"caption":"look"`,
+			[]string{"image"}, []plugin.RemoteMedia{{Index: 0, Kind: "image", FileID: "l", FileSize: 90000}}},
+		{"video", `"video":{"file_id":"v","file_size":5000,"file_name":"clip.mp4"}`,
+			[]string{"video"}, []plugin.RemoteMedia{{Index: 0, Kind: "video", FileID: "v", FileSize: 5000, Filename: "clip.mp4"}}},
+		{"video note", `"video_note":{"file_id":"n"}`, []string{"video"}, []plugin.RemoteMedia{{Index: 0, Kind: "video", FileID: "n"}}},
+		{"voice is a file", `"voice":{"file_id":"o","file_size":10}`, []string{"audio"}, []plugin.RemoteMedia{{Index: 0, Kind: "file", FileID: "o", FileSize: 10}}},
+		{"audio is a file", `"audio":{"file_id":"a","file_name":"song.mp3"}`, []string{"audio"}, []plugin.RemoteMedia{{Index: 0, Kind: "file", FileID: "a", Filename: "song.mp3"}}},
+		{"document keeps its name", `"document":{"file_id":"d","file_size":77,"file_name":"  invoice.pdf "}`,
+			[]string{"file"}, []plugin.RemoteMedia{{Index: 0, Kind: "file", FileID: "d", FileSize: 77, Filename: "invoice.pdf"}}},
+		// Telegram sends the same file as animation and document; only the animation is registered, at its index.
+		{"animation and its duplicate document", `"animation":{"file_id":"g"},"document":{"file_id":"g"}`,
+			[]string{"video", "file"}, []plugin.RemoteMedia{{Index: 0, Kind: "video", FileID: "g"}}},
+		{"sticker is never registered", `"sticker":{"file_id":"st"}`, []string{"sticker"}, nil},
+		{"file over the getFile limit", `"document":{"file_id":"d","file_size":` + big + `}`, []string{"file"}, nil},
+		{"photo next to document keeps order", `"photo":[{"file_id":"p","width":10,"height":10}],"document":{"file_id":"d"}`,
+			[]string{"image", "file"}, []plugin.RemoteMedia{{Index: 0, Kind: "image", FileID: "p"}, {Index: 1, Kind: "file", FileID: "d"}}},
+		{"oversized photo then document keeps index", `"photo":[{"file_id":"p","width":10,"height":10,"file_size":` + big + `}],"document":{"file_id":"d"}`,
+			[]string{"image", "file"}, []plugin.RemoteMedia{{Index: 1, Kind: "file", FileID: "d"}}},
+		{"malformed field", `"video":"oops"`, []string{"video"}, nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			items, err := TelegramPlugin{}.Parse([]byte(`{"update_id":11,"message":{"message_id":8,"date":1700000000,"from":{"id":42},"chat":{"id":42,"type":"private"},`+c.fields+`}}`), time.Now())
+			if err != nil || len(items) != 1 || items[0].Reason != "" {
+				t.Fatal(err, items)
+			}
+			if !reflect.DeepEqual(items[0].Event.UnsupportedMedia, c.kinds) || !reflect.DeepEqual(items[0].Media, c.media) || items[0].Event.Text != "" {
+				t.Fatalf("kinds %v media %+v", items[0].Event.UnsupportedMedia, items[0].Media)
+			}
+		})
+	}
+}
+
+func TestFilenameHintBoundsBytes(t *testing.T) {
+	name := filenameHint(strings.Repeat("ắ", 200))
+	if len(name) > 255 || !strings.HasPrefix(strings.Repeat("ắ", 200), name) {
+		t.Fatal("filename not bounded on a rune boundary", len(name))
 	}
 }

@@ -52,6 +52,9 @@ type attachmentPayload struct {
 	Payload attachmentContent `json:"payload"`
 }
 
+// attachmentContent is an attachment's payload. URL is a signed, expiring CDN URL: it is sealed before storage and
+// never logged.
 type attachmentContent struct {
 	StickerID json.RawMessage `json:"sticker_id"`
+	URL       string          `json:"url"`
 }

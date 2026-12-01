@@ -165,5 +165,64 @@ func (b *BotAPI) SendText(ctx context.Context, _, token, chat, text string) (str
 	return strconv.FormatInt(sent.MessageID, 10), nil
 }
 
+// filePathPattern is the shape of a getFile file_path (for example "photos/file_12.jpg").
+var filePathPattern = regexp.MustCompile(`^[A-Za-z0-9_./-]{1,512}$`)
+
+// GetFile resolves a file id to its download path. The path is valid for at least one hour; Telegram serves files up
+// to 20 MB. Neither the file id nor the path appears in returned errors.
+func (b *BotAPI) GetFile(ctx context.Context, token, fileID string) (plugin.BotFile, error) {
+	if fileID == "" {
+		return plugin.BotFile{}, errors.New("invalid file request")
+	}
+	var out struct {
+		FileSize int64  `json:"file_size"`
+		FilePath string `json:"file_path"`
+	}
+	if err := b.call(ctx, token, "getFile", map[string]string{"file_id": fileID}, &out); err != nil {
+		return plugin.BotFile{}, err
+	}
+	if !filePathPattern.MatchString(out.FilePath) || strings.Contains(out.FilePath, "..") || strings.HasPrefix(out.FilePath, "/") || out.FileSize < 0 {
+		return plugin.BotFile{}, &plugin.ProviderError{Category: delivery.ErrorTransport, Code: "decode"}
+	}
+	return plugin.BotFile{Path: out.FilePath, Size: out.FileSize}, nil
+}
+
+// GetUserProfilePhotos returns the sizes of the user's current profile photo (getUserProfilePhotos, limit 1), or nil
+// when the user has none or hides it from the bot.
+func (b *BotAPI) GetUserProfilePhotos(ctx context.Context, token, userID string) ([]plugin.PhotoSize, error) {
+	id, err := strconv.ParseInt(userID, 10, 64)
+	if err != nil || id <= 0 {
+		return nil, errors.New("invalid profile request")
+	}
+	var out struct {
+		Photos [][]struct {
+			FileID   string `json:"file_id"`
+			Width    int    `json:"width"`
+			Height   int    `json:"height"`
+			FileSize int64  `json:"file_size"`
+		} `json:"photos"`
+	}
+	if err := b.call(ctx, token, "getUserProfilePhotos", map[string]int64{"user_id": id, "limit": 1}, &out); err != nil {
+		return nil, err
+	}
+	if len(out.Photos) == 0 {
+		return nil, nil
+	}
+	sizes := make([]plugin.PhotoSize, 0, len(out.Photos[0]))
+	for _, p := range out.Photos[0] {
+		if p.FileID != "" && len(p.FileID) <= 512 {
+			sizes = append(sizes, plugin.PhotoSize{FileID: p.FileID, Width: p.Width, Height: p.Height, FileSize: p.FileSize})
+		}
+	}
+	return sizes, nil
+}
+
+// FileURL is the download URL of a resolved file. It contains the bot token: pass it only to the media service over
+// the internal call; never store, log or return it in an error.
+func (b *BotAPI) FileURL(token, path string) string {
+	return b.BaseURL + "/file/bot" + token + "/" + path
+}
+
+var _ plugin.BotFiles = (*BotAPI)(nil)
 var _ plugin.TextSender = (*BotAPI)(nil)
 var _ plugin.BotProvisioner = (*BotAPI)(nil)

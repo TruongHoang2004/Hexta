@@ -2,7 +2,6 @@ package repository
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"github.com/TruongHoang2004/Hexta/packages/shared/events"
 	"github.com/TruongHoang2004/Hexta/services/connector/internal/plugin"
@@ -76,7 +75,8 @@ func (s *Store) Accept(ctx context.Context, app, platform, receipt string, items
 				return err
 			}
 			v.key = e.Identity()
-			v.payload, err = json.Marshal(e)
+			// Only sealed attachment references are stored; Accept performs no network I/O.
+			v.payload, err = service.MarshalOutbox(e, item.SealedMedia)
 			if err != nil {
 				return err
 			}

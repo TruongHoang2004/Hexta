@@ -48,20 +48,21 @@ func (s *credentialStore) ConnectionCredential(_ context.Context, id string) (Co
 }
 
 type profileLookup struct {
-	name, token, user string
-	err               error
-	block             bool
-	calls             int
+	name, picture string
+	token, user   string
+	err           error
+	block         bool
+	calls         int
 }
 
-func (l *profileLookup) SenderName(ctx context.Context, token, user string) (string, error) {
+func (l *profileLookup) SenderProfile(ctx context.Context, token, user string) (plugin.Profile, error) {
 	l.calls++
 	l.token, l.user = token, user
 	if l.block {
 		<-ctx.Done()
-		return "", ctx.Err()
+		return plugin.Profile{}, ctx.Err()
 	}
-	return l.name, l.err
+	return plugin.Profile{Name: l.name, PictureURL: l.picture}, l.err
 }
 
 type capturePublisher struct {
@@ -89,7 +90,7 @@ func TestPublishAddsFacebookSenderNameAndCachesIt(t *testing.T) {
 	names, store := newNames(e, lookup)
 	payload, _ := json.Marshal(e)
 	p := &capturePublisher{}
-	if err := Publish(context.Background(), p, names, payload); err != nil {
+	if err := Publish(context.Background(), p, names, nil, payload); err != nil {
 		t.Fatal(err)
 	}
 	var got messaging.MessageReceived
@@ -100,7 +101,7 @@ func TestPublishAddsFacebookSenderNameAndCachesIt(t *testing.T) {
 		t.Fatal("lookup must use the connection's Page token and the PSID")
 	}
 	// A second message from the same customer reuses the cached name without DB or Graph calls.
-	if err := Publish(context.Background(), p, names, payload); err != nil || lookup.calls != 1 || store.calls != 1 {
+	if err := Publish(context.Background(), p, names, nil, payload); err != nil || lookup.calls != 1 || store.calls != 1 {
 		t.Fatal("cache miss", lookup.calls, store.calls)
 	}
 }
@@ -136,7 +137,7 @@ func TestPublishWithoutNameWhenLookupFails(t *testing.T) {
 		payload, _ := json.Marshal(e)
 		p := &capturePublisher{}
 		start := time.Now()
-		if err := Publish(context.Background(), p, names, payload); err != nil || string(p.payload) != string(payload) {
+		if err := Publish(context.Background(), p, names, nil, payload); err != nil || string(p.payload) != string(payload) {
 			t.Fatal(name, "must publish the stored payload unchanged", err)
 		}
 		if time.Since(start) > time.Second {
@@ -146,7 +147,7 @@ func TestPublishWithoutNameWhenLookupFails(t *testing.T) {
 			t.Fatal(name, "failure category not counted", c.category, got)
 		}
 		calls := store.calls
-		_ = Publish(context.Background(), p, names, payload)
+		_ = Publish(context.Background(), p, names, nil, payload)
 		if (store.calls == calls) != c.cached {
 			t.Fatal(name, "cached =", store.calls == calls, "want", c.cached)
 		}
