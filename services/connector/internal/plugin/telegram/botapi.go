@@ -70,7 +70,33 @@ func Classify(status int, description string) *plugin.ProviderError {
 	return &plugin.ProviderError{Category: delivery.ErrorTransport, Code: code}
 }
 
+// mediaRejections are stable, lower-case substrings of Bot API 400 descriptions for a URL or file Telegram refused.
+var mediaRejections = []string{
+	"wrong file identifier/http url specified",
+	"failed to get http url content",
+	"wrong type of the web page content",
+	"file is too big",
+}
+
+// ClassifyMedia is Classify for sendPhoto/sendVideo/sendDocument: a 400 about the URL or its content is the definitive
+// media_rejected category.
+func ClassifyMedia(status int, description string) *plugin.ProviderError {
+	if status == http.StatusBadRequest {
+		d := strings.ToLower(description)
+		for _, s := range mediaRejections {
+			if strings.Contains(d, s) {
+				return &plugin.ProviderError{Category: plugin.ErrorMediaRejected, Code: strconv.Itoa(status)}
+			}
+		}
+	}
+	return Classify(status, description)
+}
+
 func (b *BotAPI) call(ctx context.Context, token, method string, input, output any) error {
+	return b.callWith(ctx, token, method, input, output, Classify)
+}
+
+func (b *BotAPI) callWith(ctx context.Context, token, method string, input, output any, classify func(int, string) *plugin.ProviderError) error {
 	if !ValidToken(token) {
 		return ErrInvalidToken
 	}
@@ -103,7 +129,7 @@ func (b *BotAPI) call(ctx context.Context, token, method string, input, output a
 		if res.StatusCode == http.StatusOK {
 			return &plugin.ProviderError{Category: delivery.ErrorTransport, Code: "decode", Unknown: true}
 		}
-		return Classify(res.StatusCode, envelope.Description)
+		return classify(res.StatusCode, envelope.Description)
 	}
 	if output != nil && json.Unmarshal(envelope.Result, output) != nil {
 		return &plugin.ProviderError{Category: delivery.ErrorTransport, Code: "decode", Unknown: true}
@@ -157,6 +183,29 @@ func (b *BotAPI) SendText(ctx context.Context, _, token, chat, text string) (str
 		MessageID int64 `json:"message_id"`
 	}
 	if err := b.call(ctx, token, "sendMessage", map[string]string{"chat_id": chat, "text": text}, &sent); err != nil {
+		if errors.Is(err, ErrInvalidToken) {
+			return "", &plugin.ProviderError{Category: delivery.ErrorAuthExpired, Code: "invalid_token"}
+		}
+		return "", err
+	}
+	return strconv.FormatInt(sent.MessageID, 10), nil
+}
+
+// botMediaMethods maps an outbound media kind to its Bot API method and the parameter that carries the URL.
+var botMediaMethods = map[string][2]string{"image": {"sendPhoto", "photo"}, "video": {"sendVideo", "video"}, "file": {"sendDocument", "document"}}
+
+// SendMedia performs one sendPhoto, sendVideo or sendDocument call that Telegram fetches from m.URL (photos up to
+// 5 MB, other files up to 20 MB); callers must never retry an Unknown failure. Errors never include the URL.
+func (b *BotAPI) SendMedia(ctx context.Context, _, token, chat string, m plugin.OutboundMedia) (string, error) {
+	method, ok := botMediaMethods[m.Kind]
+	if !ok || m.URL == "" {
+		// No request was made, so the failure is definitive.
+		return "", &plugin.ProviderError{Category: plugin.ErrorMediaUnavailable, Code: "invalid_media"}
+	}
+	var sent struct {
+		MessageID int64 `json:"message_id"`
+	}
+	if err := b.callWith(ctx, token, method[0], map[string]string{"chat_id": chat, method[1]: m.URL}, &sent, ClassifyMedia); err != nil {
 		if errors.Is(err, ErrInvalidToken) {
 			return "", &plugin.ProviderError{Category: delivery.ErrorAuthExpired, Code: "invalid_token"}
 		}
@@ -225,4 +274,5 @@ func (b *BotAPI) FileURL(token, path string) string {
 
 var _ plugin.BotFiles = (*BotAPI)(nil)
 var _ plugin.TextSender = (*BotAPI)(nil)
+var _ plugin.MediaSender = (*BotAPI)(nil)
 var _ plugin.BotProvisioner = (*BotAPI)(nil)

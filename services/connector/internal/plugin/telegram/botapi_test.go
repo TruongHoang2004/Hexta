@@ -181,3 +181,67 @@ func TestBotAPIFilesAndProfilePhotos(t *testing.T) {
 		t.Fatal("server error", err)
 	}
 }
+
+func TestBotAPISendMedia(t *testing.T) {
+	const presigned = "https://r2.example/t/x/full.jpg?X-Amz-Signature=secret-signature"
+	var method string
+	var lastBody map[string]any
+	status, reply := 200, `{"ok":true,"result":{"message_id":91}}`
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		method = strings.TrimPrefix(r.URL.Path, "/bot"+fixtureToken+"/")
+		data, _ := io.ReadAll(r.Body)
+		lastBody = map[string]any{}
+		_ = json.Unmarshal(data, &lastBody)
+		w.WriteHeader(status)
+		io.WriteString(w, reply)
+	}))
+	defer server.Close()
+	api := NewBotAPI(server.URL)
+	ctx := context.Background()
+	for _, c := range []struct{ kind, method, param string }{{"image", "sendPhoto", "photo"}, {"video", "sendVideo", "video"}, {"file", "sendDocument", "document"}} {
+		id, err := api.SendMedia(ctx, "123456", fixtureToken, "42", plugin.OutboundMedia{Kind: c.kind, URL: presigned, Filename: "a.jpg"})
+		if err != nil || id != "91" || method != c.method || len(lastBody) != 2 || lastBody["chat_id"] != "42" || lastBody[c.param] != presigned {
+			t.Fatal("send media", c, id, err, method, lastBody)
+		}
+	}
+	for _, c := range []struct {
+		status   int
+		desc     string
+		category string
+		unknown  bool
+	}{
+		{400, "Bad Request: wrong file identifier/HTTP URL specified", plugin.ErrorMediaRejected, false},
+		{400, "Bad Request: failed to get HTTP URL content", plugin.ErrorMediaRejected, false},
+		{400, "Bad Request: wrong type of the web page content", plugin.ErrorMediaRejected, false},
+		{400, "Bad Request: FILE IS TOO BIG", plugin.ErrorMediaRejected, false},
+		{400, "Bad Request: chat not found", delivery.ErrorChatNotFound, false},
+		{403, "Forbidden: bot was blocked by the user", delivery.ErrorBotBlocked, false},
+		{429, "Too Many Requests: retry after 5", delivery.ErrorRateLimit, false},
+		{500, "file is too big", delivery.ErrorTransport, true},
+	} {
+		status, reply = c.status, `{"ok":false,"error_code":0,"description":"`+c.desc+`"}`
+		_, err := api.SendMedia(ctx, "123456", fixtureToken, "42", plugin.OutboundMedia{Kind: "image", URL: presigned})
+		var pe *plugin.ProviderError
+		if !errors.As(err, &pe) || pe.Category != c.category || pe.Unknown != c.unknown || strings.Contains(err.Error(), fixtureToken) || strings.Contains(err.Error(), "secret-signature") {
+			t.Fatal("classification", c, err)
+		}
+	}
+	// Text sends keep the plain classification even for a media-like description.
+	status, reply = 400, `{"ok":false,"description":"Bad Request: file is too big"}`
+	if _, err := api.SendText(ctx, "123456", fixtureToken, "42", "hi"); !isCategory(err, delivery.ErrorTransport) {
+		t.Fatal("sendMessage classification changed", err)
+	}
+	method = ""
+	if _, err := api.SendMedia(ctx, "123456", fixtureToken, "42", plugin.OutboundMedia{Kind: "audio", URL: presigned}); !isCategory(err, plugin.ErrorMediaUnavailable) || method != "" {
+		t.Fatal("an unsupported kind fails definitively without a request", err)
+	}
+	if _, err := api.SendMedia(ctx, "123456", "bad", "42", plugin.OutboundMedia{Kind: "image", URL: presigned}); !isCategory(err, delivery.ErrorAuthExpired) {
+		t.Fatal("malformed stored token must surface as auth_expired", err)
+	}
+	api.BaseURL = "http://127.0.0.1:1"
+	_, err := api.SendMedia(ctx, "123456", fixtureToken, "42", plugin.OutboundMedia{Kind: "video", URL: presigned})
+	var pe *plugin.ProviderError
+	if !errors.As(err, &pe) || !pe.Unknown || strings.Contains(err.Error(), "secret-signature") || strings.Contains(err.Error(), fixtureToken) {
+		t.Fatal("network failure must be unknown and sanitized", err)
+	}
+}

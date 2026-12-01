@@ -110,3 +110,50 @@ func TestGraphSenderProfile(t *testing.T) {
 		t.Fatal("missing token accepted")
 	}
 }
+
+func TestGraphSendMedia(t *testing.T) {
+	const presigned = "https://r2.example/t/x/original.mp4?X-Amz-Signature=secret-signature"
+	var path, auth string
+	var body map[string]any
+	status, reply := http.StatusOK, `{"recipient_id":"psid","message_id":"m_1"}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path, auth = r.URL.Path, r.Header.Get("Authorization")
+		body = nil
+		json.NewDecoder(r.Body).Decode(&body)
+		w.WriteHeader(status)
+		io.WriteString(w, reply)
+	}))
+	defer srv.Close()
+	g := NewGraph(srv.URL, "v21.0", "app", []byte("app-secret-value"))
+	for _, kind := range []string{"image", "video", "file"} {
+		id, err := g.SendMedia(context.Background(), "p1", "page-token", "psid", plugin.OutboundMedia{Kind: kind, URL: presigned, Filename: "a.mp4"})
+		if err != nil || id != "m_1" || path != "/v21.0/p1/messages" || auth != "Bearer page-token" {
+			t.Fatal("send media", kind, id, err, path)
+		}
+		want := map[string]any{"recipient": map[string]any{"id": "psid"}, "messaging_type": "RESPONSE", "message": map[string]any{"attachment": map[string]any{"type": kind, "payload": map[string]any{"url": presigned, "is_reusable": false}}}}
+		got, _ := json.Marshal(body)
+		exp, _ := json.Marshal(want)
+		if string(got) != string(exp) {
+			t.Fatalf("request body %s", got)
+		}
+	}
+	status, reply = http.StatusBadRequest, `{"error":{"message":"outside window","code":10,"error_subcode":2018278}}`
+	_, err := g.SendMedia(context.Background(), "p1", "page-token", "psid", plugin.OutboundMedia{Kind: "image", URL: presigned})
+	if pe, ok := err.(*plugin.ProviderError); !ok || pe.Category != delivery.ErrorWindow24h || pe.Unknown || strings.Contains(err.Error(), "secret-signature") {
+		t.Fatal("media send uses the Send API classification", err)
+	}
+	status, reply = http.StatusInternalServerError, `{}`
+	if _, err = g.SendMedia(context.Background(), "p1", "page-token", "psid", plugin.OutboundMedia{Kind: "file", URL: presigned}); err.(*plugin.ProviderError).Unknown != true {
+		t.Fatal("5xx must be unknown", err)
+	}
+	path = ""
+	_, err = g.SendMedia(context.Background(), "p1", "page-token", "psid", plugin.OutboundMedia{Kind: "audio", URL: presigned})
+	if pe, ok := err.(*plugin.ProviderError); !ok || pe.Unknown || pe.Category != plugin.ErrorMediaUnavailable || path != "" {
+		t.Fatal("an unsupported kind fails definitively without a request", err)
+	}
+	g.BaseURL = "http://127.0.0.1:1"
+	_, err = g.SendMedia(context.Background(), "p1", "page-token", "psid", plugin.OutboundMedia{Kind: "image", URL: presigned})
+	if pe, ok := err.(*plugin.ProviderError); !ok || !pe.Unknown || strings.Contains(err.Error(), "secret-signature") || strings.Contains(err.Error(), "page-token") {
+		t.Fatal("network failure must be unknown and sanitized", err)
+	}
+}
