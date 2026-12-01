@@ -22,6 +22,8 @@ func registerMessagingCommandRoutes(resources *gin.RouterGroup, handle func(stri
 		{"/turns/:id/resolve", "Resolve"},
 		{"/turns/:id/send-simulation", "Send"},
 		{"/turns/:id/messages", "SendChannel"},
+		{"/turns/:id/attachments", "CreateAttachment"},
+		{"/turns/:id/attachments/:mediaID/complete", "CompleteAttachment"},
 		{"/turns/:id/proposals/:proposalID/send", "SendProposal"},
 		{"/turns/:id/proposals/:proposalID/discard", "DiscardProposal"},
 		{"/turns/:id/regenerate-proposal", "RegenerateProposal"},
@@ -63,6 +65,10 @@ func RegisterMessagingCommandRoutes(params Params, health *controller.HealthCont
 			return commands.CloseSession
 		case "UpdateSessionOutcome":
 			return commands.UpdateSessionOutcome
+		case "CreateAttachment":
+			return commands.CreateAttachment
+		case "CompleteAttachment":
+			return commands.CompleteAttachment
 		default:
 			return commands.SendChannel
 		}

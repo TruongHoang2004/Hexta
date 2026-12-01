@@ -155,7 +155,25 @@ func (g *Graph) Unsubscribe(ctx context.Context, pageID, token string) error {
 
 // SendText performs one Send API call; callers must never retry an Unknown failure.
 func (g *Graph) SendText(ctx context.Context, pageID, token, recipient, text string) (string, error) {
-	body, _ := json.Marshal(map[string]any{"recipient": map[string]string{"id": recipient}, "messaging_type": "RESPONSE", "message": map[string]string{"text": text}})
+	return g.send(ctx, pageID, token, recipient, map[string]string{"text": text})
+}
+
+// graphAttachmentTypes maps an outbound media kind to a Send API attachment type.
+var graphAttachmentTypes = map[string]string{"image": "image", "video": "video", "file": "file"}
+
+// SendMedia performs one Send API call with an attachment that Meta fetches from m.URL (not reusable); callers must
+// never retry an Unknown failure. Errors never include the URL.
+func (g *Graph) SendMedia(ctx context.Context, pageID, token, recipient string, m plugin.OutboundMedia) (string, error) {
+	kind := graphAttachmentTypes[m.Kind]
+	if kind == "" || m.URL == "" {
+		// No request was made, so the failure is definitive.
+		return "", &plugin.ProviderError{Category: plugin.ErrorMediaUnavailable, Code: "invalid_media"}
+	}
+	return g.send(ctx, pageID, token, recipient, map[string]any{"attachment": map[string]any{"type": kind, "payload": map[string]any{"url": m.URL, "is_reusable": false}}})
+}
+
+func (g *Graph) send(ctx context.Context, pageID, token, recipient string, message any) (string, error) {
+	body, _ := json.Marshal(map[string]any{"recipient": map[string]string{"id": recipient}, "messaging_type": "RESPONSE", "message": message})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, g.endpoint(url.PathEscape(pageID)+"/messages"), bytes.NewReader(body))
 	if err != nil {
 		return "", errors.New("invalid graph request")
@@ -203,3 +221,4 @@ func (g *Graph) SenderProfile(ctx context.Context, token, psid string) (plugin.P
 var _ plugin.Provisioner = (*Graph)(nil)
 var _ plugin.ProfileLookup = (*Graph)(nil)
 var _ plugin.TextSender = (*Graph)(nil)
+var _ plugin.MediaSender = (*Graph)(nil)

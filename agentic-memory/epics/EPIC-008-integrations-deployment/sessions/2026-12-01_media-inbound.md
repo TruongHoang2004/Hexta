@@ -22,7 +22,7 @@ worktree `../Hexta-media-inbound` because untracked `infrastructure/` files in t
 
 ## Outcome and decisions
 
-IMPLEMENTED (local, not committed or merged):
+IMPLEMENTED and merged into `main` ([PR #111](https://github.com/TruongHoang2004/Hexta/pull/111), `50131c7`); release PR #112 merged (`sha-50131c7`), server apply not yet observed:
 - **Event contract** (`packages/shared/events/messaging`): `MessageReceived` gains `media [{media_id, kind}]`
   (kinds image|video|file, at most one per `unsupported_media_kinds` entry, distinct UUIDs) and
   `sender_avatar_media_id`; `ConversationChanged` gains `avatar_media_id`. Additive; placeholders stay populated.
@@ -61,7 +61,7 @@ captions stay dropped; the conversation view keeps the last avatar when a snapsh
 
 ## Remaining work and handoff
 
-Commit, PR and merge; then deploy with the media overlay and verify a live photo/video/file and avatar on both
+Confirm the server applied `sha-50131c7`; then deploy with the media overlay and verify a live photo/video/file and avatar on both
 channels. Known gaps: older message pages in the Desk do not refresh expired URLs (only the newest page is re-read);
 the thread header shows no avatar; a connector rollback would publish the sealed `connector_media` ciphertext
 (encrypted; consumers ignore it). Phase 3 (staff outbound media) not started.

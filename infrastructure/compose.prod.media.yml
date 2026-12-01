@@ -24,6 +24,11 @@ services:
     environment:
       MEDIA_GRPC_ADDR: media:50052
       MEDIA_INTERNAL_TOKEN: ${MEDIA_INTERNAL_TOKEN:?Set MEDIA_INTERNAL_TOKEN}
+  # Staff uploads and media sends (phase 3) are conversation writes, served by the command process.
+  messaging-command:
+    environment:
+      MEDIA_GRPC_ADDR: media:50052
+      MEDIA_INTERNAL_TOKEN: ${MEDIA_INTERNAL_TOKEN:?Set MEDIA_INTERNAL_TOKEN}
   ingress:
     environment:
       MEDIA_GRPC_ADDR: media:50052

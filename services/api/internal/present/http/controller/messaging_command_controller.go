@@ -284,7 +284,7 @@ func (ctrl *MessagingCommandController) UpdateSessionOutcome(c *gin.Context) {
 
 // SendChannel
 // @Summary Send a real channel reply (Facebook or Telegram) as the assigned sale
-// @Description Assigned sale under sales control only; the conversation's Page/bot connection must be active. Records the message as sending with a single-attempt delivery intent; the connector reports sent, failed (window_24h, auth_expired, rate_limit, invalid_recipient, bot_blocked, chat_not_found, transport) or unknown. Never retried automatically. Retrying the same client_message_id returns the original message.
+// @Description Assigned sale under sales control only; the conversation's Page/bot connection must be active. Records the message as sending with a single-attempt delivery intent; the connector reports sent, failed (window_24h, auth_expired, rate_limit, invalid_recipient, bot_blocked, chat_not_found, transport, media_unavailable, media_rejected) or unknown. Never retried automatically. Retrying the same client_message_id returns the original message. With attachments (the caller's ready uploads on this turn), each is sent as its own media message before the text message; the response is the first message. 409 when an attachment is not ready or too large for the channel (Telegram: videos and files ≤20 MB).
 // @Tags Messaging
 // @Accept json
 // @Produce json
@@ -301,10 +301,59 @@ func (ctrl *MessagingCommandController) SendChannel(c *gin.Context) {
 		return
 	}
 	tenant, actor := salesScope(c)
-	result, err := ctrl.messaging.SendChannel(c.Request.Context(), tenant, actor, c.Param("id"), types.ChannelSendInput{ClientMessageID: input.ClientMessageID, Text: input.Text, ExpectedVersion: input.ExpectedVersion, ContextRevision: input.ContextRevision})
+	result, err := ctrl.messaging.SendChannel(c.Request.Context(), tenant, actor, c.Param("id"), types.ChannelSendInput{ClientMessageID: input.ClientMessageID, Text: input.Text, Attachments: input.Attachments, ExpectedVersion: input.ExpectedVersion, ContextRevision: input.ContextRevision})
 	if err != nil {
 		ctrl.ErrorData(c, err)
 		return
 	}
 	ctrl.Success(c, httpmap.Message(*result))
+}
+
+// CreateAttachment
+// @Summary Start uploading a file to send on a turn
+// @Description Assigned sale under sales control only. Returns a presigned PUT (15 minutes) for exactly size_bytes; then call complete. A retry with the same client_upload_id returns the same attachment.
+// @Tags Messaging
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param tenantID path string true "Tenant ID"
+// @Param id path string true "Turn ID"
+// @Param request body dto.CreateAttachmentRequest true "File"
+// @Success 200 {object} response.Response[dto.AttachmentUpload]
+// @Failure 400,401,403,404,413,503 {object} apperrors.ErrorResponse
+// @Router /api/v1/tenants/{tenantID}/turns/{id}/attachments [post]
+func (ctrl *MessagingCommandController) CreateAttachment(c *gin.Context) {
+	var input dto.CreateAttachmentRequest
+	if !ctrl.bind(c, &input) {
+		return
+	}
+	tenant, actor := salesScope(c)
+	result, err := ctrl.messaging.CreateAttachment(c.Request.Context(), tenant, actor, c.Param("id"), types.AttachmentUploadInput{Filename: input.Filename, ContentType: input.ContentType, SizeBytes: input.SizeBytes, ClientUploadID: input.ClientUploadID})
+	if err != nil {
+		ctrl.ErrorData(c, err)
+		return
+	}
+	ctrl.Success(c, httpmap.AttachmentUpload(result))
+}
+
+// CompleteAttachment
+// @Summary Finish an upload and start processing it
+// @Description The uploader only. Checks the stored size and queues processing; poll the attachment until ready before sending it.
+// @Tags Messaging
+// @Produce json
+// @Security BearerAuth
+// @Param tenantID path string true "Tenant ID"
+// @Param id path string true "Turn ID"
+// @Param mediaID path string true "Attachment (media) ID"
+// @Success 200 {object} response.Response[dto.MessageAttachment]
+// @Failure 400,401,403,404,409,503 {object} apperrors.ErrorResponse
+// @Router /api/v1/tenants/{tenantID}/turns/{id}/attachments/{mediaID}/complete [post]
+func (ctrl *MessagingCommandController) CompleteAttachment(c *gin.Context) {
+	tenant, actor := salesScope(c)
+	result, err := ctrl.messaging.CompleteAttachment(c.Request.Context(), tenant, actor, c.Param("id"), c.Param("mediaID"))
+	if err != nil {
+		ctrl.ErrorData(c, err)
+		return
+	}
+	ctrl.Success(c, httpmap.Attachment(result))
 }

@@ -84,6 +84,13 @@ func AttachmentRows(value types.MessagingMessage) []messagingmodel.Attachment {
 	return rows
 }
 
+func Upload(row messagingmodel.Upload) types.MessagingUpload {
+	return types.MessagingUpload{TenantID: row.TenantID, MediaID: row.MediaID, TurnID: row.TurnID, ActorID: row.ActorID, Kind: row.Kind, CreatedAt: row.CreatedAt}
+}
+func UploadRow(value types.MessagingUpload) messagingmodel.Upload {
+	return messagingmodel.Upload{TenantID: value.TenantID, MediaID: value.MediaID, TurnID: value.TurnID, ActorID: value.ActorID, Kind: value.Kind, CreatedAt: value.CreatedAt}
+}
+
 // ConversationView maps a read model row back to the thread and latest turn the API returns.
 func ConversationView(row messagingmodel.ConversationView) (types.MessagingThread, types.MessagingTurn) {
 	thread := types.MessagingThread{ID: row.ThreadID, TenantID: row.TenantID, ExternalKey: row.ExternalKey, DisplayName: row.DisplayName, CreatedAt: row.ThreadCreatedAt, UpdatedAt: row.ThreadUpdatedAt, ConnectionID: text(row.ConnectionID), RecipientID: text(row.RecipientID), AvatarMediaID: text(row.AvatarMediaID)}

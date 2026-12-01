@@ -3,6 +3,7 @@ package plugin
 import (
 	"context"
 	"errors"
+	"github.com/TruongHoang2004/Hexta/packages/shared/events/delivery"
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/messaging"
 	"net/url"
 	"time"
@@ -101,6 +102,29 @@ type BotProvisioner interface {
 // TextSender performs exactly one provider call; callers must not retry an Unknown ProviderError.
 type TextSender interface {
 	SendText(ctx context.Context, accountID, token, recipient, text string) (string, error)
+}
+
+// Outbound media categories (SendCompleted error categories in the shared delivery contract). Both are definitive
+// failures, never Unknown.
+const (
+	// ErrorMediaUnavailable: the attachment could not be resolved to a URL (not ready, not found, wrong kind, media
+	// disabled or unreachable), so no provider call was made.
+	ErrorMediaUnavailable = delivery.ErrorMediaUnavailable
+	// ErrorMediaRejected: the provider refused the attachment URL or its content (fetch failed, wrong type, too big).
+	ErrorMediaRejected = delivery.ErrorMediaRejected
+)
+
+// OutboundMedia is one attachment sent by URL. Kind is image, video or file. URL is a presigned GET (a bearer link)
+// and Filename is customer data: never log either or put them in an error. Providers that fetch by URL cannot set a
+// file name, so Filename is informational.
+type OutboundMedia struct {
+	Kind, URL, Filename string
+}
+
+// MediaSender performs exactly one provider call that sends one attachment by URL; callers must not retry an Unknown
+// ProviderError.
+type MediaSender interface {
+	SendMedia(ctx context.Context, accountID, token, recipient string, m OutboundMedia) (string, error)
 }
 
 // Profile is a customer's provider profile. Name is sanitized and may be empty; PictureURL is a signed, expiring CDN

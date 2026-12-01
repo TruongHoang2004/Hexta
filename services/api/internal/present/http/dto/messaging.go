@@ -123,11 +123,14 @@ type MessagingSummary struct {
 }
 
 // SendMessageRequest sends a real-channel reply. Version/context guard against replying to stale context.
+// Text is required unless attachments are given; each attachment (a ready upload of the caller on this turn) is
+// sent as its own message before the text.
 type SendMessageRequest struct {
-	ClientMessageID string `json:"client_message_id" validate:"required,uuid"`
-	Text            string `json:"text" validate:"required,max=2000"`
-	ExpectedVersion int64  `json:"expected_version" validate:"min=1"`
-	ContextRevision int64  `json:"context_revision" validate:"min=1"`
+	ClientMessageID string   `json:"client_message_id" validate:"required,uuid"`
+	Text            string   `json:"text" validate:"omitempty,max=2000"`
+	Attachments     []string `json:"attachments" validate:"omitempty,max=10,dive,uuid"`
+	ExpectedVersion int64    `json:"expected_version" validate:"min=1"`
+	ContextRevision int64    `json:"context_revision" validate:"min=1"`
 }
 
 // PlaceholderMetaDTO lists every attachment kind the customer sent (unsupported_media and media messages).
@@ -153,6 +156,26 @@ type MessageAttachment struct {
 	PosterURL    string     `json:"poster_url,omitempty"`
 	URLsExpireAt *time.Time `json:"urls_expire_at,omitempty"`
 }
+
+// CreateAttachmentRequest declares one file the assigned sale will upload for this turn. The kind follows
+// content_type: image/jpeg|png|webp|gif is an image (≤10 MB), video/* a video (≤100 MB), anything else a file (≤100 MB).
+type CreateAttachmentRequest struct {
+	Filename       string `json:"filename" validate:"required,max=255"`
+	ContentType    string `json:"content_type" validate:"required,max=100"`
+	SizeBytes      int64  `json:"size_bytes" validate:"required,min=1"`
+	ClientUploadID string `json:"client_upload_id" validate:"required,uuid"`
+}
+
+// AttachmentUpload is a presigned upload: PUT the bytes to put_url with exactly put_headers before expires_at
+// (the browser sets Content-Length), then call complete.
+type AttachmentUpload struct {
+	MediaID    string            `json:"media_id"`
+	Kind       string            `json:"kind" enums:"image,video,file"`
+	PutURL     string            `json:"put_url"`
+	PutHeaders map[string]string `json:"put_headers"`
+	ExpiresAt  time.Time         `json:"expires_at"`
+}
+
 type MessagingMessage struct {
 	ID              string              `json:"id"`
 	ThreadID        string              `json:"thread_id"`

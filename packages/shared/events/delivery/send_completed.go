@@ -28,6 +28,9 @@ const (
 	// Telegram: the user blocked the bot or deactivated their account (403), or the chat no longer exists (400).
 	ErrorBotBlocked   = "bot_blocked"
 	ErrorChatNotFound = "chat_not_found"
+	// Media sends: the attachment could not be resolved to a URL (no provider call), or the provider refused it.
+	ErrorMediaUnavailable = "media_unavailable"
+	ErrorMediaRejected    = "media_rejected"
 )
 
 // SendCompleted is the outcome of one SendRequested attempt.

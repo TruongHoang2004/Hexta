@@ -44,6 +44,21 @@ func (f *fakeProvider) SendText(_ context.Context, _, token, _, _ string) (strin
 	return "mid.1", f.sendErr
 }
 
+// SendMedia makes fakeProvider a plugin.MediaSender; it shares the send counter with SendText.
+func (f *fakeProvider) SendMedia(_ context.Context, _, token, _ string, m plugin.OutboundMedia) (string, error) {
+	f.sends++
+	if token != "page-token" || m.URL == "" {
+		return "", errors.New("wrong token or url")
+	}
+	return "mid.media", f.sendErr
+}
+
+type stubMediaURLs struct{ err error }
+
+func (s stubMediaURLs) SendURL(context.Context, string, string, string) (string, string, error) {
+	return "https://r2.example/full.jpg?sig=x", "a.jpg", s.err
+}
+
 func channelFixture(t *testing.T) (*Store, *service.ChannelService, *fakeProvider, service.Connection) {
 	s, c := fixtureStore(t)
 	sealer, err := secret.NewSealer(strings.Repeat("0f", 32), 1)
@@ -203,5 +218,45 @@ func TestOutboundSingleAttemptAndClassification(t *testing.T) {
 	leased, err := s.ClaimOutbound(ctx)
 	if err != nil || s.FinishOutbound(ctx, leased, true) != nil {
 		t.Fatal("outbound relay lease", err)
+	}
+}
+
+func TestOutboundMediaAttempt(t *testing.T) {
+	s, channels, provider, c := channelFixture(t)
+	ctx := context.Background()
+	session, _ := channels.Exchange(ctx, "code", "https://app.example/cb")
+	c.Version++
+	c.OAuthSessionID = session.OAuthSessionID
+	if _, err := channels.Upsert(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+	urls := &stubMediaURLs{}
+	sender := &service.OutboundService{Store: s, Senders: map[string]plugin.TextSender{"facebook": provider}, Media: urls, Sealer: channels.Sealer}
+	sent := intentFor(c)
+	sent.Text, sent.Attachment = "", &delivery.OutboundAttachment{MediaID: uuid.NewString(), Kind: "image"}
+	payload, _ := json.Marshal(sent)
+	for i := 0; i < 2; i++ {
+		if err := sender.Handle(ctx, payload); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := results(t, s, sent.IntentID); provider.sends != 1 || len(got) != 1 || got[0].Status != delivery.StatusSent || got[0].ProviderMessageID != "mid.media" {
+		t.Fatal("media send once", provider.sends, got)
+	}
+
+	urls.err = &service.MediaUnavailableError{Code: service.MediaCodeNotReady}
+	notReady := intentFor(c)
+	notReady.Text, notReady.Attachment = "", &delivery.OutboundAttachment{MediaID: uuid.NewString(), Kind: "video"}
+	payload, _ = json.Marshal(notReady)
+	if err := sender.Handle(ctx, payload); err != nil {
+		t.Fatal(err)
+	}
+	got := results(t, s, notReady.IntentID)
+	if provider.sends != 1 || len(got) != 1 || got[0].Status != delivery.StatusFailed || got[0].ErrorCategory != plugin.ErrorMediaUnavailable || got[0].ErrorCode != service.MediaCodeNotReady {
+		t.Fatal("media not ready must fail without a provider call", provider.sends, got)
+	}
+	var st, category string
+	if err := s.Pool.QueryRow(ctx, "SELECT status,error_category FROM connector.outbound_attempts WHERE attempt_id=$1", notReady.AttemptID).Scan(&st, &category); err != nil || st != delivery.StatusFailed || category != plugin.ErrorMediaUnavailable {
+		t.Fatal("attempt row", st, category, err)
 	}
 }

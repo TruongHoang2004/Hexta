@@ -148,3 +148,25 @@ func (ctrl *MessagingQueryController) Detail(c *gin.Context) {
 	}
 	ctrl.Success(c, httpmap.Detail(result))
 }
+
+// Attachment
+// @Summary Read the status of an upload on a turn
+// @Description The uploader only. URLs are present once the attachment is ready.
+// @Tags Messaging
+// @Produce json
+// @Security BearerAuth
+// @Param tenantID path string true "Tenant ID"
+// @Param id path string true "Turn ID"
+// @Param mediaID path string true "Attachment (media) ID"
+// @Success 200 {object} response.Response[dto.MessageAttachment]
+// @Failure 400,401,403,404 {object} apperrors.ErrorResponse
+// @Router /api/v1/tenants/{tenantID}/turns/{id}/attachments/{mediaID} [get]
+func (ctrl *MessagingQueryController) Attachment(c *gin.Context) {
+	tenant, actor := salesScope(c)
+	result, err := ctrl.messaging.Attachment(c.Request.Context(), tenant, actor, c.Param("id"), c.Param("mediaID"))
+	if err != nil {
+		ctrl.ErrorData(c, err)
+		return
+	}
+	ctrl.Success(c, httpmap.Attachment(result))
+}

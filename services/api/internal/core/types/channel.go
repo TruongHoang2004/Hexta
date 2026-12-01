@@ -176,7 +176,9 @@ const (
 )
 
 type ChannelSendInput struct {
-	ClientMessageID, Text            string
+	ClientMessageID, Text string
+	// Attachments are media ids of the actor's ready uploads on this turn, sent one message each before the text.
+	Attachments                      []string
 	ExpectedVersion, ContextRevision int64
 }
 

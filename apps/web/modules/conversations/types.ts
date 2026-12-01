@@ -28,6 +28,8 @@ export const deliveryReasons = [
   "invalid_recipient",
   "bot_blocked",
   "chat_not_found",
+  "media_unavailable",
+  "media_rejected",
   "transport",
   "expired",
   "connection_inactive",

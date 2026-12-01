@@ -31,6 +31,8 @@ type MessagingStore interface {
 	BindThreadChannel(context.Context, string, string, string, string) *apperrors.Error
 	RenameThread(context.Context, string, string, string) *apperrors.Error
 	SetThreadAvatar(context.Context, string, string, string) *apperrors.Error
+	InsertUpload(context.Context, types.MessagingUpload) *apperrors.Error
+	Uploads(context.Context, string, []string) (map[string]types.MessagingUpload, *apperrors.Error)
 	SendConnection(context.Context, string, string) (*types.ChannelConnection, *apperrors.Error)
 	InsertOutbound(context.Context, types.OutboundIntent, types.OutboundAttempt, *model.DomainEvent) *apperrors.Error
 	// Bot reply routing and proposals (MVP 5). See reply_repository.go.
@@ -206,6 +208,31 @@ func (r *MessagingRepository) InsertMessage(ctx context.Context, value types.Mes
 		}
 	}
 	return nil
+}
+
+// InsertUpload records a staff upload; recording the same media id again is a no-op (idempotent upload requests).
+func (r *MessagingRepository) InsertUpload(ctx context.Context, value types.MessagingUpload) *apperrors.Error {
+	row := persistencemap.UploadRow(value)
+	if err := r.db.WithContext(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create(&row).Error; err != nil {
+		return salesDBError(ctx, err)
+	}
+	return nil
+}
+
+// Uploads reads the tenant's upload records by media id.
+func (r *MessagingRepository) Uploads(ctx context.Context, tenant string, ids []string) (map[string]types.MessagingUpload, *apperrors.Error) {
+	result := map[string]types.MessagingUpload{}
+	if len(ids) == 0 {
+		return result, nil
+	}
+	rows := []messagingmodel.Upload{}
+	if err := r.db.WithContext(ctx).Where("tenant_id = ? AND media_id IN ?", tenant, ids).Find(&rows).Error; err != nil {
+		return nil, salesDBError(ctx, err)
+	}
+	for _, row := range rows {
+		result[row.MediaID] = persistencemap.Upload(row)
+	}
+	return result, nil
 }
 
 // SetThreadAvatar replaces a thread's avatar object. The change is marked so this transaction emits

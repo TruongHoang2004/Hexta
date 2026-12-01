@@ -12,4 +12,8 @@ import (
 type MediaCatalog interface {
 	Media(ctx context.Context, tenant string, ids, variants []string) (map[string]types.MediaView, error)
 	Delete(ctx context.Context, tenant string, ids []string) error
+	// CreateUpload registers a staff upload (idempotent on key) and presigns its PUT.
+	CreateUpload(ctx context.Context, tenant, kind, key, filename, contentType string, size int64) (types.MediaUpload, error)
+	// CompleteUpload checks the uploaded bytes and queues processing; it returns the object without URLs.
+	CompleteUpload(ctx context.Context, tenant, id string) (types.MediaView, error)
 }

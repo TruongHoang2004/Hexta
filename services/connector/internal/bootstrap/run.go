@@ -89,6 +89,7 @@ func Run(ctx context.Context) error {
 	// listener serves /debug/vars today; the counters are for a future private metrics endpoint or a debugger.
 	expvar.Publish("connector_sender_name_failures", &names.Failures)
 	var media *service.InboundMedia
+	var mediaURLs service.MediaURLs
 	if mediaConfig.Enabled {
 		client, closeMedia, err := DialMedia(mediaConfig)
 		if err != nil {
@@ -98,10 +99,11 @@ func Run(ctx context.Context) error {
 		// Attachment references are sealed with the credential key before storage and opened only in the relay.
 		inbound.Sealer, inbound.KeyVersion = sealer, sealer.Version
 		media = &service.InboundMedia{Media: client, Sealer: sealer, Store: store, Bot: bots}
+		mediaURLs = &service.MediaSendURLs{Media: client}
 		// Failure counts by sanitized category only (no URL, file id, file name or token).
 		expvar.Publish("connector_inbound_media_failures", &media.Failures)
 	}
-	sender := &service.OutboundService{Store: store, Senders: map[string]plugin.TextSender{"facebook": graph, "telegram": bots}, Sealer: sealer}
+	sender := &service.OutboundService{Store: store, Senders: map[string]plugin.TextSender{"facebook": graph, "telegram": bots}, Media: mediaURLs, Sealer: sealer}
 	h := &transport.Handler{Inbound: inbound, Plugin: p, AppID: os.Getenv("META_APP_ID"), Secret: appSecret, VerifyToken: string(verify), ManagementToken: string(management), Channels: channels, Telegram: tg}
 	addr := os.Getenv("CONNECTOR_LISTEN_ADDR")
 	if addr == "" {

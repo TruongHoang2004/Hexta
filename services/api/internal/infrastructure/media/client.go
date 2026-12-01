@@ -12,8 +12,10 @@ import (
 	mediav1 "github.com/TruongHoang2004/Hexta/packages/shared/gen/go/media/v1"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/core/types"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
 )
 
 // callTimeout bounds one unary RPC. Reads run on the Desk request path, so a slow media service degrades to
@@ -26,8 +28,8 @@ const maxBatch = 100
 // URLTTL is the lifetime of the presigned GET URLs the Desk receives.
 const URLTTL = 10 * time.Minute
 
-// ErrUnavailable is the sanitized failure: unconfigured client, transport error or an RPC error status.
-var ErrUnavailable = errors.New("media service unavailable")
+// ErrUnavailable is the sanitized failure: unconfigured client, transport error or an unexpected RPC status.
+var ErrUnavailable = types.ErrMediaUnavailable
 
 // Client calls the media service with the shared internal token. A zero Client (no address) reports ErrUnavailable,
 // so the API runs without media and attachments render as unavailable.
@@ -105,8 +107,68 @@ func (c *Client) Delete(ctx context.Context, tenant string, ids []string) error 
 	return nil
 }
 
+// CreateUpload registers a staff upload and presigns its PUT. The media service is idempotent on key.
+func (c *Client) CreateUpload(ctx context.Context, tenant, kind, key, filename, contentType string, size int64) (types.MediaUpload, error) {
+	if c == nil || c.client == nil {
+		return types.MediaUpload{}, ErrUnavailable
+	}
+	call, cancel := c.call(ctx)
+	defer cancel()
+	upload, err := c.client.CreateUpload(call, &mediav1.CreateUploadRequest{TenantId: tenant, Kind: protoKind(kind), IdempotencyKey: key, Filename: filename, ContentType: contentType, SizeBytes: size})
+	if err != nil {
+		return types.MediaUpload{}, mapError(err)
+	}
+	result := types.MediaUpload{MediaID: upload.GetMedia().GetId(), Kind: kind, PutURL: upload.GetPutUrl(), PutHeaders: map[string]string{}}
+	for name, value := range upload.GetPutHeaders() {
+		result.PutHeaders[name] = value
+	}
+	if upload.GetExpiresAt() != nil {
+		result.ExpiresAt = upload.GetExpiresAt().AsTime()
+	}
+	return result, nil
+}
+
+// CompleteUpload checks the uploaded bytes and queues processing.
+func (c *Client) CompleteUpload(ctx context.Context, tenant, id string) (types.MediaView, error) {
+	if c == nil || c.client == nil {
+		return types.MediaView{}, ErrUnavailable
+	}
+	call, cancel := c.call(ctx)
+	defer cancel()
+	m, err := c.client.CompleteUpload(call, &mediav1.CompleteUploadRequest{TenantId: tenant, MediaId: id})
+	if err != nil {
+		return types.MediaView{}, mapError(err)
+	}
+	return view(m), nil
+}
+
+// mapError keeps the outcomes callers act on and sanitizes everything else; RPC details never leave the adapter.
+func mapError(err error) error {
+	switch status.Code(err) {
+	case codes.ResourceExhausted:
+		return types.ErrMediaTooLarge
+	case codes.NotFound:
+		return types.ErrMediaNotFound
+	case codes.FailedPrecondition, codes.InvalidArgument:
+		return types.ErrMediaPrecondition
+	}
+	return ErrUnavailable
+}
+
+func protoKind(kind string) mediav1.Kind {
+	switch kind {
+	case "image":
+		return mediav1.Kind_KIND_IMAGE
+	case "video":
+		return mediav1.Kind_KIND_VIDEO
+	case "file":
+		return mediav1.Kind_KIND_FILE
+	}
+	return mediav1.Kind_KIND_UNSPECIFIED
+}
+
 func view(m *mediav1.Media) types.MediaView {
-	value := types.MediaView{Status: status(m.GetStatus()), ContentType: m.GetContentType(), Filename: m.GetFilename(), SizeBytes: m.GetSizeBytes(), Width: m.GetWidth(), Height: m.GetHeight(), DurationMs: m.GetDurationMs()}
+	value := types.MediaView{Status: mediaStatus(m.GetStatus()), ContentType: m.GetContentType(), Filename: m.GetFilename(), SizeBytes: m.GetSizeBytes(), Width: m.GetWidth(), Height: m.GetHeight(), DurationMs: m.GetDurationMs()}
 	// URLs are only meaningful for ready objects; anything else is dropped so a client never shows stale bytes.
 	if value.Status == types.MediaReady && len(m.GetUrls()) > 0 {
 		value.URLs = make(map[string]string, len(m.GetUrls()))
@@ -121,7 +183,7 @@ func view(m *mediav1.Media) types.MediaView {
 	return value
 }
 
-func status(s mediav1.Status) string {
+func mediaStatus(s mediav1.Status) string {
 	switch s {
 	case mediav1.Status_STATUS_PENDING:
 		return types.MediaPending

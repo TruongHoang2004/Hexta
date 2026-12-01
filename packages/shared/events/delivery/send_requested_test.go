@@ -39,3 +39,33 @@ func TestSendRequested(t *testing.T) {
 		}
 	}
 }
+
+func TestSendRequestedAttachment(t *testing.T) {
+	e := request()
+	e.Text, e.Attachment = "", &OutboundAttachment{MediaID: uuid.NewString(), Kind: "image"}
+	b, _ := json.Marshal(e)
+	if strings.Contains(string(b), `"text"`) {
+		t.Fatal("an attachment send carries no text field")
+	}
+	var got SendRequested
+	if json.Unmarshal(b, &got) != nil || got.Validate() != nil || got.Attachment == nil || *got.Attachment != *e.Attachment {
+		t.Fatal("attachment round trip")
+	}
+	// A text send keeps its wire shape for connectors that predate attachments.
+	b, _ = json.Marshal(request())
+	if strings.Contains(string(b), "attachment") || !strings.Contains(string(b), `"text":"hi"`) {
+		t.Fatal("text send wire shape changed")
+	}
+	for name, mutate := range map[string]func(*SendRequested){
+		"text and attachment": func(e *SendRequested) { e.Text = "hi" },
+		"bad media id":        func(e *SendRequested) { e.Attachment.MediaID = "x" },
+		"avatar kind":         func(e *SendRequested) { e.Attachment.Kind = "avatar" },
+	} {
+		c := request()
+		c.Text, c.Attachment = "", &OutboundAttachment{MediaID: uuid.NewString(), Kind: "file"}
+		mutate(&c)
+		if c.Validate() == nil {
+			t.Error(name)
+		}
+	}
+}

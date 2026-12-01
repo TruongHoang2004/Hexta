@@ -156,7 +156,10 @@ export interface SendInput {
 }
 export interface ChannelSendInput {
   client_message_id: string;
-  text: string;
+  /** Required without attachments; max 2000 characters. */
+  text?: string;
+  /** Ready staff attachment media ids (max 10); each becomes its own message before the text. */
+  attachments?: string[];
   expected_version: number;
   context_revision: number;
 }
@@ -236,7 +239,8 @@ export const messaging = {
     });
     return result.data.data;
   },
-  // Real Facebook reply; retry with the same client_message_id to replay instead of duplicating.
+  // Real channel reply with text and/or attachments; the reply is the first created message.
+  // Retry with the same client_message_id to replay instead of duplicating.
   async sendChannel(
     tenant: string,
     turn: string,
