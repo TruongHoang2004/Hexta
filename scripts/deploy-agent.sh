@@ -112,19 +112,34 @@ main() {
     return 1
 }
 
-# deploy TAG: pull and start the stack for TAG, then check the public health endpoint through Caddy.
+# deploy TAG: pull and start the stack for TAG, then check the health endpoint through Caddy.
 deploy() {
-    local tag=$1 domain
-    domain=$(env_value DOMAIN)
+    local tag=$1
     HEXTA_IMAGE_TAG=$tag ./scripts/prod.sh pull --quiet || return 1
     HEXTA_IMAGE_TAG=$tag ./scripts/prod.sh up -d --wait --remove-orphans || return 1
     for _ in 1 2 3 4 5 6; do
-        if curl -fsS -o /dev/null --max-time 5 --resolve "$domain:443:127.0.0.1" "https://$domain/api/v1/health"; then
+        if healthy "$tag"; then
             return 0
         fi
         sleep 5
     done
     return 1
+}
+
+# healthy TAG: the API answers through Caddy. Caddy owns host port 443 only without the shared-edge overlay; behind a
+# shared proxy, 443 belongs to that proxy (with a certificate local curl may not trust), so the check goes to Caddy's
+# plain-HTTP listener inside its container instead.
+healthy() {
+    local domain
+    case " $(env_value HEXTA_COMPOSE_OVERLAYS | tr -d "\"'") " in
+        *" infrastructure/compose.prod.shared-edge.yml "*)
+            HEXTA_IMAGE_TAG=$1 ./scripts/prod.sh exec -T caddy wget -q -O /dev/null -T 5 http://127.0.0.1/api/v1/health
+            ;;
+        *)
+            domain=$(env_value DOMAIN)
+            curl -fsS -o /dev/null --max-time 5 --resolve "$domain:443:127.0.0.1" "https://$domain/api/v1/health"
+            ;;
+    esac
 }
 
 # musl_downgrade COMMIT: status 0 when COMMIT predates the Compose collation guard (its Postgres is the Alpine/musl
