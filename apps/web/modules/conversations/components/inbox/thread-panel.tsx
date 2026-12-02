@@ -5,6 +5,7 @@ import type { TenantMember } from "@hexta/sdk";
 import { buttonClass } from "@/components/primitives";
 import { useT } from "@/lib/i18n/provider";
 import { useMemberName } from "@/lib/members";
+import { QuickReplyPicker } from "@/modules/quick-replies";
 import { platformLabel, type ChannelConnection } from "@/modules/settings";
 import { useAuthStore } from "@/store/useAuthStore";
 import type { StreamListener } from "../../hooks/use-conversation-stream";
@@ -14,9 +15,10 @@ import { useReplySender } from "../../hooks/use-reply-sender";
 import { useSessionJump } from "../../hooks/use-session-jump";
 import { useSessions } from "../../hooks/use-sessions";
 import { useMediaRefresh } from "../../hooks/use-media-refresh";
+import { useMessageResend } from "../../hooks/use-message-resend";
 import { useThread } from "../../hooks/use-thread";
 import type { HandoffReason, ThreadCommand } from "../../types";
-import { threadAccess, threadPlatform } from "../../utils";
+import { canResend, threadAccess, threadPlatform } from "../../utils";
 import { AssignControl } from "./assign-control";
 import { CustomerPanel } from "./customer-panel";
 import { HandoffDialog } from "./handoff-dialog";
@@ -70,6 +72,13 @@ export function ThreadPanel({
       onChanged();
     },
   });
+  const resender = useMessageResend({
+    tenantID,
+    onSent: () => {
+      thread.reload();
+      onChanged();
+    },
+  });
   const replyMode = useReplyMode(tenantID);
   const botOff = replyMode.settings?.reply_mode === "off";
   const [handoffOpen, setHandoffOpen] = useState(false);
@@ -101,7 +110,7 @@ export function ThreadPanel({
   const jump = useSessionJump(thread);
   const busy = thread.busy || sender.busy;
   const commandsDisabled = busy || sender.uncertain;
-  const error = thread.error || sender.error;
+  const error = thread.error || sender.error || resender.error;
 
   async function run(action: ThreadCommand, assignee: string | null = null, reason: HandoffReason = "staff_handoff") {
     const done = await thread.command(action, assignee, reason);
@@ -152,6 +161,15 @@ export function ThreadPanel({
                 onFocused={jump.clearFocus}
                 onLoadOlder={() => void thread.loadOlder()}
                 onMediaError={media.onMediaError}
+                resend={{
+                  allowed: (message) =>
+                    !resender.resent.has(message.id) && canResend(message, turn, userID, access.canReply),
+                  busyID: resender.busyID,
+                  disabled: busy || sender.uncertain,
+                  onResend: (message) => {
+                    if (turn) void resender.resend(turn, message);
+                  },
+                }}
               />
             )
           )}
@@ -182,6 +200,14 @@ export function ThreadPanel({
             onBodyChange={sender.setBody}
             canReply={access.canReply}
             readOnlyReason={access.readOnlyReason}
+            tools={
+              <QuickReplyPicker
+                tenantID={tenantID}
+                owner={owner}
+                disabled={busy || sender.uncertain}
+                onPick={(text) => sender.setBody(sender.body.trim() ? `${sender.body.trimEnd()}\n${text}` : text)}
+              />
+            }
             lockedAction={
               access.canClaim ? (
                 <button type="button" className={buttonClass} disabled={commandsDisabled} onClick={claim}>

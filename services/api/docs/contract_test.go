@@ -45,6 +45,7 @@ func TestGeneratedSwaggerMatchesRegisteredAuthAndHealthRoutes(t *testing.T) {
 	router.RegisterRoutes(router.Params{Public: router.CreatePublicRouterGroup(engine), Private: router.CreatePrivateRouterGroup(engine, auth)},
 		&controller.HealthController{}, &controller.AuthController{}, &controller.TenantController{}, &controller.SalesController{}, &controller.WorkflowController{}, &controller.OverviewController{}, &controller.MessagingQueryController{}, &controller.ConversationStreamController{}, &router.MessagingCommandGateway{}, &controller.ChannelController{}, &controller.ScriptController{}, &controller.ReplySettingsController{}, &controller.KnowledgeController{}, &controller.TenantOnboardingController{}, &controller.AIController{}, auth, &middleware.TenantMiddleware{})
 	router.RegisterOrderCaseRoutes(router.Params{Public: router.CreatePublicRouterGroup(engine)}, &controller.OrderCaseController{}, auth, &middleware.TenantMiddleware{})
+	router.RegisterQuickReplyRoutes(router.Params{Public: router.CreatePublicRouterGroup(engine)}, &controller.QuickReplyController{}, auth, &middleware.TenantMiddleware{})
 	registered := map[string]bool{}
 	for _, route := range engine.Routes() {
 		registered[route.Method+" "+route.Path] = true
@@ -168,6 +169,23 @@ func TestGeneratedSwaggerMatchesRegisteredAuthAndHealthRoutes(t *testing.T) {
 				route := strings.NewReplacer("{tenantID}", ":tenantID", "{id}", ":id").Replace(endpoint.route)
 				require.True(t, registered[strings.ToUpper(endpoint.method)+" "+route])
 				require.Contains(t, resolveSchema(t, spec, op.Responses["200"].Schema).Properties, "data")
+				require.Contains(t, resolveSchema(t, spec, op.Responses["403"].Schema).Properties, "detail")
+			}
+			for _, endpoint := range []struct{ method, route, success string }{
+				{"get", "/api/v1/tenants/{tenantID}/quick-replies", "200"},
+				{"post", "/api/v1/tenants/{tenantID}/quick-replies", "201"},
+				{"put", "/api/v1/tenants/{tenantID}/quick-replies/{id}", "200"},
+				{"delete", "/api/v1/tenants/{tenantID}/quick-replies/{id}", "204"},
+			} {
+				op, exists := spec.Paths[endpoint.route][endpoint.method]
+				require.True(t, exists, "missing quick reply operation %s %s", endpoint.method, endpoint.route)
+				route := strings.NewReplacer("{tenantID}", ":tenantID", "{id}", ":id").Replace(endpoint.route)
+				require.True(t, registered[strings.ToUpper(endpoint.method)+" "+route], "documented quick reply route is not registered: %s", route)
+				success, exists := op.Responses[endpoint.success]
+				require.True(t, exists, "quick reply %s %s must document %s", endpoint.method, endpoint.route, endpoint.success)
+				if endpoint.success != "204" {
+					require.Contains(t, resolveSchema(t, spec, success.Schema).Properties, "data")
+				}
 				require.Contains(t, resolveSchema(t, spec, op.Responses["403"].Schema).Properties, "detail")
 			}
 			overview, exists := spec.Paths["/api/v1/tenants/{tenantID}/overview"]["get"]
