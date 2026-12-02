@@ -18,7 +18,7 @@ import { useMediaRefresh } from "../../hooks/use-media-refresh";
 import { useMessageResend } from "../../hooks/use-message-resend";
 import { useThread } from "../../hooks/use-thread";
 import type { HandoffReason, ThreadCommand } from "../../types";
-import { canResend, threadAccess, threadPlatform } from "../../utils";
+import { canResend, resentReplies, threadAccess, threadPlatform } from "../../utils";
 import { AssignControl } from "./assign-control";
 import { CustomerPanel } from "./customer-panel";
 import { HandoffDialog } from "./handoff-dialog";
@@ -79,6 +79,7 @@ export function ThreadPanel({
       onChanged();
     },
   });
+  const resentInHistory = useMemo(() => resentReplies(detail?.messages ?? []), [detail?.messages]);
   const replyMode = useReplyMode(tenantID);
   const botOff = replyMode.settings?.reply_mode === "off";
   const [handoffOpen, setHandoffOpen] = useState(false);
@@ -163,7 +164,9 @@ export function ThreadPanel({
                 onMediaError={media.onMediaError}
                 resend={{
                   allowed: (message) =>
-                    !resender.resent.has(message.id) && canResend(message, turn, userID, access.canReply),
+                    !resender.resent.has(message.id) &&
+                    !resentInHistory.has(message.id) &&
+                    canResend(message, turn, userID, access.canReply),
                   busyID: resender.busyID,
                   disabled: busy || sender.uncertain,
                   onResend: (message) => {
