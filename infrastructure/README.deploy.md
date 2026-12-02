@@ -739,6 +739,11 @@ Without the external-infra overlay, `up` starts the bundled Postgres, Redis and 
 the same `postgres`/`redis`/`kafka` aliases. The deploy agent's pre-deploy backup only covers the bundled Postgres,
 so with shared data services it backs up nothing: back up the shared databases yourself before a release.
 
+With the shared-edge overlay, host port 443 belongs to the shared proxy, so the agent's post-deploy health check
+calls Caddy's plain-HTTP listener inside its container (`prod.sh exec caddy wget http://127.0.0.1/api/v1/health`)
+instead of `https://$DOMAIN` on the host; checking through the proxy failed on its origin certificate and rolled
+every release back.
+
 Back up with `docker exec shared-postgres pg_dump -U postgres -Fc <db>` for `hexta`, `hexta_connector` and (with media) `hexta_media`.
 
 ## Known limits
