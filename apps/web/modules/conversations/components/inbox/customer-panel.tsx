@@ -11,10 +11,13 @@ import { PlatformIcon } from "./platform-icon";
 export function CustomerPanel({
   tenantID,
   detail,
+  openOnSmall,
   children,
 }: {
   tenantID: string;
   detail: MessagingDetail | null;
+  /** Below the large breakpoint the panel shows only when opened from the thread header. */
+  openOnSmall: boolean;
   children?: React.ReactNode;
 }) {
   const t = useT();
@@ -25,7 +28,7 @@ export function CustomerPanel({
   return (
     <aside
       aria-label={t("desk.customer.title")}
-      className="flex min-w-0 flex-[1_1_240px] flex-col gap-3 self-start rounded-xl border border-border bg-surface p-4 shadow-sm"
+      className={`${openOnSmall ? "flex" : "hidden"} min-w-0 flex-[1_1_240px] flex-col gap-3 self-start rounded-xl border border-border bg-surface p-4 shadow-sm lg:flex`}
     >
       <h2 className="font-semibold">{t("desk.customer.title")}</h2>
       {detail && (

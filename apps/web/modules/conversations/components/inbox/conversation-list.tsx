@@ -19,6 +19,7 @@ export function ConversationList({
   error,
   selected,
   onSelect,
+  className = "flex",
 }: {
   tenantID: string;
   owner: boolean;
@@ -29,6 +30,8 @@ export function ConversationList({
   error: string;
   selected: string;
   onSelect: (threadID: string) => void;
+  /** Display classes; the desk hides the list on small screens while a conversation is open. */
+  className?: string;
 }) {
   const t = useT();
   const memberName = useMemberName(members);
@@ -46,7 +49,7 @@ export function ConversationList({
   ];
   return (
     <section
-      className="flex min-w-0 flex-[1_1_280px] flex-col gap-3 rounded-xl border border-border bg-surface p-3 lg:max-w-[340px]"
+      className={`${className} min-w-0 flex-[1_1_280px] flex-col gap-3 rounded-xl border border-border bg-surface p-3 lg:max-w-[340px]`}
       aria-label={t("desk.listLabel")}
     >
       <SegmentedFilter label={t("desk.filterLabel")} options={filters} value={list.filter} onChange={list.setFilter} />

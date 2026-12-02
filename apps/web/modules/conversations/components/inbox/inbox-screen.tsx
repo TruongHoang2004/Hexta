@@ -31,9 +31,11 @@ export function InboxScreen() {
   const waitingCount = useWaitingCount(tenantID, refresh);
   const reloadList = () => setRefresh((v) => v + 1);
   if (!tenant) return null;
+  // Small screens show the list or the open conversation, not both; the page intro is hidden with the list.
+  const listOnly = selected ? "hidden lg:flex" : "flex";
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className={`${selected ? "hidden lg:flex" : "flex"} flex-wrap items-end justify-between gap-3`}>
         <div>
           <h1 className="text-2xl font-semibold">{t("desk.title")}</h1>
           <p className="mt-1 text-sm text-muted">{t("desk.subtitle")}</p>
@@ -55,7 +57,7 @@ export function InboxScreen() {
           </button>
         </div>
       </div>
-      <p role="note" className="rounded-lg border border-border bg-surface p-3 text-sm text-muted">
+      <p role="note" className={`${selected ? "hidden lg:block" : ""} rounded-lg border border-border bg-surface p-3 text-sm text-muted`}>
         {t("desk.notice")}
       </p>
       <ExpiredConnectionBanner tenant={tenant.id} connections={connections ?? []} owner={isOwner} />
@@ -69,6 +71,7 @@ export function InboxScreen() {
           error={list.error || membersError}
           selected={selected}
           onSelect={setSelected}
+          className={listOnly}
         />
         {selected ? (
           <ThreadPanel
@@ -80,9 +83,10 @@ export function InboxScreen() {
             connections={connections}
             subscribe={subscribe}
             onChanged={reloadList}
+            onBack={() => setSelected("")}
           />
         ) : (
-          <div className="flex-[999_1_420px] rounded-xl border border-dashed border-border p-8 text-center text-muted">
+          <div className="hidden flex-[999_1_420px] rounded-xl border border-dashed border-border p-8 text-center text-muted lg:block">
             {t("desk.selectPrompt")}
           </div>
         )}

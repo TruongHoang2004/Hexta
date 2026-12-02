@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import type { TenantMember } from "@hexta/sdk";
+import { buttonClass } from "@/components/primitives";
 import { useT } from "@/lib/i18n/provider";
 import { useMemberName } from "@/lib/members";
 import { platformLabel, type ChannelConnection } from "@/modules/settings";
@@ -35,6 +36,7 @@ export function ThreadPanel({
   connections,
   subscribe,
   onChanged,
+  onBack,
 }: {
   tenantID: string;
   threadID: string;
@@ -44,6 +46,8 @@ export function ThreadPanel({
   connections: ChannelConnection[] | null;
   subscribe: (listener: StreamListener) => () => void;
   onChanged: () => void;
+  /** Back to the conversation list (small screens show one or the other). */
+  onBack: () => void;
 }) {
   const t = useT();
   const memberName = useMemberName(members);
@@ -69,6 +73,8 @@ export function ThreadPanel({
   const replyMode = useReplyMode(tenantID);
   const botOff = replyMode.settings?.reply_mode === "off";
   const [handoffOpen, setHandoffOpen] = useState(false);
+  // Small screens hide the customer panel until the header's info button opens it.
+  const [infoOpen, setInfoOpen] = useState(false);
   const turn = detail?.conversation.turn;
   const proposal = detail?.proposals?.[0] ?? null;
   const access = threadAccess({
@@ -101,11 +107,12 @@ export function ThreadPanel({
     const done = await thread.command(action, assignee, reason);
     if (done) setHandoffOpen(false);
   }
+  const claim = () => void run("claim");
 
   return (
     <>
       <section
-        className="flex min-w-0 flex-[999_1_420px] flex-col rounded-xl border border-border bg-surface"
+        className="flex h-[calc(100dvh-2.5rem)] min-h-[420px] min-w-0 flex-[999_1_420px] flex-col overflow-hidden rounded-xl border border-border bg-surface md:h-[calc(100dvh-16rem)] md:min-h-[480px]"
         aria-label={t("desk.detailLabel")}
       >
         <ThreadHeader
@@ -113,12 +120,15 @@ export function ThreadPanel({
           access={access}
           disabled={commandsDisabled}
           loading={thread.loading || busy}
-          onClaim={() => void run("claim")}
+          infoOpen={infoOpen}
+          onBack={onBack}
+          onToggleInfo={() => setInfoOpen((open) => !open)}
+          onClaim={claim}
           onHandoff={() => setHandoffOpen(true)}
           onReturnToBot={() => void run("return-to-bot")}
           onRefresh={thread.reload}
         />
-        <div className="flex flex-1 flex-col gap-3 bg-background/60 p-4">
+        <div className="flex min-h-0 flex-1 flex-col gap-2 bg-background/60 px-2 py-3 sm:px-4">
           {error && (
             <p role="alert" className="text-sm text-error">
               {error} {t("desk.composer.errorSuffix")}
@@ -146,21 +156,23 @@ export function ThreadPanel({
             )
           )}
           {turn && proposal && (
-            <ThreadProposal
-              key={proposal.id}
-              tenantID={tenantID}
-              turn={turn}
-              proposal={proposal}
-              mode={replyMode.settings?.reply_mode ?? null}
-              userID={userID}
-              owner={owner}
-              assigneeName={turn.assignee_id ? memberName(turn.assignee_id) : ""}
-              onChanged={() => {
-                thread.reload();
-                onChanged();
-              }}
-              onPoll={thread.poll}
-            />
+            <div className="max-h-[45%] shrink-0 overflow-y-auto">
+              <ThreadProposal
+                key={proposal.id}
+                tenantID={tenantID}
+                turn={turn}
+                proposal={proposal}
+                mode={replyMode.settings?.reply_mode ?? null}
+                userID={userID}
+                owner={owner}
+                assigneeName={turn.assignee_id ? memberName(turn.assignee_id) : ""}
+                onChanged={() => {
+                  thread.reload();
+                  onChanged();
+                }}
+                onPoll={thread.poll}
+              />
+            </div>
           )}
         </div>
         {detail && (
@@ -170,6 +182,13 @@ export function ThreadPanel({
             onBodyChange={sender.setBody}
             canReply={access.canReply}
             readOnlyReason={access.readOnlyReason}
+            lockedAction={
+              access.canClaim ? (
+                <button type="button" className={buttonClass} disabled={commandsDisabled} onClick={claim}>
+                  {access.assigned ? t("desk.actions.takeControl") : t("desk.actions.claim")}
+                </button>
+              ) : undefined
+            }
             busy={busy}
             uncertain={sender.uncertain}
             attachments={platform ? uploads : null}
@@ -179,7 +198,7 @@ export function ThreadPanel({
           />
         )}
       </section>
-      <CustomerPanel tenantID={tenantID} detail={detail}>
+      <CustomerPanel tenantID={tenantID} detail={detail} openOnSmall={infoOpen}>
         <SessionPanel
           tenantID={tenantID}
           sessions={sessions}
