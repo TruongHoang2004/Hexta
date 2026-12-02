@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { X } from "lucide-react";
+import { buttonVariants } from "@hexta/ui";
 import { StatusChip, buttonClass, secondaryClass } from "@/components/primitives";
 import { useT } from "@/lib/i18n/provider";
 import type { MessagingDetail } from "../../services/messaging";
@@ -11,10 +13,15 @@ import { PlatformIcon } from "./platform-icon";
 export function CustomerPanel({
   tenantID,
   detail,
+  openOnSmall,
+  onClose,
   children,
 }: {
   tenantID: string;
   detail: MessagingDetail | null;
+  /** Below the large breakpoint the panel shows only when opened from the thread header. */
+  openOnSmall: boolean;
+  onClose: () => void;
   children?: React.ReactNode;
 }) {
   const t = useT();
@@ -25,9 +32,21 @@ export function CustomerPanel({
   return (
     <aside
       aria-label={t("desk.customer.title")}
-      className="flex min-w-0 flex-[1_1_240px] flex-col gap-3 self-start rounded-xl border border-border bg-surface p-4 shadow-sm"
+      className={`${
+        openOnSmall ? "fixed inset-y-0 right-0 z-50 flex w-[min(22rem,100vw)] shadow-xl" : "hidden"
+      } min-w-0 flex-col gap-3 overflow-y-auto border-l border-border bg-surface p-4 xl:static xl:z-auto xl:flex xl:h-full xl:w-72 xl:shrink-0 xl:rounded-xl xl:border xl:shadow-sm`}
     >
-      <h2 className="font-semibold">{t("desk.customer.title")}</h2>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="font-semibold">{t("desk.customer.title")}</h2>
+        <button
+          type="button"
+          className={`${buttonVariants({ variant: "ghost", size: "icon" })} rounded-full xl:hidden`}
+          aria-label={t("desk.closePanel")}
+          onClick={onClose}
+        >
+          <X aria-hidden="true" className="size-5" />
+        </button>
+      </div>
       {detail && (
         <dl className="space-y-1 text-sm">
           <dt className="sr-only">{t("desk.conversation")}</dt>

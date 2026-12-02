@@ -193,6 +193,23 @@ export function sessionRange(t: Translate, session: Pick<MessagingSession, "open
     : t("desk.sessions.ongoing", { start });
 }
 
+/** Local calendar day of a timestamp, for grouping messages under a date divider. */
+export const dayKey = (value: string): string => new Date(value).toDateString();
+
+/** "Today", "Yesterday" or the localized date of a message's day. */
+export function dayLabel(t: Translate, value: string, locale?: string, now: Date = new Date()): string {
+  const day = new Date(value);
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (day.toDateString() === now.toDateString()) return t("desk.today");
+  if (day.toDateString() === yesterday.toDateString()) return t("desk.yesterday");
+  return day.toLocaleDateString(locale, {
+    day: "numeric",
+    month: "numeric",
+    year: day.getFullYear() === now.getFullYear() ? undefined : "numeric",
+  });
+}
+
 /** Localized outcome of a session, or the "no outcome" text. */
 export function sessionOutcome(t: Translate, turn: MessagingTurn): string {
   const code = turn.outcome ?? "";

@@ -6,7 +6,8 @@ import { useLocale, useT } from "@/lib/i18n/provider";
 import type { ChannelPlatform } from "@/modules/settings";
 import type { MessagingDetail, MessagingSession } from "../../services/messaging";
 import type { SessionFocus } from "../../hooks/use-session-jump";
-import { sessionCause, sessionOutcome, sessionRange } from "../../utils";
+import { dayKey, dayLabel, sessionCause, sessionOutcome, sessionRange } from "../../utils";
+import { DayDivider } from "./day-divider";
 import { MessageBubble } from "./message-bubble";
 import { TurnDivider } from "./turn-divider";
 
@@ -105,7 +106,7 @@ export function MessageHistory({
       <ol
         ref={list}
         onScroll={onScroll}
-        className="max-h-[520px] space-y-3 overflow-y-auto"
+        className="min-h-0 flex-1 space-y-2 overflow-y-auto px-1"
         aria-label={t("desk.history")}
         aria-live="polite"
         aria-relevant="additions"
@@ -115,19 +116,17 @@ export function MessageHistory({
           const boundary = index > 0 && messages[index - 1].turn_id !== message.turn_id;
           // The first loaded message starts a session only when it is that session's first message.
           const starts = boundary || (index === 0 && !!session && session.first_message_id === message.id);
+          const day = dayKey(message.created_at);
+          const newDay = index === 0 || dayKey(messages[index - 1].created_at) !== day;
           return (
             <Fragment key={message.id}>
+              {newDay && <DayDivider label={dayLabel(t, message.created_at, locale)} />}
               {starts && (
                 <TurnDivider id={session?.first_message_id === message.id ? sessionAnchorID(message.turn_id) : undefined}>
                   {startLabel(session)}
                 </TurnDivider>
               )}
-              <MessageBubble
-                message={message}
-                customerName={detail.conversation.thread.display_name}
-                platform={platform}
-                onMediaError={onMediaError}
-              />
+              <MessageBubble message={message} platform={platform} onMediaError={onMediaError} />
             </Fragment>
           );
         })}

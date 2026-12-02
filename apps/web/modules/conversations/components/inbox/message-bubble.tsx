@@ -1,51 +1,67 @@
 "use client";
 
-import { useT } from "@/lib/i18n/provider";
+import { useLocale, useT } from "@/lib/i18n/provider";
 import { platformLabel, type ChannelPlatform } from "@/modules/settings";
 import { botActorID, type MessagingMessage } from "../../services/messaging";
 import { DeliveryStatus } from "./delivery-status";
 import { MessageContent } from "./message-content";
 
-/** One message in the history: sender line, content and delivery state. */
+/**
+ * One message in the history, chat style: the customer's on the left, staff and bot replies on the right. Only bot
+ * replies carry a sender label (staff and bot share the right side); time and delivery state sit under the bubble.
+ * Media without text is shown without a coloured bubble around it.
+ */
 export function MessageBubble({
   message,
-  customerName,
   platform,
   onMediaError,
 }: {
   message: MessagingMessage;
-  customerName: string;
   platform: ChannelPlatform | null;
   onMediaError: (mediaID: string) => void;
 }) {
   const t = useT();
-  const channel = platform ? platformLabel[platform] : "";
-  const sender =
-    message.direction === "outbound" && message.actor_id === botActorID
-      ? message.status === "channel"
-        ? t("desk.sender.bot", { channel })
-        : t("desk.sender.botSimulated")
-      : message.status === "received"
-      ? `${t("desk.sender.customer")} · ${customerName}`
-      : message.status === "channel"
-        ? t("desk.sender.sale", { channel })
-        : message.direction === "inbound"
-          ? t("desk.sender.customerSimulated")
-          : t("desk.sender.saleSimulated");
+  const locale = useLocale();
   const outbound = message.direction === "outbound";
   const bot = outbound && message.actor_id === botActorID;
+  const channel = platform ? platformLabel[platform] : "";
+  const mediaOnly = message.content_type === "media" && !message.body.trim();
   const tone = !outbound
-    ? "mr-auto rounded-bl-sm border border-border bg-surface"
+    ? "rounded-bl-sm border border-border bg-surface"
     : bot
-      ? "ml-auto rounded-br-sm bg-primary/10"
-      : "ml-auto rounded-br-sm bg-primary text-white [&_*]:text-white";
+      ? "rounded-br-sm bg-primary/10"
+      : "rounded-br-sm bg-primary text-white [&_a]:text-white";
+  const created = new Date(message.created_at);
+  const showStatus = outbound || message.status === "simulated";
   return (
-    <li className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 shadow-sm ${tone}`}>
-      <p className={`text-xs ${outbound && !bot ? "opacity-80" : "text-muted"}`}>
-        {sender} · {new Date(message.created_at).toLocaleString()}
+    <li className={`flex flex-col ${outbound ? "items-end" : "items-start"}`}>
+      {bot && (
+        <span className="mb-0.5 px-1 text-xs text-muted">
+          {message.status === "channel" ? t("desk.sender.bot", { channel }) : t("desk.sender.botSimulated")}
+        </span>
+      )}
+      <div
+        className={`max-w-[85%] text-sm break-words sm:max-w-[70%] [&>p:first-child]:mt-0 ${
+          mediaOnly ? "" : `rounded-2xl px-3.5 py-2 ${tone}`
+        }`}
+      >
+        <MessageContent message={message} platform={platform} onMediaError={onMediaError} />
+      </div>
+      <p
+        className={`mt-0.5 flex max-w-[85%] flex-wrap gap-x-1 px-1 text-xs text-muted sm:max-w-[70%] ${
+          outbound ? "justify-end text-right" : ""
+        }`}
+      >
+        <time dateTime={message.created_at} title={created.toLocaleString(locale)}>
+          {created.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" })}
+        </time>
+        {showStatus && (
+          <>
+            <span aria-hidden="true">·</span>
+            <DeliveryStatus message={message} platform={platform} />
+          </>
+        )}
       </p>
-      <MessageContent message={message} platform={platform} onMediaError={onMediaError} />
-      <DeliveryStatus message={message} platform={platform} />
     </li>
   );
 }

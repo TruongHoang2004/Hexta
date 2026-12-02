@@ -2,7 +2,7 @@
 
 import { useRef } from "react";
 import { Paperclip } from "lucide-react";
-import { secondaryClass } from "@/components/primitives";
+import { buttonVariants } from "@hexta/ui";
 import { useT } from "@/lib/i18n/provider";
 
 /** Opens the file picker; the chosen files go to `onFiles`. */
@@ -34,13 +34,13 @@ export function AttachButton({
       />
       <button
         type="button"
-        className={`${secondaryClass} gap-2`}
+        className={`${buttonVariants({ variant: "ghost", size: "icon" })} size-10 shrink-0 rounded-full text-muted`}
         aria-label={t("desk.attachments.attach")}
         title={hint}
         disabled={disabled}
         onClick={() => input.current?.click()}
       >
-        <Paperclip aria-hidden="true" className="size-4" />
+        <Paperclip aria-hidden="true" className="size-5" />
       </button>
     </>
   );
