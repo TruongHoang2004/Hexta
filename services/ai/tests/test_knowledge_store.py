@@ -103,3 +103,25 @@ def test_similarity_floor_and_context_budget():
         tiny = KnowledgeService(service.store, service.embeddings, RagConfig(min_similarity=0.05, max_context_tokens=200))
         assert await tiny.retrieve(tenant, "áo polo", active_script_ids=set()) == []
     scenario(body)
+
+
+def test_full_catalog_is_ordered_tenant_isolated_script_filtered_and_bounded():
+    async def body(service, _, tenant, other):
+        await service.upsert(tenant, doc("polo", body="Áo Polo Dry-Fit màu đen."))
+        await service.upsert(tenant, doc("jean", title="Quần Jean", body="Quần Jean slim fit.", attributes={"price": "450.000đ"}))
+        await service.upsert(other, doc("polo", attributes={"price": "1đ"}))
+        await service.upsert(tenant, doc("ship", 1, source_type="script", title="Phí ship",
+                                         body="Phí ship toàn quốc 30.000đ.", attributes={"version_id": "ver-2"}))
+        await service.upsert(tenant, doc("old", 1, title="Hàng cũ", body="Ngừng bán."))
+        await service.delete(tenant, "product", "old", 2)
+        items = await service.catalog(tenant, active_script_ids={"ver-1"})
+        assert [i.id for i in items] == ["product:jean", "product:polo"]
+        assert items[1].attributes == {"price": "299.000đ"}
+        assert [i.id for i in await service.catalog(tenant, active_script_ids={"ver-2"})] == [
+            "product:jean", "product:polo", "script:ship"]
+        assert await service.catalog("kt-" + uuid4().hex, active_script_ids=set()) == []
+        small = KnowledgeService(service.store, service.embeddings, RagConfig(full_catalog_max_tokens=50))
+        assert await small.catalog(tenant, active_script_ids=set()) is None
+        off = KnowledgeService(service.store, service.embeddings, RagConfig(full_catalog_max_tokens=0))
+        assert await off.catalog(tenant, active_script_ids=set()) is None
+    scenario(body)

@@ -1,0 +1,44 @@
+---
+epic: EPIC-002
+session: 2026-12-03_full-catalog-knowledge
+status: in-review
+completed: false
+date: 2026-12-03
+---
+
+# Whole-catalog knowledge for small workspaces instead of vector search
+
+## Scope
+
+On 2026-12-03 the owner reviewed whether Hexta needs RAG and decided: "Tôi cần tối ưu, tạm thời chưa implement RAG vội". That means optimize cost and answer quality, and do not depend on vector search for now. Vector search stays in the code as the fallback for large workspaces.
+
+## Evidence
+
+- Production has 1 workspace, with 0 products, 0 knowledge documents and 0 scripts. AI is disabled, so no real catalog size could be measured.
+- Retrieval embeds only the latest messages and returns the top 6 chunks. Questions that compare or list products ("dưới 300k có mẫu nào") need records that a top-k search can miss.
+- Claude Sonnet 5.5 pricing is $2/MTok input and $0.10/MTok for cache reads; a 5-minute cache write costs 1.25x input. For a typical small shop (about 45k tokens of knowledge):
+  - a whole catalog read from the cache costs about $0.0045 of input per answer;
+  - an uncached write costs about $0.11 per answer;
+  - a search context costs $0.004–0.012 per answer.
+
+## Change (IMPLEMENTED)
+
+- **Full catalog:** `KnowledgeService.catalog` and `KnowledgeStore.catalog` return all of a workspace's live chunks, ordered by source and chunk, when their estimate fits `AI_KNOWLEDGE_FULL_MAX_TOKENS` (default 120000, UTF-8 bytes; 0 turns the mode off). Otherwise they return None.
+  - Scripts are filtered by active version, as in search.
+  - Workspaces are isolated by `tenant_id`.
+- **Graph:** `retrieve_knowledge` tries the catalog first and falls back to `retrieve`.
+- **Prompt cache:** the Anthropic user message now carries three blocks, in this order: `knowledge` (cache breakpoint), the session (cache breakpoint), then the question. Together with the system prompt this uses 3 of the 4 breakpoints.
+  - The `ANSWER_INSTRUCTIONS` wording changed from "two objects" to "several objects".
+- **Input budget:** the default `AI_MAX_INPUT_TOKENS` rises from 16000 to 200000 (the cap rises from 64000 to 600000) so that a full catalog fits.
+- **Embeddings:** Gemini embeddings are optional for workspaces under the limit. Deploy docs and env examples are updated.
+
+## Verification
+
+- `uv run pytest -q` (offline): 393 passed, 13 skipped.
+- `./scripts/local.sh --profile test run --build --rm ai-tests` (isolated pgvector database): 406 passed. This includes the new store test for catalog order, workspace isolation, script filtering, deleted sources, the size limit and the 0 setting.
+- Live Claude calls: NOT_RUN. The cache hit rate is unmeasured until AI is enabled in production; check `cached_input_tokens` in the `AI provider call completed` log lines.
+
+## Open
+
+- Auto-send attribution checks (`attributed`) see every product as retrieved, so answers that name a short product name shared by several products stay review-only more often.
+- The answer-quality eval (`knowledge/evaluate.py`) still measures the search path only.

@@ -297,8 +297,8 @@ services:
       AI_DATABASE_URL: postgresql://hexta_ai:${AI_DB_PASSWORD}@postgres:5432/hexta?sslmode=disable
       AI_INTERNAL_TOKEN: ${AI_INTERNAL_TOKEN}
       # Owner decision 2026-11-26: AI is OFF until fully configured. Default: exact scripts only, everything else to
-      # staff, no paid call. Enabling sets Claude + Jev + Gemini embeddings together (README.deploy.md, "AI
-      # settings"). Missing or partial settings keep AI disabled with a logged reason; the service still starts.
+      # staff, no paid call. Enabling sets Claude + Jev together; Gemini embeddings are optional (README.deploy.md,
+      # "AI settings"). Missing or partial settings keep AI disabled with a logged reason; the service still starts.
       AI_PROVIDER: ${AI_PROVIDER:-disabled}
       AI_MODEL: ${AI_MODEL:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
@@ -310,6 +310,10 @@ services:
       # fake = offline hashing; gemini needs GEMINI_API_KEY and is used only while AI is enabled.
       AI_EMBEDDING_PROVIDER: ${AI_EMBEDDING_PROVIDER:-fake}
       AI_RAG_MIN_SIMILARITY: ${AI_RAG_MIN_SIMILARITY:-0.55}
+      # Workspaces whose knowledge fits this estimate (UTF-8 bytes) send all of it to Claude, prompt-cached, instead
+      # of vector search; 0 always searches. AI_MAX_INPUT_TOKENS (same units) must stay above it.
+      AI_KNOWLEDGE_FULL_MAX_TOKENS: ${AI_KNOWLEDGE_FULL_MAX_TOKENS:-120000}
+      AI_MAX_INPUT_TOKENS: ${AI_MAX_INPUT_TOKENS:-200000}
       LANGSMITH_TRACING: "false"
     healthcheck:
       test: ["CMD", "/app/.venv/bin/python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=2)"]

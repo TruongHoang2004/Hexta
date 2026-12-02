@@ -70,6 +70,9 @@ def test_whole_session_reaches_the_answer_as_summary_plus_recent_window():
         def __init__(self):
             self.calls = []
 
+        async def catalog(self, tenant, *, active_script_ids):
+            return None
+
         async def retrieve(self, tenant, query, *, active_script_ids, context_query=None):
             self.calls.append((query, context_query))
             return [KnowledgeItem(id="product:polo", title="Áo polo", text="Áo polo xanh giá 250000.", attributes={})]

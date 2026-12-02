@@ -48,16 +48,21 @@ class LangChainProvider(StructuredProvider):
         return SystemMessage(content=instructions)
 
     def user_message(self, payload):
-        """The JSON payload. For Anthropic, the session part (summary and recent conversation) is a separate first
-        block with its own cache breakpoint, so consecutive turns of one session reuse it (L3 prompt cache)."""
+        """The JSON payload. For Anthropic, knowledge and then the session part (summary and recent conversation) are
+        separate leading blocks, each a cache breakpoint: a tenant's full catalog is identical across its questions and
+        a session's history across its turns, so both are read from the prompt cache; the question follows uncached."""
         if self.name == "anthropic":
             context = json.loads(payload)
-            session = {k: context.pop(k) for k in SESSION_KEYS if k in context}
-            if session.get("conversation") or session.get("conversation_summary"):
-                return HumanMessage(content=[
-                    {"type": "text", "text": json.dumps(session, ensure_ascii=False),
-                     "cache_control": {"type": "ephemeral"}},
-                    {"type": "text", "text": json.dumps(context, ensure_ascii=False)}])
+            blocks = []
+            for keys in (("knowledge",), SESSION_KEYS):
+                part = {k: context[k] for k in keys if k in context}
+                if any(part.values()):
+                    blocks.append({"type": "text", "text": json.dumps(part, ensure_ascii=False),
+                                   "cache_control": {"type": "ephemeral"}})
+                    for k in part:
+                        del context[k]
+            if blocks:
+                return HumanMessage(content=[*blocks, {"type": "text", "text": json.dumps(context, ensure_ascii=False)}])
         return HumanMessage(content=payload)
 
     async def _request(self, schema, payload, instructions=INSTRUCTIONS):

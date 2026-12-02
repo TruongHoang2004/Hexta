@@ -392,8 +392,11 @@ def build_graph(provider: BaseAIProvider, *, router=None, knowledge=None, simula
             if history_queries else []
         context_query = redact_pii(" ".join([*earlier, request.message])) if earlier else None
         try:
-            found = await knowledge.retrieve(request.tenant_id, redact_pii(request.message), active_script_ids=active,
-                                             context_query=context_query)
+            # Small tenants: the whole catalog (cacheable, sees every product); larger ones fall back to search.
+            found = await knowledge.catalog(request.tenant_id, active_script_ids=active)
+            if found is None:
+                found = await knowledge.retrieve(request.tenant_id, redact_pii(request.message),
+                                                 active_script_ids=active, context_query=context_query)
         except Exception:
             # Storage/embedding failure: no answer without grounding; bodies never leave this process.
             log.warning("Knowledge retrieval failed; handing off without logging payloads")

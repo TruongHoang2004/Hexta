@@ -301,3 +301,25 @@ def test_fake_provider_answers_offline_from_knowledge():
     assert result.text == ("Dạ, về Áo Polo Dry-Fit ạ: Áo Polo Dry-Fit, chất liệu co giãn. Hotline 0912 345 678. "
                            "Giá: 299.000đ. Tồn kho: 15 sản phẩm. Anh/chị cần shop hỗ trợ thêm gì không ạ?")
     assert result.requires_review and result.candidate_kind == "generated" and result.reason == "knowledge_answer"
+
+
+def test_small_catalog_is_sent_whole_without_search():
+    other = {"id": "product:jean", "title": "Quần Jean", "text": "Quần Jean slim fit.", "attributes": {"price": "450.000đ"}}
+    knowledge = MemoryKnowledge([PRODUCT, other], full=True)
+    provider = AnswerProvider(good())
+    result, _ = run(provider, knowledge=knowledge)
+    assert result.route == "generate" and result.cited_source_ids == ["product:polo"]
+    assert knowledge.queries == [] and knowledge.catalogs == [("tenant1", {"v1"})]
+    assert [k["id"] for k in provider.contexts[0]["knowledge"]] == ["product:polo", "product:jean"]
+
+
+def test_large_catalog_falls_back_to_search():
+    knowledge = MemoryKnowledge([PRODUCT])
+    result, _ = run(AnswerProvider(good()), knowledge=knowledge)
+    assert result.route == "generate" and len(knowledge.catalogs) == 1 and len(knowledge.queries) == 1
+
+
+def test_empty_catalog_hands_off_without_a_model_call():
+    provider = AnswerProvider(good())
+    result, _ = run(provider, knowledge=MemoryKnowledge([], full=True))
+    assert result.route == "human" and provider.contexts == []
