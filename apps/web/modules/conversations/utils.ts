@@ -9,7 +9,15 @@ import type {
   MessagingTurn,
 } from "./services/messaging";
 import { checkoutKey, type ConsultDraft } from "./services/consultant";
-import { mediaKinds, needsHumanReasons, sessionOutcomes, type MediaKind } from "./types";
+import {
+  deliveryReasons,
+  mediaKinds,
+  needsHumanReasons,
+  resendableReasons,
+  sessionOutcomes,
+  type DeliveryReason,
+  type MediaKind,
+} from "./types";
 
 export function isOneOf<T extends string>(values: readonly T[], value: string): value is T {
   return (values as readonly string[]).includes(value);
@@ -191,6 +199,30 @@ export function sessionRange(t: Translate, session: Pick<MessagingSession, "open
   return session.turn.closed_at
     ? t("desk.sessions.range", { start, end: format(session.turn.closed_at) })
     : t("desk.sessions.ongoing", { start });
+}
+
+/**
+ * Whether the viewer may resend a failed reply: their own channel reply in the current session, failed for a
+ * temporary reason (or no stated reason), while they can reply. Its files are their uploads on this session, which
+ * the API accepts again.
+ */
+export function canResend(
+  message: MessagingMessage,
+  turn: MessagingTurn | null | undefined,
+  userID: string | undefined,
+  canReply: boolean,
+): boolean {
+  const reason = message.delivery_error_reason;
+  return (
+    canReply &&
+    !!userID &&
+    message.direction === "outbound" &&
+    message.status === "channel" &&
+    message.actor_id === userID &&
+    message.delivery_status === "failed" &&
+    message.turn_id === turn?.id &&
+    (!reason || (isOneOf<DeliveryReason>(deliveryReasons, reason) && resendableReasons.includes(reason)))
+  );
 }
 
 /** Local calendar day of a timestamp, for grouping messages under a date divider. */

@@ -4,7 +4,7 @@ import { Fragment, useEffect, useEffectEvent, useRef, useState } from "react";
 import { secondaryClass } from "@/components/primitives";
 import { useLocale, useT } from "@/lib/i18n/provider";
 import type { ChannelPlatform } from "@/modules/settings";
-import type { MessagingDetail, MessagingSession } from "../../services/messaging";
+import type { MessagingDetail, MessagingMessage, MessagingSession } from "../../services/messaging";
 import type { SessionFocus } from "../../hooks/use-session-jump";
 import { dayKey, dayLabel, sessionCause, sessionOutcome, sessionRange } from "../../utils";
 import { DayDivider } from "./day-divider";
@@ -32,6 +32,7 @@ export function MessageHistory({
   onFocused,
   onLoadOlder,
   onMediaError,
+  resend,
 }: {
   detail: MessagingDetail;
   /** Known sessions by turn ID; dividers fall back to generic text for sessions not loaded yet. */
@@ -45,6 +46,13 @@ export function MessageHistory({
   onLoadOlder: () => void;
   /** An image or video failed to load; the thread re-reads to get fresh media URLs. */
   onMediaError: (mediaID: string) => void;
+  /** Which failed replies may be sent again, and how. */
+  resend: {
+    allowed: (message: MessagingMessage) => boolean;
+    busyID: string;
+    disabled: boolean;
+    onResend: (message: MessagingMessage) => void;
+  };
 }) {
   const t = useT();
   const locale = useLocale();
@@ -126,7 +134,20 @@ export function MessageHistory({
                   {startLabel(session)}
                 </TurnDivider>
               )}
-              <MessageBubble message={message} platform={platform} onMediaError={onMediaError} />
+              <MessageBubble
+                message={message}
+                platform={platform}
+                onMediaError={onMediaError}
+                resend={
+                  resend.allowed(message)
+                    ? {
+                        busy: resend.busyID === message.id,
+                        disabled: resend.disabled || (!!resend.busyID && resend.busyID !== message.id),
+                        onResend: () => resend.onResend(message),
+                      }
+                    : undefined
+                }
+              />
             </Fragment>
           );
         })}

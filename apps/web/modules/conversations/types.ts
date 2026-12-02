@@ -39,6 +39,12 @@ export const deliveryReasons = [
 ] as const;
 export type DeliveryReason = (typeof deliveryReasons)[number];
 
+/**
+ * Failures a staff member may resend unchanged: temporary channel or connection problems. The others need a
+ * different action first (the 24-hour window, reconnecting the channel, other files), so resending would fail again.
+ */
+export const resendableReasons: readonly DeliveryReason[] = ["rate_limit", "transport", "expired", "connection_inactive"];
+
 /** Attachment kinds that have a localized name. */
 export const mediaKinds = ["image", "video", "audio", "file", "sticker"] as const;
 export type MediaKind = (typeof mediaKinds)[number];

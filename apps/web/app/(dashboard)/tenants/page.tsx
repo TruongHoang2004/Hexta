@@ -20,7 +20,6 @@ import {
   RefreshCw,
   ShieldCheck,
   Store,
-  Loader2,
   RotateCcw,
   Plus,
 } from "lucide-react";
@@ -77,6 +76,8 @@ export default function TenantsPage() {
       setRefreshing(false);
     }
   }
+
+  const openRequests = requests.filter((row) => row.status !== "approved");
 
   return (
     <div className="space-y-8 pb-12">
@@ -235,8 +236,8 @@ export default function TenantsPage() {
         )}
       </section>
 
-      {/* Registration Requests Section */}
-      {(loading || requests.length > 0) && (
+      {/* Registration requests still waiting or rejected; an approved one is already listed as a workspace above. */}
+      {!loading && openRequests.length > 0 && (
         <section aria-labelledby="requests-heading" className="space-y-4">
           <div className="flex items-center justify-between">
             <div>
@@ -249,14 +250,8 @@ export default function TenantsPage() {
             </div>
           </div>
 
-          {loading ? (
-            <div className="flex items-center justify-center gap-2 rounded-xl border border-border bg-surface/50 p-6 text-xs text-muted">
-              <Loader2 className="w-4 h-4 animate-spin text-primary" />
-              <span>{t("workspaces.loadingRequests")}</span>
-            </div>
-          ) : (
             <div className="grid gap-3 sm:grid-cols-2">
-              {requests.map((row) => {
+              {openRequests.map((row) => {
                 const isPending = row.status === "pending";
                 const isApproved = row.status === "approved";
                 const isRejected = row.status === "rejected";
@@ -346,7 +341,6 @@ export default function TenantsPage() {
                 );
               })}
             </div>
-          )}
         </section>
       )}
     </div>

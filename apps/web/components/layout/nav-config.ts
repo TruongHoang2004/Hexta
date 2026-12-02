@@ -22,6 +22,7 @@ export const settingsNav: NavItem[] = [
   { path: "settings/channels", label: "nav.channels" },
   { path: "settings/reply-mode", label: "nav.replyMode" },
   { path: "settings/knowledge", label: "nav.knowledge" },
+  { path: "settings/quick-replies", label: "nav.quickReplies" },
   { path: "settings/script-permissions", label: "nav.scriptPermissions" },
   { path: "settings/subscription", label: "nav.plan" },
 ];

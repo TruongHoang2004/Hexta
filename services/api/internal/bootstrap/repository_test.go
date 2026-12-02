@@ -26,6 +26,13 @@ func TestRepositoryProvidesDBAuthoritativeSessionRepository(t *testing.T) {
 	}
 }
 
+func TestQuickReplyServiceComposition(t *testing.T) {
+	// The quick reply service must resolve its store from the real repository graph.
+	if err := fx.ValidateApp(BuildService(), BuildRepository(), BuildCache(), fx.Supply(&gorm.DB{}), fx.Invoke(func(*service.QuickReplyService) {}), fx.NopLogger); err != nil {
+		t.Fatalf("quick reply service graph is not wired: %v", err)
+	}
+}
+
 func TestAuthServiceComposition(t *testing.T) {
 	// Validate the actual provider graph without opening database or Redis connections.
 	if err := fx.ValidateApp(BuildService(), BuildRepository(), BuildCache(), fx.Supply(&gorm.DB{}), fx.Invoke(func(*service.AuthService) {}), fx.NopLogger); err != nil {

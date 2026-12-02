@@ -25,6 +25,7 @@ export function ReplyComposer({
   canReply,
   readOnlyReason,
   lockedAction,
+  tools,
   busy,
   uncertain,
   attachments,
@@ -37,6 +38,8 @@ export function ReplyComposer({
   readOnlyReason: string;
   /** Shown next to the reason when replies are locked, e.g. the claim button. */
   lockedAction?: ReactNode;
+  /** Extra buttons beside attach, such as the quick reply picker. */
+  tools?: ReactNode;
   busy: boolean;
   uncertain: boolean;
   /** Staff attachments; null where they cannot be sent (simulated conversations). */
@@ -126,6 +129,7 @@ export function ReplyComposer({
       )}
       <div className="flex items-end gap-1.5">
         {attachments && <AttachButton disabled={!canAttach || attachments.full} hint={hint} onFiles={take} />}
+        {tools}
         <label className="min-w-0 flex-1">
           <span className="sr-only">{t("desk.composer.label")}</span>
           <textarea

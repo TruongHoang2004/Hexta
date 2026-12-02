@@ -5,6 +5,7 @@ import { platformLabel, type ChannelPlatform } from "@/modules/settings";
 import { botActorID, type MessagingMessage } from "../../services/messaging";
 import { DeliveryStatus } from "./delivery-status";
 import { MessageContent } from "./message-content";
+import { ResendButton } from "./resend-button";
 
 /**
  * One message in the history, chat style: the customer's on the left, staff and bot replies on the right. Only bot
@@ -15,10 +16,13 @@ export function MessageBubble({
   message,
   platform,
   onMediaError,
+  resend,
 }: {
   message: MessagingMessage;
   platform: ChannelPlatform | null;
   onMediaError: (mediaID: string) => void;
+  /** Present when this failed reply may be sent again. */
+  resend?: { busy: boolean; disabled: boolean; onResend: () => void };
 }) {
   const t = useT();
   const locale = useLocale();
@@ -59,6 +63,12 @@ export function MessageBubble({
           <>
             <span aria-hidden="true">·</span>
             <DeliveryStatus message={message} platform={platform} />
+          </>
+        )}
+        {resend && (
+          <>
+            <span aria-hidden="true">·</span>
+            <ResendButton {...resend} />
           </>
         )}
       </p>
