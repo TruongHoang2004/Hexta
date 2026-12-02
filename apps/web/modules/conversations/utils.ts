@@ -225,6 +225,32 @@ export function canResend(
   );
 }
 
+/**
+ * Failed replies that were already sent again: a later reply from the same person in the same session carries the
+ * same text and files and did not fail. Read from the history, so it holds after a reload. `messages` may be in
+ * either order; timestamps decide which came later.
+ */
+export function resentReplies(messages: MessagingMessage[]): Set<string> {
+  const signature = (message: MessagingMessage) =>
+    `${message.turn_id}|${message.actor_id}|${message.body.trim()}|${attachmentsOf(message)
+      .map((attachment) => attachment.media_id)
+      .join(",")}`;
+  const latestOK = new Map<string, number>();
+  for (const message of messages) {
+    if (message.direction !== "outbound" || message.delivery_status === "failed") continue;
+    const at = Date.parse(message.created_at);
+    const key = signature(message);
+    if (at > (latestOK.get(key) ?? -Infinity)) latestOK.set(key, at);
+  }
+  const resent = new Set<string>();
+  for (const message of messages) {
+    if (message.delivery_status !== "failed") continue;
+    const later = latestOK.get(signature(message));
+    if (later !== undefined && later > Date.parse(message.created_at)) resent.add(message.id);
+  }
+  return resent;
+}
+
 /** Local calendar day of a timestamp, for grouping messages under a date divider. */
 export const dayKey = (value: string): string => new Date(value).toDateString();
 
