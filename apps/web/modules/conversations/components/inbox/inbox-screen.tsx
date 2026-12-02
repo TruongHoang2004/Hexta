@@ -34,7 +34,9 @@ export function InboxScreen() {
   // Small screens show the list or the open conversation, not both; the page intro is hidden with the list.
   const listOnly = selected ? "hidden lg:flex" : "flex";
   return (
-    <div className="space-y-4">
+    // Large screens: the desk fills the viewport under the shell header (4rem) and its padding (2 × 1.25rem); the
+    // columns scroll inside so the reply bar stays at the bottom of the screen.
+    <div className="flex flex-col gap-3 lg:h-[calc(100dvh-6.5rem)]">
       <div className={`${selected ? "hidden lg:flex" : "flex"} flex-wrap items-end justify-between gap-3`}>
         <div>
           <h1 className="text-2xl font-semibold">{t("desk.title")}</h1>
@@ -57,11 +59,14 @@ export function InboxScreen() {
           </button>
         </div>
       </div>
-      <p role="note" className={`${selected ? "hidden lg:block" : ""} rounded-lg border border-border bg-surface p-3 text-sm text-muted`}>
-        {t("desk.notice")}
-      </p>
+      <details className={`${selected ? "hidden lg:block" : ""} text-sm text-muted`}>
+        <summary className="cursor-pointer select-none">{t("desk.noticeToggle")}</summary>
+        <p role="note" className="mt-2 rounded-lg border border-border bg-surface p-3">
+          {t("desk.notice")}
+        </p>
+      </details>
       <ExpiredConnectionBanner tenant={tenant.id} connections={connections ?? []} owner={isOwner} />
-      <div className="flex flex-wrap items-start gap-4">
+      <div className="flex min-h-0 flex-1 gap-4">
         <ConversationList
           tenantID={tenant.id}
           owner={isOwner}
@@ -86,7 +91,7 @@ export function InboxScreen() {
             onBack={() => setSelected("")}
           />
         ) : (
-          <div className="hidden flex-[999_1_420px] rounded-xl border border-dashed border-border p-8 text-center text-muted lg:block">
+          <div className="hidden min-w-0 flex-1 rounded-xl border border-dashed border-border p-8 text-center text-muted lg:block">
             {t("desk.selectPrompt")}
           </div>
         )}

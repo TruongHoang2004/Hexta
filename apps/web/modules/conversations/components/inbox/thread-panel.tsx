@@ -112,7 +112,7 @@ export function ThreadPanel({
   return (
     <>
       <section
-        className="flex h-[calc(100dvh-2.5rem)] min-h-[420px] min-w-0 flex-[999_1_420px] flex-col overflow-hidden rounded-xl border border-border bg-surface md:h-[calc(100dvh-16rem)] md:min-h-[480px]"
+        className="fixed inset-0 z-40 flex h-dvh min-w-0 flex-col overflow-hidden bg-surface lg:static lg:z-auto lg:h-full lg:flex-1 lg:rounded-xl lg:border lg:border-border"
         aria-label={t("desk.detailLabel")}
       >
         <ThreadHeader
@@ -198,7 +198,7 @@ export function ThreadPanel({
           />
         )}
       </section>
-      <CustomerPanel tenantID={tenantID} detail={detail} openOnSmall={infoOpen}>
+      <CustomerPanel tenantID={tenantID} detail={detail} openOnSmall={infoOpen} onClose={() => setInfoOpen(false)}>
         <SessionPanel
           tenantID={tenantID}
           sessions={sessions}

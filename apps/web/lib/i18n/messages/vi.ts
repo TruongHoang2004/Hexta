@@ -64,6 +64,8 @@ export const vi = {
     subtitle: "Nhận hội thoại, trả lời khách và chuyển giao giữa bot với nhân viên.",
     notice: "Hội thoại Facebook và Telegram hiển thị ở đây. Lượt tự đóng sau 24 giờ không hoạt động, trừ khi còn cờ “Cần người”. Bot trả lời theo chế độ trong Cài đặt › Chế độ trả lời. Tin mới và trạng thái gửi tự cập nhật; bấm Làm mới nếu mất kết nối.",
     refresh: "Làm mới",
+    noticeToggle: "Cách hộp thư hoạt động",
+    closePanel: "Đóng",
     back: "Danh sách hội thoại",
     moreActions: "Thao tác khác",
     customerInfo: "Thông tin khách",

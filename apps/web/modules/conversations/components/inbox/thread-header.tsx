@@ -82,7 +82,7 @@ export function ThreadHeader({
       )}
       <button
         type="button"
-        className={cn(iconClass, "lg:hidden")}
+        className={cn(iconClass, "xl:hidden")}
         aria-label={t("desk.customerInfo")}
         aria-pressed={infoOpen}
         onClick={onToggleInfo}

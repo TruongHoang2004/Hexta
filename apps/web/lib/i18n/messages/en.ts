@@ -64,6 +64,8 @@ export const en: Messages = {
     subtitle: "Claim conversations, reply to customers and hand over between the bot and staff.",
     notice: "Facebook and Telegram conversations appear here. A turn closes after 24 hours without activity unless it still needs a person. The bot follows the reply mode set in Settings › Reply mode. New messages and delivery status appear automatically; use Refresh if the connection drops.",
     refresh: "Refresh",
+    noticeToggle: "How the inbox works",
+    closePanel: "Close",
     back: "Conversations",
     moreActions: "More actions",
     customerInfo: "Customer info",

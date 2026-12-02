@@ -49,7 +49,7 @@ export function ConversationList({
   ];
   return (
     <section
-      className={`${className} min-w-0 flex-[1_1_280px] flex-col gap-3 rounded-xl border border-border bg-surface p-3 lg:max-w-[340px]`}
+      className={`${className} min-w-0 flex-1 flex-col gap-3 rounded-xl border border-border bg-surface p-3 lg:h-full lg:w-80 lg:flex-none lg:overflow-y-auto`}
       aria-label={t("desk.listLabel")}
     >
       <SegmentedFilter label={t("desk.filterLabel")} options={filters} value={list.filter} onChange={list.setFilter} />
