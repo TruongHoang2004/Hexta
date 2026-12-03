@@ -23,7 +23,7 @@ These are trusted machine endpoints: expose only on a private network/reverse-pr
 From repository root, configure private environment variables (template: [`.env.example`](.env.example)); values below are names, not credentials:
 
 - `CONNECTOR_DATABASE_URL`: connector runtime PostgreSQL URL.
-- `API_DATABASE_URL`: API runtime PostgreSQL URL for the separate consumer.
+- API worker (`services/api/cmd/ingress`): `services/api/config/config.yaml` (database URL, `KAFKA_BROKERS`, optional `AI_RUN_ADDR`/`AI_INTERNAL_TOKEN` for knowledge sync); it needs no JWT keys.
 - `KAFKA_BROKERS`: comma-separated broker addresses reachable from the Go processes.
 - `META_APP_ID`: the registered Meta app ID.
 - `META_APP_SECRET_FILE`: private mounted file containing its app secret.

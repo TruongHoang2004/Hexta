@@ -71,8 +71,8 @@ The test database uses ephemeral tmpfs and separate credentials; tests never tru
 
 The demo `ai` service runs without provider keys: `AI_FAKE_ROUTER=keyword` (deterministic Vietnamese keyword
 router), `AI_EMBEDDING_PROVIDER=fake` (hashing embeddings, `AI_RAG_MIN_SIMILARITY=0.15`) and the fake provider's
-extractive answer. `messaging-command` reaches it through `AI_RUN_ADDR=ai:50051`, and its knowledge sync job pushes
-products, active scripts and Settings › Tài liệu documents to the AI knowledge store a few seconds after each change.
+extractive answer. `messaging-command` (reply router) and `ingress` (knowledge sync job) reach it through
+`AI_RUN_ADDR=ai:50051`; the knowledge sync job pushes products, active scripts and Settings › Tài liệu documents to the AI knowledge store a few seconds after each change.
 
 1. Settings › Reply mode: choose `suggest` or `auto_send`. Add a product (Sales › Products) or a document
    (Settings › Tài liệu, owner only) and wait until its sync badge shows the bot can use it.

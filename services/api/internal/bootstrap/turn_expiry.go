@@ -12,8 +12,8 @@ import (
 
 const turnExpiryInterval = time.Minute
 
-// BuildTurnExpiry runs the 24-hour turn expiry job in the messaging command process, which owns conversation
-// writes. Several instances may run it at once; the service serializes per thread with SKIP LOCKED.
+// BuildTurnExpiry runs the 24-hour turn expiry job in the ingress worker (BuildIngressWorker). Several instances may
+// run it at once; the service serializes per thread with SKIP LOCKED.
 func BuildTurnExpiry() fx.Option {
 	return fx.Options(
 		fx.Provide(

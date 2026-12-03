@@ -66,7 +66,6 @@ func main() {
 		bootstrap.BuildController(),
 		bootstrap.BuildValidator(),
 		bootstrap.BuildMiddleware(),
-		bootstrap.BuildOutbox(),
 		bootstrap.BuildRealtime(),
 		bootstrap.ServerModule,
 		bootstrap.RouterModule,
