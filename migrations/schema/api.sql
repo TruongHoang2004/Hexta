@@ -509,6 +509,14 @@ CREATE TABLE "messaging_turns" (
  "note" text NULL CHECK (char_length("note") <= 1000),
  -- Last staff member assigned to the turn; kept after return-to-bot/unassignment so a closed session has a handler.
  "last_handler_id" character varying(255) NULL,
+ -- Agent-model assignment (agent conversation migration P3), derived from control/assignee_id/needs_human on every
+ -- turn write (repository turnAssignmentColumns). Nothing reads it yet. Open turn: the default bot agent while the bot
+ -- handles it, the assigned member's human agent while staff holds it, else NULL (in the team queue); team_id is the
+ -- default Sales team unless the bot handles it. Closed turn: the agent of last_handler_id, no team. inbox_id is the
+ -- inbox holding the thread's connection, else the tenant's default inbox. Foreign keys follow the agents tables below.
+ "assignee_agent_id" uuid NULL,
+ "team_id" uuid NULL,
+ "inbox_id" uuid NULL,
  CONSTRAINT "messaging_turns_closed_at_check" CHECK (("lifecycle" = 'closed') = ("closed_at" IS NOT NULL)),
  CONSTRAINT "messaging_turns_review_pending_check" CHECK (NOT "review_pending" OR ("lifecycle" = 'open' AND "control" = 'system' AND "assignee_id" IS NULL AND NOT "needs_human")),
  CONSTRAINT "messaging_turns_close_lifecycle_check" CHECK (("lifecycle" = 'closed') = ("close_cause" IS NOT NULL)),
@@ -1118,3 +1126,10 @@ CREATE TABLE "inbox_connections" (
   CONSTRAINT "inbox_connections_connection_fkey" FOREIGN KEY ("tenant_id", "connection_id") REFERENCES "messaging_connections" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE CASCADE
 );
 CREATE INDEX "idx_inbox_connections_inbox" ON "inbox_connections" ("tenant_id", "inbox_id");
+-- Turn assignment (P3): tenant-scoped references from messaging_turns into the agent model.
+ALTER TABLE "messaging_turns" ADD CONSTRAINT "messaging_turns_assignee_agent_fkey" FOREIGN KEY ("tenant_id", "assignee_agent_id") REFERENCES "agents" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION;
+ALTER TABLE "messaging_turns" ADD CONSTRAINT "messaging_turns_team_fkey" FOREIGN KEY ("tenant_id", "team_id") REFERENCES "teams" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION;
+ALTER TABLE "messaging_turns" ADD CONSTRAINT "messaging_turns_inbox_fkey" FOREIGN KEY ("tenant_id", "inbox_id") REFERENCES "inboxes" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION;
+-- Open turns by assigned agent (an agent's work list) and by team queue (unassigned open turns of a team).
+CREATE INDEX "idx_messaging_turns_open_agent" ON "messaging_turns" ("tenant_id", "assignee_agent_id") WHERE "lifecycle" = 'open' AND "assignee_agent_id" IS NOT NULL;
+CREATE INDEX "idx_messaging_turns_open_team_queue" ON "messaging_turns" ("tenant_id", "team_id") WHERE "lifecycle" = 'open' AND "assignee_agent_id" IS NULL;

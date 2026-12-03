@@ -75,3 +75,72 @@ func BotAgentStateFor(mode string) BotAgentState {
 		return BotAgentState{Status: AgentStatusDisabled, ReviewPolicy: ReviewPolicyRequired}
 	}
 }
+
+// TurnAssignment is the agent-model assignment of a turn, derived from its legacy control fields (agent conversation
+// migration P3: dual write, nothing reads it yet). The repository resolves each part to a row ID inside the tenant;
+// a part that does not resolve is stored as NULL and reported by the consistency checker.
+type TurnAssignment struct {
+	// BotAgent assigns the turn to the tenant's default bot agent.
+	BotAgent bool
+	// MemberID assigns the turn to that member's human agent.
+	MemberID *string
+	// SalesTeam puts the turn in the default Sales team (its queue when no agent is assigned).
+	SalesTeam bool
+}
+
+// TurnAssignmentFor maps a turn's legacy fields to its agent-model assignment. An open BOT_ACTIVE turn belongs to the
+// bot agent with no team; an open turn held by a member (control sales + assignee) belongs to that member's agent in
+// the Sales team; every other open turn (waiting for staff, or an UNKNOWN combination) waits unassigned in the Sales
+// team queue. A closed turn keeps its last handler's agent (assignee, else last_handler_id) and no team. The backfill
+// migration and the checker (repository.TurnAssignmentRepository) apply the same mapping in SQL.
+func TurnAssignmentFor(t MessagingTurn) TurnAssignment {
+	if t.Lifecycle == TurnClosed {
+		handler := t.AssigneeID
+		if handler == nil {
+			handler = t.LastHandlerID
+		}
+		return TurnAssignment{MemberID: handler}
+	}
+	switch {
+	case t.HandlingState() == "BOT_ACTIVE":
+		return TurnAssignment{BotAgent: true}
+	case t.Control == "sales" && t.AssigneeID != nil:
+		return TurnAssignment{MemberID: t.AssigneeID, SalesTeam: true}
+	default:
+		return TurnAssignment{SalesTeam: true}
+	}
+}
+
+// TurnAssignmentReport is the read-only consistency check of the dual-written turn assignment
+// (cmd/turn-assignment-check). Mismatched turns store an agent-model assignment that differs from the one derived
+// from their legacy fields; unresolved turns need an agent, team or inbox that does not exist (e.g. an assignee
+// without a human agent). ByState keys are BOT_ACTIVE, WAITING_STAFF, STAFF_ACTIVE, UNKNOWN (open turns) and closed.
+type TurnAssignmentReport struct {
+	Tenant     string                          `json:"tenant,omitempty"`
+	Turns      int64                           `json:"turns"`
+	Mismatched int64                           `json:"mismatched"`
+	Unresolved int64                           `json:"unresolved"`
+	ByState    map[string]TurnAssignmentCounts `json:"by_state"`
+	Samples    []TurnAssignmentSample          `json:"samples"`
+}
+
+// TurnAssignmentCounts counts turns in one handling state and which assignment fields disagree.
+type TurnAssignmentCounts struct {
+	Turns         int64 `json:"turns"`
+	Mismatched    int64 `json:"mismatched"`
+	AgentMismatch int64 `json:"assignee_agent_mismatch"`
+	TeamMismatch  int64 `json:"team_mismatch"`
+	InboxMismatch int64 `json:"inbox_mismatch"`
+	Unresolved    int64 `json:"unresolved"`
+}
+
+// TurnAssignmentSample names one mismatched or unresolved turn by ID only.
+type TurnAssignmentSample struct {
+	TenantID      string `json:"tenant_id"`
+	TurnID        string `json:"turn_id"`
+	State         string `json:"state"`
+	AgentMismatch bool   `json:"assignee_agent_mismatch"`
+	TeamMismatch  bool   `json:"team_mismatch"`
+	InboxMismatch bool   `json:"inbox_mismatch"`
+	Unresolved    bool   `json:"unresolved"`
+}

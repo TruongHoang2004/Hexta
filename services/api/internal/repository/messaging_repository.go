@@ -11,6 +11,7 @@ import (
 	"github.com/TruongHoang2004/Hexta/services/api/internal/repository/messagingmodel"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
+	"maps"
 	"time"
 )
 
@@ -154,20 +155,27 @@ func (r *MessagingRepository) Turn(ctx context.Context, tenant, id string) (*typ
 func (r *MessagingRepository) SaveTurn(ctx context.Context, value types.MessagingTurn, create bool) *apperrors.Error {
 	r.markConversation(value.TenantID, value.ThreadID)
 	row := persistencemap.TurnRow(value)
+	// The assignment (legacy and agent-model fields) is written only through turnAssignmentColumns.
+	columns := turnAssignmentColumns(value)
 	if create {
-		if err := r.db.WithContext(ctx).Create(&row).Error; err != nil {
+		maps.Copy(columns, map[string]any{"id": row.ID, "tenant_id": row.TenantID, "thread_id": row.ThreadID, "lifecycle": row.Lifecycle,
+			"context_revision": row.ContextRevision, "control_generation": row.ControlGeneration, "version": row.Version, "last_activity_at": row.LastActivityAt,
+			"closed_at": row.ClosedAt, "review_pending": row.ReviewPending, "close_cause": row.CloseCause, "closed_by": row.ClosedBy, "outcome": row.Outcome,
+			"note": row.Note, "last_handler_id": row.LastHandlerID})
+		if err := r.db.WithContext(ctx).Model(&messagingmodel.Turn{}).Create(columns).Error; err != nil {
 			return salesDBError(ctx, err)
 		}
 		return nil
 	}
 	// last_activity_at only moves forward: the delivery consumer advances it without the thread lock or a version
 	// bump (RecordSendActivity), so a writer holding an earlier read must not write the older value back.
+	maps.Copy(columns, map[string]any{"review_pending": row.ReviewPending, "lifecycle": row.Lifecycle, "context_revision": row.ContextRevision,
+		"control_generation": row.ControlGeneration, "version": row.Version,
+		"last_activity_at": gorm.Expr("GREATEST(last_activity_at, ?)", row.LastActivityAt), "closed_at": row.ClosedAt,
+		// Any assignment records the session's handler; unassignment and return-to-bot keep the last one.
+		"last_handler_id": gorm.Expr("COALESCE(CAST(? AS varchar), last_handler_id)", row.AssigneeID)})
 	result := r.db.WithContext(ctx).Model(&messagingmodel.Turn{}).Where("tenant_id = ? AND id = ? AND version = ?", value.TenantID, value.ID, value.Version-1).
-		Updates(map[string]any{"assignee_id": row.AssigneeID, "control": row.Control, "needs_human": row.NeedsHuman, "needs_human_reason": row.NeedsHumanReason,
-			"review_pending": row.ReviewPending, "lifecycle": row.Lifecycle, "context_revision": row.ContextRevision, "control_generation": row.ControlGeneration, "version": row.Version,
-			"last_activity_at": gorm.Expr("GREATEST(last_activity_at, ?)", row.LastActivityAt), "closed_at": row.ClosedAt,
-			// Any assignment records the session's handler; unassignment and return-to-bot keep the last one.
-			"last_handler_id": gorm.Expr("COALESCE(CAST(? AS varchar), last_handler_id)", row.AssigneeID)})
+		Updates(columns)
 	if result.Error != nil {
 		return salesDBError(ctx, result.Error)
 	}

@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	stderrors "errors"
+	"maps"
 	"time"
 
 	apperrors "github.com/TruongHoang2004/Hexta/packages/shared/pkg/errors"
@@ -91,16 +92,23 @@ func (r *MessagingRepository) CloseTurn(ctx context.Context, turn types.Messagin
 	closed.Version++
 	closed.ControlGeneration++
 	closed.CloseCause, closed.ClosedBy, closed.Outcome, closed.Note = closure.Cause, closure.ClosedBy, closure.Outcome, closure.Note
+	// Like every control change, closing clears needs_human and review_pending; the session keeps its last handler.
+	closed.NeedsHuman, closed.NeedsHumanReason, closed.ReviewPending = false, "", false
+	if closed.AssigneeID != nil {
+		closed.LastHandlerID = closed.AssigneeID
+	}
 	row := persistencemap.TurnRow(closed)
 	q := r.db.WithContext(ctx).Model(&messagingmodel.Turn{}).
 		Where("tenant_id = ? AND id = ? AND version = ? AND lifecycle = ?", turn.TenantID, turn.ID, turn.Version, types.TurnOpen)
 	if closure.Cause == types.TurnCloseExpired {
 		q = q.Where("needs_human = FALSE AND review_pending = FALSE AND last_activity_at = ?", turn.LastActivityAt)
 	}
-	// Like every control change, closing clears needs_human and review_pending.
-	result := q.Updates(map[string]any{"lifecycle": row.Lifecycle, "closed_at": row.ClosedAt, "version": row.Version, "control_generation": row.ControlGeneration,
-		"needs_human": false, "needs_human_reason": nil, "review_pending": false, "close_cause": row.CloseCause, "closed_by": row.ClosedBy, "outcome": row.Outcome, "note": row.Note,
+	// The assignment (legacy and agent-model fields) is written only through turnAssignmentColumns.
+	columns := turnAssignmentColumns(closed)
+	maps.Copy(columns, map[string]any{"lifecycle": row.Lifecycle, "closed_at": row.ClosedAt, "version": row.Version, "control_generation": row.ControlGeneration,
+		"review_pending": false, "close_cause": row.CloseCause, "closed_by": row.ClosedBy, "outcome": row.Outcome, "note": row.Note,
 		"last_handler_id": gorm.Expr("COALESCE(assignee_id, last_handler_id)")})
+	result := q.Updates(columns)
 	if result.Error != nil {
 		return false, salesDBError(ctx, result.Error)
 	}

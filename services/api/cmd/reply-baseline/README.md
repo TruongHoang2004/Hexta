@@ -42,3 +42,6 @@ Flags: `-tenant` (default every tenant), `-since` (window length, default `168h`
 Running it against production, and where to keep production reports, is an owner decision; reports may reveal
 per-tenant volumes, so do not commit tenant-specific production output without that decision. Tests cover the query
 on isolated Atlas databases (`TestCharacterizationReplyBaselineReport`).
+
+See also [turn-assignment-check](../turn-assignment-check/README.md), the read-only consistency check of the P3
+turn assignment dual write.
