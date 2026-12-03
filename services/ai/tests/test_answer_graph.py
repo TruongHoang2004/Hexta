@@ -85,7 +85,7 @@ def test_grounded_answer_is_generated_cited_and_requires_review():
     assert result.usage.input_tokens == 100 and provider.classified == 0
     # Claude sees knowledge first, then conversation and message, without customer phone/email.
     context = provider.contexts[0]
-    assert list(context) == ["conversation_summary", "conversation", "knowledge", "customer_message", "constraints"]
+    assert list(context) == ["conversation_summary", "conversation", "knowledge", "customer_message"]
     sent = json.dumps(context, ensure_ascii=False)
     assert "0987" not in sent and "a.b@gmail.com" not in sent and "299.000đ" in sent
     assert knowledge.queries[0][0] == "tenant1" and "0987" not in knowledge.queries[0][1]
@@ -634,3 +634,37 @@ def test_slow_price_confirmation_degrades_to_staff_review(monkeypatch):
                         simulated=False)
     result = asyncio.run(graph.ainvoke({"request": request(message="áo thun basic giá bao nhiêu", history=[])}))["result"]
     assert result.route == "generate" and result.reason == "knowledge_answer_review"
+
+
+def test_shop_instructions_lead_the_answer_context_and_never_reach_the_classifier():
+    provider = AnswerProvider(good())
+    value = request(constraints=["Xưng em, gọi khách là chị.", "Kết thúc bằng: Cảm ơn chị đã ủng hộ shop ạ."])
+    # Search path: the shop's instructions lead, then the session, then searched knowledge.
+    run(provider, value)
+    context = provider.contexts[0]
+    assert list(context) == ["shop_instructions", "conversation_summary", "conversation", "knowledge", "customer_message"]
+    assert context["shop_instructions"] == "Xưng em, gọi khách là chị.\nKết thúc bằng: Cảm ơn chị đã ủng hộ shop ạ."
+    # Catalog path: instructions, then the whole catalog, both stable for the tenant.
+    provider = AnswerProvider(good())
+    run(provider, value, knowledge=MemoryKnowledge([PRODUCT], full=True))
+    assert list(provider.contexts[0])[:2] == ["shop_instructions", "knowledge"]
+    # No instructions: no key at all (the cached prefix of shops without instructions is unchanged).
+    provider = AnswerProvider(good())
+    run(provider)
+    assert "shop_instructions" not in provider.contexts[0]
+
+
+def test_classifier_context_has_no_shop_instructions():
+    class Recording(FakeProvider):
+        def __init__(self):
+            super().__init__()
+            self.seen = []
+
+        async def classify(self, context):
+            self.seen.append(context)
+            return await super().classify(context)
+
+    provider = Recording()
+    graph = build_graph(provider, knowledge=MemoryKnowledge([PRODUCT]))
+    asyncio.run(graph.ainvoke({"request": request(constraints=["Luôn xưng em."])}))
+    assert provider.seen and all("constraints" not in c for c in provider.seen)

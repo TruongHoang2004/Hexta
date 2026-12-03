@@ -173,7 +173,7 @@ func TestAutoAnswerSendsOnlyGroundedAnswersOfOptedInTenant(t *testing.T) {
 		"auto_answer_not_ready":   {Reviewed: 40, Accepted: 20},
 		"auto_answer_daily_limit": {Reviewed: 40, Accepted: 40, AutoSent: types.AutoAnswerDailyLimit},
 	} {
-		router := NewReplyRouterService(fixedStats{repository.NewMessagingRepository(b.db), stats}, b.scripts, b.ai)
+		router := NewReplyRouterService(fixedStats{repository.NewMessagingRepository(b.db), stats}, b.scripts, b.instructions, b.ai)
 		b.ai.run = groundedAnswer()
 		m := b.customer(t, "auto-"+reason, "áo thun giá bao nhiêu")
 		if _, _, err := router.RouteDue(context.Background()); err != nil {

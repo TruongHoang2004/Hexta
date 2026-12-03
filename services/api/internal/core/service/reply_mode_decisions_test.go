@@ -21,8 +21,9 @@ func botFixtureFrom(t *testing.T, f salesFixture) botFixture {
 	t.Helper()
 	repo := repository.NewMessagingRepository(f.db)
 	b := botFixture{salesFixture: f, messaging: NewMessagingService(repo), settings: NewReplySettingsService(repo),
-		scripts: NewScriptService(repository.NewScriptRepository(f.db), repository.NewTenantDBRepository(f.db)), ai: &fakeAI{}}
-	b.router = NewReplyRouterService(repo, b.scripts, b.ai)
+		scripts:      NewScriptService(repository.NewScriptRepository(f.db), repository.NewTenantDBRepository(f.db)),
+		instructions: NewAIInstructionsService(repository.NewAIInstructionsRepository(f.db)), ai: &fakeAI{}}
+	b.router = NewReplyRouterService(repo, b.scripts, b.instructions, b.ai)
 	return b
 }
 

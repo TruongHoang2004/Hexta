@@ -211,6 +211,9 @@ type AIRunRequest struct {
 	AllowGeneration                    bool
 	// AllowKnowledgeAnswer opts into knowledge-grounded answers; they always come back with RequiresReview.
 	AllowKnowledgeAnswer bool
+	// Constraints carry the tenant owner's AI instructions (wording guidance only), already within the AI
+	// contract's limits.
+	Constraints []string
 }
 
 // AIRun is the AI service's run state. Every field is untrusted candidate data.

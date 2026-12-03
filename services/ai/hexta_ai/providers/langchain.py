@@ -15,6 +15,7 @@ COMPLETE = {"STOP", "stop", "end_turn", "completed"}
 
 # Keys of the answer context that belong to the session (cacheable across turns), in prompt order.
 SESSION_KEYS = ("conversation_summary", "conversation")
+TENANT_KEYS = ("shop_instructions", "knowledge")
 
 MODEL_PROVIDERS = {"gemini": "google_genai", "openai": "openai", "anthropic": "anthropic"}
 
@@ -49,12 +50,16 @@ class LangChainProvider(StructuredProvider):
 
     def user_message(self, payload):
         """The JSON payload. For Anthropic, its stable leading parts become separate blocks, each a cache breakpoint:
-        knowledge when the graph put it first (a tenant's whole catalog, identical across its questions), then the
-        session part (summary and recent conversation, identical across a chat's turns). The rest follows uncached;
-        searched knowledge, which changes with every question, stays there."""
+        the tenant part (the shop's instructions, plus knowledge when the graph put it before the session: a tenant's
+        whole catalog, identical across its questions), then the session part (summary and recent conversation,
+        identical across a chat's turns). The rest follows uncached; searched knowledge, which changes with every
+        question, stays there. With the system prompt that is at most 3 of Anthropic's 4 breakpoints."""
         if self.name == "anthropic":
             context = json.loads(payload)
-            leading = (("knowledge",), SESSION_KEYS) if next(iter(context), None) == "knowledge" else (SESSION_KEYS,)
+            keys = list(context)
+            first_session = min((keys.index(k) for k in SESSION_KEYS if k in context), default=len(keys))
+            tenant = tuple(k for k in TENANT_KEYS if k in context and keys.index(k) < first_session)
+            leading = (tenant, SESSION_KEYS)
             blocks = []
             for keys in leading:
                 part = {k: context[k] for k in keys if k in context}

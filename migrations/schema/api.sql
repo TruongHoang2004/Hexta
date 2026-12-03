@@ -998,3 +998,18 @@ CREATE TABLE "quick_replies" (
 );
 -- One title per tenant, case-insensitively; also serves the list order (title_key, id).
 CREATE UNIQUE INDEX "uq_quick_replies_tenant_title_key" ON "quick_replies" ("tenant_id", "title_key");
+-- Owner-written instructions for the AI that drafts replies (tone, how to address customers, greetings/closings,
+-- emphasis). Every active member reads them; only the tenant owner changes them with an optimistic version. A
+-- missing row means empty instructions at version 0. They shape wording only: prices, policies and facts stay with
+-- Go and the tenant knowledge. The reply router sends them to the AI service as run constraints.
+CREATE TABLE "tenant_ai_instructions" (
+  "tenant_id" character varying(36) NOT NULL,
+  "instructions" text NOT NULL,
+  "version" bigint NOT NULL,
+  "updated_by" character varying(255) NOT NULL,
+  "updated_at" timestamptz NOT NULL,
+  PRIMARY KEY ("tenant_id"),
+  CONSTRAINT "tenant_ai_instructions_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON UPDATE NO ACTION ON DELETE CASCADE,
+  CONSTRAINT "tenant_ai_instructions_instructions_check" CHECK (char_length(instructions) <= 2000),
+  CONSTRAINT "tenant_ai_instructions_version_check" CHECK (version > 0)
+);

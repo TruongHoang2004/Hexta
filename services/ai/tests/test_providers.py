@@ -265,3 +265,23 @@ def test_session_split_applies_only_to_anthropic_and_only_with_a_session():
     assert [json.loads(b["text"]) for b in blocks] == [
         {"knowledge": [{"id": "product:a"}]}, {"conversation_summary": "", "conversation": [], "customer_message": "giá?"}]
     assert "cache_control" in blocks[0] and "cache_control" not in blocks[1]
+
+
+def test_anthropic_caches_shop_instructions_with_the_catalog_before_the_session():
+    provider = LangChainProvider("anthropic", CONFIG, chat_model=Mock())
+    payload = json.dumps({"shop_instructions": "Xưng em.", "knowledge": [{"id": "product:a"}],
+                          "conversation_summary": "", "conversation": [{"role": "user", "text": "hi"}],
+                          "customer_message": "giá?"})
+    blocks = provider.user_message(payload).content
+    assert [json.loads(b["text"]) for b in blocks] == [
+        {"shop_instructions": "Xưng em.", "knowledge": [{"id": "product:a"}]},
+        {"conversation_summary": "", "conversation": [{"role": "user", "text": "hi"}]},
+        {"customer_message": "giá?"}]
+    assert ["cache_control" in b for b in blocks] == [True, True, False]
+    # Search path: instructions alone lead; searched knowledge stays with the question.
+    payload = json.dumps({"shop_instructions": "Xưng em.", "conversation_summary": "",
+                          "conversation": [{"role": "user", "text": "hi"}], "knowledge": [{"id": "product:a"}],
+                          "customer_message": "giá?"})
+    blocks = provider.user_message(payload).content
+    assert json.loads(blocks[0]["text"]) == {"shop_instructions": "Xưng em."}
+    assert json.loads(blocks[2]["text"]) == {"knowledge": [{"id": "product:a"}], "customer_message": "giá?"}

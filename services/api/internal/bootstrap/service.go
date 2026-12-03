@@ -32,6 +32,7 @@ func BuildService() fx.Option {
 		service.NewReplySettingsService,
 		service.NewKnowledgeService,
 		service.NewQuickReplyService,
+		service.NewAIInstructionsService,
 		// Member emails are display data for the script permission screen, read from the DB repository.
 		func(r *repository.TenantRepository) service.ScriptMemberDirectory { return r },
 		fx.Annotate(

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	apperrors "github.com/TruongHoang2004/Hexta/packages/shared/pkg/errors"
@@ -26,6 +27,12 @@ type ReplyScriptSource interface {
 	ActiveScriptVersions(context.Context, string) ([]types.ActiveScriptVersion, *apperrors.Error)
 }
 
+// AIInstructionsSource is the tenant owner's AI instructions read the router uses
+// (AIInstructionsService.TenantInstructions); an empty text means none.
+type AIInstructionsSource interface {
+	TenantInstructions(context.Context, string) (string, *apperrors.Error)
+}
+
 const (
 	// ReplyRouterBatch bounds one scan of due routing jobs.
 	ReplyRouterBatch = 20
@@ -43,6 +50,10 @@ const (
 	replySessionChars = 200000
 	// replyAIScriptLimit is the AI contract's script snapshot cap.
 	replyAIScriptLimit = 50
+	// replyAIConstraintRunes and replyAIConstraintLimit are the AI contract's constraint limits (characters per
+	// constraint, constraints per run); the owner's AI instructions are sent within them.
+	replyAIConstraintRunes = 1000
+	replyAIConstraintLimit = 20
 	// replyTextLimit is the channel text limit; longer candidates are not proposed.
 	replyTextLimit = 2000
 )
@@ -63,14 +74,15 @@ const (
 // after commit, so no transaction spans the script read or the AI call, and the decision (mode included) is
 // rechecked under the thread lock before anything is written.
 type ReplyRouterService struct {
-	store   repository.ReplyRouterStore
-	scripts ReplyScriptSource
-	ai      IReplyAIClient
-	now     func() time.Time
+	store        repository.ReplyRouterStore
+	scripts      ReplyScriptSource
+	instructions AIInstructionsSource
+	ai           IReplyAIClient
+	now          func() time.Time
 }
 
-func NewReplyRouterService(store repository.ReplyRouterStore, scripts ReplyScriptSource, ai IReplyAIClient) *ReplyRouterService {
-	return &ReplyRouterService{store: store, scripts: scripts, ai: ai, now: func() time.Time { return time.Now().UTC() }}
+func NewReplyRouterService(store repository.ReplyRouterStore, scripts ReplyScriptSource, instructions AIInstructionsSource, ai IReplyAIClient) *ReplyRouterService {
+	return &ReplyRouterService{store: store, scripts: scripts, instructions: instructions, ai: ai, now: func() time.Time { return time.Now().UTC() }}
 }
 
 // RouteDue processes one batch of due routing jobs and reports how many were seen and how many reached a decision.
@@ -292,6 +304,12 @@ func safeReason(value string) string {
 }
 
 func (s *ReplyRouterService) aiRequest(ctx context.Context, job types.ReplyProposal, message types.MessagingMessage, versions []types.ActiveScriptVersion) (types.AIRunRequest, *apperrors.Error) {
+	// The owner's AI instructions shape the wording of the AI candidate. A failed read fails the attempt (the job
+	// stays due and is retried) rather than starting a run without them.
+	instructions, err := s.instructions.TenantInstructions(ctx, job.TenantID)
+	if err != nil {
+		return types.AIRunRequest{}, err
+	}
 	previous, err := s.store.RecentMessages(ctx, job.TenantID, job.TurnID, message.ID, replySessionLimit)
 	if err != nil {
 		return types.AIRunRequest{}, err
@@ -319,7 +337,60 @@ func (s *ReplyRouterService) aiRequest(ctx context.Context, job types.ReplyPropo
 	// pending proposal for staff unless the tenant's AI answer opt-in and autoAnswerEligible allow sending it.
 	return types.AIRunRequest{TenantID: job.TenantID, RunID: job.ID, TurnID: job.TurnID, ContextRevision: job.ContextRevision,
 		ControlGeneration: job.ControlGeneration, Message: string(body), Scripts: scripts, History: history, AllowGeneration: true,
-		AllowKnowledgeAnswer: true}, nil
+		AllowKnowledgeAnswer: true, Constraints: instructionConstraints(instructions)}, nil
+}
+
+// instructionConstraints splits the owner's AI instructions into AI run constraints: consecutive lines are merged
+// while a chunk stays within replyAIConstraintRunes, a longer line is hard-split at that length, chunks are trimmed,
+// chunks with nothing visible are skipped and at most replyAIConstraintLimit are kept (the rest is dropped).
+func instructionConstraints(text string) []string {
+	var chunks []string
+	var current []rune
+	flush := func() {
+		chunk := strings.TrimSpace(string(current))
+		current = current[:0]
+		if len(chunks) < replyAIConstraintLimit && visibleText(chunk) {
+			chunks = append(chunks, chunk)
+		}
+	}
+	for _, line := range strings.Split(text, "\n") {
+		runes := []rune(line)
+		for len(runes) > replyAIConstraintRunes {
+			// Split a long line at its last space within the limit, so no word is cut (the AI service joins
+			// chunks with a newline); only a line without spaces is cut at the limit itself.
+			cut := replyAIConstraintRunes
+			for i := replyAIConstraintRunes; i > 0; i-- {
+				if unicode.IsSpace(runes[i]) {
+					cut = i
+					break
+				}
+			}
+			flush()
+			current = append(current, runes[:cut]...)
+			flush()
+			runes = runes[cut:]
+		}
+		if len(current) > 0 && len(current)+1+len(runes) > replyAIConstraintRunes {
+			flush()
+		}
+		if len(current) > 0 {
+			current = append(current, '\n')
+		}
+		current = append(current, runes...)
+	}
+	flush()
+	return chunks
+}
+
+// visibleText reports whether text keeps a character the AI service does not strip: it drops control and format
+// characters and surrounding whitespace, and rejects a constraint left empty.
+func visibleText(text string) bool {
+	for _, r := range text {
+		if !unicode.IsSpace(r) && !unicode.IsControl(r) && !unicode.Is(unicode.Cf, r) {
+			return true
+		}
+	}
+	return false
 }
 
 // sessionHistory turns the session's earlier messages (oldest first) into AI history: the whole session within
