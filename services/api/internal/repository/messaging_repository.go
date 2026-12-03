@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	stderrors "errors"
+	"github.com/TruongHoang2004/Hexta/packages/shared/events/agent"
 	apperrors "github.com/TruongHoang2004/Hexta/packages/shared/pkg/errors"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/core/model"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/core/types"
@@ -56,6 +57,8 @@ type MessagingRepository struct {
 	*SalesRepository
 	// dirty collects threads changed in this transaction; nil outside transactions, where nothing is tracked.
 	dirty map[conversationKey]struct{}
+	// agentEvents queues this transaction's agent events in order (see agent_events.go).
+	agentEvents []agent.AgentEvent
 }
 
 func NewMessagingRepository(db *gorm.DB) *MessagingRepository {
@@ -73,7 +76,7 @@ func (r *MessagingRepository) Within(ctx context.Context, fn func(MessagingStore
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		repo := newTxMessagingRepository(tx)
 		if failure = fn(repo); failure == nil {
-			failure = repo.flushConversationEvents(ctx)
+			failure = repo.flushEvents(ctx)
 		}
 		if failure != nil {
 			return failure
@@ -165,7 +168,11 @@ func (r *MessagingRepository) SaveTurn(ctx context.Context, value types.Messagin
 		if err := r.db.WithContext(ctx).Model(&messagingmodel.Turn{}).Create(columns).Error; err != nil {
 			return salesDBError(ctx, err)
 		}
-		return nil
+		return r.turnWritten(ctx, nil, value)
+	}
+	before, err := r.turnAgentState(ctx, value.TenantID, value.ID, value.Version-1)
+	if err != nil {
+		return err
 	}
 	// last_activity_at only moves forward: the delivery consumer advances it without the thread lock or a version
 	// bump (RecordSendActivity), so a writer holding an earlier read must not write the older value back.
@@ -182,7 +189,7 @@ func (r *MessagingRepository) SaveTurn(ctx context.Context, value types.Messagin
 	if result.RowsAffected != 1 {
 		return apperrors.ErrConflict(ctx, "turn", "changed; refresh before retrying")
 	}
-	return nil
+	return r.turnWritten(ctx, before, value)
 }
 func (r *MessagingRepository) SaveThread(ctx context.Context, value types.MessagingThread) *apperrors.Error {
 	r.markConversation(value.TenantID, value.ID)
@@ -215,7 +222,7 @@ func (r *MessagingRepository) InsertMessage(ctx context.Context, value types.Mes
 			return salesDBError(ctx, err)
 		}
 	}
-	return nil
+	return r.messageWritten(ctx, value)
 }
 
 // InsertUpload records a staff upload; recording the same media id again is a no-op (idempotent upload requests).

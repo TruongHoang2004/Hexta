@@ -3,6 +3,7 @@ package model
 import (
 	"time"
 
+	"github.com/TruongHoang2004/Hexta/packages/shared/events/agent"
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/delivery"
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/messaging"
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/order"
@@ -13,6 +14,7 @@ const (
 	DomainEventOrderConfirmed      = order.OrderConfirmedEventType
 	DomainEventOutboundIntent      = delivery.SendRequestedEventType
 	DomainEventConversationChanged = messaging.ConversationChangedEventType
+	DomainEventAgentEvent          = agent.AgentEventType
 
 	DomainEventStatePending   = "pending"
 	DomainEventStateLeased    = "leased"
