@@ -167,7 +167,8 @@ func (s agentSync) connectionDisconnected(tenant, connection string) error {
 }
 
 // applyBotState sets the default bot agent's status and review policy and puts it first on the default inbox, or
-// takes it off (only if it is the inbox's current first agent).
+// takes the default inbox's bot off (whichever bot the owner put there: the reply mode controls the default inbox,
+// P7b).
 func (s agentSync) applyBotState(tenant string, state types.BotAgentState) error {
 	d, err := s.ensureDefaults(tenant)
 	if err != nil {
@@ -184,6 +185,6 @@ func (s agentSync) applyBotState(tenant string, state types.BotAgentState) error
 		return inbox.Where("first_agent_id IS DISTINCT FROM ?", d.BotAgentID).
 			Updates(map[string]any{"first_agent_id": d.BotAgentID, "updated_at": now}).Error
 	}
-	return inbox.Where("first_agent_id = ?", d.BotAgentID).
+	return inbox.Where("first_agent_id IS NOT NULL").
 		Updates(map[string]any{"first_agent_id": nil, "updated_at": now}).Error
 }

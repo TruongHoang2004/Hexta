@@ -3,7 +3,6 @@ package repository
 import (
 	"context"
 	stderrors "errors"
-	"time"
 
 	apperrors "github.com/TruongHoang2004/Hexta/packages/shared/pkg/errors"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/core/types"
@@ -18,7 +17,7 @@ import (
 
 // inboxRoutingSQL selects one inbox's routing rule; the bot agent columns are NULL unless the first agent is an
 // active bot agent. Parameters: tenant, then those of the inbox ID expression appended to it.
-const inboxRoutingSQL = `SELECT i.id AS inbox_id, i.fallback_team_id, i.is_default, a.id AS bot_agent_id, a.review_policy
+const inboxRoutingSQL = `SELECT i.id AS inbox_id, i.fallback_team_id, i.is_default, i.turn_inactivity_minutes, a.id AS bot_agent_id, a.review_policy
 	FROM inboxes i
 	LEFT JOIN agents a ON a.tenant_id = i.tenant_id AND a.id = i.first_agent_id AND a.type = ? AND a.status = ?
 	WHERE i.tenant_id = ? AND i.id = `
@@ -35,6 +34,7 @@ func (r *MessagingRepository) inboxRouting(ctx context.Context, idSQL string, ar
 	var rows []struct {
 		InboxID, FallbackTeamID string
 		IsDefault               bool
+		TurnInactivityMinutes   int
 		BotAgentID              *string
 		ReviewPolicy            *string
 	}
@@ -47,7 +47,7 @@ func (r *MessagingRepository) inboxRouting(ctx context.Context, idSQL string, ar
 		return types.InboxRouting{}, nil
 	}
 	row := rows[0]
-	routing := types.InboxRouting{InboxID: row.InboxID, FallbackTeamID: row.FallbackTeamID, DefaultInbox: row.IsDefault}
+	routing := types.InboxRouting{InboxID: row.InboxID, FallbackTeamID: row.FallbackTeamID, DefaultInbox: row.IsDefault, InactivityMinutes: row.TurnInactivityMinutes}
 	if row.BotAgentID != nil {
 		routing.BotAgentID = *row.BotAgentID
 		if row.ReviewPolicy != nil {
@@ -95,17 +95,4 @@ func (r *MessagingRepository) TeamExists(ctx context.Context, tenant, id string)
 		return false, salesDBError(ctx, err)
 	}
 	return count == 1, nil
-}
-
-// SetInboxFallbackTeam changes the team that takes the inbox's conversations the bot does not.
-func (r *MessagingRepository) SetInboxFallbackTeam(ctx context.Context, tenant, inbox, team string, now time.Time) *apperrors.Error {
-	result := r.db.WithContext(ctx).Model(&agentmodel.Inbox{}).Where("tenant_id = ? AND id = ?", tenant, inbox).
-		Updates(map[string]any{"fallback_team_id": team, "updated_at": now})
-	if result.Error != nil {
-		return salesDBError(ctx, result.Error)
-	}
-	if result.RowsAffected != 1 {
-		return apperrors.ErrNotFound(ctx, "inbox", "not found")
-	}
-	return nil
 }

@@ -193,11 +193,13 @@ func TestAgentFoundationFollowsConnectionWrites(t *testing.T) {
 	require.Zero(t, count(t, db, `SELECT count(*) FROM inbox_connections WHERE connection_id = ?`, rolledBack.ID))
 	testutil.RequireAgentFoundation(t, db)
 
-	// The checker itself reports a connection that left its inbox and a bot agent out of step with the mode.
+	// The checker itself reports a connection that left its inbox and a default inbox routing out of step with the
+	// reply-mode mirror (P7b: the mode is the default inbox's bot, not the default bot's own state).
 	live := types.ChannelConnection{ID: uuid.NewString(), TenantID: created.ID, Platform: types.ChannelPlatformFacebook, AccountID: "page-3", AccountName: "Page 3", Status: types.ChannelStatusActive, Version: 1, Enabled: true, UpdatedAt: now}
 	require.Nil(t, channels.Within(ctx, func(r ChannelStore) *apperrors.Error { return r.InsertConnection(ctx, live) }))
 	require.NoError(t, db.Exec(`DELETE FROM inbox_connections WHERE connection_id = ?`, live.ID).Error)
 	require.NoError(t, db.Exec(`UPDATE agents SET status = 'active' WHERE tenant_id = ? AND type = 'bot'`, created.ID).Error)
+	require.NoError(t, db.Exec(`UPDATE inboxes SET first_agent_id = (SELECT id FROM agents WHERE tenant_id = ? AND type = 'bot') WHERE tenant_id = ? AND is_default`, created.ID, created.ID).Error)
 	violations, checkErr := testutil.AgentFoundationViolations(db)
 	require.NoError(t, checkErr)
 	require.Len(t, violations, 2, "%v", violations)

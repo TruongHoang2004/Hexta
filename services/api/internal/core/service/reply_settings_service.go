@@ -148,6 +148,16 @@ func (s *ReplySettingsService) applyMode(ctx context.Context, r repository.Reply
 		if err := r.SyncBotAgent(ctx, tenant, types.BotAgentStateFor(next.Mode)); err != nil {
 			return current, err
 		}
+		// The default inbox's bot may have changed (P7b): realign its bot-handled turns.
+		routing, err := r.DefaultInboxRouting(ctx, tenant)
+		if err != nil {
+			return current, err
+		}
+		if routing.InboxID != "" {
+			if _, err := r.RealignTurns(ctx, tenant, routing.InboxID, ""); err != nil {
+				return current, err
+			}
+		}
 		if err := r.Audit(ctx, tenant, actor, "messaging.reply_mode_changed", "tenant_reply_settings", tenant, map[string]any{
 			"before": current.Mode, "before_configured": current.Configured, "after": next.Mode, "version": next.Version, "source": source,
 		}); err != nil {
@@ -163,69 +173,4 @@ func (s *ReplySettingsService) applyMode(ctx context.Context, r repository.Reply
 		}
 	}
 	return next, nil
-}
-
-// UpdateInbox changes an inbox's routing rule as the tenant owner (agent conversation P4): whether the bot takes new
-// conversations, whether its replies wait for review and the fallback team. It is a full replacement without an
-// optimistic version (inboxes have none yet); it is serialized with reply-mode changes by the settings row lock.
-// While one bot agent serves the tenant's one inbox (owner defaults Q4/Q5) only the default inbox can be changed, and
-// its bot settings are the reply mode: bot off is off (the review choice resets to required, as with reply mode off),
-// bot on with review is suggest, without review auto_send. The change goes through the same write as the reply mode,
-// so the version, the auto_send_answers opt-in (cleared outside auto_send) and the audit stay consistent.
-func (s *ReplySettingsService) UpdateInbox(ctx context.Context, tenant, actor, inboxID string, input types.InboxUpdate) (types.InboxSettings, *apperrors.Error) {
-	if _, err := uuid.Parse(inboxID); err != nil {
-		return types.InboxSettings{}, apperrors.ErrBadRequest(ctx).SetDetail("valid inbox ID required")
-	}
-	if _, err := uuid.Parse(input.FallbackTeamID); err != nil {
-		return types.InboxSettings{}, apperrors.ErrBadRequest(ctx).SetDetail("fallback_team_id must be a team ID")
-	}
-	var result types.InboxSettings
-	err := s.within(ctx, tenant, actor, func(r repository.ReplySettingsStore, scope types.MessagingScope) *apperrors.Error {
-		if !scope.Owner {
-			return apperrors.ErrForbidden(ctx).SetDetail("only the tenant owner can change an inbox")
-		}
-		current, err := currentSettings(ctx, r, tenant, true)
-		if err != nil {
-			return err
-		}
-		inbox, err := r.Inbox(ctx, tenant, inboxID)
-		if err != nil {
-			return err
-		}
-		if !inbox.Default {
-			return apperrors.ErrConflict(ctx, "inbox", "is not the default inbox; only the default inbox has a routing rule to change")
-		}
-		exists, err := r.TeamExists(ctx, tenant, input.FallbackTeamID)
-		if err != nil {
-			return err
-		}
-		if !exists {
-			return apperrors.ErrBadRequest(ctx).SetDetail("fallback_team_id must be a team of this tenant")
-		}
-		stats, err := s.stats(ctx, r, tenant)
-		if err != nil {
-			return err
-		}
-		if _, err := s.applyMode(ctx, r, tenant, actor, current, types.ReplyModeFor(input.BotEnabled, input.ReviewRequired), current.AutoSendAnswers, stats, "inbox"); err != nil {
-			return err
-		}
-		if inbox.FallbackTeamID != input.FallbackTeamID {
-			if err := r.SetInboxFallbackTeam(ctx, tenant, inbox.ID, input.FallbackTeamID, s.now()); err != nil {
-				return err
-			}
-			if err := r.Audit(ctx, tenant, actor, "messaging.inbox_updated", "inbox", inbox.ID, map[string]any{
-				"before_fallback_team_id": inbox.FallbackTeamID, "after_fallback_team_id": input.FallbackTeamID,
-			}); err != nil {
-				return err
-			}
-		}
-		updated, err := r.Inbox(ctx, tenant, inbox.ID)
-		if err != nil {
-			return err
-		}
-		routing, err := r.DefaultInboxRouting(ctx, tenant)
-		result = types.InboxSettings{Inbox: *updated, Routing: routing}
-		return err
-	})
-	return result, err
 }

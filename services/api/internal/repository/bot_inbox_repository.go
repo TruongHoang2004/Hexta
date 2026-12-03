@@ -1,0 +1,239 @@
+package repository
+
+import (
+	"context"
+	stderrors "errors"
+	"time"
+
+	"github.com/TruongHoang2004/Hexta/packages/shared/events"
+	"github.com/TruongHoang2004/Hexta/packages/shared/events/agent"
+	apperrors "github.com/TruongHoang2004/Hexta/packages/shared/pkg/errors"
+	"github.com/TruongHoang2004/Hexta/services/api/internal/core/types"
+	agentmap "github.com/TruongHoang2004/Hexta/services/api/internal/mapper/agent/persistencemap"
+	"github.com/TruongHoang2004/Hexta/services/api/internal/repository/agentmodel"
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+)
+
+// Multiple bots and inbox settings (agent conversation migration P7b, owner decisions Q4 and Q7). A tenant has many
+// bots, each with one bot agent; each inbox names the bot that replies on its channels through first_agent_id.
+// Every write here runs inside the reply settings transaction, which holds the tenant's settings row lock (the lock
+// every routing rule change takes first).
+
+const botListSQL = `SELECT b.id, b.tenant_id, b.name, b.brain, b.is_default, a.id AS agent_id, a.status, a.review_policy, b.created_at, b.updated_at
+	FROM bots b JOIN agents a ON a.tenant_id = b.tenant_id AND a.bot_id = b.id
+	WHERE b.tenant_id = ?`
+
+// readBots lists the tenant's bots (default first, then by creation) with the inboxes each one serves, or the one
+// bot id when it is not empty.
+func readBots(ctx context.Context, db *gorm.DB, tenant, id string) ([]types.Bot, error) {
+	query, args := botListSQL, []any{tenant}
+	if id != "" {
+		query, args = query+` AND b.id = ?`, append(args, id)
+	}
+	var rows []agentmap.BotRow
+	if err := db.WithContext(ctx).Raw(query+` ORDER BY b.is_default DESC, b.created_at, b.id LIMIT ?`, append(args, types.BotListLimit)...).Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	inboxes := map[string][]string{}
+	if len(rows) > 0 {
+		agents := make([]string, len(rows))
+		for i, row := range rows {
+			agents[i] = row.AgentID
+		}
+		var links []struct{ ID, FirstAgentID string }
+		if err := db.WithContext(ctx).Raw(`SELECT id, first_agent_id FROM inboxes WHERE tenant_id = ? AND first_agent_id IN ? ORDER BY is_default DESC, name, id`,
+			tenant, agents).Scan(&links).Error; err != nil {
+			return nil, err
+		}
+		for _, link := range links {
+			inboxes[link.FirstAgentID] = append(inboxes[link.FirstAgentID], link.ID)
+		}
+	}
+	result := make([]types.Bot, len(rows))
+	for i, row := range rows {
+		result[i] = agentmap.Bot(row, inboxes[row.AgentID])
+	}
+	return result, nil
+}
+
+// Bots lists the tenant's bots.
+func (r *AgentRepository) Bots(ctx context.Context, tenant string) ([]types.Bot, *apperrors.Error) {
+	bots, err := readBots(ctx, r.db, tenant, "")
+	if err != nil {
+		return nil, agentDBError(ctx, err)
+	}
+	return bots, nil
+}
+
+// Bot reads one bot of the tenant; a bot of another tenant is not found.
+func (r *MessagingRepository) Bot(ctx context.Context, tenant, id string) (*types.Bot, *apperrors.Error) {
+	bots, err := readBots(ctx, r.db, tenant, id)
+	if err != nil {
+		return nil, salesDBError(ctx, err)
+	}
+	if len(bots) == 0 {
+		return nil, apperrors.ErrNotFound(ctx, "bot", "not found")
+	}
+	return &bots[0], nil
+}
+
+// BotCount counts the tenant's bots (for the per-tenant bound).
+func (r *MessagingRepository) BotCount(ctx context.Context, tenant string) (int64, *apperrors.Error) {
+	var count int64
+	if err := r.db.WithContext(ctx).Model(&agentmodel.Bot{}).Where("tenant_id = ?", tenant).Count(&count).Error; err != nil {
+		return 0, salesDBError(ctx, err)
+	}
+	return count, nil
+}
+
+func botAgentState(input types.BotInput) (status, policy string) {
+	status, policy = types.AgentStatusDisabled, types.ReviewPolicyRequired
+	if input.Enabled {
+		status = types.AgentStatusActive
+	}
+	if !input.ReviewRequired {
+		policy = types.ReviewPolicyNone
+	}
+	return status, policy
+}
+
+// InsertBot creates a non-default bot with its bot agent.
+func (r *MessagingRepository) InsertBot(ctx context.Context, tenant string, input types.BotInput, now time.Time) (string, *apperrors.Error) {
+	id := uuid.NewString()
+	db := r.db.WithContext(ctx)
+	if err := db.Create(&agentmodel.Bot{ID: id, TenantID: tenant, Brain: input.Brain, Name: input.Name, Settings: "{}", CreatedAt: now, UpdatedAt: now}).Error; err != nil {
+		return "", salesDBError(ctx, err)
+	}
+	status, policy := botAgentState(input)
+	if err := db.Create(&agentmodel.Agent{ID: uuid.NewString(), TenantID: tenant, Type: types.AgentTypeBot, BotID: &id, Status: status, ReviewPolicy: policy,
+		CreatedAt: now, UpdatedAt: now}).Error; err != nil {
+		return "", salesDBError(ctx, err)
+	}
+	return id, nil
+}
+
+// SaveBot replaces a bot's name and its agent's state (enabled, review policy).
+func (r *MessagingRepository) SaveBot(ctx context.Context, tenant, id string, input types.BotInput, now time.Time) *apperrors.Error {
+	db := r.db.WithContext(ctx)
+	result := db.Model(&agentmodel.Bot{}).Where("tenant_id = ? AND id = ?", tenant, id).Updates(map[string]any{"name": input.Name, "updated_at": now})
+	if result.Error != nil {
+		return salesDBError(ctx, result.Error)
+	}
+	if result.RowsAffected != 1 {
+		return apperrors.ErrNotFound(ctx, "bot", "not found")
+	}
+	status, policy := botAgentState(input)
+	if err := db.Model(&agentmodel.Agent{}).Where("tenant_id = ? AND bot_id = ? AND (status <> ? OR review_policy <> ?)", tenant, id, status, policy).
+		Updates(map[string]any{"status": status, "review_policy": policy, "updated_at": now}).Error; err != nil {
+		return salesDBError(ctx, err)
+	}
+	return nil
+}
+
+// InsertInbox creates a non-default inbox without connections.
+func (r *MessagingRepository) InsertInbox(ctx context.Context, tenant string, input types.InboxInput, firstAgent *string, now time.Time) (string, *apperrors.Error) {
+	id := uuid.NewString()
+	row := agentmodel.Inbox{ID: id, TenantID: tenant, Name: input.Name, FirstAgentID: firstAgent, FallbackTeamID: input.FallbackTeamID,
+		TurnInactivityMinutes: input.InactivityMinutes, CreatedAt: now, UpdatedAt: now}
+	if err := r.db.WithContext(ctx).Create(&row).Error; err != nil {
+		return "", salesDBError(ctx, err)
+	}
+	return id, nil
+}
+
+// SaveInbox replaces an inbox's name, bot (first agent), fallback team and inactivity window.
+func (r *MessagingRepository) SaveInbox(ctx context.Context, tenant, id string, input types.InboxInput, firstAgent *string, now time.Time) *apperrors.Error {
+	result := r.db.WithContext(ctx).Model(&agentmodel.Inbox{}).Where("tenant_id = ? AND id = ?", tenant, id).
+		Updates(map[string]any{"name": input.Name, "first_agent_id": firstAgent, "fallback_team_id": input.FallbackTeamID,
+			"turn_inactivity_minutes": input.InactivityMinutes, "updated_at": now})
+	if result.Error != nil {
+		return salesDBError(ctx, result.Error)
+	}
+	if result.RowsAffected != 1 {
+		return apperrors.ErrNotFound(ctx, "inbox", "not found")
+	}
+	return nil
+}
+
+// ConnectionInbox returns the inbox holding a connection of the tenant; ok is false when the connection is not in an
+// inbox (it was disconnected) or does not belong to the tenant.
+func (r *MessagingRepository) ConnectionInbox(ctx context.Context, tenant, connection string) (string, bool, *apperrors.Error) {
+	var link agentmodel.InboxConnection
+	err := r.db.WithContext(ctx).Where("tenant_id = ? AND connection_id = ?", tenant, connection).First(&link).Error
+	if stderrors.Is(err, gorm.ErrRecordNotFound) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, salesDBError(ctx, err)
+	}
+	return link.InboxID, true, nil
+}
+
+// MoveConnection puts a connection that is in an inbox into another inbox of the tenant.
+func (r *MessagingRepository) MoveConnection(ctx context.Context, tenant, connection, inbox string) *apperrors.Error {
+	if err := r.db.WithContext(ctx).Model(&agentmodel.InboxConnection{}).Where("tenant_id = ? AND connection_id = ?", tenant, connection).
+		Update("inbox_id", inbox).Error; err != nil {
+		return salesDBError(ctx, err)
+	}
+	return nil
+}
+
+// realignTurnsSQL recomputes, with the same mapping as turnAssignmentColumns, the inbox of every turn and the bot of
+// every bot-handled open turn in scope, and updates the turns whose stored values differ. It returns the changed open
+// turns with their assignment before and after. Parameters: tenant, inbox ID (or NULL), connection ID (or NULL).
+const realignTurnsSQL = `WITH target AS (
+	SELECT t.tenant_id, t.id, t.assignee_agent_id AS old_agent,
+		COALESCE(ic.inbox_id, di.id) AS new_inbox,
+		CASE WHEN t.lifecycle = 'open' AND t.control = 'system' AND t.assignee_id IS NULL AND NOT t.needs_human
+			THEN COALESCE(ia.id, ba.id) ELSE t.assignee_agent_id END AS new_agent
+	FROM messaging_turns t
+	JOIN messaging_threads th ON th.tenant_id = t.tenant_id AND th.id = t.thread_id
+	LEFT JOIN inbox_connections ic ON ic.tenant_id = th.tenant_id AND ic.connection_id = th.connection_id
+	LEFT JOIN inboxes di ON di.tenant_id = t.tenant_id AND di.is_default
+	LEFT JOIN inboxes wi ON wi.tenant_id = t.tenant_id AND wi.id = COALESCE(ic.inbox_id, di.id)
+	LEFT JOIN agents ia ON ia.tenant_id = t.tenant_id AND ia.id = wi.first_agent_id AND ia.type = 'bot'
+	LEFT JOIN bots b ON b.tenant_id = t.tenant_id AND b.is_default
+	LEFT JOIN agents ba ON ba.tenant_id = t.tenant_id AND ba.bot_id = b.id
+	WHERE t.tenant_id = ? AND (t.inbox_id = CAST(? AS uuid) OR th.connection_id = CAST(? AS uuid))
+)
+UPDATE messaging_turns t SET inbox_id = target.new_inbox, assignee_agent_id = target.new_agent
+FROM target
+WHERE t.tenant_id = target.tenant_id AND t.id = target.id
+	AND (t.inbox_id IS DISTINCT FROM target.new_inbox OR t.assignee_agent_id IS DISTINCT FROM target.new_agent)
+RETURNING t.id, t.thread_id, t.lifecycle, t.version, target.old_agent::text AS old_agent, t.assignee_agent_id::text AS assignee_agent_id,
+	t.team_id::text AS team_id`
+
+// RealignTurns brings the dual-written inbox and bot of the turns of one inbox (inbox not empty) or of one connection's
+// threads (connection not empty) in line with the current inbox settings, after an inbox's bot changed or a
+// connection moved. Only the derived agent-model columns change (no turn version bump: control and the legacy fields
+// are untouched); a bot-handled open turn whose bot changed emits conversation.transferred. The caller holds the
+// settings row lock; the turn rows are locked by the update.
+func (r *MessagingRepository) RealignTurns(ctx context.Context, tenant, inbox, connection string) (int, *apperrors.Error) {
+	var inboxArg, connectionArg any
+	if inbox != "" {
+		inboxArg = inbox
+	}
+	if connection != "" {
+		connectionArg = connection
+	}
+	var rows []struct {
+		ID, ThreadID, Lifecycle           string
+		Version                           int64
+		OldAgent, AssigneeAgentID, TeamID *string
+	}
+	if err := r.db.WithContext(ctx).Raw(realignTurnsSQL, tenant, inboxArg, connectionArg).Scan(&rows).Error; err != nil {
+		return 0, salesDBError(ctx, err)
+	}
+	for _, row := range rows {
+		if row.Lifecycle != types.TurnOpen || sameID(row.OldAgent, row.AssigneeAgentID) {
+			continue
+		}
+		r.markConversation(tenant, row.ThreadID)
+		if err := r.queueAgentEvent(ctx, agent.AgentEvent{Meta: events.NewMeta(tenant, "", time.Now()), EventType: agent.EventConversationTransferred,
+			TurnID: row.ID, ThreadID: row.ThreadID, TurnVersion: row.Version, AssigneeAgentID: row.AssigneeAgentID, TeamID: row.TeamID}); err != nil {
+			return 0, err
+		}
+	}
+	return len(rows), nil
+}

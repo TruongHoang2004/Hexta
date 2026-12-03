@@ -19,7 +19,7 @@ const (
 	outboundSettleWindow = outboundIntentTTL + time.Minute
 )
 
-// TurnExpiryService closes open turns after the single 24-hour inactivity window. It is safe to run on several
+// TurnExpiryService closes open turns after their inbox's inactivity window (24 hours by default; P7b). It is safe to run on several
 // instances at once: each candidate is processed under its thread lock (SKIP LOCKED) and closed with a conditional
 // update of the exact observed state, so a racing customer message, confirmed send, resolve or second instance
 // wins and the turn stays open. Re-running is idempotent.
@@ -35,7 +35,7 @@ func NewTurnExpiryService(store repository.TurnExpiryStore) *TurnExpiryService {
 // ExpireDue closes one batch of due turns and reports how many candidates were seen and how many closed.
 func (s *TurnExpiryService) ExpireDue(ctx context.Context) (seen, closed int, failure *apperrors.Error) {
 	now := s.now().UTC()
-	refs, err := s.store.ExpiryCandidates(ctx, now.Add(-types.TurnInactivityWindow), TurnExpiryBatch)
+	refs, err := s.store.ExpiryCandidates(ctx, now, TurnExpiryBatch)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -81,7 +81,11 @@ func (s *TurnExpiryService) expire(ctx context.Context, ref types.TurnRef, now t
 		if err != nil {
 			return err
 		}
-		if turn.ThreadID != ref.ThreadID || !turn.ExpiryDue(now) {
+		window := ref.Window
+		if window <= 0 {
+			window = types.TurnInactivityWindow
+		}
+		if turn.ThreadID != ref.ThreadID || !turn.ExpiryDueWithin(now, window) {
 			return nil
 		}
 		ok, err := r.CloseTurn(ctx, *turn, types.TurnClosure{Cause: types.TurnCloseExpired}, now)

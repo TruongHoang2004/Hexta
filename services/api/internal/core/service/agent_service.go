@@ -65,3 +65,13 @@ func (s *AgentService) Inboxes(ctx context.Context, tenant, actor string) ([]typ
 	})
 	return result, err
 }
+
+// Bots lists the tenant's bots with the inboxes each one serves (P7b).
+func (s *AgentService) Bots(ctx context.Context, tenant, actor string) ([]types.Bot, *apperrors.Error) {
+	var result []types.Bot
+	err := s.read(ctx, tenant, actor, func(r repository.AgentStore) (err *apperrors.Error) {
+		result, err = r.Bots(ctx, tenant)
+		return err
+	})
+	return result, err
+}

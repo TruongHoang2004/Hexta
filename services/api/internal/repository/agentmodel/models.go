@@ -9,6 +9,7 @@ type Bot struct {
 	Brain     string
 	IsDefault bool
 	Settings  string `gorm:"type:jsonb"`
+	Name      string
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
@@ -50,14 +51,15 @@ type TeamAgent struct {
 func (TeamAgent) TableName() string { return "team_agents" }
 
 type Inbox struct {
-	ID             string
-	TenantID       string
-	Name           string
-	IsDefault      bool
-	FirstAgentID   *string
-	FallbackTeamID string
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	ID                    string
+	TenantID              string
+	Name                  string
+	IsDefault             bool
+	FirstAgentID          *string
+	FallbackTeamID        string
+	TurnInactivityMinutes int
+	CreatedAt             time.Time
+	UpdatedAt             time.Time
 }
 
 func (Inbox) TableName() string { return "inboxes" }

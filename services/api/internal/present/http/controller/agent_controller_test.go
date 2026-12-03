@@ -153,10 +153,10 @@ func TestAgentsHTTPContract(t *testing.T) {
 	}
 }
 
-// TestInboxUpdateHTTPContract covers PUT /inboxes/{id} (agent conversation P4): owner only, validation before the
-// service, the default inbox only, a fallback team of the tenant, and that the inbox and the reply-mode facade read and
-// write the same state (bot settings <-> reply mode, version, auto_send_answers cleared outside auto_send).
-func TestInboxUpdateHTTPContract(t *testing.T) {
+// TestInboxAndBotHTTPContract covers the owner endpoints for bots and inboxes (agent conversation P7b, replacing the P4
+// PUT /inboxes/{id} body): owner only, validation before the service, tenant-scoped bots and teams, and that the
+// default inbox's bot is what the reply-mode facade reads (version, auto_send_answers cleared outside auto_send).
+func TestInboxAndBotHTTPContract(t *testing.T) {
 	previous := config.AppConfig
 	if config.AppConfig == nil {
 		config.AppConfig = &config.Config{}
@@ -185,7 +185,13 @@ func TestInboxUpdateHTTPContract(t *testing.T) {
 	router.Use(func(c *gin.Context) {
 		c.Request = c.Request.WithContext(common.SetAuthInfo(c.Request.Context(), &types.AuthInfo{UserID: c.GetHeader("Test-Actor")}))
 	})
-	router.PUT("/tenants/:tenantID/inboxes/:id", ctrl.UpdateInbox)
+	group := router.Group("/tenants/:tenantID")
+	group.POST("/inboxes", ctrl.CreateInbox)
+	group.PUT("/inboxes/:id", ctrl.UpdateInbox)
+	group.PUT("/inboxes/:id/connections/:connectionID", ctrl.MoveConnection)
+	group.GET("/bots", ctrl.ListBots)
+	group.POST("/bots", ctrl.CreateBot)
+	group.PUT("/bots/:id", ctrl.UpdateBot)
 	inboxes, err := agentService.Inboxes(ctx, tenant.ID, owner)
 	if err != nil {
 		t.Fatal(err)
@@ -194,86 +200,115 @@ func TestInboxUpdateHTTPContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	otherBots, err := agentService.Bots(ctx, other.ID, owner)
+	if err != nil {
+		t.Fatal(err)
+	}
 	otherTeams, err := agentService.Teams(ctx, other.ID, owner)
 	if err != nil {
 		t.Fatal(err)
 	}
 	inbox, team := inboxes[0].ID, teams[0].ID
-	put := func(id, actor, body string, status int) dto.InboxSettingsResponse {
+	call := func(method, path, actor, body string, status int, out any) {
 		t.Helper()
-		req := httptest.NewRequest(http.MethodPut, "/tenants/"+tenant.ID+"/inboxes/"+id, bytes.NewBufferString(body))
+		req := httptest.NewRequest(method, "/tenants/"+tenant.ID+path, bytes.NewBufferString(body))
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Test-Actor", actor)
 		res := httptest.NewRecorder()
 		router.ServeHTTP(res, req)
 		if res.Code != status {
-			t.Fatalf("PUT %s got %d, want %d: %s", body, res.Code, status, res.Body.String())
+			t.Fatalf("%s %s %s got %d, want %d: %s", method, path, body, res.Code, status, res.Body.String())
 		}
-		var envelope struct {
-			Data dto.InboxSettingsResponse `json:"data"`
-		}
-		if status == http.StatusOK {
-			if err := json.Unmarshal(res.Body.Bytes(), &envelope); err != nil {
-				t.Fatal(err)
+		if out != nil {
+			var envelope struct {
+				Data json.RawMessage `json:"data"`
+			}
+			if err := json.Unmarshal(res.Body.Bytes(), &envelope); err != nil || json.Unmarshal(envelope.Data, out) != nil {
+				t.Fatalf("decode %s: %s", path, res.Body.String())
 			}
 		}
-		return envelope.Data
 	}
-	body := func(bot, review bool, team string) string {
-		raw, _ := json.Marshal(map[string]any{"bot_enabled": bot, "review_required": review, "fallback_team_id": team})
+	inboxBody := func(bot, team string, minutes int) string {
+		raw, _ := json.Marshal(map[string]any{"name": "Default", "bot_id": bot, "fallback_team_id": team, "turn_inactivity_minutes": minutes})
 		return string(raw)
 	}
+	var bots dto.BotsResponse
+	call(http.MethodGet, "/bots", member, "", http.StatusOK, &bots)
+	if len(bots.Items) != 1 || !bots.Items[0].IsDefault || bots.Items[0].Enabled || len(bots.Items[0].InboxIDs) != 0 {
+		t.Fatalf("a new tenant has its default bot, disabled and on no inbox (reply mode off): %+v", bots)
+	}
+	defaultBot := bots.Items[0].ID
 
-	put("not-a-uuid", owner, body(true, true, team), http.StatusBadRequest)
-	put(inbox, owner, `{"bot_enabled":true,"fallback_team_id":"`+team+`"}`, http.StatusBadRequest)
-	put(inbox, owner, `{"bot_enabled":true,"review_required":true}`, http.StatusBadRequest)
-	put(inbox, owner, `not json`, http.StatusBadRequest)
-	put(inbox, owner, body(true, true, "not-a-uuid"), http.StatusBadRequest)
-	put(inbox, owner, body(true, true, otherTeams[0].ID), http.StatusBadRequest)
-	put(inbox, "", body(true, true, team), http.StatusUnauthorized)
-	put(inbox, member, body(true, true, team), http.StatusForbidden)
-	put(uuid.NewString(), owner, body(true, true, team), http.StatusNotFound)
+	// Validation, identity and tenant scope.
+	call(http.MethodPut, "/inboxes/not-a-uuid", owner, inboxBody("", team, 0), http.StatusBadRequest, nil)
+	call(http.MethodPut, "/inboxes/"+inbox, owner, `not json`, http.StatusBadRequest, nil)
+	call(http.MethodPut, "/inboxes/"+inbox, owner, `{"fallback_team_id":"`+team+`"}`, http.StatusBadRequest, nil)
+	call(http.MethodPut, "/inboxes/"+inbox, owner, `{"name":"Default"}`, http.StatusBadRequest, nil)
+	call(http.MethodPut, "/inboxes/"+inbox, owner, inboxBody("not-a-uuid", team, 0), http.StatusBadRequest, nil)
+	call(http.MethodPut, "/inboxes/"+inbox, owner, inboxBody("", team, 30), http.StatusBadRequest, nil)
+	call(http.MethodPut, "/inboxes/"+inbox, owner, inboxBody("", otherTeams[0].ID, 0), http.StatusBadRequest, nil)
+	call(http.MethodPut, "/inboxes/"+inbox, owner, inboxBody(otherBots[0].ID, team, 0), http.StatusBadRequest, nil)
+	call(http.MethodPut, "/inboxes/"+inbox, "", inboxBody("", team, 0), http.StatusUnauthorized, nil)
+	call(http.MethodPut, "/inboxes/"+inbox, member, inboxBody("", team, 0), http.StatusForbidden, nil)
+	call(http.MethodPut, "/inboxes/"+uuid.NewString(), owner, inboxBody("", team, 0), http.StatusNotFound, nil)
+	call(http.MethodPost, "/bots", owner, `{"name":"x","brain":"llm","enabled":true,"review_required":true}`, http.StatusBadRequest, nil)
+	call(http.MethodPost, "/bots", owner, `{"name":"x","brain":"ai"}`, http.StatusBadRequest, nil)
+	call(http.MethodPost, "/bots", member, `{"name":"x","brain":"ai","enabled":true,"review_required":true}`, http.StatusForbidden, nil)
+	call(http.MethodPut, "/bots/"+otherBots[0].ID, owner, `{"name":"x","enabled":true,"review_required":true}`, http.StatusNotFound, nil)
+	call(http.MethodPut, "/inboxes/"+inbox+"/connections/"+uuid.NewString(), owner, "", http.StatusNotFound, nil)
 	if view, err := replies.Get(ctx, tenant.ID, owner); err != nil || view.Mode != types.ReplyModeOff || view.Version != 0 {
 		t.Fatalf("rejected changes must leave the mode alone: %+v %v", view, err)
 	}
 
-	// A second, non-default inbox cannot be changed while one bot serves one inbox.
-	extra := uuid.NewString()
-	if err := db.Exec(`INSERT INTO inboxes (id, tenant_id, name, is_default, fallback_team_id, created_at, updated_at) VALUES (?, ?, 'Extra', false, ?, now(), now())`, extra, tenant.ID, team).Error; err != nil {
-		t.Fatal(err)
+	// The default inbox's bot is the reply mode.
+	var bot dto.Bot
+	call(http.MethodPut, "/bots/"+defaultBot, owner, `{"name":"Bot","enabled":true,"review_required":true}`, http.StatusOK, &bot)
+	if !bot.Enabled || !bot.ReviewRequired {
+		t.Fatalf("bot update: %+v", bot)
 	}
-	put(extra, owner, body(true, true, team), http.StatusConflict)
-
-	for i, step := range []struct {
-		bot, review    bool
-		mode           string
-		wantReview     bool
-		version        int64
-		firstIsBotSlot bool
-	}{
-		{true, true, types.ReplyModeSuggest, true, 1, true},
-		{true, false, types.ReplyModeAutoSend, false, 2, true},
-		{true, false, types.ReplyModeAutoSend, false, 2, true}, // unchanged: no new version
-		{false, false, types.ReplyModeOff, true, 3, false},     // bot off resets review to required
-	} {
-		got := put(inbox, owner, body(step.bot, step.review, team), http.StatusOK)
-		if got.BotEnabled != step.bot || got.ReviewRequired != step.wantReview || got.Inbox.ID != inbox || got.Inbox.FallbackTeamID != team ||
-			(got.Inbox.FirstAgentID != nil) != step.firstIsBotSlot {
-			t.Fatalf("step %d: unexpected inbox %+v", i, got)
-		}
-		view, err := replies.Get(ctx, tenant.ID, member)
-		if err != nil || view.Mode != step.mode || view.Version != step.version || !view.Configured {
-			t.Fatalf("step %d: the reply-mode facade must read the inbox rule: %+v %v", i, view, err)
-		}
-		testutil.RequireAgentFoundation(t, db)
+	if view, _ := replies.Get(ctx, tenant.ID, owner); view.Mode != types.ReplyModeOff || view.Version != 0 {
+		t.Fatalf("an enabled bot on no inbox leaves the mode off: %+v", view)
+	}
+	var settings dto.InboxSettingsResponse
+	call(http.MethodPut, "/inboxes/"+inbox, owner, inboxBody(defaultBot, team, 120), http.StatusOK, &settings)
+	if !settings.BotEnabled || !settings.ReviewRequired || settings.Inbox.FirstAgentID == nil || *settings.Inbox.FirstAgentID != bot.AgentID ||
+		settings.Inbox.TurnInactivityMinutes != 120 {
+		t.Fatalf("inbox with the default bot: %+v", settings)
+	}
+	if view, _ := replies.Get(ctx, tenant.ID, member); view.Mode != types.ReplyModeSuggest || view.Version != 1 {
+		t.Fatalf("suggest: %+v", view)
+	}
+	call(http.MethodPut, "/bots/"+defaultBot, owner, `{"name":"Bot","enabled":true,"review_required":false}`, http.StatusOK, &bot)
+	if view, _ := replies.Get(ctx, tenant.ID, member); view.Mode != types.ReplyModeAutoSend || view.Version != 2 {
+		t.Fatalf("auto_send: %+v", view)
+	}
+	call(http.MethodPut, "/bots/"+defaultBot, owner, `{"name":"Bot","enabled":true,"review_required":false}`, http.StatusOK, &bot)
+	if view, _ := replies.Get(ctx, tenant.ID, member); view.Version != 2 {
+		t.Fatalf("unchanged: no new version: %+v", view)
 	}
 
-	// The facade writes the same state the inbox endpoint reads.
-	if _, err := replies.Update(ctx, tenant.ID, owner, types.ReplySettingsUpdate{Mode: types.ReplyModeSuggest, ExpectedVersion: 3}); err != nil {
-		t.Fatal(err)
+	// A second bot and a second inbox.
+	var second dto.Bot
+	call(http.MethodPost, "/bots", owner, `{"name":"Shop 2","brain":"script","enabled":true,"review_required":true}`, http.StatusOK, &second)
+	if second.IsDefault || second.Brain != "script" || second.AgentID == "" {
+		t.Fatalf("created bot: %+v", second)
 	}
-	refreshed, err := agentService.Inboxes(ctx, tenant.ID, owner)
-	if err != nil || refreshed[0].FirstAgentID == "" {
-		t.Fatalf("suggest puts the bot first on the default inbox: %+v %v", refreshed, err)
+	var created dto.InboxSettingsResponse
+	call(http.MethodPost, "/inboxes", owner, `{"name":"Shop 2","bot_id":"`+second.ID+`","fallback_team_id":"`+team+`"}`, http.StatusOK, &created)
+	if created.Inbox.IsDefault || created.Inbox.TurnInactivityMinutes != 1440 || created.Inbox.FirstAgentID == nil || *created.Inbox.FirstAgentID != second.AgentID {
+		t.Fatalf("created inbox: %+v", created)
 	}
+	call(http.MethodGet, "/bots", member, "", http.StatusOK, &bots)
+	if len(bots.Items) != 2 || bots.Items[1].ID != second.ID || len(bots.Items[1].InboxIDs) != 1 || bots.Items[1].InboxIDs[0] != created.Inbox.ID {
+		t.Fatalf("bot list: %+v", bots)
+	}
+	// No bot on the default inbox: off, the opt-in cleared.
+	call(http.MethodPut, "/inboxes/"+inbox, owner, inboxBody("", team, 120), http.StatusOK, &settings)
+	if settings.BotEnabled || settings.Inbox.FirstAgentID != nil {
+		t.Fatalf("no bot: %+v", settings)
+	}
+	if view, _ := replies.Get(ctx, tenant.ID, member); view.Mode != types.ReplyModeOff || view.Version != 3 || view.AutoSendAnswers {
+		t.Fatalf("off: %+v", view)
+	}
+	testutil.RequireAgentFoundation(t, db)
 }

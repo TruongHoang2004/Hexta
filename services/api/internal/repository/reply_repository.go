@@ -28,7 +28,16 @@ type ReplySettingsStore interface {
 	DefaultInboxRouting(ctx context.Context, tenant string) (types.InboxRouting, *apperrors.Error)
 	Inbox(ctx context.Context, tenant, id string) (*types.Inbox, *apperrors.Error)
 	TeamExists(ctx context.Context, tenant, id string) (bool, *apperrors.Error)
-	SetInboxFallbackTeam(ctx context.Context, tenant, inbox, team string, now time.Time) *apperrors.Error
+	// Bots and inbox settings (P7b). See bot_inbox_repository.go.
+	Bot(ctx context.Context, tenant, id string) (*types.Bot, *apperrors.Error)
+	BotCount(ctx context.Context, tenant string) (int64, *apperrors.Error)
+	InsertBot(ctx context.Context, tenant string, input types.BotInput, now time.Time) (string, *apperrors.Error)
+	SaveBot(ctx context.Context, tenant, id string, input types.BotInput, now time.Time) *apperrors.Error
+	InsertInbox(ctx context.Context, tenant string, input types.InboxInput, firstAgent *string, now time.Time) (string, *apperrors.Error)
+	SaveInbox(ctx context.Context, tenant, id string, input types.InboxInput, firstAgent *string, now time.Time) *apperrors.Error
+	ConnectionInbox(ctx context.Context, tenant, connection string) (string, bool, *apperrors.Error)
+	MoveConnection(ctx context.Context, tenant, connection, inbox string) *apperrors.Error
+	RealignTurns(ctx context.Context, tenant, inbox, connection string) (int, *apperrors.Error)
 	// SaveReplySettings inserts the first row (create) or updates the row whose version is value.Version-1.
 	SaveReplySettings(context.Context, types.ReplySettings, bool) *apperrors.Error
 	// SyncBotAgent applies the reply mode to the tenant's default bot agent and default inbox (the routing source of

@@ -1051,13 +1051,16 @@ CREATE TABLE "bots" (
   "brain" character varying(16) NOT NULL,
   "is_default" boolean NOT NULL DEFAULT false,
   "settings" jsonb NOT NULL DEFAULT '{}',
+  -- Display name (P7b: many bots per tenant; existing bots are named "Bot").
+  "name" character varying(80) NOT NULL DEFAULT 'Bot',
   "created_at" timestamptz NOT NULL,
   "updated_at" timestamptz NOT NULL,
   PRIMARY KEY ("id"),
   CONSTRAINT "bots_tenant_id_id_key" UNIQUE ("tenant_id", "id"),
   CONSTRAINT "bots_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "bots_brain_check" CHECK ((brain)::text = ANY ((ARRAY['script'::character varying, 'ai'::character varying])::text[])),
-  CONSTRAINT "bots_settings_check" CHECK (jsonb_typeof(settings) = 'object'::text)
+  CONSTRAINT "bots_settings_check" CHECK (jsonb_typeof(settings) = 'object'::text),
+  CONSTRAINT "bots_name_check" CHECK ((char_length((name)::text) >= 1) AND (char_length((name)::text) <= 80))
 );
 CREATE UNIQUE INDEX "uq_bots_tenant_default" ON "bots" ("tenant_id") WHERE is_default;
 -- An agent is a tenant-scoped actor that can be assigned conversations. A human agent mirrors a tenant member:
@@ -1121,9 +1124,12 @@ CREATE TABLE "inboxes" (
   "is_default" boolean NOT NULL DEFAULT false,
   "first_agent_id" uuid NULL,
   "fallback_team_id" uuid NOT NULL,
+  -- Minutes without activity after which an open turn of this inbox closes (P7b, owner decision Q7; default 24 h).
+  "turn_inactivity_minutes" integer NOT NULL DEFAULT 1440,
   "created_at" timestamptz NOT NULL,
   "updated_at" timestamptz NOT NULL,
   PRIMARY KEY ("id"),
+  CONSTRAINT "inboxes_inactivity_check" CHECK (("turn_inactivity_minutes" >= 60) AND ("turn_inactivity_minutes" <= 10080)),
   CONSTRAINT "inboxes_tenant_id_id_key" UNIQUE ("tenant_id", "id"),
   CONSTRAINT "inboxes_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "inboxes_first_agent_fkey" FOREIGN KEY ("tenant_id", "first_agent_id") REFERENCES "agents" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION,

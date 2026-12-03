@@ -92,7 +92,12 @@ const (
 // ExpiryDue reports whether an open turn has been inactive for the whole window. needs_human and a bot proposal
 // waiting for review always block expiry.
 func (t MessagingTurn) ExpiryDue(now time.Time) bool {
-	return t.Lifecycle == TurnOpen && !t.NeedsHuman && !t.ReviewPending && !t.LastActivityAt.After(now.Add(-TurnInactivityWindow))
+	return t.ExpiryDueWithin(now, TurnInactivityWindow)
+}
+
+// ExpiryDueWithin is ExpiryDue for the turn's inbox window (P7b, owner decision Q7).
+func (t MessagingTurn) ExpiryDueWithin(now time.Time, window time.Duration) bool {
+	return t.Lifecycle == TurnOpen && !t.NeedsHuman && !t.ReviewPending && !t.LastActivityAt.After(now.Add(-window))
 }
 
 // Inbound placements decide where a customer message lands relative to the thread's latest turn.
@@ -106,12 +111,17 @@ const (
 // closed turn's recorded activity, or that is already older than a whole inactivity window, is delayed or
 // replayed history: it must not manufacture a new turn.
 func InboundPlacement(latest *MessagingTurn, sourceAt, now time.Time) string {
+	return InboundPlacementWithin(latest, sourceAt, now, TurnInactivityWindow)
+}
+
+// InboundPlacementWithin is InboundPlacement for the thread inbox's inactivity window (P7b).
+func InboundPlacementWithin(latest *MessagingTurn, sourceAt, now time.Time, window time.Duration) string {
 	switch {
 	case latest == nil:
 		return InboundNewTurn
 	case latest.Lifecycle == TurnOpen:
 		return InboundAppend
-	case !sourceAt.After(latest.LastActivityAt) || !sourceAt.After(now.Add(-TurnInactivityWindow)):
+	case !sourceAt.After(latest.LastActivityAt) || !sourceAt.After(now.Add(-window)):
 		return InboundHistory
 	default:
 		return InboundNewTurn
@@ -124,7 +134,11 @@ type MessagingSummary struct {
 }
 
 // TurnRef names one turn for background processing.
-type TurnRef struct{ TenantID, ThreadID, TurnID string }
+type TurnRef struct {
+	TenantID, ThreadID, TurnID string
+	// Window is the inactivity window of the turn's inbox (expiry candidates only).
+	Window time.Duration
+}
 type MessagingMessage struct {
 	ID, TenantID, ThreadID, TurnID, Direction, ActorID, Body, RequestKey, RequestHash, Status string
 	CreatedAt                                                                                 time.Time
