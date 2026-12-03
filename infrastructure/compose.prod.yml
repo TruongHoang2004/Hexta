@@ -226,7 +226,7 @@ services:
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       AI_INTERNAL_TOKEN: ${AI_INTERNAL_TOKEN:?Set AI_INTERNAL_TOKEN}
-      # The reply router and knowledge sync call the AI service over gRPC (ai.run_addr in prod/api.yaml).
+      # The reply router calls the AI service over gRPC (ai.run_addr in prod/api.yaml).
       AI_RUN_ADDR: ai:50051
       CONNECTOR_MANAGEMENT_TOKEN: ${CONNECTOR_MANAGEMENT_TOKEN:?Set CONNECTOR_MANAGEMENT_TOKEN}
       META_APP_ID: ${META_APP_ID:-}
@@ -248,8 +248,6 @@ services:
         condition: service_completed_successfully
       redis:
         condition: service_healthy
-      kafka-topics:
-        condition: service_completed_successfully
       messaging-command:
         condition: service_healthy
     environment:
@@ -272,7 +270,9 @@ services:
     mem_limit: 512m
     logging: *logging
 
-  # Kafka consumer: ingress events, outbound results and conversation changes.
+  # API background worker (no HTTP): Kafka consumers (ingress events, outbound results, conversation changes), the
+  # domain event outbox relay, 24-hour turn expiry and AI knowledge sync. Configured from prod/api.yaml; it needs
+  # no JWT keys.
   ingress:
     image: ${HEXTA_IMAGE_REGISTRY:-ghcr.io/truonghoang2004/hexta}/api:${HEXTA_IMAGE_TAG:?Set HEXTA_IMAGE_TAG}
     restart: unless-stopped
@@ -280,10 +280,20 @@ services:
     depends_on:
       api:
         condition: service_healthy
+      kafka-topics:
+        condition: service_completed_successfully
     environment:
+      # database.url in prod/api.yaml.
+      API_DB_PASSWORD: ${API_DB_PASSWORD}
+      # Read directly by the Kafka consumers and by ./knowledge-resync run in this container.
       API_DATABASE_URL: postgresql://hexta_api:${API_DB_PASSWORD}@postgres:5432/hexta?sslmode=disable&search_path=public
       KAFKA_BROKERS: kafka:9092
       REDIS_ADDR: redis:6379
+      # Knowledge sync calls the AI service over gRPC (ai.run_addr in prod/api.yaml).
+      AI_RUN_ADDR: ai:50051
+      AI_INTERNAL_TOKEN: ${AI_INTERNAL_TOKEN:?Set AI_INTERNAL_TOKEN}
+    volumes:
+      - ./prod/api.yaml:/app/config/config.yaml:ro
     mem_limit: 256m
     logging: *logging
 

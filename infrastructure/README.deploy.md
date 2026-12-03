@@ -24,7 +24,8 @@ Internet ──443──► Caddy ──/api/*───────────�
                     │──/webhooks/facebook,
                     │  /webhooks/telegram/*──► connector:8091 ──► Postgres (db hexta_connector), Kafka
                     └──everything else──────► web:3000
-ingress (Kafka consumer) ◄──► Kafka ──► Postgres (db hexta)
+messaging-command:8082 (conversation writes, reply router; private) ──► Postgres (db hexta), Redis, ai:50051
+ingress (worker, no HTTP: Kafka consumers, outbox relay, turn expiry, knowledge sync) ◄──► Kafka, Postgres (db hexta), ai:50051
 media:50052 (optional overlay; internal gRPC, no route) ──► Postgres (db hexta_media), Cloudflare R2 (private bucket)
 ```
 
@@ -621,7 +622,7 @@ both cases block 4 stops without writing the marker; roll back (below) instead o
 
 Verify: section 6 health checks; `SELECT state, count(*) FROM knowledge_sync_jobs GROUP BY 1` in `hexta` drains
 from `pending` to `done` (migration 20261127100001 enqueues every active product and script once; `failed` rows
-carry a reason in `last_error`). `./scripts/prod.sh logs messaging-command | grep "Knowledge sync jobs need attention"`
+carry a reason in `last_error`). `./scripts/prod.sh logs ingress | grep "Knowledge sync jobs need attention"`
 reports failed or stuck jobs every ten minutes while there are any.
 
 ### Image pin

@@ -48,8 +48,6 @@ services:
     depends_on: !override
       migrate-api:
         condition: service_completed_successfully
-      kafka-topics:
-        condition: service_completed_successfully
       messaging-command:
         condition: service_healthy
   ingress:
