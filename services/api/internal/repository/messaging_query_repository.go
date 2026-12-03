@@ -117,7 +117,8 @@ func (r *MessagingRepository) WaitingStaffCount(ctx context.Context, tenant stri
 
 func (r *MessagingRepository) Messages(ctx context.Context, tenant, thread string, input types.MessagingQuery) ([]types.MessagingMessage, string, *apperrors.Error) {
 	rows := []messagingmodel.Message{}
-	q := r.db.WithContext(ctx).Where("tenant_id = ? AND thread_id = ?", tenant, thread)
+	// Drafts (P6) are reviewed separately and are not conversation history.
+	q := r.db.WithContext(ctx).Where("tenant_id = ? AND thread_id = ? AND draft_state = ?", tenant, thread, types.DraftNone)
 	if input.Cursor != "" {
 		q = q.Where("id < ?", input.Cursor)
 	}

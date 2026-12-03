@@ -370,6 +370,22 @@ definitions:
           $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.Agent'
         type: array
     type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ApproveDraftRequest:
+    properties:
+      client_message_id:
+        type: string
+      expected_turn_version:
+        description: |-
+          ExpectedTurnVersion is the turn version the reviewer saw; a different current version is a 409
+          TURN_VERSION_CONFLICT whose data is the current turn.
+        minimum: 1
+        type: integer
+      text:
+        maxLength: 2000
+        type: string
+    required:
+    - client_message_id
+    type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.AttachmentUpload:
     properties:
       expires_at:
@@ -1441,6 +1457,11 @@ definitions:
       control_generation:
         type: integer
       created_at:
+        type: string
+      draft_message_id:
+        description: |-
+          DraftMessageID is the draft holding this proposal's candidate for review (status pending, and kept after
+          it was decided); approve or reject it with the draft actions.
         type: string
       id:
         type: string
@@ -4064,6 +4085,126 @@ paths:
       summary: Update customer
       tags:
       - Sales
+  /api/v1/tenants/{tenantID}/drafts/{draftID}/approve:
+    post:
+      consumes:
+      - application/json
+      description: 'Omit text to send the draft unchanged. The caller acts as their
+        active human agent. Only the assigned sale may approve on a staff-handled
+        conversation; on a bot-handled conversation the approver claims it atomically
+        with the send. The reply is sent as a new conversation message and the draft
+        becomes approved. Retrying the same client_message_id returns the sent message
+        (also across the legacy proposal send). 409 TURN_VERSION_CONFLICT when expected_turn_version
+        is not current (data: the current turn); 409 CONFLICT when the draft is stale
+        (conversation control changed after the bot wrote it), no longer pending,
+        or the channel is not active.'
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Draft message ID
+        in: path
+        name: draftID
+        required: true
+        type: string
+      - description: Approve
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ApproveDraftRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_MessagingMessage'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.TurnVersionConflict'
+      security:
+      - BearerAuth: []
+      summary: 'Approve a pending draft: send it as-is or edited (agent action)'
+      tags:
+      - Messaging
+  /api/v1/tenants/{tenantID}/drafts/{draftID}/reject:
+    post:
+      consumes:
+      - application/json
+      description: 'Nothing is sent. The caller acts as their active human agent:
+        the assignee, the tenant owner, or any member while the conversation is unassigned.
+        Stale drafts can be rejected. Returns the turn. 409 TURN_VERSION_CONFLICT
+        when expected_turn_version is not current (data: the current turn); 409 CONFLICT
+        when the draft is no longer pending.'
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Draft message ID
+        in: path
+        name: draftID
+        required: true
+        type: string
+      - description: Turn version
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.TurnActionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_MessagingTurn'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.TurnVersionConflict'
+      security:
+      - BearerAuth: []
+      summary: Reject a pending draft (agent action)
+      tags:
+      - Messaging
   /api/v1/tenants/{tenantID}/inboxes:
     get:
       description: Active tenant membership required. Every tenant has a default inbox
@@ -6040,6 +6181,67 @@ paths:
       summary: List the tenant's teams
       tags:
       - Agents
+  /api/v1/tenants/{tenantID}/turns/{id}/actions/ask-bot:
+    post:
+      consumes:
+      - application/json
+      description: 'Answers the turn''s newest customer message and replaces its live
+        draft. The caller acts as their active human agent: any member on a bot-handled
+        conversation, the assignee on a staff-handled one. A requested draft is never
+        sent automatically and never changes control. Returns the routing job; poll
+        the conversation for the draft. 409 TURN_VERSION_CONFLICT when expected_turn_version
+        is not current (data: the current turn); 409 CONFLICT when the turn is closed,
+        waits for staff, has no customer message, or the bot is off.'
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Turn ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Turn version
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.TurnActionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_ReplyProposal'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.TurnVersionConflict'
+      security:
+      - BearerAuth: []
+      summary: Ask the bot for a new draft at the current conversation control (agent
+        action ask_bot)
+      tags:
+      - Messaging
   /api/v1/tenants/{tenantID}/turns/{id}/actions/resolve:
     post:
       consumes:

@@ -575,14 +575,23 @@ CREATE TABLE "messaging_messages" (
  "body" text NOT NULL CHECK (char_length("body") <= 4000),
  "request_key" uuid NOT NULL,
  "request_hash" character varying(64) NOT NULL,
- -- channel: a real outbound provider message whose progress is tracked by delivery_status.
- "status" character varying(16) NOT NULL CHECK ("status" IN ('simulated', 'received', 'channel')),
+ -- channel: a real outbound provider message whose progress is tracked by delivery_status. draft: a reply waiting for
+ -- review (draft_state); it was never sent and is not part of the conversation history.
+ "status" character varying(16) NOT NULL CHECK ("status" IN ('simulated', 'received', 'channel', 'draft')),
  "created_at" timestamptz NOT NULL,
  -- media: attachments stored by the media service (messaging_message_attachments); placeholder_meta still lists every kind.
  "content_type" text NOT NULL DEFAULT 'text' CHECK ("content_type" IN ('text', 'unsupported_media', 'media')),
  "placeholder_meta" jsonb NULL,
  "delivery_status" text NOT NULL DEFAULT 'received' CHECK ("delivery_status" IN ('received', 'sending', 'sent', 'failed', 'unknown')),
  "delivery_error_reason" text NULL,
+ -- Drafts (agent conversation migration P6). author_agent_id is the agent that wrote an outbound message (NULL for
+ -- customer messages and for a member without an agent); foreign key below the agents table. draft_state is none
+ -- for every conversation message; a draft (status draft) is pending until approved (the reply is sent as a new
+ -- message) or rejected (discarded or superseded). cited_source_ids are the knowledge sources of a bot draft.
+ "author_agent_id" uuid NULL,
+ "draft_state" character varying(16) NOT NULL DEFAULT 'none' CHECK ("draft_state" IN ('none', 'pending', 'approved', 'rejected')),
+ "cited_source_ids" jsonb NOT NULL DEFAULT '[]' CHECK (jsonb_typeof("cited_source_ids") = 'array' AND jsonb_array_length("cited_source_ids") <= 20),
+ CONSTRAINT "messaging_messages_draft_check" CHECK (("status" = 'draft') = ("draft_state" <> 'none')),
  CONSTRAINT "messaging_messages_body_content_check" CHECK ("content_type" IN ('unsupported_media', 'media') OR char_length("body") >= 1),
  UNIQUE ("tenant_id", "id"),
  UNIQUE ("tenant_id", "request_key"),
@@ -591,6 +600,8 @@ CREATE TABLE "messaging_messages" (
 CREATE INDEX "idx_messaging_messages_history" ON "messaging_messages" ("tenant_id", "thread_id", "id" DESC);
 -- Session list: message count and first message of each turn.
 CREATE INDEX "idx_messaging_messages_turn" ON "messaging_messages" ("tenant_id", "turn_id", "id");
+-- At most one pending draft per turn (P6): a newer customer message or regenerate rejects the older one.
+CREATE UNIQUE INDEX "idx_messaging_messages_one_pending_draft" ON "messaging_messages" ("tenant_id", "turn_id") WHERE "draft_state" = 'pending';
 -- Attachments of a media message, in the order the customer sent them. media_id names an object in the media
 -- service's own database (hexta_media), so it has no foreign key; the API reads its status and URLs over gRPC.
 CREATE TABLE "messaging_message_attachments" (
@@ -907,6 +918,8 @@ CREATE TABLE "messaging_reply_proposals" (
   "available_at" timestamptz NOT NULL,
   -- Knowledge sources an AI answer cites (product:<id>, document:<id>, script:<id>, fact:<id>), for staff review.
   "cited_source_ids" jsonb NOT NULL DEFAULT '[]',
+  -- The draft message holding this proposal's candidate for review (P6); set while and after it is pending.
+  "draft_message_id" uuid NULL,
   "version" bigint NOT NULL,
   "created_at" timestamptz NOT NULL,
   "updated_at" timestamptz NOT NULL,
@@ -914,6 +927,7 @@ CREATE TABLE "messaging_reply_proposals" (
   CONSTRAINT "messaging_reply_proposals_tenant_id_id_key" UNIQUE ("tenant_id", "id"),
   CONSTRAINT "messaging_reply_proposals_turn_fkey" FOREIGN KEY ("tenant_id", "thread_id", "turn_id") REFERENCES "messaging_turns" ("tenant_id", "thread_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "messaging_reply_proposals_trigger_fkey" FOREIGN KEY ("tenant_id", "trigger_message_id") REFERENCES "messaging_messages" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION,
+  CONSTRAINT "messaging_reply_proposals_draft_fkey" FOREIGN KEY ("tenant_id", "draft_message_id") REFERENCES "messaging_messages" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "messaging_reply_proposals_sent_fkey" FOREIGN KEY ("tenant_id", "sent_message_id") REFERENCES "messaging_messages" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "messaging_reply_proposals_script_fkey" FOREIGN KEY ("tenant_id", "script_version_id") REFERENCES "script_versions" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "messaging_reply_proposals_status_check" CHECK ((status)::text = ANY ((ARRAY['routing'::character varying, 'pending'::character varying, 'sent'::character varying, 'auto_sent'::character varying, 'discarded'::character varying, 'superseded'::character varying, 'handed_off'::character varying, 'no_candidate'::character varying])::text[])),
@@ -935,6 +949,8 @@ CREATE INDEX "idx_messaging_reply_proposals_ai_answers" ON "messaging_reply_prop
 -- Proposals of one turn, newest first.
 CREATE INDEX "idx_messaging_reply_proposals_turn" ON "messaging_reply_proposals" ("tenant_id", "turn_id", "id" DESC);
 -- At most one live (routing or pending) proposal per turn; a newer customer message supersedes the older one.
+-- One proposal per draft message, and the draft's proposal by draft ID.
+CREATE UNIQUE INDEX "idx_messaging_reply_proposals_draft" ON "messaging_reply_proposals" ("tenant_id", "draft_message_id") WHERE "draft_message_id" IS NOT NULL;
 CREATE UNIQUE INDEX "idx_messaging_reply_proposals_one_live" ON "messaging_reply_proposals" ("tenant_id", "turn_id") WHERE ((status)::text = ANY ((ARRAY['routing'::character varying, 'pending'::character varying])::text[]));
 -- Owner-managed business knowledge documents (FAQ, policies) the bot may answer from. Every member reads them; only
 -- the tenant owner changes them. A deleted document stays as a tombstone (deleted_at) with a newer version, so the
@@ -1133,3 +1149,5 @@ ALTER TABLE "messaging_turns" ADD CONSTRAINT "messaging_turns_inbox_fkey" FOREIG
 -- Open turns by assigned agent (an agent's work list) and by team queue (unassigned open turns of a team).
 CREATE INDEX "idx_messaging_turns_open_agent" ON "messaging_turns" ("tenant_id", "assignee_agent_id") WHERE "lifecycle" = 'open' AND "assignee_agent_id" IS NOT NULL;
 CREATE INDEX "idx_messaging_turns_open_team_queue" ON "messaging_turns" ("tenant_id", "team_id") WHERE "lifecycle" = 'open' AND "assignee_agent_id" IS NULL;
+-- Message author (P6): tenant-scoped reference into the agent model.
+ALTER TABLE "messaging_messages" ADD CONSTRAINT "messaging_messages_author_agent_fkey" FOREIGN KEY ("tenant_id", "author_agent_id") REFERENCES "agents" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION;

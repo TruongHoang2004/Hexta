@@ -55,8 +55,8 @@ func (r *MessagingRepository) Sessions(ctx context.Context, tenant, thread strin
 	stats := []messagingmodel.SessionStats{}
 	if err := r.db.WithContext(ctx).Raw(`
 SELECT m.turn_id, count(*) AS message_count, min(m.created_at) AS opened_at,
-  (SELECT f.id FROM messaging_messages f WHERE f.tenant_id = m.tenant_id AND f.turn_id = m.turn_id ORDER BY f.id LIMIT 1) AS first_message_id
-FROM messaging_messages m WHERE m.tenant_id = ? AND m.turn_id IN ? GROUP BY m.tenant_id, m.turn_id`, tenant, ids).Scan(&stats).Error; err != nil {
+  (SELECT f.id FROM messaging_messages f WHERE f.tenant_id = m.tenant_id AND f.turn_id = m.turn_id AND f.draft_state = 'none' ORDER BY f.id LIMIT 1) AS first_message_id
+FROM messaging_messages m WHERE m.tenant_id = ? AND m.turn_id IN ? AND m.draft_state = 'none' GROUP BY m.tenant_id, m.turn_id`, tenant, ids).Scan(&stats).Error; err != nil {
 		return result, salesDBError(ctx, err)
 	}
 	orders := []messagingmodel.SessionOrder{}

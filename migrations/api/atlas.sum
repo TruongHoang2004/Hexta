@@ -1,4 +1,4 @@
-h1:TctlRvYVpIZXCL4ahkgAyp/tcXZhAc1zF28XzajeCeY=
+h1:AYoC9KfKEM/rQ4qtCIuptmo5gzQgvHntpR5OPnRXOgA=
 20260220100303_init.sql h1:3mrrsr6I3qwGgyLmb2B1MG8H9gBz3AqVqp0N6wILozY=
 20260912083721_fix_identities_provider_unique_index.sql h1:FxTqqoD+3fmcLRIzvGQvYV+9h439t7soY5YzOdHOGB4=
 20260912160000_create_tenants.sql h1:gdVoZsjwEkuNmhQRMI6NbiXqUbCzSfxT1XGNXw28HZo=
@@ -39,3 +39,5 @@ h1:TctlRvYVpIZXCL4ahkgAyp/tcXZhAc1zF28XzajeCeY=
 20261203060257_backfill_agent_foundation.sql h1:HXkw3m+cikeoWTR24B+oUFuEL3xbiYittjJ9mpRcZFA=
 20261203062802_turn_assignment.sql h1:LyrneooEoGhLf/ar3dl/ElA6hoHZM3EdmiBuQRYnpxc=
 20261203062805_backfill_turn_assignment.sql h1:c76KZ/ySWGPIil+n2mQtnwtsDhQd//KnKL0l2ht5xYI=
+20261203081442_agent_drafts.sql h1:YbVteuGsBmSMV+DR85dWAzfwbTzSxIRi6Z3Zo6Muy2I=
+20261203081458_backfill_agent_drafts.sql h1:aAc5G23QQQjcbzIUzhgGZNLvr0hShMRN0sIfwFdGvv8=

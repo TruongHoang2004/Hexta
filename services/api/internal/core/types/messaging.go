@@ -133,7 +133,40 @@ type MessagingMessage struct {
 	MediaKinds []string
 	// Attachments are the stored attachments of a media message, in the order sent; possibly fewer than MediaKinds.
 	Attachments []MessageAttachment
+	// DraftState is DraftNone for every conversation message; a draft (Status MessageStatusDraft) is a reply waiting
+	// for review and is never part of the conversation history (agent conversation migration P6).
+	DraftState string
+	// AuthorAgentID is the agent that wrote an outbound message, as stored (resolved by the repository on insert).
+	AuthorAgentID string
+	// CitedSourceIDs are the knowledge sources of a bot draft.
+	CitedSourceIDs []string
 }
+
+// Drafts (agent conversation migration P6). A draft is an outbound message row waiting for review. Approving it sends
+// the reply as a new conversation message and marks the draft approved; rejecting (discard, or superseded by a newer
+// customer message or a regenerate) marks it rejected. While the reply router still writes proposals, every bot draft
+// belongs to one proposal (ReplyProposal.DraftMessageID), whose control generation decides staleness.
+const (
+	MessageStatusDraft = "draft"
+	DraftNone          = "none"
+	DraftPending       = "pending"
+	DraftApproved      = "approved"
+	DraftRejected      = "rejected"
+)
+
+// DraftStateFor is the draft state that mirrors a proposal status: pending while the proposal waits, approved once it
+// was sent, rejected for every other end.
+func DraftStateFor(proposalStatus string) string {
+	switch proposalStatus {
+	case ProposalPending:
+		return DraftPending
+	case ProposalSent, ProposalAutoSent:
+		return DraftApproved
+	default:
+		return DraftRejected
+	}
+}
+
 type MessagingConversation struct {
 	Thread MessagingThread
 	Turn   *MessagingTurn

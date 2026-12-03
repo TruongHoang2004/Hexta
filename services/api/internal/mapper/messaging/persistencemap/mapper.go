@@ -42,7 +42,13 @@ func TurnRow(value types.MessagingTurn) messagingmodel.Turn {
 
 // Message tolerates malformed placeholder metadata by dropping kinds; the content type still renders a placeholder.
 func Message(row messagingmodel.Message) types.MessagingMessage {
-	value := types.MessagingMessage{ID: row.ID, TenantID: row.TenantID, ThreadID: row.ThreadID, TurnID: row.TurnID, Direction: row.Direction, ActorID: row.ActorID, Body: row.Body, RequestKey: row.RequestKey, RequestHash: row.RequestHash, Status: row.Status, CreatedAt: row.CreatedAt, ContentType: row.ContentType, DeliveryStatus: row.DeliveryStatus, DeliveryErrorReason: text(row.DeliveryErrorReason)}
+	value := types.MessagingMessage{ID: row.ID, TenantID: row.TenantID, ThreadID: row.ThreadID, TurnID: row.TurnID, Direction: row.Direction, ActorID: row.ActorID, Body: row.Body, RequestKey: row.RequestKey, RequestHash: row.RequestHash, Status: row.Status, CreatedAt: row.CreatedAt, ContentType: row.ContentType, DeliveryStatus: row.DeliveryStatus, DeliveryErrorReason: text(row.DeliveryErrorReason), DraftState: row.DraftState, AuthorAgentID: text(row.AuthorAgentID)}
+	if value.DraftState == "" {
+		value.DraftState = types.DraftNone
+	}
+	if row.CitedSourceIDs != "" {
+		_ = json.Unmarshal([]byte(row.CitedSourceIDs), &value.CitedSourceIDs)
+	}
 	if row.PlaceholderMeta != nil {
 		var meta placeholderMeta
 		if json.Unmarshal([]byte(*row.PlaceholderMeta), &meta) == nil {
@@ -52,7 +58,15 @@ func Message(row messagingmodel.Message) types.MessagingMessage {
 	return value
 }
 func MessageRow(value types.MessagingMessage) messagingmodel.Message {
-	row := messagingmodel.Message{ID: value.ID, TenantID: value.TenantID, ThreadID: value.ThreadID, TurnID: value.TurnID, Direction: value.Direction, ActorID: value.ActorID, Body: value.Body, RequestKey: value.RequestKey, RequestHash: value.RequestHash, Status: value.Status, CreatedAt: value.CreatedAt, ContentType: value.ContentType, DeliveryStatus: value.DeliveryStatus, DeliveryErrorReason: optional(value.DeliveryErrorReason)}
+	row := messagingmodel.Message{ID: value.ID, TenantID: value.TenantID, ThreadID: value.ThreadID, TurnID: value.TurnID, Direction: value.Direction, ActorID: value.ActorID, Body: value.Body, RequestKey: value.RequestKey, RequestHash: value.RequestHash, Status: value.Status, CreatedAt: value.CreatedAt, ContentType: value.ContentType, DeliveryStatus: value.DeliveryStatus, DeliveryErrorReason: optional(value.DeliveryErrorReason), DraftState: value.DraftState, CitedSourceIDs: "[]"}
+	if row.DraftState == "" {
+		row.DraftState = types.DraftNone
+	}
+	if len(value.CitedSourceIDs) > 0 {
+		if data, err := json.Marshal(value.CitedSourceIDs); err == nil {
+			row.CitedSourceIDs = string(data)
+		}
+	}
 	if row.ContentType == "" {
 		row.ContentType = types.ContentText
 	}
