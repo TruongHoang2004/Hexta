@@ -66,30 +66,19 @@ def redact(text: str) -> str:
 REVIEW_ONLY_REASON = "knowledge_answer_review"
 
 
-def fold(text: str) -> str:
-    """Lowercase without Vietnamese diacritics and punctuation, for finding product names inside an answer."""
-    text = unicodedata.normalize("NFC", text).lower().replace("đ", "d").replace("ð", "d")
-    text = unicodedata.normalize("NFD", re.sub(r"['’`]", "", text))  # "Levi's" and "Levis" fold alike.
-    return " ".join(re.findall(r"\w+", "".join(c for c in text if unicodedata.category(c) != "Mn")))
-
-
-def mentions(text: str, title: str) -> bool:
-    folded, name = f" {fold(text)} ", fold(title)
-    return bool(name) and f" {name} " in folded
-
-
-# Owner decision 2026-12-03: model-written text is never sent automatically. Lexical checks could not verify free text
-# (prices in words, teencode negations, invented promotions all passed them), so the only AI answer that may auto-send
-# is a fixed template the service fills from one product's own data. The model's own reply stays a staff proposal.
 # The question must be closed-world: every word is the product's own title word, a price cue or a courtesy word.
 # Words are compared with their diacritics: folding them merged "hồng" (pink) with teencode "hong", "vậy" with "váy",
 # "năm" (five) with "Nam". Any other word (a colour, a size, a model number, a quantity, a unit, a deposit, a complaint,
 # another product, unaccented or foreign text) means the customer asks something the template does not answer.
 PRICE_WORDS = {"giá"}
-PRICE_PHRASES = re.compile(r"(?<!\w)(bao nhiêu|nhiêu tiền|bao tiền)(?!\w)")
+# "bao" alone is a bag or cover ("bao đàn"): price words only count inside these phrases, which are removed before the
+# closed-world check.
+PRICE_PHRASES = re.compile(r"(?<!\w)(bao nhiêu tiền|bao nhiêu|nhiêu tiền|bao tiền)(?!\w)")
 ALLOWED_WORDS = PRICE_WORDS | {
-    "bao", "nhiêu", "tiền", "thế", "nào", "sao", "là", "hiện", "shop", "ad", "admin", "ơi", "ạ", "à", "nhé", "nha",
-    "vậy", "hả", "em", "chị", "anh", "bạn", "mình", "cho", "hỏi", "xin"}
+    "thế", "nào", "sao", "là", "hiện", "shop", "ad", "admin", "ơi", "ạ", "à", "nhé", "nha", "vậy", "hả", "em", "chị",
+    "anh", "bạn", "mình", "cho", "hỏi", "xin"}
+# Variant names that only mean "the one default variant" (the web form's default is "Tiêu chuẩn" / "Standard").
+DEFAULT_VARIANTS = {"mặc định", "default", "tiêu chuẩn", "standard"}
 # A title or variant name that itself carries a price, a promotion, a gift or an availability claim would be copied next
 # to the real price.
 TITLE_STATUS = re.compile(r"(?<!\w)(giá|sỉ|sale|giảm|khuyến|mãi|hết|còn|sẵn|giao|order|freeship|free|tặng|kèm|quà|mua|"
@@ -98,7 +87,7 @@ TITLE_STATUS = re.compile(r"(?<!\w)(giá|sỉ|sale|giảm|khuyến|mãi|hết|c�
 
 def words(text: str) -> list[str]:
     """Lowercase NFC words with their diacritics ("Levi's" keeps "levis")."""
-    text = re.sub(r"['’`]", "", unicodedata.normalize("NFC", text).lower())
+    text = re.sub(r"['’`]", "", unicodedata.normalize("NFC", text).lower().replace("ð", "đ"))
     return re.findall(r"\w+", text)
 
 
@@ -116,14 +105,17 @@ def customer_asks_about(product: dict, products: list[dict], text: str) -> bool:
     """True when every word of the text is this product's title word or an allowed word, the text holds the product's
     whole title (a shortened name such as "iphone 15 pro" can mean a model the shop does not carry), and no other
     product's title also holds that whole title."""
-    used_words = words(text)
+    joined = f" {' '.join(words(text))} "
     title_words = words(product["title"])
-    if not used_words or not title_words or any(w not in ALLOWED_WORDS and w not in title_words for w in used_words):
-        return False
     phrase = f" {' '.join(title_words)} "
-    if phrase not in f" {' '.join(used_words)} ":
+    rest = PRICE_PHRASES.sub(" ", joined)
+    if not title_words or phrase not in rest or any(w not in ALLOWED_WORDS and w not in title_words for w in rest.split()):
         return False
-    return not any(phrase in f" {' '.join(words(r['title']))} " for r in products if r["id"] != product["id"])
+    others = [f" {' '.join(words(r['title']))} " for r in products if r["id"] != product["id"]]
+    # Another title holding this one ("… Dài"), or another product also named in the message ("áo sơ mi nam, áo sơ mi
+    # trắng nam"), means the price of one product would not answer the question.
+    without = rest.replace(phrase, " | ")
+    return not any(phrase in other or other.strip() and other in without for other in others)
 
 
 def templated_answer(cited: list[dict], items: list[dict], message: str) -> str | None:
@@ -154,7 +146,7 @@ def templated_answer(cited: list[dict], items: list[dict], message: str) -> str 
         return None
     if not customer_asks_about(product, [r for r in items if r["id"].startswith("product:")], message):
         return None
-    name = product["title"] if variant.lower() in (product["title"].lower(), "mặc định", "default") \
+    name = product["title"] if variant.lower() in {product["title"].lower(), *DEFAULT_VARIANTS} \
         else f"{product['title']} ({variant})"
     return f"Dạ {name} giá {price} ạ."
 

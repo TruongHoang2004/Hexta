@@ -50,9 +50,13 @@ def decide(row: dict | None, document: KnowledgeInput, model: str) -> str:
     same_attributes = (row["attributes"] or {}) == document.attributes
     same_model = row["embedding_model"] == model
     if document.source_revision == stored:
-        if same_text and same_attributes:
-            return "unchanged" if same_model else "updated"
-        return "stale"  # Changed content must carry a newer revision.
+        if not same_text:
+            return "stale"  # Changed text must carry a newer revision.
+        if not same_model:
+            return "updated"
+        # Same revision and text with other attributes: the sender now derives more of them (a re-sync after Go added
+        # an attribute, such as a single variant's name), not a concurrent edit, which always carries a new revision.
+        return "unchanged" if same_attributes else "attributes_updated"
     if not same_text or not same_model:
         return "updated"
     return "attributes_updated" if not same_attributes else "unchanged"

@@ -693,3 +693,33 @@ def test_whole_title_with_a_named_variant_gets_the_template():
                     knowledge=MemoryKnowledge(items, full=True))
     assert result.reason == "knowledge_answer"
     assert result.text == "Dạ Điện Thoại Samsung Galaxy S24 Ultra 256GB (Titan Đen) giá 25.990.000đ ạ."
+
+
+@pytest.mark.parametrize("items,message,cited", [
+    # "bao" alone is a bag or cover, not part of "bao nhiêu".
+    ([product("gt", "Đàn Guitar Acoustic", "1500000", "4", variant="Gỗ hồng đào"),
+      product("bag", "Bao Đàn Guitar 3 Lớp", "250000", "3", variant="Đen")], "bao đàn guitar acoustic giá bao nhiêu",
+     "product:gt"),
+    ([product("goi", "Gối Ôm", "250000", "3", variant="Gòn bi 35x100cm"), OXFORD], "bao gối ôm giá bao nhiêu shop",
+     "product:goi"),
+    # Two products named in one message.
+    ([product("trang", "Áo Sơ Mi Trắng Nam", "350000", "5", variant="Size M"),
+      product("nam", "Áo Sơ Mi Nam", "320000", "5", variant="Size M")], "áo sơ mi nam, áo sơ mi trắng nam giá bao nhiêu ạ",
+     "product:trang"),
+    # A legacy "Ð" title holds the asked title.
+    ([product("do", "Đầm Đỏ", "300000", "3", variant="Size M"), product("dai", "Ðầm Ðỏ Dài", "550000", "2", variant="Size M")],
+     "đầm đỏ giá bao nhiêu", "product:do"),
+])
+def test_round_eight_cases_go_to_staff(items, message, cited):
+    result, _ = run(AnswerProvider(good(text="Dạ vâng ạ.", cited_source_ids=[cited])),
+                    request(message=message, history=[]), knowledge=MemoryKnowledge(items, full=True))
+    assert result.reason != "knowledge_answer"
+
+
+@pytest.mark.parametrize("variant", ["Tiêu chuẩn", "Standard", "Mặc định", "default"])
+def test_default_variant_names_are_left_out(variant):
+    items = [product("ao", "Áo Thun Basic", "150000", "5", variant=variant), OXFORD]
+    result, _ = run(AnswerProvider(good(text="Dạ vâng ạ.", cited_source_ids=["product:ao"])),
+                    request(message="áo thun basic bao nhiêu tiền shop", history=[]),
+                    knowledge=MemoryKnowledge(items, full=True))
+    assert result.reason == "knowledge_answer" and result.text == "Dạ Áo Thun Basic giá 150.000đ ạ."

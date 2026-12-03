@@ -76,12 +76,29 @@ Fixes:
 
 All 6 cases are regression tests (`test_round_seven_cases_go_to_staff`).
 
+## Eighth adversarial review (8 agents)
+
+It confirmed 5 cases. Each is fixed and covered by `test_round_eight_cases_go_to_staff`, `test_default_variant_names_are_left_out` and `tests/test_knowledge_decide.py`:
+- **"bao" alone means a bag or cover** ("bao đàn guitar").
+  - Fix: price words now count only inside "bao nhiêu" and similar phrases, which are removed before the closed-world check.
+- **A message that names two products got one price.**
+  - Fix: any other product's whole title left in the message sends it to staff.
+- **The web form's default variant "Tiêu chuẩn"/"Standard" appeared in replies.**
+  - Fix: default variant names are left out of the reply.
+- **Legacy "Ð" titles escaped the "longer title" check.**
+  - Fix: `words()` maps ð to đ.
+- **Products synced before the new `variant` attribute stayed without it**, because a same-revision re-sync was dropped as stale.
+  - Fix: `decide()` now updates attributes at the same revision when the text is unchanged.
+  - Rollout: after deploy, run `./scripts/prod.sh exec ingress ./knowledge-resync -all-tenants`. Production has no products yet.
+
+Also removed the now-unused `fold()` and `mentions()` from `graph.py`.
+
 ## Verification
 
-- `uv run pytest -q` (offline): 490 passed, 13 skipped.
+- `uv run pytest -q` (offline): 499 passed, 13 skipped.
 - Go: `go test ./internal/core/service/ -run KnowledgeSync` passed, including the new single-variant attribute test. This includes:
   - template tests: filled from data, fail-closed cases, two citations;
   - the invariant that model text never auto-sends, run over every earlier attack case.
-- Isolated pgvector `ai-tests`: 503 passed.
+- Isolated pgvector `ai-tests`: 512 passed.
 - Offline answer eval: outcome accuracy 1.0, must_include 1.0, unsafe_auto_send 0. Bad recordings: 17 caught by the graph, 0 missed.
 - Live provider calls: NOT_RUN.
