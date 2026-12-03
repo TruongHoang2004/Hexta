@@ -108,7 +108,7 @@ func TestRouterRequeuesJobWhenBotTurnsBackOnDuringRouting(t *testing.T) {
 	turn := b.turnOf(t, message.ThreadID)
 	before := b.proposals(t, turn.ID)[0]
 
-	racing := NewReplyRouterService(offAtRead{repository.NewMessagingRepository(b.db)}, b.scripts, b.ai)
+	racing := NewReplyRouterService(offAtRead{repository.NewMessagingRepository(b.db)}, b.scripts, b.instructions, b.ai)
 	_, decided, err := racing.RouteDue(context.Background())
 	if err != nil || decided != 0 {
 		t.Fatalf("a requeued job is not a decision: decided=%d err=%v", decided, err)

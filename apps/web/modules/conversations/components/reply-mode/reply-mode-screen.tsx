@@ -5,8 +5,10 @@ import { ToggleGroup } from "@hexta/ui";
 import { ConfirmDialog, ConflictBanner, Notice } from "@/components/primitives";
 import { useWorkspace } from "@/components/layout/workspace-context";
 import { useT } from "@/lib/i18n/provider";
+import { useAIInstructions } from "../../hooks/use-ai-instructions";
 import { useReplyMode } from "../../hooks/use-reply-mode";
 import type { ReplyMode } from "../../services/reply-mode";
+import { AIInstructionsCard } from "./ai-instructions-card";
 import { AutoAnswerCard } from "./auto-answer-card";
 import { ReplyModeFlow } from "./reply-mode-flow";
 import { ReplyModeOption } from "./reply-mode-option";
@@ -17,12 +19,13 @@ const isMode = (value: string): value is ReplyMode => (modes as string[]).includ
 
 /**
  * S-19 Settings › Reply mode: off (the default, bot never runs), suggest or auto-send. Members read the mode; only
- * the owner switches it, after a confirmation.
+ * the owner switches it, after a confirmation, and writes the AI instructions.
  */
 export function ReplyModeScreen() {
   const { tenant, isOwner } = useWorkspace();
   const t = useT();
   const state = useReplyMode(tenant?.id ?? "");
+  const instructions = useAIInstructions(tenant?.id ?? "");
   const [confirming, setConfirming] = useState<ReplyMode | null>(null);
   const settings = state.settings;
   const current = settings?.reply_mode ?? null;
@@ -75,6 +78,7 @@ export function ReplyModeScreen() {
       {settings?.reply_mode === "auto_send" && (
         <AutoAnswerCard settings={settings} isOwner={isOwner} saving={state.saving} onSave={state.saveAnswers} />
       )}
+      <AIInstructionsCard state={instructions} isOwner={isOwner} />
       <ReplyModeFlow />
       <ConfirmDialog
         open={confirming !== null}

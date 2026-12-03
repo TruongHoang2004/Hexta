@@ -22,6 +22,7 @@ func BuildReplyRouter() fx.Option {
 		fx.Provide(
 			func(r *repository.MessagingRepository) repository.ReplyRouterStore { return r },
 			func(s *service.ScriptService) service.ReplyScriptSource { return s },
+			func(s *service.AIInstructionsService) service.AIInstructionsSource { return s },
 			ai.NewRunClient,
 			func(c *ai.RunClient) service.IReplyAIClient { return c },
 			service.NewReplyRouterService,

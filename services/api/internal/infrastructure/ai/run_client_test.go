@@ -86,12 +86,14 @@ func TestRunClientMapsContractAndAuthenticates(t *testing.T) {
 	server := &fakeAIServer{status: aiv1.RunStatus_RUN_STATUS_SUCCEEDED}
 	client := bufClient(t, server, testToken)
 	run, err := client.StartRun(ctx, types.AIRunRequest{TenantID: "t1", RunID: "r1", TurnID: "turn", ContextRevision: 2, ControlGeneration: 1, Message: "alo",
-		Scripts: []types.AIScript{{ID: "v1", Trigger: "giá", Text: "200k"}}, History: []types.AIHistoryItem{{Role: "user", Text: "hi"}}, AllowGeneration: true})
+		Scripts: []types.AIScript{{ID: "v1", Trigger: "giá", Text: "200k"}}, History: []types.AIHistoryItem{{Role: "user", Text: "hi"}}, AllowGeneration: true,
+		Constraints: []string{"Xưng em", "Gọi khách là anh/chị"}})
 	if err != nil || run.Status != types.AIRunQueued || run.RunID != "r1" {
 		t.Fatal(run, err)
 	}
 	req := server.started[0]
-	if !req.AllowGeneration || len(req.Scripts) != 1 || !req.Scripts[0].Active || req.Scripts[0].Id != "v1" || len(req.History) != 1 || req.History[0].Role != "user" {
+	if !req.AllowGeneration || len(req.Scripts) != 1 || !req.Scripts[0].Active || req.Scripts[0].Id != "v1" || len(req.History) != 1 || req.History[0].Role != "user" ||
+		len(req.Constraints) != 2 || req.Constraints[0] != "Xưng em" || req.Constraints[1] != "Gọi khách là anh/chị" {
 		t.Fatalf("request not mapped: %+v", req)
 	}
 	run, err = client.GetRun(ctx, "t1", "r1")

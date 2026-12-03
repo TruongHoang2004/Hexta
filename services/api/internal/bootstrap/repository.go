@@ -21,6 +21,7 @@ func BuildRepository() fx.Option {
 		func(r *repository.KnowledgeRepository) repository.KnowledgeDocumentStore { return r },
 		func(r *repository.KnowledgeRepository) repository.KnowledgeSyncStore { return r },
 		fx.Annotate(repository.NewQuickReplyRepository, fx.As(new(repository.QuickReplyStore))),
+		fx.Annotate(repository.NewAIInstructionsRepository, fx.As(new(repository.AIInstructionsStore))),
 		repository.NewBaseRepository,
 		fx.Annotate(repository.NewSalesRepository, fx.As(new(repository.ISalesRepository))),
 		fx.Annotate(repository.NewOrderCaseRepository, fx.As(new(repository.OrderCaseStore))),

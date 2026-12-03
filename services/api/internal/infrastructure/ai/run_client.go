@@ -169,7 +169,7 @@ func safeOutcome(value string) string {
 func startRunRequest(input types.AIRunRequest) *aiv1.StartRunRequest {
 	request := &aiv1.StartRunRequest{TenantId: input.TenantID, RunId: input.RunID, TurnId: input.TurnID, ContextRevision: input.ContextRevision,
 		ControlGeneration: input.ControlGeneration, Message: input.Message, AllowGeneration: input.AllowGeneration,
-		AllowKnowledgeAnswer: input.AllowKnowledgeAnswer}
+		AllowKnowledgeAnswer: input.AllowKnowledgeAnswer, Constraints: append([]string(nil), input.Constraints...)}
 	for _, script := range input.Scripts {
 		request.Scripts = append(request.Scripts, &aiv1.Script{Id: script.ID, Trigger: script.Trigger, Text: script.Text, Active: true})
 	}

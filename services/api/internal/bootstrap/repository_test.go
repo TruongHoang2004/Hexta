@@ -39,3 +39,10 @@ func TestAuthServiceComposition(t *testing.T) {
 		t.Fatalf("auth service graph is not wired: %v", err)
 	}
 }
+
+func TestAIInstructionsServiceComposition(t *testing.T) {
+	// The AI instructions service must resolve its store from the real repository graph.
+	if err := fx.ValidateApp(BuildService(), BuildRepository(), BuildCache(), fx.Supply(&gorm.DB{}), fx.Invoke(func(*service.AIInstructionsService) {}), fx.NopLogger); err != nil {
+		t.Fatalf("AI instructions service graph is not wired: %v", err)
+	}
+}

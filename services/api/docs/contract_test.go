@@ -46,6 +46,7 @@ func TestGeneratedSwaggerMatchesRegisteredAuthAndHealthRoutes(t *testing.T) {
 		&controller.HealthController{}, &controller.AuthController{}, &controller.TenantController{}, &controller.SalesController{}, &controller.WorkflowController{}, &controller.OverviewController{}, &controller.MessagingQueryController{}, &controller.ConversationStreamController{}, &router.MessagingCommandGateway{}, &controller.ChannelController{}, &controller.ScriptController{}, &controller.ReplySettingsController{}, &controller.KnowledgeController{}, &controller.TenantOnboardingController{}, &controller.AIController{}, auth, &middleware.TenantMiddleware{})
 	router.RegisterOrderCaseRoutes(router.Params{Public: router.CreatePublicRouterGroup(engine)}, &controller.OrderCaseController{}, auth, &middleware.TenantMiddleware{})
 	router.RegisterQuickReplyRoutes(router.Params{Public: router.CreatePublicRouterGroup(engine)}, &controller.QuickReplyController{}, auth, &middleware.TenantMiddleware{})
+	router.RegisterAIInstructionsRoutes(router.Params{Public: router.CreatePublicRouterGroup(engine)}, &controller.AIInstructionsController{}, auth, &middleware.TenantMiddleware{})
 	registered := map[string]bool{}
 	for _, route := range engine.Routes() {
 		registered[route.Method+" "+route.Path] = true

@@ -83,11 +83,12 @@ func (f *fakeAI) CancelRun(_ context.Context, _, runID string) error {
 
 type botFixture struct {
 	salesFixture
-	messaging *messagingFacade
-	router    *ReplyRouterService
-	settings  *ReplySettingsService
-	scripts   *ScriptService
-	ai        *fakeAI
+	messaging    *messagingFacade
+	router       *ReplyRouterService
+	settings     *ReplySettingsService
+	scripts      *ScriptService
+	instructions *AIInstructionsService
+	ai           *fakeAI
 }
 
 // newBotFixture configures the tenant's reply mode (so new turns start under bot handling) and the router.
@@ -96,8 +97,9 @@ func newBotFixture(t *testing.T, mode string) botFixture {
 	f := salesTestFixture(t)
 	repo := repository.NewMessagingRepository(f.db)
 	b := botFixture{salesFixture: f, messaging: NewMessagingService(repo), settings: NewReplySettingsService(repo),
-		scripts: NewScriptService(repository.NewScriptRepository(f.db), repository.NewTenantDBRepository(f.db)), ai: &fakeAI{}}
-	b.router = NewReplyRouterService(repo, b.scripts, b.ai)
+		scripts:      NewScriptService(repository.NewScriptRepository(f.db), repository.NewTenantDBRepository(f.db)),
+		instructions: NewAIInstructionsService(repository.NewAIInstructionsRepository(f.db)), ai: &fakeAI{}}
+	b.router = NewReplyRouterService(repo, b.scripts, b.instructions, b.ai)
 	if mode != "" {
 		if _, err := b.settings.Update(context.Background(), f.tenant, f.owner, types.ReplySettingsUpdate{Mode: mode}); err != nil {
 			t.Fatal(err)
@@ -488,8 +490,9 @@ func TestAutoSendChannelIntentIsCancelledByTakeoverUntilDispatched(t *testing.T)
 		t.Fatal(err)
 	}
 	scripts := NewScriptService(repository.NewScriptRepository(f.db), repository.NewTenantDBRepository(f.db))
-	b := botFixture{salesFixture: f, messaging: NewMessagingService(repo), scripts: scripts, ai: &fakeAI{}}
-	b.router = NewReplyRouterService(repo, scripts, b.ai)
+	b := botFixture{salesFixture: f, messaging: NewMessagingService(repo), scripts: scripts,
+		instructions: NewAIInstructionsService(repository.NewAIInstructionsRepository(f.db)), ai: &fakeAI{}}
+	b.router = NewReplyRouterService(repo, scripts, b.instructions, b.ai)
 	b.activeScript(t, "giá áo", "Dạ áo giá 200k ạ")
 	connected, _ := connectPages(t, channels, f.tenant, f.owner, "page-a")
 	conn := connected[0]
