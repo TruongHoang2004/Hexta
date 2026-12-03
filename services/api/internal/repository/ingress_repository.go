@@ -38,7 +38,7 @@ func (r *IngressRepository) Apply(ctx context.Context, e messaging.MessageReceiv
 		duplicate := result.RowsAffected == 0
 		repo := newTxMessagingRepository(tx)
 		if failure = fn(repo, b, duplicate); failure == nil {
-			failure = repo.flushConversationEvents(ctx)
+			failure = repo.flushEvents(ctx)
 		}
 		if failure != nil {
 			return failure

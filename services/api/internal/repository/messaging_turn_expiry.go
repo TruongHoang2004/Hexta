@@ -116,7 +116,7 @@ func (r *MessagingRepository) CloseTurn(ctx context.Context, turn types.Messagin
 		return false, nil
 	}
 	r.markConversation(turn.TenantID, turn.ThreadID)
-	return true, nil
+	return true, r.turnWritten(ctx, &turnAgentState{Lifecycle: types.TurnOpen}, closed)
 }
 
 func (r *MessagingRepository) CancelIntents(ctx context.Context, tenant string, ids []string, now time.Time) *apperrors.Error {
