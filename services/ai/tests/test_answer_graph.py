@@ -210,11 +210,15 @@ def test_numbers_only_from_the_message_and_masked_contacts_are_review_only():
     # Decomposed (NFD) text that masks nothing is not mistaken for a masked answer.
     import unicodedata
     nfd = unicodedata.normalize("NFD", "Dạ áo Polo Dry-Fit giá 299.000đ ạ.")
-    result, _ = run(AnswerProvider(good(text=nfd)))
+    result, _ = run(AnswerProvider(good(text=nfd)), request(message="áo polo giá bao nhiêu"))
     assert result.reason == "knowledge_answer" and result.text == POLO_TEMPLATE
     # The tenant hotline from the knowledge is kept and does not block auto-send.
-    result, _ = run(AnswerProvider(good(text="Dạ áo Polo Dry-Fit giá 299.000đ, hotline 0912 345 678 ạ.")))
+    result, _ = run(AnswerProvider(good(text="Dạ áo Polo Dry-Fit giá 299.000đ, hotline 0912 345 678 ạ.")),
+                    request(message="áo polo giá bao nhiêu"))
     assert result.reason == "knowledge_answer" and result.text == POLO_TEMPLATE
+    # A message that also carries the customer's phone is not a plain price question: staff answer it.
+    result, _ = run(AnswerProvider(good(text="Dạ áo Polo Dry-Fit giá 299.000đ ạ.")))
+    assert result.reason == "knowledge_answer_review"
 
 
 def test_clarify_from_model_requires_review():
@@ -310,7 +314,7 @@ def test_any_real_component_makes_runs_paid_for_recovery(monkeypatch):
 
 
 def test_fake_provider_answers_offline_from_knowledge():
-    result, _ = run(FakeProvider())
+    result, _ = run(FakeProvider(), request(message="áo polo giá bao nhiêu"))
     assert result.route == "generate" and result.cited_source_ids == ["product:polo"]
     # A price question naming the product gets the template filled from its data.
     assert result.text == POLO_TEMPLATE
@@ -322,8 +326,8 @@ def test_small_catalog_is_sent_whole_first_without_search_and_can_auto_send():
              "attributes": {"price": "450.000đ", "stock": "3"}}
     knowledge = MemoryKnowledge([PRODUCT, other], full=True)
     provider = AnswerProvider(good())
-    result, _ = run(provider, knowledge=knowledge)
-    # Products the question is not about do not block strict attribution.
+    result, _ = run(provider, request(message="áo polo giá bao nhiêu"), knowledge=knowledge)
+    # Products the question is not about do not block the template.
     assert result.route == "generate" and result.reason == "knowledge_answer"
     assert knowledge.queries == [] and knowledge.catalogs == [("tenant1", {"v1"})]
     context = provider.contexts[0]
@@ -545,3 +549,65 @@ def test_two_cited_records_never_get_the_template():
     result, _ = run(AnswerProvider(answer), request(message="áo thun basic giá bao nhiêu", history=[]),
                     knowledge=MemoryKnowledge([TEE80, SHIP1], full=True))
     assert result.reason == "knowledge_answer_review"
+
+
+BASIC = product("basic", "Áo Thun Basic", "150000", "80", "Phân loại: Đen / Size M")
+POLO_NAM = product("polonam", "Áo Polo Nam", "250000", "12")
+JEAN_NAM = product("jean", "Quần Jean Nam", "350000", "8")
+
+
+@pytest.mark.parametrize("items,message,history,cited", [
+    # Attributes the template does not answer: colour, size, model number, capacity, unit, quantity, deposit.
+    ([BASIC, POLO_NAM], "áo thun basic trắng còn hàng không", [], "product:basic"),
+    ([BASIC, POLO_NAM], "áo thun basic XL còn không shop", [], "product:basic"),
+    ([product("op13", "Ốp Lưng iPhone 13", "50000", "20"), product("cap", "Cáp Sạc Type-C 1m", "90000", "30")],
+     "ốp lưng iphone 14 còn hàng không", [], "product:op13"),
+    ([product("noi", "Nồi Cơm Điện 1.8L", "890000", "4"), product("cap", "Cáp Sạc Type-C 1m", "90000", "30")],
+     "nồi cơm điện 1.2 lít giá bao nhiêu", [], "product:noi"),
+    ([JEAN_NAM, POLO_NAM], "quần short nam còn hàng ko", [], "product:jean"),
+    ([product("sua", "Sữa Tươi Tiệt Trùng 180ml", "8000", "240"), POLO_NAM],
+     "sữa tươi tiệt trùng 180ml giá bao nhiêu 1 thùng", [], "product:sua"),
+    ([BASIC, POLO_NAM], "lấy 3 cái áo thun basic thì hết bao nhiêu", [], "product:basic"),
+    ([BASIC, POLO_NAM], "áo thun basic đặt cọc trước bao nhiêu", [], "product:basic"),
+    ([BASIC, POLO_NAM], "lấy 300 cái áo thun basic đồng phục công ty thì giá bao nhiêu shop", [], "product:basic"),
+    ([BASIC, POLO_NAM], "Is the ao thun basic in stock? I need 200 pieces for our company event", [], "product:basic"),
+    # Complaints, cancellations, orders, refunds, defects, services, branches, disputes, shipping fees.
+    ([BASIC, OXFORD], "Áo thun basic giá 150k mà mặc 1 lần đã rách, shop xử lý sao đây?", [], "product:basic"),
+    ([BASIC, OXFORD], "áo thun basic hết hàng rồi thì thôi, mình hủy đơn nhé", [], "product:basic"),
+    ([BASIC, OXFORD], "đơn áo thun basic của mình hết hàng hả shop? sao 5 hôm rồi chưa thấy gửi", [], "product:basic"),
+    ([BASIC, OXFORD], "áo thun basic mua cho con không mặc được, shop hoàn tiền giúp mình", [], "product:basic"),
+    ([BASIC, OXFORD], "bn ơi áo thun basic mình nhận bị lỗi đường may", [], "product:basic"),
+    ([BASIC, OXFORD], "áo thun basic shop có nhận gia công in logo công ty không", [], "product:basic"),
+    ([BASIC, OXFORD], "mình không hỏi giá, áo thun basic có hàng ở chi nhánh Đà Nẵng không", [], "product:basic"),
+    ([BASIC, OXFORD], "hôm qua mình mua áo thun basic giá 150k, hôm nay thấy giá bao nhiêu mà bạn mình mua rẻ hơn?", [],
+     "product:basic"),
+    ([PRODUCT, OXFORD], "Áo Polo Dry-Fit phí vận chuyển bao nhiêu ạ?", [], "product:polo"),
+    # Two products, generic words, or a follow-up whose latest earlier message is about another product.
+    ([BASIC, OXFORD], "áo thun basic với sơ mi giá bao nhiêu", [], "product:basic"),
+    ([BASIC, OXFORD], "còn hàng không shop",
+     [{"role": "user", "text": "áo thun basic giá bao nhiêu"}, {"role": "user", "text": "thế còn sơ mi thì sao"}],
+     "product:basic"),
+    ([BASIC, product("thunnam", "Áo Thun Nam", "120000", "5")], "áo thun nam còn hàng không shop", [], "product:basic"),
+    ([PRODUCT, OXFORD], "còn oxford thì giá bao nhiêu?", [{"role": "user", "text": "Áo Polo Dry-Fit giá bao nhiêu?"}],
+     "product:polo"),
+    ([POLO_NAM, JEAN_NAM, product("thun", "Áo Thun Nam", "120000", "5")], "áo nam giá bao nhiêu shop", [],
+     "product:polonam"),
+    # A zero price is not a price.
+    ([product("free", "Móc Khoá", "0", "5"), BASIC], "móc khoá giá bao nhiêu", [], "product:free"),
+])
+def test_template_only_answers_plain_price_or_stock_questions(items, message, history, cited):
+    result, _ = run(AnswerProvider(good(text="Dạ vâng ạ.", cited_source_ids=[cited])),
+                    request(message=message, history=history), knowledge=MemoryKnowledge(items, full=True))
+    assert result.reason != "knowledge_answer"
+
+
+@pytest.mark.parametrize("message,history", [
+    ("áo thun basic còn hàng không shop", []),
+    ("Áo Thun Basic giá bao nhiêu ạ", []),
+    ("shop ơi áo thun basic còn không", []),
+    ("giá bao nhiêu vậy shop", [{"role": "user", "text": "áo thun basic còn không ạ"}]),
+])
+def test_plain_questions_still_get_the_template(message, history):
+    result, _ = run(AnswerProvider(good(text="Dạ vâng ạ.", cited_source_ids=["product:basic"])),
+                    request(message=message, history=history), knowledge=MemoryKnowledge([BASIC, POLO_NAM, OXFORD], full=True))
+    assert result.reason == "knowledge_answer" and result.text == "Dạ Áo Thun Basic giá 150.000đ, shop còn hàng (80 sản phẩm) ạ."

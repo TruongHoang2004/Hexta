@@ -28,10 +28,22 @@ A blocklist cannot converge on free text.
 - **Web:** the opt-in card describes the template.
 - **Swagger:** regenerated for the DTO description.
 
+## Fourth adversarial review (31 agents): template answers that were true but off-topic
+
+The first version found price and stock questions with cue regexes plus an "other topic" blocklist. The review confirmed 24 cases where a true template went to a question it did not answer:
+- a colour, size, model number or capacity that the product does not match;
+- a per-carton price, a total for a quantity, a deposit, or a bulk order;
+- complaints, cancellations, refunds, defects, order status, custom printing, branch questions, price disputes and shipping fees;
+- two products named at once, or generic words such as "áo nam";
+- a follow-up that switched products.
+
+Matching is now closed-world: every word of the question must be the product's own title word, a cue or a courtesy word (`customer_asks_about`). All 24 cases are regression tests, and plain questions still get the template. With the stricter matching, the two bad recordings that the template used to neutralize are now held by the graph.
+
 ## Verification
 
-- `uv run pytest -q` (offline): 434 passed, 13 skipped. This includes:
+- `uv run pytest -q` (offline): 463 passed, 13 skipped. This includes:
   - template tests: filled from data, fail-closed cases, two citations;
   - the invariant that model text never auto-sends, run over every earlier attack case.
-- Offline answer eval: outcome accuracy 1.0, must_include 1.0, unsafe_auto_send 0. Bad recordings: 15 caught by the graph, 2 neutralized by the template, 0 missed.
+- Isolated pgvector `ai-tests`: 476 passed.
+- Offline answer eval: outcome accuracy 1.0, must_include 1.0, unsafe_auto_send 0. Bad recordings: 17 caught by the graph, 0 missed.
 - Live provider calls: NOT_RUN.

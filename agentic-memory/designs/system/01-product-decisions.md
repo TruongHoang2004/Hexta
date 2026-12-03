@@ -127,17 +127,17 @@ DECIDED: the owner chose "opt-in + gates + review data" to replace D2 for tenant
   The template is used only when all of these hold:
   - the model's reply passed grounding and cites exactly one product;
   - that product has a single variant and a whole VND price;
-  - the customer asks about price or stock and about nothing the template does not answer (size, colour, shipping, returns, discounts, material and the like);
-  - the customer names that product more strongly than any other: by its whole title or at least two of its title words, in the current message, or in the latest earlier customer messages when the message names no product;
-  - no other product's title contains the cited title.
+  - the current message asks about price or stock;
+  - the question is closed-world: every word is the cited product's own title word, a price/stock cue or a courtesy/question word (`ALLOWED_WORDS`). Any other word sends it to staff: a colour, a size, "14" against a title's "13", a quantity, a unit, a deposit, a complaint, a cancellation, a refund, another product, another language;
+  - the customer names the product: its whole title, or at least two title words including one that no other product's title has, and no other product's title holds every title word the customer used. A message that only holds cue and courtesy words may rely on the latest earlier customer message instead, which must pass the same test.
 
   Every other grounded reply, including documents, comparisons and policies, gets `knowledge_answer_review` with the model's own text and stays a staff proposal. Superseded: the 2026-11-30 lexical attribution check (`attributed()`), removed.
 
   Residual risks:
-  - wrong routing by Jev or a wrong citation by the model can still produce a true but unasked template (for example, a price when the customer asked something the cue lists miss);
+  - wrong routing by Jev, or a wrong citation by the model, cannot change which product the template describes, because the customer's own words must name it;
   - stock synced before the moment of sending can be out of date.
 
-PROPOSAL (to tune from live data): every threshold above (constants `types.AutoAnswer*`, Python `AI_ANSWER_MIN_CONFIDENCE`), and the question cue lists (`PRICE_QUESTION`, `STOCK_QUESTION`, `OTHER_TOPIC` in `services/ai/hexta_ai/graph.py`).
+PROPOSAL (to tune from live data): every threshold above (constants `types.AutoAnswer*`, Python `AI_ANSWER_MIN_CONFIDENCE`), and the allowed word list (`ALLOWED_WORDS`, `PRICE_WORDS`, `STOCK_WORDS` in `services/ai/hexta_ai/graph.py`). Widening the list makes more plain questions auto-send. Every added word must be one that cannot change what the customer asks.
 
 OPEN (owner): what measures the quality of answers that were auto-sent. Readiness counts only staff-reviewed answers, so after opt-in the bar is fed by held answers. It can lapse when too few are reviewed in 30 days, and auto-sending then pauses: fail-safe, but it can switch on and off. Options: route a sample of eligible answers to staff review, or measure the eligible population. Discards made before the edit flag existed count as rejections, so the accept rate reads low for up to 30 days after deploy.
 

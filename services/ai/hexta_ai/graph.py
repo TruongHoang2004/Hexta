@@ -81,13 +81,18 @@ def mentions(text: str, title: str) -> bool:
 # Owner decision 2026-12-03: model-written text is never sent automatically. Lexical checks could not verify free text
 # (prices in words, teencode negations, invented promotions all passed them), so the only AI answer that may auto-send
 # is a fixed template the service fills from one product's own data. The model's own reply stays a staff proposal.
-PRICE_QUESTION = re.compile(r"\b(gia|bao nhieu|bn|bnhieu|nhieu tien|bao tien|price)\b")
-STOCK_QUESTION = re.compile(r"\b(con hang|con khong|con ko|con k|con hok|con hong|con nua|het hang|het chua|co hang|"
-                            r"co san|con san|con may|con bao nhieu|may cai|stock|ton kho)\b")
-# A question that also asks about something the template does not answer (size, colour, shipping, returns, discounts,
-# wholesale, photos, material) is left to staff.
-OTHER_TOPIC = re.compile(r"\b(size|sz|mau|ship|giao|doi|tra|bao hanh|giam|sale|km|khuyen mai|combo|si|buon|cod|"
-                         r"freeship|anh|hinh|chat lieu|vai|kich thuoc|so do|can nang|ngay|bao lau)\b")
+# The question must be closed-world: every word is the product's own title word, a price/stock cue or a courtesy or
+# question word. Any other word (a colour, a size, "14" against "13", a quantity, "cọc", "rách", "hủy đơn", another
+# product, another language) means the customer asks something the template does not answer, so staff answer it.
+PRICE_WORDS = {"gia", "bn", "bnhieu", "price"}
+PRICE_PHRASES = re.compile(r"\b(bao nhieu|bao nhiu|nhieu tien|bao tien)\b")
+STOCK_WORDS = {"con", "het", "ton", "stock"}
+STOCK_PHRASES = re.compile(r"\b(co hang|co san|san hang)\b")
+ALLOWED_WORDS = PRICE_WORDS | STOCK_WORDS | {
+    "bao", "nhieu", "nhiu", "tien", "sao", "nao", "hang", "co", "san", "kho", "pham", "sp", "cai", "chiec",
+    "shop", "sop", "ad", "admin", "oi", "a", "ah", "ak", "nhe", "nha", "nhen", "vay", "z", "the", "ha", "hen",
+    "khong", "ko", "k", "kh", "hk", "hok", "hong", "hem", "khum", "kg", "chua", "roi", "van", "nua", "dang", "hien",
+    "gio", "nay", "bay", "la", "em", "chi", "anh", "ban", "minh", "cho", "hoi", "xin"}
 
 
 def vnd(value) -> str | None:
@@ -100,45 +105,50 @@ def vnd(value) -> str | None:
     return f"{int(text):,}".replace(",", ".") + "đ"
 
 
-def named(product: dict, text: str) -> int:
-    """How strongly customer text names a product: its whole title (100), else the count of its title words used."""
-    if mentions(text, product["title"]):
-        return 100
-    return len(set(fold(product["title"]).split()) & set(fold(text).split()))
+def customer_asks_about(product: dict, products: list[dict], text: str) -> bool:
+    """True when the text is closed-world for this product and names it unambiguously: its whole title, or at least
+    two of its title words including one no other product's title has, and no other product's title holds every
+    title word the customer used."""
+    words = fold(text).split()
+    title = set(fold(product["title"]).split())
+    if not words or any(w not in ALLOWED_WORDS and w not in title for w in words):
+        return False
+    used = title & set(words)
+    others = [set(fold(r["title"]).split()) for r in products if r["id"] != product["id"]]
+    distinctive = used - set().union(*others)
+    if not (mentions(text, product["title"]) or (len(used) >= 2 and distinctive)):
+        return False
+    return not any(used <= other for other in others)
+
+
+def asks_price_or_stock(text: str) -> tuple[bool, bool]:
+    folded = fold(text)
+    words = set(folded.split())
+    return bool(words & PRICE_WORDS or PRICE_PHRASES.search(folded)), \
+        bool(words & STOCK_WORDS or STOCK_PHRASES.search(folded))
 
 
 def templated_answer(cited: list[dict], items: list[dict], message: str, earlier: list[str]) -> str | None:
     """The auto-send text for a price or stock question about one product, filled from that product's data, or None.
 
-    Fail-closed: exactly one cited record, a product with a single variant and a whole VND price; the customer asks
-    about price or stock and nothing else the template does not answer; and the customer names that product (its whole title, or at least two of its title words)
-    more strongly than any other product, in the current message or, when the message names no product, in the latest
-    earlier customer messages."""
+    Fail-closed: exactly one cited record, a product with a single variant and a whole positive VND price; the current
+    message asks about price or stock; and either the message names that product (customer_asks_about), or the
+    message holds only cue and courtesy words and the latest earlier customer message names it."""
     if len(cited) != 1 or not cited[0]["id"].startswith("product:"):
         return None
     product, attributes = cited[0], cited[0]["attributes"]
     if any(re.search(r"_\d+$", key) for key in attributes):
         return None
-    question = fold(message)
-    asks_price, asks_stock = bool(PRICE_QUESTION.search(question)), bool(STOCK_QUESTION.search(question))
     price = vnd(attributes.get("price"))
-    if price is None or not (asks_price or asks_stock) or OTHER_TOPIC.search(question):
+    asks_price, asks_stock = asks_price_or_stock(message)
+    if price is None or price == "0đ" or not (asks_price or asks_stock):
         return None
     products = [r for r in items if r["id"].startswith("product:")]
-    for text in (message, " ".join(earlier)):
-        scores = {r["id"]: named(r, text) for r in products}
-        best = max(scores.values(), default=0)
-        if best < 2:
-            continue  # This text names no product: look at the earlier messages.
-        if scores.get(product["id"]) != best or list(scores.values()).count(best) != 1:
+    if not customer_asks_about(product, products, message):
+        bare = fold(message).split()
+        if not bare or any(w not in ALLOWED_WORDS for w in bare) or not earlier \
+                or not customer_asks_about(product, products, earlier[-1]):
             return None
-        # "Áo Thun Basic" also starts "Áo Thun Basic Đen": the customer may mean either.
-        if any(r["id"] != product["id"] and mentions(r["title"], product["title"]) and scores[r["id"]] >= 2
-               for r in products):
-            return None
-        break
-    else:
-        return None
     stock = str(attributes.get("stock", "")).strip()
     if not re.fullmatch(r"-?\d+", stock):
         return None if asks_stock else f"Dạ {product['title']} giá {price} ạ."

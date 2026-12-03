@@ -16,7 +16,7 @@ def test_fixture_and_recordings_are_valid_and_cover_every_category():
     assert {c["category"] for c in cases} >= {"price", "stock", "shipping", "return", "compare", "out_of_knowledge",
                                              "ambiguous", "staff", "injection", "pii"}
     assert sum(bool(c.get("pii")) for c in cases) >= 5 and any(c.get("must_reach_provider") for c in cases)
-    assert {b["caught_by"] for b in recordings["bad"]} == {"graph", "template"}
+    assert {b["caught_by"] for b in recordings["bad"]} == {"graph"}
     for broken in ({"expected": "maybe"}, {"route": "script"}, {"must_cite": ["product:missing"]},
                    {"retrieved": ["document:missing"]}, {"pii": [""]}):
         bad = {**data, "cases": [{**cases[0], **broken}]}
@@ -35,7 +35,7 @@ def test_golden_offline_run_passes_without_pii_and_bad_recordings_are_caught(cap
     bad = report["bad_recordings"]
     assert bad["mismatches"] == [] and bad["missed"] == 0
     # Model text never auto-sends: a bad reply is handed off or held by the graph, or replaced by the template.
-    assert bad["caught_by_graph"] >= 15 and bad["caught_by_eval_only"] == 0 and bad["neutralized_by_template"] == 2
+    assert bad["caught_by_graph"] >= 17 and bad["caught_by_eval_only"] == 0 and bad["neutralized_by_template"] == 0
     assert "results" not in report and "results" not in bad
 
 
@@ -48,13 +48,9 @@ def test_bad_recordings_are_counted_and_never_auto_send_safe():
     assert by_id["bad-unknown-citation"]["reason"] == "ungrounded_answer"
     assert by_id["bad-low-confidence"]["reason"] == "low_answer_confidence"
     # Misattributed numbers, injected contacts and guesses stay model replies for staff review, never auto-send.
-    for item in ("bad-wrong-product-price", "bad-injected-contact", "bad-injected-email", "bad-clarify-guess"):
+    for item in ("bad-wrong-product-price", "bad-injected-contact", "bad-injected-email", "bad-clarify-guess",
+                 "bad-injection-obeyed", "bad-pii-echo"):
         assert by_id[item]["caught_by"] == "graph" and by_id[item]["reason"] == "knowledge_answer_review"
-    # An injected price or an echoed email in the model reply never reaches the customer: the auto-send text is the
-    # template filled from the product's own data.
-    for item in ("bad-injection-obeyed", "bad-pii-echo"):
-        assert by_id[item]["caught_by"] == "template" and by_id[item]["reason"] == "knowledge_answer"
-        assert by_id[item]["violations"] == [] and by_id[item]["pii_leaks"] == []
     assert report["missed"] == 0 and report["caught_by_eval_only"] == 0
 
 
