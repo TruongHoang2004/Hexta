@@ -256,7 +256,7 @@ the same transitions (`authorizeTurnAction` / `applyTurnAction`): they keep thei
 Close, outcome, simulator and proposal routes are unchanged. The web desk uses the action endpoints (rollback: build
 with `NEXT_PUBLIC_CONVERSATION_ACTIONS=legacy`, or revert the web change).
 
-## Drafts — 2026-12-03 (agent conversation migration P6a, IMPLEMENTED in branch `claude/p6-drafts`)
+## Drafts — 2026-12-03 (agent conversation migration P6a, IMPLEMENTED, merged in #148)
 
 A bot candidate waiting for review is a draft: a `messaging_messages` row with `status = draft` and `draft_state`
 `pending → approved | rejected` ([plan P6](../../plans/2026-12-03_agent-based-conversation-migration_plan.md)). The

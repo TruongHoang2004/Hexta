@@ -50,9 +50,9 @@ Mirrors the plan's phases and exit checks. A phase is checked only after its PR 
   modes pass unchanged. Web still uses the reply-mode facade; the inbox settings screen is not built yet.
 - [x] P5 — Unified agent actions (humans first): merged in #146 (2026-12-03); web uses only the action endpoints.
   Exit check still open: legacy wrappers unused in production logs for a release.
-- [ ] P6 — Drafts replace proposals: no new proposal rows; all review flows on drafts.
-  Split (owner, 2026-12-03): P6a backend/schema/endpoints in review (#148); P6b web in review (`claude/p6b-web-drafts`); P6c
-  retire legacy routes. Proposal rows remain the router's job record until P8 (see the P6 session).
+- [ ] P6 — Drafts replace proposals: all review flows on drafts. Split (owner, 2026-12-03): P6a backend/schema/
+  endpoints merged in #148 and P6b web merged in #149 (2026-12-03); open: P6c retire the legacy proposal routes after a
+  release without use. Proposal rows remain the router's job record until P8 (see the P6 session).
 - [x] P7 — `hexta.agent.events.v1`: merged in #142 (2026-12-03); producer-only from the API outbox. Exit check still
   open: events flowing on prod and a consumer lag metric (no consumer yet).
 - [ ] P8 — Bot Runtime shadow then per-tenant cutover: all tenants on v2 for a release cycle; handoff and latency
@@ -78,8 +78,8 @@ One session per phase (other parallel sessions add their own files here).
   routing rule; reply-mode facade; `PUT /inboxes/{id}`.
 - [2026-12-03 P5 agent actions](sessions/2026-12-03_p5-agent-actions.md) — merged (#146): `/actions/{send,transfer,resolve}`
   with `TURN_VERSION_CONFLICT`; legacy turn routes are wrappers; web switched.
-- [2026-12-03 P6a drafts](sessions/2026-12-03_p6-drafts.md) — in-review: draft messages, approve/reject/ask-bot,
-  backfill.
+- [2026-12-03 P6 drafts](sessions/2026-12-03_p6-drafts.md) — merged (#148, #149): draft messages,
+  approve/reject/ask-bot, backfill, web draft components.
 - [2026-12-03 P7 agent events](sessions/2026-12-03_p7-agent-events.md) — merged (#142): `agent.AgentEvent` contract;
   repository-level outbox emission on every turn/message write.
 
