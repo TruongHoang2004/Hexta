@@ -14,15 +14,13 @@ import (
 	"github.com/TruongHoang2004/Hexta/services/api/internal/infrastructure/media"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/repository"
 	"github.com/segmentio/kafka-go"
-	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
 	"os"
 	"strings"
 	"time"
 )
 
-// RunIngress is a dedicated API-owned consumer process, sharing only the API database. It consumes inbound
+// RunIngress runs the API-owned Kafka consumers of the ingress worker (BuildIngressWorker). It consumes inbound
 // messages, connector delivery results (which also report credential expiry) and conversation changes; any consumer
 // failure stops the process.
 func RunIngress(ctx context.Context, db *gorm.DB) error {
@@ -132,21 +130,4 @@ func consumeTopic(ctx context.Context, reader *kafka.Reader, quarantine func(con
 			return err
 		}
 	}
-}
-
-func RunIngressProcess(ctx context.Context) error {
-	dsn := os.Getenv("API_DATABASE_URL")
-	if dsn == "" {
-		return errors.New("API_DATABASE_URL required")
-	}
-	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
-	if err != nil {
-		return errors.New("database unavailable")
-	}
-	sqlDB, err := db.DB()
-	if err != nil {
-		return errors.New("database unavailable")
-	}
-	defer sqlDB.Close()
-	return RunIngress(ctx, db)
 }

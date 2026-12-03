@@ -82,7 +82,32 @@ type Config struct {
 
 var AppConfig *Config
 
+// LoadConfig loads the configuration for a process that serves authenticated HTTP, so the JWT signing keys must be
+// valid.
 func LoadConfig() error {
+	cfg, err := load()
+	if err != nil {
+		return err
+	}
+	if err := cfg.ValidateAuth(); err != nil {
+		return err
+	}
+	AppConfig = cfg
+	return nil
+}
+
+// LoadWorkerConfig loads the same configuration for a background worker that serves no HTTP and never issues or
+// verifies tokens, so it does not require (and should not be given) the JWT signing keys.
+func LoadWorkerConfig() error {
+	cfg, err := load()
+	if err != nil {
+		return err
+	}
+	AppConfig = cfg
+	return nil
+}
+
+func load() (*Config, error) {
 	godotenv.Load()
 
 	viper.SetConfigName("config")
@@ -93,7 +118,7 @@ func LoadConfig() error {
 
 	if err := viper.ReadInConfig(); err != nil {
 		fmt.Println("Error reading config:", err)
-		return err
+		return nil, err
 	}
 
 	// Expand environment variables in config values
@@ -105,13 +130,9 @@ func LoadConfig() error {
 
 	cfg := &Config{}
 	if err := viper.Unmarshal(cfg); err != nil {
-		return err
+		return nil, err
 	}
-	if err := cfg.ValidateAuth(); err != nil {
-		return err
-	}
-	AppConfig = cfg
-	return nil
+	return cfg, nil
 }
 
 // ValidateAuth fails closed before an authentication service can issue tokens.

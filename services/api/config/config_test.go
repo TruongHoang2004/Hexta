@@ -146,3 +146,23 @@ func TestDeployedConfigsKeepEveryEnvironmentSetting(t *testing.T) {
 		}
 	}
 }
+
+// A worker process loads the shared configuration without the JWT signing keys an HTTP process must have.
+func TestWorkerConfigDoesNotRequireSigningKeys(t *testing.T) {
+	t.Chdir("..")
+	t.Setenv("JWT_ACCESS_TOKEN_SECRET", "")
+	t.Setenv("JWT_REFRESH_TOKEN_SECRET", "")
+	t.Setenv("KAFKA_BROKERS", "broker-a:9092,broker-b:9092")
+	previous := AppConfig
+	t.Cleanup(func() { AppConfig = previous })
+	AppConfig = nil
+	if err := LoadConfig(); err == nil || AppConfig != nil {
+		t.Fatal("an HTTP process must reject missing signing keys")
+	}
+	if err := LoadWorkerConfig(); err != nil {
+		t.Fatal(err)
+	}
+	if AppConfig == nil || AppConfig.Kafka.Brokers != "broker-a:9092,broker-b:9092" {
+		t.Fatal("worker configuration not loaded", AppConfig)
+	}
+}

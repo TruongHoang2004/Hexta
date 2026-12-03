@@ -1,22 +1,35 @@
+// Command ingress is the API background worker: Kafka consumers (inbound messages, delivery results, conversation
+// view), the domain event outbox relay, the 24-hour turn expiry job and the AI knowledge sync job. It serves no HTTP
+// and shares the API database. SIGINT/SIGTERM stop it gracefully; a consumer or startup failure exits with code 1.
 package main
 
 import (
-	"context"
 	"fmt"
+	"os"
+
 	apperrors "github.com/TruongHoang2004/Hexta/packages/shared/pkg/errors"
+	"github.com/TruongHoang2004/Hexta/services/api/common/log"
+	"github.com/TruongHoang2004/Hexta/services/api/config"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/bootstrap"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/constant"
-	"os"
-	"os/signal"
-	"syscall"
+	"github.com/shopspring/decimal"
+	"go.uber.org/fx"
 )
 
-func main() {
+func init() {
 	apperrors.Init(constant.ServiceName, constant.TraceIdName)
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
-	if bootstrap.RunIngressProcess(ctx) != nil && ctx.Err() == nil {
-		fmt.Fprintln(os.Stderr, "ingress consumer stopped; check configuration and infrastructure")
+	// Same JSON encoding as the HTTP processes that ran these jobs before.
+	decimal.MarshalJSONWithoutQuotes = true
+}
+
+func main() {
+	if err := config.LoadWorkerConfig(); err != nil {
+		fmt.Fprintln(os.Stderr, "Configuration validation failed:", err)
 		os.Exit(1)
 	}
+	fx.New(
+		fx.Provide(log.GetLogger().GetZap),
+		bootstrap.BuildDatabase(),
+		bootstrap.BuildIngressWorker(),
+	).Run()
 }

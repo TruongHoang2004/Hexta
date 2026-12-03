@@ -184,7 +184,8 @@ services:
       - /data
     security_opt:
       - no-new-privileges:true
-  # Kafka consumer: ingress events, outbound results and conversation changes.
+  # API background worker (no HTTP): Kafka consumers (ingress events, outbound results, conversation changes), the
+  # domain event outbox relay, 24-hour turn expiry and AI knowledge sync. Configured from local/api.yaml.
   ingress:
     build:
       context: ..
@@ -193,10 +194,18 @@ services:
     depends_on:
       api:
         condition: service_healthy
+      kafka-topics:
+        condition: service_completed_successfully
     environment:
+      # Read directly by the Kafka consumers and by ./knowledge-resync run in this container.
       API_DATABASE_URL: postgresql://hexta_demo:local-demo-only@postgres:5432/hexta_demo?sslmode=disable&search_path=public
       KAFKA_BROKERS: kafka:9092
       REDIS_ADDR: redis:6379
+      # Knowledge sync calls the AI service over gRPC (ai.run_addr in local/api.yaml).
+      AI_RUN_ADDR: ai:50051
+      AI_INTERNAL_TOKEN: ${DEMO_AI_INTERNAL_TOKEN:?Set DEMO_AI_INTERNAL_TOKEN to a random local service token}
+    volumes:
+      - ./local/api.yaml:/app/config/config.yaml:ro
   # Conversation write side; the api service forwards conversation writes here.
   messaging-command:
     build:
@@ -212,7 +221,7 @@ services:
       JWT_ACCESS_TOKEN_SECRET: ${LOCAL_JWT_ACCESS_SECRET:?Set LOCAL_JWT_ACCESS_SECRET}
       JWT_REFRESH_TOKEN_SECRET: ${LOCAL_JWT_REFRESH_SECRET:?Set LOCAL_JWT_REFRESH_SECRET}
       CONNECTOR_MANAGEMENT_TOKEN: ${LOCAL_CONNECTOR_MANAGEMENT_TOKEN:?Set LOCAL_CONNECTOR_MANAGEMENT_TOKEN}
-      # The reply router and knowledge sync call the AI service over gRPC (ai.run_addr in local/api.yaml).
+      # The reply router calls the AI service over gRPC (ai.run_addr in local/api.yaml).
       AI_RUN_ADDR: ai:50051
       AI_INTERNAL_TOKEN: ${DEMO_AI_INTERNAL_TOKEN:?Set DEMO_AI_INTERNAL_TOKEN to a random local service token}
     volumes:
@@ -231,8 +240,6 @@ services:
         condition: service_completed_successfully
       redis:
         condition: service_healthy
-      kafka-topics:
-        condition: service_completed_successfully
       messaging-command:
         condition: service_healthy
     environment:

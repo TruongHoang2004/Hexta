@@ -20,9 +20,9 @@ const (
 	knowledgeSyncReportInterval = 10 * time.Minute
 )
 
-// BuildKnowledgeSync runs the AI knowledge sync job in the messaging command process, next to the reply router
-// whose AI run client (ai.run_addr) it shares; BuildReplyRouter must be in the same app. Business writes only
-// enqueue jobs; several instances may run it, a job is leased with a committed fence.
+// BuildKnowledgeSync runs the AI knowledge sync job in the ingress worker (BuildIngressWorker). The app must provide
+// the AI run client (ai.run_addr) and close it after this job stops. Business writes only enqueue jobs; several
+// instances may run it, a job is leased with a committed fence.
 func BuildKnowledgeSync() fx.Option {
 	return fx.Options(
 		fx.Provide(

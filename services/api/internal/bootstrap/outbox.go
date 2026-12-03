@@ -15,6 +15,8 @@ import (
 
 const outboxPollInterval = time.Second
 
+// BuildOutbox runs the domain event outbox relay in the ingress worker (BuildIngressWorker); HTTP processes only
+// write outbox rows.
 func BuildOutbox() fx.Option {
 	return fx.Options(
 		fx.Provide(fx.Annotate(repository.NewOutboxRepository, fx.As(new(repository.IOutboxRepository)))),
