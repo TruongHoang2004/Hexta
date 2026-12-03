@@ -51,8 +51,8 @@ Mirrors the plan's phases and exit checks. A phase is checked only after its PR 
 - [x] P5 — Unified agent actions (humans first): merged in #146 (2026-12-03); web uses only the action endpoints.
   Exit check still open: legacy wrappers unused in production logs for a release.
 - [ ] P6 — Drafts replace proposals: no new proposal rows; all review flows on drafts.
-  Split (owner, 2026-12-03): P6a backend/schema/endpoints in review (`claude/p6-drafts`); P6b web; P6c retire legacy
-  routes. Proposal rows remain the router's job record until P8 (see the P6 session).
+  Split (owner, 2026-12-03): P6a backend/schema/endpoints in review (#148); P6b web in review (`claude/p6b-web-drafts`); P6c
+  retire legacy routes. Proposal rows remain the router's job record until P8 (see the P6 session).
 - [x] P7 — `hexta.agent.events.v1`: merged in #142 (2026-12-03); producer-only from the API outbox. Exit check still
   open: events flowing on prod and a consumer lag metric (no consumer yet).
 - [ ] P8 — Bot Runtime shadow then per-tenant cutover: all tenants on v2 for a release cycle; handoff and latency

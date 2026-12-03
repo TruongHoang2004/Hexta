@@ -5,7 +5,7 @@ import { Button, Textarea } from "@hexta/ui";
 import { useT } from "@/lib/i18n/provider";
 
 /** A pending proposal's text with send, edit-then-send and discard. Editing never sends until confirmed. */
-export function ProposalEditor({
+export function DraftEditor({
   proposalID,
   text,
   canSend,

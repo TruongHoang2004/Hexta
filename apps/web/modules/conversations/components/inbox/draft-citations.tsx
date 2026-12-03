@@ -11,7 +11,7 @@ function shortID(sourceID: string): string {
 }
 
 /** The knowledge records an AI-written answer relies on, so staff can check them before sending. */
-export function ProposalCitations({ citations }: { citations: ProposalCitation[] }) {
+export function DraftCitations({ citations }: { citations: ProposalCitation[] }) {
   const t = useT();
   if (!citations.length) return null;
   return (

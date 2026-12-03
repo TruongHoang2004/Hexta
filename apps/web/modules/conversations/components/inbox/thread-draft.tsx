@@ -1,13 +1,13 @@
 "use client";
 
-import { useProposalActions } from "../../hooks/use-proposal-actions";
+import { useDraftActions } from "../../hooks/use-draft-actions";
 import type { MessagingTurn, ReplyProposal } from "../../services/messaging";
 import type { ReplyMode } from "../../services/reply-mode";
 import { proposalAccess } from "../../utils";
-import { ProposalCard } from "./proposal-card";
+import { DraftCard } from "./draft-card";
 
-/** The live bot proposal of the selected conversation, wired to its send/discard/regenerate actions. */
-export function ThreadProposal({
+/** The live bot draft of the selected conversation, wired to its approve/reject/ask-bot actions. */
+export function ThreadDraft({
   tenantID,
   turn,
   proposal,
@@ -28,9 +28,9 @@ export function ThreadProposal({
   onChanged: () => void;
   onPoll: () => void;
 }) {
-  const actions = useProposalActions({ tenantID, turnID: turn.id, proposal, onChanged, onPoll });
+  const actions = useDraftActions({ tenantID, turn, proposal, onChanged, onPoll });
   return (
-    <ProposalCard
+    <DraftCard
       proposal={proposal}
       mode={mode}
       access={proposalAccess(turn, userID, owner, mode === "off")}

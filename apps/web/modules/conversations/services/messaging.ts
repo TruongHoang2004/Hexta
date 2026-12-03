@@ -124,6 +124,8 @@ export interface ReplyProposal {
   requested_by?: string;
   /** Knowledge sources of an AI-written answer (route answer, source ai), which waits for staff review unless AI answer auto-send sent it. */
   citations?: ProposalCitation[];
+  /** The draft holding this proposal's text for review (agent conversation P6); approve or reject it with the draft actions. */
+  draft_message_id?: string;
   created_at: string;
 }
 export interface MessagingDetail {
@@ -294,6 +296,32 @@ export const messaging = {
     const result = await sdk.client.post<{ data: ReplyProposal }>(
       `${base(tenant)}/turns/${turn}/regenerate-proposal`,
     );
+    return result.data.data;
+  },
+  /**
+   * Draft action approve: sends a pending draft as-is (no text) or edited at the turn version the reviewer saw. Retry
+   * with the same client_message_id to replay. A stale version fails with 409 TURN_VERSION_CONFLICT.
+   */
+  async approveDraft(
+    tenant: string,
+    draft: string,
+    input: { expected_turn_version: number; client_message_id: string; text?: string },
+  ): Promise<MessagingMessage> {
+    const result = await sdk.client.post<{ data: MessagingMessage }>(`${base(tenant)}/drafts/${draft}/approve`, input);
+    return result.data.data;
+  },
+  /** Draft action reject: nothing is sent. */
+  async rejectDraft(tenant: string, draft: string, turn: MessagingTurn): Promise<MessagingTurn> {
+    const result = await sdk.client.post<{ data: MessagingTurn }>(`${base(tenant)}/drafts/${draft}/reject`, {
+      expected_turn_version: turn.version,
+    });
+    return result.data.data;
+  },
+  /** Agent action ask_bot: a new bot draft at the current conversation control; returns the routing job. */
+  async askBot(tenant: string, turn: MessagingTurn): Promise<ReplyProposal> {
+    const result = await sdk.client.post<{ data: ReplyProposal }>(`${base(tenant)}/turns/${turn.id}/actions/ask-bot`, {
+      expected_turn_version: turn.version,
+    });
     return result.data.data;
   },
   /** The tenant's agents and default team, to address transfers (agent actions). */
