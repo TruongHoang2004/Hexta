@@ -63,7 +63,10 @@ type ReplyProposal struct {
 	// Citations are the knowledge records an AI-written answer relies on. Such an answer (route answer, source ai)
 	// waits for staff review unless the tenant opted in to automatic AI answers and it passed every gate.
 	Citations []ProposalCitation `json:"citations,omitempty"`
-	CreatedAt time.Time          `json:"created_at"`
+	// DraftMessageID is the draft holding this proposal's candidate for review (status pending, and kept after
+	// it was decided); approve or reject it with the draft actions.
+	DraftMessageID string    `json:"draft_message_id,omitempty"`
+	CreatedAt      time.Time `json:"created_at"`
 }
 
 // ProposalCitation is one knowledge source cited by an AI answer. label is the source's current name (product
@@ -72,6 +75,16 @@ type ProposalCitation struct {
 	SourceID string `json:"source_id"`
 	Kind     string `json:"kind" enums:"product,document,script,fact"`
 	Label    string `json:"label,omitempty"`
+}
+
+// ApproveDraftRequest approves a draft: omit text to send it as-is, or pass the edited text. Retrying with the same
+// client_message_id replays the sent message.
+type ApproveDraftRequest struct {
+	// ExpectedTurnVersion is the turn version the reviewer saw; a different current version is a 409
+	// TURN_VERSION_CONFLICT whose data is the current turn.
+	ExpectedTurnVersion int64  `json:"expected_turn_version" validate:"min=1"`
+	ClientMessageID     string `json:"client_message_id" validate:"required,uuid"`
+	Text                string `json:"text" validate:"omitempty,max=2000"`
 }
 
 // SendProposalRequest sends a pending proposal: omit text to send it as-is, or pass the edited text. Retrying with

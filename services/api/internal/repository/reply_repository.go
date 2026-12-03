@@ -107,6 +107,14 @@ func (r *MessagingRepository) SyncBotAgent(ctx context.Context, tenant string, s
 // turn has at most one live proposal and it always answers the newest message.
 func (r *MessagingRepository) InsertRouting(ctx context.Context, value types.ReplyProposal) *apperrors.Error {
 	db := r.db.WithContext(ctx)
+	// The superseded proposal's pending draft is rejected with it (P6).
+	if err := db.Model(&messagingmodel.Message{}).
+		Where("tenant_id = ? AND draft_state = ? AND id IN (?)", value.TenantID, types.DraftPending,
+			db.Model(&replymodel.Proposal{}).Select("draft_message_id").
+				Where("tenant_id = ? AND turn_id = ? AND status = ? AND draft_message_id IS NOT NULL", value.TenantID, value.TurnID, types.ProposalPending)).
+		Update("draft_state", types.DraftRejected).Error; err != nil {
+		return salesDBError(ctx, err)
+	}
 	if err := db.Model(&replymodel.Proposal{}).
 		Where("tenant_id = ? AND turn_id = ? AND status IN ?", value.TenantID, value.TurnID, []string{types.ProposalRouting, types.ProposalPending}).
 		Updates(map[string]any{"status": types.ProposalSuperseded, "version": gorm.Expr("version + 1"), "updated_at": value.CreatedAt}).Error; err != nil {
@@ -132,11 +140,14 @@ func (r *MessagingRepository) Proposal(ctx context.Context, tenant, id string, l
 	return &value, nil
 }
 
-// SaveProposal updates the proposal only if it is still at value.Version-1.
+// SaveProposal updates the proposal only if it is still at value.Version-1. A proposal with a draft moves its pending
+// draft along (P6): once the proposal is no longer pending the draft becomes approved (sent) or rejected, in the same
+// write, so the draft state always mirrors the proposal.
 func (r *MessagingRepository) SaveProposal(ctx context.Context, value types.ReplyProposal) *apperrors.Error {
 	row := replymap.ProposalRow(value)
-	result := r.db.WithContext(ctx).Model(&replymodel.Proposal{}).Where("tenant_id = ? AND id = ? AND version = ?", value.TenantID, value.ID, value.Version-1).
-		Select("status", "route", "source", "script_version_id", "ai_run_id", "text", "reason", "decided_by", "sent_message_id", "edited", "cited_source_ids", "attempts", "available_at", "version", "updated_at").
+	db := r.db.WithContext(ctx)
+	result := db.Model(&replymodel.Proposal{}).Where("tenant_id = ? AND id = ? AND version = ?", value.TenantID, value.ID, value.Version-1).
+		Select("status", "route", "source", "script_version_id", "ai_run_id", "text", "reason", "decided_by", "sent_message_id", "edited", "cited_source_ids", "draft_message_id", "attempts", "available_at", "version", "updated_at").
 		Updates(&row)
 	if result.Error != nil {
 		return salesDBError(ctx, result.Error)
@@ -144,7 +155,31 @@ func (r *MessagingRepository) SaveProposal(ctx context.Context, value types.Repl
 	if result.RowsAffected != 1 {
 		return apperrors.ErrConflict(ctx, "proposal", "changed; refresh before retrying")
 	}
+	if state := types.DraftStateFor(value.Status); value.DraftMessageID != "" && state != types.DraftPending {
+		if err := db.Model(&messagingmodel.Message{}).Where("tenant_id = ? AND id = ? AND draft_state = ?", value.TenantID, value.DraftMessageID, types.DraftPending).
+			Update("draft_state", state).Error; err != nil {
+			return salesDBError(ctx, err)
+		}
+	}
 	return nil
+}
+
+// ProposalByDraft reads the proposal a draft message belongs to; a draft of another tenant or without a proposal is
+// not found.
+func (r *MessagingRepository) ProposalByDraft(ctx context.Context, tenant, draft string, lock bool) (*types.ReplyProposal, *apperrors.Error) {
+	var row replymodel.Proposal
+	q := r.db.WithContext(ctx).Where("tenant_id = ? AND draft_message_id = ?", tenant, draft)
+	if lock {
+		q = q.Clauses(clause.Locking{Strength: "UPDATE"})
+	}
+	if err := q.First(&row).Error; err != nil {
+		if stderrors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, apperrors.ErrNotFound(ctx, "draft", "not found")
+		}
+		return nil, salesDBError(ctx, err)
+	}
+	value := replymap.Proposal(row)
+	return &value, nil
 }
 
 // Message reads one message of the tenant.
@@ -160,7 +195,7 @@ func (r *MessagingRepository) Message(ctx context.Context, tenant, id string) (*
 // LatestInbound returns the newest customer message of a turn; nil when it has none.
 func (r *MessagingRepository) LatestInbound(ctx context.Context, tenant, turn string) (*types.MessagingMessage, *apperrors.Error) {
 	var row messagingmodel.Message
-	err := r.db.WithContext(ctx).Where("tenant_id = ? AND turn_id = ? AND direction = ?", tenant, turn, "inbound").Order("id DESC").First(&row).Error
+	err := r.db.WithContext(ctx).Where("tenant_id = ? AND turn_id = ? AND direction = ? AND draft_state = ?", tenant, turn, "inbound", types.DraftNone).Order("id DESC").First(&row).Error
 	if stderrors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
 	}
@@ -174,7 +209,7 @@ func (r *MessagingRepository) LatestInbound(ctx context.Context, tenant, turn st
 // RecentMessages returns up to limit messages of a turn created before the given message, oldest first.
 func (r *MessagingRepository) RecentMessages(ctx context.Context, tenant, turn, before string, limit int) ([]types.MessagingMessage, *apperrors.Error) {
 	rows := []messagingmodel.Message{}
-	if err := r.db.WithContext(ctx).Where("tenant_id = ? AND turn_id = ? AND id < ?", tenant, turn, before).Order("id DESC").Limit(limit).Find(&rows).Error; err != nil {
+	if err := r.db.WithContext(ctx).Where("tenant_id = ? AND turn_id = ? AND id < ? AND draft_state = ?", tenant, turn, before, types.DraftNone).Order("id DESC").Limit(limit).Find(&rows).Error; err != nil {
 		return nil, salesDBError(ctx, err)
 	}
 	result := make([]types.MessagingMessage, len(rows))

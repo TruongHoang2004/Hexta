@@ -625,12 +625,34 @@ func (s *ReplyRouterService) apply(ctx context.Context, job types.ReplyProposal,
 		default:
 			supersede(p, "")
 		}
+		if p.Status == types.ProposalPending {
+			// The candidate waits for review as a draft (P6); the draft follows the proposal from here on.
+			if err := insertBotDraft(ctx, r, *turn, p, now); err != nil {
+				return err
+			}
+		}
 		return r.SaveProposal(ctx, *p)
 	})
 	if err != nil {
 		return false, err
 	}
 	return decided, nil
+}
+
+// insertBotDraft records a pending proposal's candidate as the turn's pending draft, authored by the bot, and links it
+// to the proposal (the caller saves the proposal). The draft is not history and sends nothing.
+func insertBotDraft(ctx context.Context, r repository.MessagingStore, turn types.MessagingTurn, p *types.ReplyProposal, now time.Time) *apperrors.Error {
+	id := messagingID()
+	draft := types.MessagingMessage{
+		ID: id, TenantID: turn.TenantID, ThreadID: turn.ThreadID, TurnID: turn.ID, Direction: "outbound", ActorID: types.BotActorID,
+		Body: p.Text, RequestKey: id, RequestHash: messagingHash(struct{ Draft, Proposal string }{id, p.ID}), Status: types.MessageStatusDraft,
+		CreatedAt: now, ContentType: types.ContentText, DraftState: types.DraftPending, CitedSourceIDs: p.CitedSourceIDs,
+	}
+	if err := r.InsertMessage(ctx, draft); err != nil {
+		return err
+	}
+	p.DraftMessageID = id
+	return nil
 }
 
 // supersede records a job or proposal as never sendable, keeping no candidate text; reason replaces the decision

@@ -43,6 +43,7 @@ type MessagingStore interface {
 	ThreadRouting(ctx context.Context, tenant, thread string) (types.InboxRouting, *apperrors.Error)
 	InsertRouting(context.Context, types.ReplyProposal) *apperrors.Error
 	Proposal(context.Context, string, string, bool) (*types.ReplyProposal, *apperrors.Error)
+	ProposalByDraft(context.Context, string, string, bool) (*types.ReplyProposal, *apperrors.Error)
 	SaveProposal(context.Context, types.ReplyProposal) *apperrors.Error
 	Message(context.Context, string, string) (*types.MessagingMessage, *apperrors.Error)
 	LatestInbound(context.Context, string, string) (*types.MessagingMessage, *apperrors.Error)
@@ -217,6 +218,11 @@ func (r *MessagingRepository) MessageByKey(ctx context.Context, tenant, key stri
 	return &value, nil
 }
 
+// messageAuthorSQL resolves the author agent of an outbound message from its actor (P6), with the mapping of the draft
+// backfill migration: the bot actor -> the tenant's default bot agent, a member -> that member's human agent, else
+// NULL. Arguments: actor, bot actor, tenant, tenant, actor.
+const messageAuthorSQL = `COALESCE(CASE WHEN ? = ? THEN ` + defaultBotAgentSQL + ` END, ` + memberAgentSQL + `)`
+
 // InsertMessage stores a message and, for a media message, its attachment rows in the same transaction.
 func (r *MessagingRepository) InsertMessage(ctx context.Context, value types.MessagingMessage) *apperrors.Error {
 	row := persistencemap.MessageRow(value)
@@ -227,6 +233,16 @@ func (r *MessagingRepository) InsertMessage(ctx context.Context, value types.Mes
 		if err := r.db.WithContext(ctx).Create(&attachments).Error; err != nil {
 			return salesDBError(ctx, err)
 		}
+	}
+	if value.Direction == "outbound" {
+		if err := r.db.WithContext(ctx).Exec(`UPDATE messaging_messages SET author_agent_id = `+messageAuthorSQL+` WHERE tenant_id = ? AND id = ?`,
+			value.ActorID, types.BotActorID, value.TenantID, value.TenantID, value.ActorID, value.TenantID, value.ID).Error; err != nil {
+			return salesDBError(ctx, err)
+		}
+	}
+	if value.Status == types.MessageStatusDraft {
+		// A draft is not a conversation message yet; agent events for drafts are not part of the P7 contract.
+		return nil
 	}
 	return r.messageWritten(ctx, value)
 }

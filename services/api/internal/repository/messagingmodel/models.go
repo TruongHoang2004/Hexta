@@ -61,6 +61,11 @@ type Message struct {
 	PlaceholderMeta     *string `gorm:"type:jsonb"`
 	DeliveryStatus      string
 	DeliveryErrorReason *string
+	// AuthorAgentID is written by the repository from the actor (never from the struct): see messageAuthorSQL.
+	AuthorAgentID *string `gorm:"->"`
+	DraftState    string
+	// CitedSourceIDs is a JSON string array (jsonb).
+	CitedSourceIDs string `gorm:"column:cited_source_ids"`
 }
 
 func (Message) TableName() string { return "messaging_messages" }

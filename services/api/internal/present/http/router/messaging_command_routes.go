@@ -34,6 +34,10 @@ func registerMessagingCommandRoutes(resources *gin.RouterGroup, handle func(stri
 		{"/turns/:id/actions/send", "ActionSend"},
 		{"/turns/:id/actions/transfer", "ActionTransfer"},
 		{"/turns/:id/actions/resolve", "ActionResolve"},
+		// Drafts (agent conversation migration P6); the legacy proposal routes above wrap the same transitions.
+		{"/turns/:id/actions/ask-bot", "ActionAskBot"},
+		{"/drafts/:draftID/approve", "ApproveDraft"},
+		{"/drafts/:draftID/reject", "RejectDraft"},
 	} {
 		resources.POST(route.path, handle(route.name))
 	}
@@ -80,6 +84,12 @@ func RegisterMessagingCommandRoutes(params Params, health *controller.HealthCont
 			return commands.ActionTransfer
 		case "ActionResolve":
 			return commands.ActionResolve
+		case "ActionAskBot":
+			return commands.ActionAskBot
+		case "ApproveDraft":
+			return commands.ApproveDraft
+		case "RejectDraft":
+			return commands.RejectDraft
 		default:
 			return commands.SendChannel
 		}

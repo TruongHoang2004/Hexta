@@ -142,3 +142,70 @@ func envelopeData(t *testing.T, body []byte) json.RawMessage {
 	}
 	return envelope.Data
 }
+
+// The draft endpoints (P6): request validation, unknown drafts and the ask-bot version conflict body.
+func TestDraftActionHTTPContract(t *testing.T) {
+	previous := config.AppConfig
+	if previous == nil {
+		config.AppConfig = &config.Config{}
+	}
+	applog.GetLogger()
+	t.Cleanup(func() { config.AppConfig = previous })
+	ctx := context.Background()
+	db := testutil.Database(t)
+	tenant := uuid.NewString()
+	tenants := repository.NewTenantDBRepository(db)
+	if _, err := tenants.CreateTenant(ctx, &model.Tenant{ID: tenant, Name: "Inbox", Slug: tenant, OwnerID: "owner", Status: model.TenantStatusActive}, "owner"); err != nil {
+		t.Fatal(err)
+	}
+	commands := service.NewMessagingCommandService(repository.NewMessagingRepository(db))
+	ctrl := NewMessagingCommandController(validator.New(), commands)
+	router := gin.New()
+	router.Use(func(c *gin.Context) {
+		c.Request = c.Request.WithContext(common.SetAuthInfo(c.Request.Context(), &types.AuthInfo{UserID: c.GetHeader("Test-Actor")}))
+	})
+	group := router.Group("/tenants/:tenantID")
+	group.POST("/turns/:id/actions/ask-bot", ctrl.ActionAskBot)
+	group.POST("/drafts/:draftID/approve", ctrl.ApproveDraft)
+	group.POST("/drafts/:draftID/reject", ctrl.RejectDraft)
+	request := func(path, body string, status int) []byte {
+		t.Helper()
+		req := httptest.NewRequest("POST", "/tenants/"+tenant+path, bytes.NewBufferString(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Test-Actor", "owner")
+		res := httptest.NewRecorder()
+		router.ServeHTTP(res, req)
+		if res.Code != status {
+			t.Fatalf("%s %s: got %d, want %d: %s", path, body, res.Code, status, res.Body.String())
+		}
+		return res.Body.Bytes()
+	}
+	message, err := commands.Inbound(ctx, tenant, "owner", types.MessagingInbound{ExternalKey: "customer-1", DisplayName: "Customer", Body: "Hello", RequestKey: uuid.NewString()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	draft := "/drafts/" + uuid.NewString() + "/"
+	request("/drafts/not-a-uuid/approve", `{"expected_turn_version":1,"client_message_id":"`+uuid.NewString()+`"}`, 400)
+	request(draft+"approve", `{"client_message_id":"`+uuid.NewString()+`"}`, 400)
+	request(draft+"approve", `{"expected_turn_version":1,"client_message_id":"x"}`, 400)
+	request(draft+"approve", `{"expected_turn_version":1,"client_message_id":"`+uuid.NewString()+`","text":"`+strings.Repeat("a", 2001)+`"}`, 400)
+	request(draft+"reject", `{}`, 400)
+	request(draft+"approve", `{"expected_turn_version":1,"client_message_id":"`+uuid.NewString()+`"}`, 404)
+	request(draft+"reject", `{"expected_turn_version":1}`, 404)
+	// A conversation message is not a draft.
+	request("/drafts/"+message.ID+"/reject", `{"expected_turn_version":1}`, 404)
+
+	askBot := "/turns/" + message.TurnID + "/actions/ask-bot"
+	request(askBot, `{}`, 400)
+	var conflict dto.TurnVersionConflict
+	if err := json.Unmarshal(request(askBot, `{"expected_turn_version":9}`, 409), &conflict); err != nil {
+		t.Fatal(err)
+	}
+	if conflict.Code != types.TurnVersionConflictCode || conflict.Data.ID != message.TurnID || conflict.Data.Version != 1 {
+		t.Fatalf("bad conflict body: %+v", conflict)
+	}
+	// Current version, but the turn waits for staff (the bot is off): a plain conflict.
+	if plain := request(askBot, `{"expected_turn_version":1}`, 409); strings.Contains(string(plain), types.TurnVersionConflictCode) {
+		t.Fatalf("a business conflict is not a version conflict: %s", plain)
+	}
+}

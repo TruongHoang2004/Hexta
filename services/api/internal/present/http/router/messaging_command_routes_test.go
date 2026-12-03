@@ -21,9 +21,9 @@ func commandRouteEngine(handle func(string) gin.HandlerFunc) *gin.Engine {
 func TestMessagingCommandRoutesAreAllWrites(t *testing.T) {
 	engine := commandRouteEngine((&MessagingCommandGateway{}).Handle)
 	routes := engine.Routes()
-	// 15 conversation commands plus the 3 agent actions (P5).
-	if len(routes) != 18 {
-		t.Fatalf("want 18 command routes, got %d", len(routes))
+	// 15 conversation commands, the 3 agent actions (P5) and ask-bot plus the 2 draft actions (P6).
+	if len(routes) != 21 {
+		t.Fatalf("want 21 command routes, got %d", len(routes))
 	}
 	paths := map[string]bool{}
 	for _, route := range routes {
@@ -32,9 +32,14 @@ func TestMessagingCommandRoutesAreAllWrites(t *testing.T) {
 		}
 		paths[route.Path] = true
 	}
-	for _, action := range []string{"send", "transfer", "resolve"} {
+	for _, action := range []string{"send", "transfer", "resolve", "ask-bot"} {
 		if !paths["/tenants/:tenantID/turns/:id/actions/"+action] {
 			t.Fatalf("missing agent action %s", action)
+		}
+	}
+	for _, action := range []string{"approve", "reject"} {
+		if !paths["/tenants/:tenantID/drafts/:draftID/"+action] {
+			t.Fatalf("missing draft action %s", action)
 		}
 	}
 }

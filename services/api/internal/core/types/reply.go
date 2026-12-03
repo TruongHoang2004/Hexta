@@ -130,7 +130,9 @@ type ReplyProposal struct {
 	// Edited reports, for a proposal staff sent, whether they changed the text (nil when not recorded).
 	Edited *bool
 	// CitedSourceIDs are the knowledge sources of an AI answer (empty for scripts and handoffs).
-	CitedSourceIDs       []string
+	CitedSourceIDs []string
+	// DraftMessageID is the draft message holding the candidate for review (set when the proposal became pending).
+	DraftMessageID       string
 	Attempts             int
 	AvailableAt          time.Time
 	Version              int64
@@ -166,6 +168,12 @@ type ProposalCitation struct {
 // ProposalSendInput sends a pending proposal as-is (empty Text) or edited.
 type ProposalSendInput struct {
 	ClientMessageID, Text string
+}
+
+// DraftApproveInput approves a draft as-is (empty Text) or edited, at the turn version the reviewer saw.
+type DraftApproveInput struct {
+	ClientMessageID, Text string
+	ExpectedVersion       int64
 }
 
 // ReplyCandidate is the router decision for one customer message. It is untrusted until Go applies its gates.

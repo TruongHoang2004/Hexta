@@ -255,3 +255,23 @@ the same transitions (`authorizeTurnAction` / `applyTurnAction`): they keep thei
 `context_revision` for `/messages`), owner/membership checks, lock order, audit names and legacy conflict errors.
 Close, outcome, simulator and proposal routes are unchanged. The web desk uses the action endpoints (rollback: build
 with `NEXT_PUBLIC_CONVERSATION_ACTIONS=legacy`, or revert the web change).
+
+## Drafts — 2026-12-03 (agent conversation migration P6a, IMPLEMENTED in branch `claude/p6-drafts`)
+
+A bot candidate waiting for review is a draft: a `messaging_messages` row with `status = draft` and `draft_state`
+`pending → approved | rejected` ([plan P6](../../plans/2026-12-03_agent-based-conversation-migration_plan.md)). The
+reply router still records its job and decision in `messaging_reply_proposals`; a pending proposal owns exactly one
+draft (`draft_message_id`) and the draft state mirrors the proposal status in the same write. Staleness is still the
+proposal's control generation. Drafts are never conversation history: thread messages, session counts, AI history
+and the latest customer message exclude them. Outbound messages record `author_agent_id` (bot agent or the member's
+human agent).
+
+| Endpoint | Request | Authority and effect |
+| --- | --- | --- |
+| POST `/drafts/{draftID}/approve` | `expected_turn_version`, `client_message_id`, optional edited `text` | Caller's active human agent. Staff-handled turn: the assignee (stored agent assignee must match). Bot-handled turn: the approver claims it with the send (fences bot work). The reply is sent as a new message; the draft becomes approved and its proposal `sent`. A known `client_message_id` replays before the version check (also across the legacy proposal send). Stale or decided drafts and an inactive channel are plain 409. |
+| POST `/drafts/{draftID}/reject` | `expected_turn_version` | Assignee, owner, or any member while unassigned; stale drafts can be rejected. Returns the turn. |
+| POST `/turns/{id}/actions/ask-bot` | `expected_turn_version` | Regenerate: any member on a bot-handled turn, the assignee on a staff-handled one, bot on. Returns the routing job; the new draft supersedes (rejects) the live one. |
+
+`TURN_VERSION_CONFLICT` works as for the agent actions. The proposal DTO gains `draft_message_id`. The legacy proposal
+`send`, `discard` and `regenerate-proposal` routes wrap the same transitions with their old checks. Drafts emit no
+`hexta.agent.events.v1` event yet (no `draft.*` event types in the contract).
