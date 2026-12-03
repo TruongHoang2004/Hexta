@@ -4,7 +4,6 @@ import { useRef, useState } from "react";
 import { SDKApiError } from "@hexta/sdk";
 import { toast } from "@hexta/ui";
 import { useErrorText } from "@/lib/errors";
-import { conversationActionsEnabled } from "@/lib/features";
 import { useT } from "@/lib/i18n/provider";
 import { messaging, type MessagingMessage, type MessagingTurn } from "../services/messaging";
 import { isTurnVersionConflict } from "../services/turn-actions";
@@ -37,15 +36,7 @@ export function useMessageResend(args: { tenantID: string; onSent: () => void; o
     setError("");
     try {
       const content = { client_message_id: key, ...(text ? { text } : {}), ...(files.length ? { attachments: files } : {}) };
-      if (conversationActionsEnabled) {
-        await messaging.sendAction(tenantID, turn.id, { ...content, expected_turn_version: turn.version });
-      } else {
-        await messaging.sendChannel(tenantID, turn.id, {
-          ...content,
-          expected_version: turn.version,
-          context_revision: turn.context_revision,
-        });
-      }
+      await messaging.sendAction(tenantID, turn.id, { ...content, expected_turn_version: turn.version });
       keys.current.delete(message.id);
       setResent((previous) => new Set(previous).add(message.id));
       onSent();

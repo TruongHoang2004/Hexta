@@ -60,7 +60,8 @@ Mirrors the plan's phases and exit checks. A phase is checked only after its PR 
 - [ ] P8 — Bot Runtime shadow then per-tenant cutover (split P8a–P8d, owner 2026-12-03; P8a merged in #155; P8b merged in #156; P8c/P8d merged in
   #157; operator cutover pending): all tenants on v2 for a release cycle; handoff and latency
   metrics no worse than the P0 baseline.
-- [ ] P9 — Decommission the legacy path.
+- [ ] P9 — Decommission the legacy path. Owner 2026-12-03: production is a dev environment, so no release-cycle wait.
+  P9a (legacy turn/proposal routes and the web rollback flag removed) in review.
 - [ ] P10 — HTTP / worker deployable split: every container HTTP-only or worker-only (push-gateway excepted). In
   review (`claude/p10-deployable-split`): router loop → ingress, connector and ai roles, compose workers.
 

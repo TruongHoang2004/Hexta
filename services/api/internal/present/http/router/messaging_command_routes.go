@@ -16,25 +16,16 @@ import (
 func registerMessagingCommandRoutes(resources *gin.RouterGroup, handle func(string) gin.HandlerFunc) {
 	for _, route := range []struct{ path, name string }{
 		{"/simulator/messages", "Inbound"},
-		{"/turns/:id/claim", "Claim"},
-		{"/turns/:id/assign", "Assign"},
-		{"/turns/:id/handoff", "Handoff"},
-		{"/turns/:id/return-to-bot", "ReturnToBot"},
-		{"/turns/:id/resolve", "Resolve"},
 		{"/turns/:id/send-simulation", "Send"},
-		{"/turns/:id/messages", "SendChannel"},
 		{"/turns/:id/attachments", "CreateAttachment"},
 		{"/turns/:id/attachments/:mediaID/complete", "CompleteAttachment"},
-		{"/turns/:id/proposals/:proposalID/send", "SendProposal"},
-		{"/turns/:id/proposals/:proposalID/discard", "DiscardProposal"},
-		{"/turns/:id/regenerate-proposal", "RegenerateProposal"},
 		{"/turns/:id/close", "CloseSession"},
 		{"/turns/:id/outcome", "UpdateSessionOutcome"},
-		// Agent actions (agent conversation migration P5); the legacy turn routes above wrap the same transitions.
+		// Agent actions (agent conversation migration P5); the legacy turn and proposal routes were removed in P9.
 		{"/turns/:id/actions/send", "ActionSend"},
 		{"/turns/:id/actions/transfer", "ActionTransfer"},
 		{"/turns/:id/actions/resolve", "ActionResolve"},
-		// Drafts (agent conversation migration P6); the legacy proposal routes above wrap the same transitions.
+		// Drafts (agent conversation migration P6).
 		{"/turns/:id/actions/ask-bot", "ActionAskBot"},
 		{"/drafts/:draftID/approve", "ApproveDraft"},
 		{"/drafts/:draftID/reject", "RejectDraft"},
@@ -60,24 +51,8 @@ func RegisterMessagingCommandRoutes(params Params, health *controller.HealthCont
 		switch name {
 		case "Inbound":
 			return commands.Inbound
-		case "Claim":
-			return commands.Claim
-		case "Assign":
-			return commands.Assign
-		case "Handoff":
-			return commands.Handoff
-		case "ReturnToBot":
-			return commands.ReturnToBot
-		case "Resolve":
-			return commands.Resolve
 		case "Send":
 			return commands.Send
-		case "SendProposal":
-			return commands.SendProposal
-		case "DiscardProposal":
-			return commands.DiscardProposal
-		case "RegenerateProposal":
-			return commands.RegenerateProposal
 		case "CloseSession":
 			return commands.CloseSession
 		case "UpdateSessionOutcome":
@@ -99,7 +74,7 @@ func RegisterMessagingCommandRoutes(params Params, health *controller.HealthCont
 		case "RejectDraft":
 			return commands.RejectDraft
 		default:
-			return commands.SendChannel
+			panic("unknown messaging command route " + name)
 		}
 	})
 }

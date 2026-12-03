@@ -218,23 +218,6 @@ export const messaging = {
     );
     return result.data.data;
   },
-  async command(
-    tenant: string,
-    turn: MessagingTurn,
-    action: "claim" | "assign" | "handoff" | "return-to-bot" | "resolve",
-    assignee?: string | null,
-    reason?: string,
-  ): Promise<MessagingTurn> {
-    const result = await sdk.client.post<{ data: MessagingTurn }>(
-      `${base(tenant)}/turns/${turn.id}/${action}`,
-      {
-        expected_version: turn.version,
-        ...(action === "assign" ? { assignee_id: assignee ?? null } : {}),
-        ...(action === "handoff" ? { reason } : {}),
-      },
-    );
-    return result.data.data;
-  },
   /** Sessions of a conversation, newest first. */
   async sessions(tenant: string, thread: string, cursor = "", signal?: AbortSignal): Promise<MessagingSessionPage> {
     const result = await sdk.client.get<{ data: MessagingSessionPage }>(
@@ -257,45 +240,6 @@ export const messaging = {
       expected_version: turn.version,
       ...input,
     });
-    return result.data.data;
-  },
-  // Real channel reply with text and/or attachments; the reply is the first created message.
-  // Retry with the same client_message_id to replay instead of duplicating.
-  async sendChannel(
-    tenant: string,
-    turn: string,
-    input: ChannelSendInput,
-  ): Promise<MessagingMessage> {
-    const result = await sdk.client.post<{ data: MessagingMessage }>(
-      `${base(tenant)}/turns/${turn}/messages`,
-      input,
-    );
-    return result.data.data;
-  },
-  /** Sends a proposal as-is (no text) or edited; retry with the same client_message_id to replay. */
-  async sendProposal(
-    tenant: string,
-    turn: string,
-    proposal: string,
-    input: { client_message_id: string; text?: string },
-  ): Promise<MessagingMessage> {
-    const result = await sdk.client.post<{ data: MessagingMessage }>(
-      `${base(tenant)}/turns/${turn}/proposals/${proposal}/send`,
-      input,
-    );
-    return result.data.data;
-  },
-  async discardProposal(tenant: string, turn: string, proposal: string): Promise<ReplyProposal> {
-    const result = await sdk.client.post<{ data: ReplyProposal }>(
-      `${base(tenant)}/turns/${turn}/proposals/${proposal}/discard`,
-    );
-    return result.data.data;
-  },
-  /** Asks the bot for a new proposal at the current conversation control. */
-  async regenerateProposal(tenant: string, turn: string): Promise<ReplyProposal> {
-    const result = await sdk.client.post<{ data: ReplyProposal }>(
-      `${base(tenant)}/turns/${turn}/regenerate-proposal`,
-    );
     return result.data.data;
   },
   /**

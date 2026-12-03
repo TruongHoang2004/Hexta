@@ -47,10 +47,6 @@ func TestMessagingHTTPFlowAndValidation(t *testing.T) {
 	group.GET("/conversations", queries.List)
 	group.GET("/conversations/:id/messages", queries.Detail)
 	group.POST("/simulator/messages", ctrl.Inbound)
-	group.POST("/turns/:id/claim", ctrl.Claim)
-	group.POST("/turns/:id/assign", ctrl.Assign)
-	group.POST("/turns/:id/handoff", ctrl.Handoff)
-	group.POST("/turns/:id/return-to-bot", ctrl.ReturnToBot)
 	group.POST("/turns/:id/send-simulation", ctrl.Send)
 	group.POST("/turns/:id/close", ctrl.CloseSession)
 	group.POST("/turns/:id/outcome", ctrl.UpdateSessionOutcome)
@@ -102,32 +98,27 @@ func TestMessagingHTTPFlowAndValidation(t *testing.T) {
 	if detail.Conversation.Source != "simulator" || len(detail.Messages) != 1 || detail.Conversation.Turn == nil {
 		t.Fatal("bad detail contract")
 	}
-	var turn dto.MessagingTurn
-	if err := json.Unmarshal(request("POST", "/turns/"+detail.Conversation.Turn.ID+"/claim", "sale", `{"expected_version":1}`, 200), &turn); err != nil {
-		t.Fatal(err)
+	// Turn commands go through the agent actions (their HTTP contract is TestTurnActionHTTPContract; the legacy
+	// command routes were removed in P9); the service wrappers drive the same states here.
+	commands := service.NewMessagingCommandService(store)
+	ctx := context.Background()
+	turn, cmdErr := commands.Command(ctx, tenant, "sale", detail.Conversation.Turn.ID, "claim", types.MessagingCommand{ExpectedVersion: 1})
+	if cmdErr != nil {
+		t.Fatal(cmdErr)
 	}
-	request("POST", "/turns/"+turn.ID+"/assign", "sale", `{"expected_version":2}`, 403)
 	request("POST", "/turns/"+turn.ID+"/send-simulation", "owner", `{"expected_version":2,"context_revision":1,"body":"No","request_key":"`+uuid.NewString()+`"}`, 403)
 	request("POST", "/turns/"+turn.ID+"/send-simulation", "sale", `{"expected_version":2,"context_revision":1,"body":"Reply","request_key":"`+uuid.NewString()+`"}`, 200)
-
-	request("POST", "/turns/"+turn.ID+"/handoff", "sale", `{"expected_version":3}`, 400)
-	request("POST", "/turns/"+turn.ID+"/handoff", "sale", `{"expected_version":3,"reason":"arbitrary"}`, 400)
-	request("POST", "/turns/"+turn.ID+"/return-to-bot", "", `{"expected_version":3}`, 401)
-	request("POST", "/turns/"+turn.ID+"/return-to-bot", "sale", `{"expected_version":2}`, 409)
-	// The reply mode defaults to off: the bot is off, so returning to it is refused until the owner turns it on.
-	request("POST", "/turns/"+turn.ID+"/return-to-bot", "sale", `{"expected_version":3}`, 409)
-	if _, err := service.NewReplySettingsService(store).Update(context.Background(), tenant, "owner", types.ReplySettingsUpdate{Mode: types.ReplyModeSuggest}); err != nil {
+	if _, err := service.NewReplySettingsService(store).Update(ctx, tenant, "owner", types.ReplySettingsUpdate{Mode: types.ReplyModeSuggest}); err != nil {
 		t.Fatal(err)
 	}
-	var returned dto.MessagingTurn
-	if err := json.Unmarshal(request("POST", "/turns/"+turn.ID+"/return-to-bot", "sale", `{"expected_version":3}`, 200), &returned); err != nil {
-		t.Fatal(err)
+	returned, cmdErr := commands.Command(ctx, tenant, "sale", turn.ID, "return-to-bot", types.MessagingCommand{ExpectedVersion: 3})
+	if cmdErr != nil || returned.HandlingState() != "BOT_ACTIVE" || returned.AssigneeID != nil {
+		t.Fatal("bad bot control state", cmdErr)
 	}
-	if returned.HandlingState != "BOT_ACTIVE" || returned.AssigneeID != nil {
-		t.Fatal("bad bot control contract")
+	reason := "customer_requested_staff"
+	if _, cmdErr := commands.Command(ctx, tenant, "sale", turn.ID, "handoff", types.MessagingCommand{ExpectedVersion: 4, Reason: reason}); cmdErr != nil {
+		t.Fatal(cmdErr)
 	}
-	request("POST", "/turns/"+turn.ID+"/handoff", "sale", `{"expected_version":4,"reason":"customer_requested_staff"}`, 200)
-	request("POST", "/turns/"+turn.ID+"/handoff", "sale", `{"expected_version":4,"reason":"customer_requested_staff"}`, 409)
 	request("POST", "/turns/"+turn.ID+"/send-simulation", "sale", `{"expected_version":5,"context_revision":2,"body":"No","request_key":"`+uuid.NewString()+`"}`, 403)
 
 	// Conversation sessions: manual close, outcome edit and the session list.
