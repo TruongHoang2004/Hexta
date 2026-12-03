@@ -44,11 +44,29 @@ Matching is now closed-world: every word of the question must be the product's o
 - First: the template no longer told the customer the stock count ("…, shop còn hàng ạ."). The owner said the number is not needed.
 - Then: "Nếu trả lời như bạn thì chúng ta sẽ phải quản lý kho khá khó đấy". The template now states the price only ("Dạ {title} giá {price} ạ."), and any stock question goes to staff. The eval case price-5 no longer expects "hết hàng" in the auto-sent text.
 
+## Sixth adversarial review (27 agents)
+
+The review confirmed about 20 cases where a template answered the wrong question. The causes:
+- diacritic folding collisions: hồng/hong, vậy/váy, năm/Nam, bảy/bây, kg/không;
+- modifiers that change the product: "không dây", "không đường";
+- unit and pack variants;
+- titles that carry their own price or status;
+- follow-ups that relied on an earlier turn after a photo or a staff suggestion changed the product.
+
+The template now:
+- compares words with their diacritics;
+- allows only price and courtesy words;
+- never uses earlier turns;
+- keeps the single variant's name;
+- skips titles with a price or status of their own.
+
+The applicable cases are regression tests (`test_round_six_cases_go_to_staff`).
+
 ## Verification
 
-- `uv run pytest -q` (offline): 463 passed, 13 skipped. This includes:
+- `uv run pytest -q` (offline): 478 passed, 13 skipped. This includes:
   - template tests: filled from data, fail-closed cases, two citations;
   - the invariant that model text never auto-sends, run over every earlier attack case.
-- Isolated pgvector `ai-tests`: 476 passed.
+- Isolated pgvector `ai-tests`: 491 passed.
 - Offline answer eval: outcome accuracy 1.0, must_include 1.0, unsafe_auto_send 0. Bad recordings: 17 caught by the graph, 0 missed.
 - Live provider calls: NOT_RUN.

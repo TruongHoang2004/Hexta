@@ -123,10 +123,10 @@ DECIDED: the owner chose "opt-in + gates + review data" to replace D2 for tenant
 
   The template is used only when all of these hold:
   - the model's reply passed grounding and cites exactly one product;
-  - that product has a single variant and a whole VND price;
-  - the current message asks about price and not about stock;
-  - the question is closed-world: every word is the cited product's own title word, a price/stock cue or a courtesy/question word (`ALLOWED_WORDS`). Any other word sends it to staff: a colour, a size, "14" against a title's "13", a quantity, a unit, a deposit, a complaint, a cancellation, a refund, another product, another language;
-  - the customer names the product: its whole title, or at least two title words including one that no other product's title has, and no other product's title holds every title word the customer used. A message that only holds cue and courtesy words may rely on the latest earlier customer message instead, which must pass the same test.
+  - that product has a single variant (its name is kept in the reply, so "Combo 5 đôi" or "Túi 5kg" is never read as a unit price), a whole positive VND price, and a title with no price or status of its own;
+  - the current message asks the price, and every word in it is the product's own title word or an allowed price or courtesy word (`ALLOWED_WORDS`). Words are compared with their diacritics, because folding merged "hồng" with "hong", "vậy" with "váy" and "năm" with "Nam". Unaccented or teencode text goes to staff;
+  - the message names the product unambiguously: its whole title, or at least two title words including one that no other product's title has, with no other product's title holding every title word used;
+  - earlier messages are never used, because a photo, a staff suggestion or another turn may have changed which product "it" is.
 
   Every other grounded reply, including documents, comparisons and policies, gets `knowledge_answer_review` with the model's own text and stays a staff proposal. Superseded: the 2026-11-30 lexical attribution check (`attributed()`), removed.
 

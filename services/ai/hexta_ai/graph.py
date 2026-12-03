@@ -81,18 +81,23 @@ def mentions(text: str, title: str) -> bool:
 # Owner decision 2026-12-03: model-written text is never sent automatically. Lexical checks could not verify free text
 # (prices in words, teencode negations, invented promotions all passed them), so the only AI answer that may auto-send
 # is a fixed template the service fills from one product's own data. The model's own reply stays a staff proposal.
-# The question must be closed-world: every word is the product's own title word, a price/stock cue or a courtesy or
-# question word. Any other word (a colour, a size, "14" against "13", a quantity, "cọc", "rách", "hủy đơn", another
-# product, another language) means the customer asks something the template does not answer, so staff answer it.
-PRICE_WORDS = {"gia", "bn", "bnhieu", "price"}
-PRICE_PHRASES = re.compile(r"\b(bao nhieu|bao nhiu|nhieu tien|bao tien)\b")
-STOCK_WORDS = {"con", "het", "ton", "stock"}
-STOCK_PHRASES = re.compile(r"\b(co hang|co san|san hang)\b")
-ALLOWED_WORDS = PRICE_WORDS | STOCK_WORDS | {
-    "bao", "nhieu", "nhiu", "tien", "sao", "nao", "hang", "co", "san", "kho", "pham", "sp", "cai", "chiec",
-    "shop", "sop", "ad", "admin", "oi", "a", "ah", "ak", "nhe", "nha", "nhen", "vay", "z", "the", "ha", "hen",
-    "khong", "ko", "k", "kh", "hk", "hok", "hong", "hem", "khum", "kg", "chua", "roi", "van", "nua", "dang", "hien",
-    "gio", "nay", "bay", "la", "em", "chi", "anh", "ban", "minh", "cho", "hoi", "xin"}
+# The question must be closed-world: every word is the product's own title word, a price cue or a courtesy word.
+# Words are compared with their diacritics: folding them merged "hồng" (pink) with teencode "hong", "vậy" with "váy",
+# "năm" (five) with "Nam". Any other word (a colour, a size, a model number, a quantity, a unit, a deposit, a complaint,
+# another product, unaccented or foreign text) means the customer asks something the template does not answer.
+PRICE_WORDS = {"giá"}
+PRICE_PHRASES = re.compile(r"(?<!\w)(bao nhiêu|nhiêu tiền|bao tiền)(?!\w)")
+ALLOWED_WORDS = PRICE_WORDS | {
+    "bao", "nhiêu", "tiền", "thế", "nào", "sao", "là", "hiện", "shop", "ad", "admin", "ơi", "ạ", "à", "nhé", "nha",
+    "vậy", "hả", "em", "chị", "anh", "bạn", "mình", "cho", "hỏi", "xin"}
+# A title that itself carries a price, a discount or a stock status would be copied next to the real price.
+TITLE_STATUS = re.compile(r"(?<!\w)(giá|sỉ|sale|giảm|khuyến|hết|còn|order|freeship)(?!\w)|\d\s*(k|đ|%|nghìn|ngàn|tr)(?!\w)")
+
+
+def words(text: str) -> list[str]:
+    """Lowercase NFC words with their diacritics ("Levi's" keeps "levis")."""
+    text = re.sub(r"['’`]", "", unicodedata.normalize("NFC", text).lower())
+    return re.findall(r"\w+", text)
 
 
 def vnd(value) -> str | None:
@@ -106,54 +111,53 @@ def vnd(value) -> str | None:
 
 
 def customer_asks_about(product: dict, products: list[dict], text: str) -> bool:
-    """True when the text is closed-world for this product and names it unambiguously: its whole title, or at least
-    two of its title words including one no other product's title has, and no other product's title holds every
-    title word the customer used."""
-    words = fold(text).split()
-    title = set(fold(product["title"]).split())
-    if not words or any(w not in ALLOWED_WORDS and w not in title for w in words):
+    """True when every word of the text is this product's title word or an allowed word, and the text names the
+    product unambiguously: its whole title, or at least two of its title words including one no other product's title
+    has, with no other product's title holding every title word the customer used."""
+    used_words = words(text)
+    title = set(words(product["title"]))
+    if not used_words or any(w not in ALLOWED_WORDS and w not in title for w in used_words):
         return False
-    used = title & set(words)
-    others = [set(fold(r["title"]).split()) for r in products if r["id"] != product["id"]]
+    used = title & set(used_words)
+    others = [set(words(r["title"])) for r in products if r["id"] != product["id"]]
     distinctive = used - set().union(*others)
-    if not (mentions(text, product["title"]) or (len(used) >= 2 and distinctive)):
+    whole = " ".join(words(product["title"])) in " ".join(used_words)
+    if not (whole or (len(used) >= 2 and distinctive)):
         return False
     return not any(used <= other for other in others)
 
 
-def asks_price_or_stock(text: str) -> tuple[bool, bool]:
-    folded = fold(text)
-    words = set(folded.split())
-    return bool(words & PRICE_WORDS or PRICE_PHRASES.search(folded)), \
-        bool(words & STOCK_WORDS or STOCK_PHRASES.search(folded))
+def variant_name(product: dict) -> str:
+    """The single variant's name from the knowledge text ("Phân loại: Combo 5 đôi (SKU T5)"), if any."""
+    names = re.findall(r"^Phân loại: (.+?) \(SKU [^)]*\)$", product.get("text", ""), re.MULTILINE)
+    return names[0].strip() if len(names) == 1 else ""
 
 
-def templated_answer(cited: list[dict], items: list[dict], message: str, earlier: list[str]) -> str | None:
-    """The auto-send text for a price question about one product, filled from that product's price, or None.
+def templated_answer(cited: list[dict], items: list[dict], message: str) -> str | None:
+    """The auto-send text for a price question about one product, filled from that product's data, or None.
 
-    Owner 2026-12-03: the template never claims availability (stock synced into Hexta may not match the shop's real
-    inventory), so any question about stock goes to staff.
+    Owner 2026-12-03: the template states the price only, never availability (stock synced into Hexta may not match the
+    shop's inventory), so questions about stock go to staff.
 
-    Fail-closed: exactly one cited record, a product with a single variant and a whole positive VND price; the current
-    message asks about price and not about stock; and either the message names that product (customer_asks_about),
-    or the message holds only cue and courtesy words and the latest earlier customer message names it."""
+    Fail-closed: exactly one cited record, a product with a single variant, a whole positive VND price and a title with
+    no price or status of its own; the current message asks the price, holds only that product's title words and
+    allowed words, and names that product unambiguously (customer_asks_about). Earlier messages are never used: a photo,
+    a staff suggestion or another turn may have changed which product "it" is. The variant name is kept, so a pack
+    ("Combo 5 đôi", "Túi 5kg") is never read as a unit price."""
     if len(cited) != 1 or not cited[0]["id"].startswith("product:"):
         return None
     product, attributes = cited[0], cited[0]["attributes"]
-    if any(re.search(r"_\d+$", key) for key in attributes):
+    if any(re.search(r"_\d+$", key) for key in attributes) or TITLE_STATUS.search(product["title"].lower()):
         return None
     price = vnd(attributes.get("price"))
-    asks_price, asks_stock = asks_price_or_stock(message)
-    if price is None or price == "0đ" or not asks_price or asks_stock:
+    text = " ".join(words(message))
+    if price is None or price == "0đ" or not (set(text.split()) & PRICE_WORDS or PRICE_PHRASES.search(text)):
         return None
-    products = [r for r in items if r["id"].startswith("product:")]
-    if not customer_asks_about(product, products, message):
-        bare = fold(message).split()
-        if not bare or any(w not in ALLOWED_WORDS for w in bare) or not earlier \
-                or not customer_asks_about(product, products, earlier[-1]):
-            return None
-    return f"Dạ {product['title']} giá {price} ạ."
-
+    if not customer_asks_about(product, [r for r in items if r["id"].startswith("product:")], message):
+        return None
+    variant = variant_name(product)
+    name = f"{product['title']} ({variant})" if variant and variant.lower() != product["title"].lower() else product["title"]
+    return f"Dạ {name} giá {price} ạ."
 
 def numbers(text: str) -> set[str]:
     """Digit sequences with thousand/decimal separators removed ("1.250.000" -> "1250000")."""
@@ -514,7 +518,7 @@ def build_graph(provider: BaseAIProvider, *, router=None, knowledge=None, simula
             else:
                 # A malformed reply (template braces) is not rescued by the template: it is handed off below.
                 template = None if "{" in text or "}" in text else \
-                    templated_answer([known[i] for i in cited], items, request.message, customer_turns(state))
+                    templated_answer([known[i] for i in cited], items, request.message)
                 # Only the service-filled template may auto-send; the model's own reply waits for staff review.
                 output = (result(state, "generate", "knowledge_answer", template, cited_source_ids=cited,
                                  confidence=answer.confidence) if template else

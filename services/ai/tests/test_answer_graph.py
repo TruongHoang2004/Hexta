@@ -512,9 +512,9 @@ def test_price_questions_get_the_template_and_stock_questions_go_to_staff():
      "Dạ Áo Thun Basic giá 150.000đ ạ."),
     ([product("tee", "Áo Thun Basic", "150000", ""), OXFORD], "áo thun basic giá bao nhiêu", [], "product:tee",
      "Dạ Áo Thun Basic giá 150.000đ ạ."),
-    # A follow-up that names no product uses the product named in the latest customer messages.
-    ([TEE80, OXFORD], "giá bao nhiêu vậy shop", [{"role": "user", "text": "áo thun basic còn không"}], "product:tee",
-     "Dạ Áo Thun Basic giá 150.000đ ạ."),
+    # A single variant keeps its name, so a pack is never read as a unit price.
+    ([product("tat", "Tất Cổ Ngắn", "50000", "40", "Phân loại: Combo 5 đôi (SKU T5)"), OXFORD],
+     "tất cổ ngắn giá bao nhiêu shop", [], "product:tat", "Dạ Tất Cổ Ngắn (Combo 5 đôi) giá 50.000đ ạ."),
 ])
 def test_template_fills_from_product_data(items, message, history, cited, expected):
     result, _ = run(AnswerProvider(good(text="Dạ vâng ạ.", cited_source_ids=[cited])),
@@ -610,9 +610,42 @@ def test_template_only_answers_plain_price_or_stock_questions(items, message, hi
     ("áo thun basic giá bao nhiêu shop", []),
     ("Áo Thun Basic giá bao nhiêu ạ", []),
     ("shop ơi áo thun basic giá sao", []),
-    ("giá bao nhiêu vậy shop", [{"role": "user", "text": "áo thun basic còn không ạ"}]),
 ])
 def test_plain_questions_still_get_the_template(message, history):
     result, _ = run(AnswerProvider(good(text="Dạ vâng ạ.", cited_source_ids=["product:basic"])),
                     request(message=message, history=history), knowledge=MemoryKnowledge([BASIC, POLO_NAM, OXFORD], full=True))
     assert result.reason == "knowledge_answer" and result.text == "Dạ Áo Thun Basic giá 150.000đ ạ."
+
+
+@pytest.mark.parametrize("items,message,history,cited", [
+    # Folding diacritics merged words: pink/không, vậy/váy, năm/Nam, bảy/bây; teencode and unaccented text go to staff.
+    ([BASIC, POLO_NAM], "áo thun basic hồng giá bao nhiêu", [], "product:basic"),
+    ([product("vay", "Váy Hoa Nhí", "320000", "6"), product("ao", "Áo Hoa Nhí", "180000", "0")],
+     "hoa nhí giá bao nhiêu vậy shop", [], "product:vay"),
+    ([POLO_NAM, product("jean", "Quần Jean Nữ", "350000", "8")], "áo polo nam năm cái hết bao nhiêu", [], "product:polonam"),
+    ([BASIC, POLO_NAM], "bảy cái áo thun basic bao nhiêu tiền", [], "product:basic"),
+    ([BASIC, POLO_NAM], "ao thun basic gia bao nhieu", [], "product:basic"),
+    ([BASIC, POLO_NAM], "áo thun basic giá bn", [], "product:basic"),
+    # Modifiers, units and brands the template does not answer.
+    ([product("chuot", "Chuột Không Dây", "190000", "25"), BASIC], "chuột có dây giá bao nhiêu", [], "product:chuot"),
+    ([product("sua", "Sữa Chua Có Đường", "35000", "40"), BASIC], "sữa chua không đường giá bao nhiêu", [], "product:sua"),
+    ([product("hd", "Hạt Điều Rang Muối", "180000", "20", "Phân loại: Túi 500g (SKU HD500)"), BASIC],
+     "hạt điều rang muối bao nhiêu tiền kg", [], "product:hd"),
+    ([product("gao", "Gạo ST25", "180000", "40", "Phân loại: Túi 5kg (SKU G5)"), BASIC], "gạo st25 bao nhiêu kg vậy shop",
+     [], "product:gao"),
+    ([BASIC, POLO_NAM], "áo thun basic hãng nào vậy, giá bao nhiêu", [], "product:basic"),
+    # Follow-ups never use earlier turns: a photo or a staff suggestion may have changed the product.
+    ([BASIC, POLO_NAM, OXFORD], "cái này giá bn shop", [{"role": "user", "text": "áo thun basic còn không shop"}],
+     "product:basic"),
+    ([BASIC, POLO_NAM, OXFORD], "giá bao nhiêu vậy shop", [{"role": "user", "text": "áo thun basic giá bao nhiêu"}],
+     "product:basic"),
+    ([BASIC, OXFORD], "còn váy giá bao nhiêu vậy shop", [{"role": "user", "text": "áo thun basic giá bao nhiêu"}],
+     "product:basic"),
+    # A title that carries its own price or status.
+    ([product("ao", "Áo Thun Basic Giá Sỉ 99K", "150000", "80"), OXFORD], "áo thun basic giá bao nhiêu", [], "product:ao"),
+    ([product("ao", "Áo Thun Basic (Hết Hàng)", "150000", "80"), OXFORD], "áo thun basic giá bao nhiêu", [], "product:ao"),
+])
+def test_round_six_cases_go_to_staff(items, message, history, cited):
+    result, _ = run(AnswerProvider(good(text="Dạ vâng ạ.", cited_source_ids=[cited])),
+                    request(message=message, history=history), knowledge=MemoryKnowledge(items, full=True))
+    assert result.reason != "knowledge_answer"
