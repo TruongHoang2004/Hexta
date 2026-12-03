@@ -89,6 +89,16 @@ func enqueueBotRouting(ctx context.Context, r repository.MessagingStore, turn ty
 	if requestedBy == "" && turn.HandlingState() != "BOT_ACTIVE" {
 		return nil, nil
 	}
+	if requestedBy == "" {
+		// A tenant on bot runtime v2 is answered by the bot worker from the agent events (P8d): no router job.
+		routing, err := r.ThreadRouting(ctx, turn.TenantID, turn.ThreadID)
+		if err != nil {
+			return nil, err
+		}
+		if routing.BotWorkerActs() {
+			return nil, nil
+		}
+	}
 	job := types.ReplyProposal{
 		ID: messagingID(), TenantID: turn.TenantID, ThreadID: turn.ThreadID, TurnID: turn.ID, TriggerMessageID: message.ID,
 		ControlGeneration: turn.ControlGeneration, ContextRevision: turn.ContextRevision, Status: types.ProposalRouting,

@@ -57,8 +57,8 @@ Mirrors the plan's phases and exit checks. A phase is checked only after its PR 
 - [ ] P7b — Multiple bots and per-inbox settings (Q4, Q7): bot per inbox via `first_agent_id` in every write path,
   bot management and inbox settings screen, per-inbox inactivity window. Backend in review (#153); web
   screen in review (`claude/p7b-web`).
-- [ ] P8 — Bot Runtime shadow then per-tenant cutover (split P8a–P8d, owner 2026-12-03; P8a merged in #155; P8b run completion
-  callback in review): all tenants on v2 for a release cycle; handoff and latency
+- [ ] P8 — Bot Runtime shadow then per-tenant cutover (split P8a–P8d, owner 2026-12-03; P8a merged in #155; P8b merged in #156; P8c/P8d
+  bot worker in review): all tenants on v2 for a release cycle; handoff and latency
   metrics no worse than the P0 baseline.
 - [ ] P9 — Decommission the legacy path.
 - [ ] P10 — HTTP / worker deployable split: every container HTTP-only or worker-only (push-gateway excepted).
@@ -89,6 +89,8 @@ One session per phase (other parallel sessions add their own files here).
   actions over the router's decision rules.
 - [2026-12-03 P8b run callback](sessions/2026-12-03_p8b-run-callback.md) — in-review: Python → Go
   `NotifyRunCompleted`, served by messaging-command for the reply router (sparse fallback poll).
+- [2026-12-03 P8c/P8d bot worker](sessions/2026-12-03_p8cd-bot-worker.md) — in-review: shadow decisions + report,
+  per-tenant `bot_runtime` switch, act mode through the bot actions.
 - [2026-12-03 P7 agent events](sessions/2026-12-03_p7-agent-events.md) — merged (#142): `agent.AgentEvent` contract;
   repository-level outbox emission on every turn/message write.
 

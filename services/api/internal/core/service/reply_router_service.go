@@ -105,11 +105,12 @@ func (s *ReplyRouterService) Wakeups() <-chan struct{} { return s.wake }
 // run ended. The report carries no result and is not trusted: the router reads the run with GetRun and rechecks
 // everything as on any poll. An unknown run, another tenant's run or a job no longer waiting is ignored.
 func (s *ReplyRouterService) Wake(ctx context.Context, tenant, runID string) *apperrors.Error {
-	woke := false
+	woke, found := false, true
 	err := s.store.Within(ctx, func(r repository.MessagingStore) *apperrors.Error {
 		job, err := r.Proposal(ctx, tenant, runID, true)
 		if err != nil {
 			if err.GetHttpStatus() == 404 {
+				found = false
 				return nil
 			}
 			return err
@@ -123,6 +124,11 @@ func (s *ReplyRouterService) Wake(ctx context.Context, tenant, runID string) *ap
 		woke = true
 		return r.SaveProposal(ctx, *job)
 	})
+	if err == nil && !found {
+		// Not a router job: it may be the bot worker's run (runtime v2), which polls its own queue.
+		_, err = s.store.WakeBotDecision(ctx, tenant, runID, s.now())
+		return err
+	}
 	if err == nil && woke {
 		select {
 		case s.wake <- struct{}{}:

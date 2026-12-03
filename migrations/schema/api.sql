@@ -296,7 +296,11 @@ CREATE TABLE "tenants" (
   "owner_id" character varying(255) NOT NULL,
   "created_at" timestamptz NULL,
   "updated_at" timestamptz NULL,
-  PRIMARY KEY ("id")
+  -- Which bot runtime answers this tenant's bot-handled conversations (agent conversation P8): v1 the reply router in
+  -- the messaging command process; v2 the bot worker through the bot action endpoints. Switched per tenant (P8d).
+  "bot_runtime" character varying(8) NOT NULL DEFAULT 'v1',
+  PRIMARY KEY ("id"),
+  CONSTRAINT "tenants_bot_runtime_check" CHECK ("bot_runtime" IN ('v1', 'v2'))
 );
 -- Create index "idx_tenants_owner_id" to table: "tenants"
 CREATE INDEX "idx_tenants_owner_id" ON "tenants" ("owner_id");
@@ -1157,3 +1161,39 @@ CREATE INDEX "idx_messaging_turns_open_agent" ON "messaging_turns" ("tenant_id",
 CREATE INDEX "idx_messaging_turns_open_team_queue" ON "messaging_turns" ("tenant_id", "team_id") WHERE "lifecycle" = 'open' AND "assignee_agent_id" IS NULL;
 -- Message author (P6): tenant-scoped reference into the agent model.
 ALTER TABLE "messaging_messages" ADD CONSTRAINT "messaging_messages_author_agent_fkey" FOREIGN KEY ("tenant_id", "author_agent_id") REFERENCES "agents" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION;
+-- Bot runtime decisions (agent conversation P8c/P8d). The bot worker records one row per customer message event it
+-- handled (event_id deduplicates redeliveries): in shadow mode (tenant on v1) the decision it would take, compared with
+-- the reply router's proposal for the same trigger message; in act mode (v2) its pending AI run (id = run ID = the bot
+-- send request ID) until the candidate is sent through the bot action endpoint.
+CREATE TABLE "bot_runtime_decisions" (
+  "id" uuid NOT NULL,
+  "tenant_id" character varying(36) NOT NULL,
+  "event_id" uuid NOT NULL,
+  "turn_id" uuid NOT NULL,
+  "thread_id" uuid NOT NULL,
+  "trigger_message_id" uuid NOT NULL,
+  "bot_agent_id" uuid NOT NULL,
+  "mode" character varying(8) NOT NULL,
+  "status" character varying(16) NOT NULL,
+  "route" character varying(16) NULL,
+  "script_version_id" character varying(36) NULL,
+  "outcome" character varying(32) NULL,
+  "reason" character varying(64) NULL,
+  "turn_version" bigint NOT NULL,
+  "control_generation" bigint NOT NULL,
+  "context_revision" bigint NOT NULL,
+  "attempts" integer NOT NULL DEFAULT 0,
+  "available_at" timestamptz NOT NULL,
+  "created_at" timestamptz NOT NULL,
+  "updated_at" timestamptz NOT NULL,
+  PRIMARY KEY ("id"),
+  CONSTRAINT "bot_runtime_decisions_event_key" UNIQUE ("event_id"),
+  CONSTRAINT "bot_runtime_decisions_tenant_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
+  CONSTRAINT "bot_runtime_decisions_mode_check" CHECK ("mode" IN ('shadow', 'act')),
+  CONSTRAINT "bot_runtime_decisions_status_check" CHECK ("status" IN ('waiting', 'done')),
+  CONSTRAINT "bot_runtime_decisions_route_check" CHECK ("route" IS NULL OR "route" IN ('script', 'answer', 'clarify', 'handoff', 'ai'))
+);
+-- Act-mode work queue: waiting AI runs that are due, oldest first.
+CREATE INDEX "idx_bot_runtime_decisions_waiting" ON "bot_runtime_decisions" ("available_at") WHERE "status" = 'waiting';
+-- Shadow comparison by trigger message.
+CREATE INDEX "idx_bot_runtime_decisions_trigger" ON "bot_runtime_decisions" ("tenant_id", "trigger_message_id");

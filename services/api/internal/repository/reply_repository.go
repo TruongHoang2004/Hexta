@@ -55,6 +55,8 @@ type ReplyRouterStore interface {
 	MessagingStore
 	// RoutingDue lists due routing jobs, oldest first, bounded by limit.
 	RoutingDue(context.Context, time.Time, int) ([]types.ProposalRef, *apperrors.Error)
+	// WakeBotDecision makes a bot worker's waiting AI run due now (the callback also serves runtime v2, P8d).
+	WakeBotDecision(ctx context.Context, tenant, runID string, now time.Time) (bool, *apperrors.Error)
 }
 
 func (r *MessagingRepository) WithinReplySettings(ctx context.Context, fn func(ReplySettingsStore) *apperrors.Error) *apperrors.Error {

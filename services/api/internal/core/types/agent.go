@@ -226,6 +226,58 @@ type InboxRouting struct {
 	ReviewPolicy string
 	// InactivityMinutes is the inbox's turn inactivity window (0 without an inbox: the 24 h default).
 	InactivityMinutes int
+	// BotRuntime is the tenant's bot runtime (BotRuntimeV1 or BotRuntimeV2; empty without an inbox reads as v1).
+	BotRuntime string
+}
+
+// Bot runtimes (agent conversation migration P8). v1: the reply router in the messaging command process answers
+// bot-handled conversations; v2: the bot worker does, through the bot action endpoints. Switched per tenant (P8d).
+const (
+	BotRuntimeV1 = "v1"
+	BotRuntimeV2 = "v2"
+)
+
+// BotWorkerActs reports whether the bot worker (not the reply router) answers this conversation's customer messages.
+func (r InboxRouting) BotWorkerActs() bool { return r.BotRuntime == BotRuntimeV2 }
+
+// Bot runtime decision modes and states (P8c/P8d).
+const (
+	BotDecisionShadow  = "shadow"
+	BotDecisionAct     = "act"
+	BotDecisionWaiting = "waiting"
+	BotDecisionDone    = "done"
+	// BotRouteAI is a shadow decision that the AI would be asked (shadow mode never calls the AI).
+	BotRouteAI = "ai"
+)
+
+// BotDecision is one customer message event the bot worker handled. In act mode its ID is the AI run ID and the
+// bot send request ID.
+type BotDecision struct {
+	ID, TenantID, EventID, TurnID, ThreadID, TriggerMessageID, BotAgentID string
+	Mode, Status, Route, ScriptVersionID, Outcome, Reason                 string
+	TurnVersion, ControlGeneration, ContextRevision                       int64
+	Attempts                                                              int
+	AvailableAt, CreatedAt, UpdatedAt                                     time.Time
+}
+
+// BotShadowReport compares shadow decisions with the reply router's proposals for the same customer messages.
+type BotShadowReport struct {
+	Tenant     string                    `json:"tenant,omitempty"`
+	Decisions  int64                     `json:"decisions"`
+	Compared   int64                     `json:"compared"`
+	Matched    int64                     `json:"matched"`
+	Mismatched int64                     `json:"mismatched"`
+	MatchRate  float64                   `json:"match_rate"`
+	ByPair     map[string]int64          `json:"by_pair"`
+	Samples    []BotShadowMismatchSample `json:"samples"`
+}
+
+// BotShadowMismatchSample names one disagreement by IDs and route classes only.
+type BotShadowMismatchSample struct {
+	TenantID         string `json:"tenant_id"`
+	TriggerMessageID string `json:"trigger_message_id"`
+	Shadow           string `json:"shadow"`
+	Router           string `json:"router"`
 }
 
 // BotOn reports whether the bot takes conversations of this inbox (today's reply mode suggest or auto_send).
