@@ -356,10 +356,19 @@ func instructionConstraints(text string) []string {
 	for _, line := range strings.Split(text, "\n") {
 		runes := []rune(line)
 		for len(runes) > replyAIConstraintRunes {
+			// Split a long line at its last space within the limit, so no word is cut (the AI service joins
+			// chunks with a newline); only a line without spaces is cut at the limit itself.
+			cut := replyAIConstraintRunes
+			for i := replyAIConstraintRunes; i > 0; i-- {
+				if unicode.IsSpace(runes[i]) {
+					cut = i
+					break
+				}
+			}
 			flush()
-			current = append(current, runes[:replyAIConstraintRunes]...)
+			current = append(current, runes[:cut]...)
 			flush()
-			runes = runes[replyAIConstraintRunes:]
+			runes = runes[cut:]
 		}
 		if len(current) > 0 && len(current)+1+len(runes) > replyAIConstraintRunes {
 			flush()

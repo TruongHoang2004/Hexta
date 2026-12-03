@@ -34,3 +34,8 @@ test("length is counted in code points after trimming", () => {
   assert.equal(runeCount("😀"), 1);
   assert.equal(aiInstructionsProblem("😀".repeat(aiInstructionsMaxLength)), null);
 });
+
+test("a leading or trailing NEL is trimmed like Go's strings.TrimSpace", () => {
+  assert.equal(normalizeAIInstructions("\u0085Xưng em\u0085"), "Xưng em");
+  assert.equal(aiInstructionsProblem("Xưng em\u0085"), null);
+});

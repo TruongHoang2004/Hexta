@@ -14,7 +14,8 @@ const controlChars = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F]/;
 export const runeCount = (text: string) => [...text].length;
 
 /** The text the API stores for a draft. */
-export const normalizeAIInstructions = (text: string) => text.trim();
+// Go's strings.TrimSpace also trims U+0085 (NEL), which String.prototype.trim keeps.
+export const normalizeAIInstructions = (text: string) => text.replace(/^[\s\u0085]+|[\s\u0085]+$/g, "");
 
 /** First rule the draft breaks, or null when the API would accept it. An empty draft is valid: it clears them. */
 export function aiInstructionsProblem(draft: string): AIInstructionsProblem | null {

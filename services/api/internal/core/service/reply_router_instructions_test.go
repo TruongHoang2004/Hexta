@@ -48,6 +48,19 @@ func TestInstructionConstraints(t *testing.T) {
 		}
 	}
 
+	// A long paragraph is split at a space, never inside a word: rejoined with a space it is the saved text.
+	paragraph := strings.TrimSpace(strings.Repeat("gọi khách là chị ", 120))
+	split := instructionConstraints(paragraph)
+	if len(split) < 2 || strings.Join(split, " ") != paragraph {
+		t.Fatalf("paragraph split changed the text: %q", split)
+	}
+	// Joining with a space reproduces the text only if every cut fell on a space (a cut inside a word would add one).
+	for _, chunk := range split {
+		if utf8.RuneCountInString(chunk) > replyAIConstraintRunes {
+			t.Fatalf("chunk over the cap: %d runes", utf8.RuneCountInString(chunk))
+		}
+	}
+
 	// Many full lines are capped at the AI contract's constraint count; every chunk stays within its length.
 	lines := make([]string, replyAIConstraintLimit+5)
 	for i := range lines {
