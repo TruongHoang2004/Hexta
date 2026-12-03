@@ -55,3 +55,8 @@ func Inboxes(values []types.Inbox) dto.InboxesResponse {
 	}
 	return result
 }
+
+// InboxSettings maps an inbox with its routing rule.
+func InboxSettings(value types.InboxSettings) dto.InboxSettingsResponse {
+	return dto.InboxSettingsResponse{Inbox: Inbox(value.Inbox), BotEnabled: value.Routing.BotOn(), ReviewRequired: !value.Routing.AutoSend()}
+}

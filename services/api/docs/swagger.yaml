@@ -571,6 +571,15 @@ definitions:
       updated_at:
         type: string
     type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.InboxSettingsResponse:
+    properties:
+      bot_enabled:
+        type: boolean
+      inbox:
+        $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.Inbox'
+      review_required:
+        type: boolean
+    type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.InboxesResponse:
     properties:
       items:
@@ -2098,6 +2107,19 @@ definitions:
     required:
     - action
     type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.UpdateInboxRequest:
+    properties:
+      bot_enabled:
+        type: boolean
+      fallback_team_id:
+        type: string
+      review_required:
+        type: boolean
+    required:
+    - bot_enabled
+    - fallback_team_id
+    - review_required
+    type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.UpdateKnowledgeDocumentRequest:
     properties:
       body:
@@ -2352,6 +2374,12 @@ definitions:
   : properties:
       data:
         $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.HealthResponse'
+      meta: {}
+    type: object
+  ? github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_InboxSettingsResponse
+  : properties:
+      data:
+        $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.InboxSettingsResponse'
       meta: {}
     type: object
   ? github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_InboxesResponse
@@ -3262,10 +3290,10 @@ paths:
   /api/v1/tenants/{tenantID}/agents:
     get:
       description: Active tenant membership required. Human agents mirror tenant members
-        (member_id is the member's user ID); the bot agent follows the reply mode
-        (disabled when off, review required in suggest, no review in auto_send). Bot
-        agents first, then by creation time and id (at most 500). Read-only; no conversation
-        behavior uses agents yet.
+        (member_id is the member's user ID); the bot agent's status and review_policy
+        are the routing rule of the default inbox (disabled when the reply mode is
+        off, review required in suggest, no review in auto_send). Bot agents first,
+        then by creation time and id (at most 500).
       parameters:
       - description: Tenant ID
         in: path
@@ -3957,10 +3985,10 @@ paths:
   /api/v1/tenants/{tenantID}/inboxes:
     get:
       description: Active tenant membership required. Every tenant has a default inbox
-        holding its non-disconnected channel connections; first_agent_id is the bot
-        agent while the reply mode is not off, fallback_team_id the default team.
-        Default first, then by name and id (at most 100); connection_ids ordered by
-        id. Read-only.
+        holding its non-disconnected channel connections. New conversations of an
+        inbox go to first_agent_id when it is an active bot agent (reply mode suggest
+        or auto_send), otherwise to the fallback_team_id queue. Default first, then
+        by name and id (at most 100); connection_ids ordered by id.
       parameters:
       - description: Tenant ID
         in: path
@@ -3989,6 +4017,70 @@ paths:
       security:
       - BearerAuth: []
       summary: List the tenant's inboxes
+      tags:
+      - Agents
+  /api/v1/tenants/{tenantID}/inboxes/{id}:
+    put:
+      consumes:
+      - application/json
+      description: 'Tenant owner only. Replaces the routing rule of the default inbox
+        (409 for any other inbox while one bot serves one inbox per tenant): bot_enabled
+        lets the bot agent take new conversations, otherwise they wait in the fallback_team_id
+        queue (a team of this tenant); review_required makes every bot reply wait
+        for staff review. The bot settings are the reply mode (GET/PUT settings/reply-mode
+        reads and writes the same state): bot off is off, bot on with review is suggest,
+        without review auto_send. A change bumps the reply settings version, clears
+        auto_send_answers outside auto_send, never moves existing conversations and
+        never sends existing proposals; a conversation still under bot handling is
+        handed to staff (reason bot_off) by its next customer message. No optimistic
+        version: the last write wins.'
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Inbox ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Routing rule
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.UpdateInboxRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_InboxSettingsResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Change an inbox's routing rule
       tags:
       - Agents
   /api/v1/tenants/{tenantID}/invitations:
@@ -5687,11 +5779,13 @@ paths:
       - Messaging
   /api/v1/tenants/{tenantID}/settings/reply-mode:
     get:
-      description: Active tenant membership required. reply_mode is off (the default),
-        suggest or auto_send. auto_send_answers is the owner's opt-in to automatic
+      description: 'Active tenant membership required. reply_mode is off (the default),
+        suggest or auto_send. auto_send_answers is the owner''s opt-in to automatic
         AI answers; ai_answers reports the staff review results it requires. configured=false
         means the owner never saved a mode; reply_mode then reads as off and new conversations
-        wait for staff.
+        wait for staff. reply_mode is derived from the default inbox''s routing rule
+        (see PUT inboxes/{id}): off when its first agent is not an active bot, suggest
+        when the bot''s replies need review, auto_send otherwise.'
       parameters:
       - description: Tenant ID
         in: path
@@ -5736,7 +5830,9 @@ paths:
         up to a daily limit; any other mode turns it off. With suggest or auto_send
         new conversations start under bot handling. expected_version is the version
         last read (0 before the first save); a stale version is 409. A mode change
-        never moves existing conversations and never sends existing proposals.'
+        never moves existing conversations and never sends existing proposals. The
+        mode is written to the default inbox and its bot agent (the routing rule every
+        conversation decision reads) in the same transaction.'
       parameters:
       - description: Tenant ID
         in: path

@@ -54,3 +54,21 @@ type Inbox struct {
 type InboxesResponse struct {
 	Items []Inbox `json:"items"`
 }
+
+// UpdateInboxRequest replaces an inbox's routing rule (all fields required). bot_enabled: the bot agent takes new
+// conversations of this inbox; otherwise they wait in fallback_team_id's queue. review_required: every bot reply
+// waits for staff review (only script answers and clarifying questions are ever sent without it). Turning the bot off
+// resets review_required to true.
+type UpdateInboxRequest struct {
+	BotEnabled     *bool  `json:"bot_enabled" validate:"required"`
+	ReviewRequired *bool  `json:"review_required" validate:"required"`
+	FallbackTeamID string `json:"fallback_team_id" validate:"required"`
+}
+
+// InboxSettingsResponse is an inbox with its routing rule: bot_enabled reports that its first agent is an active bot
+// agent, review_required that the bot's replies wait for staff review (always true while the bot is off).
+type InboxSettingsResponse struct {
+	Inbox          Inbox `json:"inbox"`
+	BotEnabled     bool  `json:"bot_enabled"`
+	ReviewRequired bool  `json:"review_required"`
+}

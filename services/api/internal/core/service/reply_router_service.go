@@ -127,11 +127,11 @@ func (s *ReplyRouterService) route(ctx context.Context, ref types.ProposalRef) (
 	if job.Stale(*turn) || turn.ContextRevision != job.ContextRevision {
 		return s.apply(ctx, *job, nil)
 	}
-	settings, err := s.store.ReplySettings(ctx, job.TenantID, false)
+	routing, err := s.store.ThreadRouting(ctx, job.TenantID, job.ThreadID)
 	if err != nil {
 		return false, err
 	}
-	if !settings.BotOn() {
+	if !routing.BotOn() {
 		return s.apply(ctx, *job, nil)
 	}
 	message, err := s.store.Message(ctx, job.TenantID, job.TriggerMessageID)
@@ -475,14 +475,20 @@ func autoAnswerEligible(candidate types.ReplyCandidate) bool {
 
 // autoAnswerAllowed applies the tenant-level conditions for an eligible AI answer: the owner opted in, staff review
 // results still meet the readiness bar, and the bot has not reached its daily AI answer cap. The settings row is read
-// again under a row lock, so an owner opt-out (or mode change) waits for an in-flight automatic answer and every later
-// one sees it; it also serializes a tenant's automatic AI answers, which keeps the daily cap exact.
-func (s *ReplyRouterService) autoAnswerAllowed(ctx context.Context, r repository.MessagingStore, tenant string, now time.Time) (bool, string, *apperrors.Error) {
+// again under a row lock, so an owner opt-out (or routing rule change, which takes the same lock first) waits for an
+// in-flight automatic answer and every later one sees it; it also serializes a tenant's automatic AI answers, which
+// keeps the daily cap exact. The opt-in (auto_send_answers) still lives in tenant_reply_settings; the bot's review
+// policy is read again under that lock.
+func (s *ReplyRouterService) autoAnswerAllowed(ctx context.Context, r repository.MessagingStore, tenant, thread string, now time.Time) (bool, string, *apperrors.Error) {
 	settings, err := r.ReplySettings(ctx, tenant, true)
 	if err != nil {
 		return false, "", err
 	}
-	if settings.Mode != types.ReplyModeAutoSend || !settings.AutoSendAnswers {
+	routing, err := r.ThreadRouting(ctx, tenant, thread)
+	if err != nil {
+		return false, "", err
+	}
+	if !routing.AutoSend() || !settings.AutoSendAnswers {
 		return false, "", nil
 	}
 	stats, err := r.AIAnswerStats(ctx, settings.TenantID, now.Add(-types.AutoAnswerWindow), now.Add(-24*time.Hour))
@@ -498,8 +504,8 @@ func (s *ReplyRouterService) autoAnswerAllowed(ctx context.Context, r repository
 	return true, "", nil
 }
 
-// apply records the decision under the thread lock after rechecking the job, the turn and the reply mode. A nil
-// candidate means the job was fenced or the bot was off when it was picked up.
+// apply records the decision under the thread lock after rechecking the job, the turn and the inbox routing rule (bot
+// on, review policy). A nil candidate means the job was fenced or the bot was off when it was picked up.
 func (s *ReplyRouterService) apply(ctx context.Context, job types.ReplyProposal, candidate *types.ReplyCandidate) (bool, *apperrors.Error) {
 	decided := false
 	err := s.store.Within(ctx, func(r repository.MessagingStore) *apperrors.Error {
@@ -518,7 +524,7 @@ func (s *ReplyRouterService) apply(ctx context.Context, job types.ReplyProposal,
 		if err != nil {
 			return err
 		}
-		settings, err := r.ReplySettings(ctx, job.TenantID, false)
+		routing, err := r.ThreadRouting(ctx, job.TenantID, job.ThreadID)
 		if err != nil {
 			return err
 		}
@@ -528,7 +534,7 @@ func (s *ReplyRouterService) apply(ctx context.Context, job types.ReplyProposal,
 		person := p.RequestedBy != ""
 		state := turn.HandlingState()
 		fenced := p.Stale(*turn) || turn.ContextRevision != p.ContextRevision
-		botOff := !settings.BotOn()
+		botOff := !routing.BotOn()
 		if candidate == nil && !fenced && !botOff {
 			// route() saw the bot off and made no decision, but the owner turned it on again before this commit: the
 			// job is still current, so it is requeued for an immediate fresh decision instead of being dropped.
@@ -566,8 +572,8 @@ func (s *ReplyRouterService) apply(ctx context.Context, job types.ReplyProposal,
 		case state == "BOT_ACTIVE" || (state == "STAFF_ACTIVE" && person):
 			p.Status = types.ProposalPending
 			eligible := autoSendEligible(*candidate)
-			if !eligible && state == "BOT_ACTIVE" && !person && settings.Mode == types.ReplyModeAutoSend && autoAnswerEligible(*candidate) {
-				allowed, reason, err := s.autoAnswerAllowed(ctx, r, job.TenantID, now)
+			if !eligible && state == "BOT_ACTIVE" && !person && routing.AutoSend() && autoAnswerEligible(*candidate) {
+				allowed, reason, err := s.autoAnswerAllowed(ctx, r, job.TenantID, job.ThreadID, now)
 				if err != nil {
 					return err
 				}
@@ -577,7 +583,7 @@ func (s *ReplyRouterService) apply(ctx context.Context, job types.ReplyProposal,
 					p.Reason = reason
 				}
 			}
-			if state == "BOT_ACTIVE" && !person && settings.Mode == types.ReplyModeAutoSend && eligible {
+			if state == "BOT_ACTIVE" && !person && routing.AutoSend() && eligible {
 				active := true
 				if p.Source == types.SourceScript {
 					// The script may have been deactivated or archived after the router read it; only a version

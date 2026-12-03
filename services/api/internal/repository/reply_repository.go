@@ -17,14 +17,22 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-// ReplySettingsStore persists the tenant's bot reply mode. Authorization stays in the service.
+// ReplySettingsStore persists the tenant's bot reply settings and the default inbox routing rule they are a facade
+// over (agent conversation P4). Authorization stays in the service.
 type ReplySettingsStore interface {
 	WithinReplySettings(context.Context, func(ReplySettingsStore) *apperrors.Error) *apperrors.Error
 	Scope(context.Context, string, string) (types.MessagingScope, *apperrors.Error)
+	// ReplySettings reads the settings row (lock=true takes its row lock, which serializes every routing rule change).
 	ReplySettings(context.Context, string, bool) (types.ReplySettings, *apperrors.Error)
+	// DefaultInboxRouting is the routing rule of the tenant's default inbox; the reply mode is derived from it.
+	DefaultInboxRouting(ctx context.Context, tenant string) (types.InboxRouting, *apperrors.Error)
+	Inbox(ctx context.Context, tenant, id string) (*types.Inbox, *apperrors.Error)
+	TeamExists(ctx context.Context, tenant, id string) (bool, *apperrors.Error)
+	SetInboxFallbackTeam(ctx context.Context, tenant, inbox, team string, now time.Time) *apperrors.Error
 	// SaveReplySettings inserts the first row (create) or updates the row whose version is value.Version-1.
 	SaveReplySettings(context.Context, types.ReplySettings, bool) *apperrors.Error
-	// SyncBotAgent applies the reply mode to the tenant's default bot agent and default inbox.
+	// SyncBotAgent applies the reply mode to the tenant's default bot agent and default inbox (the routing source of
+	// truth since P4).
 	SyncBotAgent(ctx context.Context, tenant string, state types.BotAgentState) *apperrors.Error
 	// AIAnswerStats counts the tenant's staff-reviewed AI answers since the first time and bot-sent ones since the
 	// second.
