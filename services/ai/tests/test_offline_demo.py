@@ -15,7 +15,7 @@ SCRIPTS = [{"id": "v1", "trigger": "phí ship, ship bao nhiêu", "text": "Phí s
            {"id": "v2", "trigger": "giờ mở cửa", "text": "Shop mở cửa 8h-22h.", "active": True}]
 PRODUCT = {"id": "product:polo", "title": "Áo Polo Dry-Fit",
            "text": "Áo Polo Dry-Fit\nChất liệu co giãn, thoáng mát. Hotline 0912 345 678.",
-           "attributes": {"price": "299000", "stock": "15", "sku": "POLO-M"}}
+           "attributes": {"price": "299000", "stock": "15", "sku": "POLO-M", "variant": "Size M"}}
 
 
 def route(message, scripts=SCRIPTS):
@@ -93,12 +93,12 @@ def run(message, *, allow=True, knowledge=None):
 
 
 def test_offline_demo_answer_is_grounded_cited_and_pending_review():
-    result = run("áo polo giá bao nhiêu")
+    result = run("áo polo dry-fit giá bao nhiêu")
     assert result.route == "generate" and result.candidate_kind == "generated" and result.requires_review
     assert result.cited_source_ids == ["product:polo"] and result.reason == "knowledge_answer"
     assert result.router == "deterministic" and result.router_model == "keyword-v1" and result.simulated
     # The auto-send text is the template filled from the product (Go stores the price as "299000").
-    assert result.text == "Dạ Áo Polo Dry-Fit giá 299.000đ ạ."
+    assert result.text == "Dạ Áo Polo Dry-Fit (Size M) giá 299.000đ ạ."
 
 
 def test_offline_demo_other_routes():

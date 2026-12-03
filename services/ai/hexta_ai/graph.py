@@ -90,8 +90,10 @@ PRICE_PHRASES = re.compile(r"(?<!\w)(bao nhiêu|nhiêu tiền|bao tiền)(?!\w)"
 ALLOWED_WORDS = PRICE_WORDS | {
     "bao", "nhiêu", "tiền", "thế", "nào", "sao", "là", "hiện", "shop", "ad", "admin", "ơi", "ạ", "à", "nhé", "nha",
     "vậy", "hả", "em", "chị", "anh", "bạn", "mình", "cho", "hỏi", "xin"}
-# A title that itself carries a price, a discount or a stock status would be copied next to the real price.
-TITLE_STATUS = re.compile(r"(?<!\w)(giá|sỉ|sale|giảm|khuyến|hết|còn|order|freeship)(?!\w)|\d\s*(k|đ|%|nghìn|ngàn|tr)(?!\w)")
+# A title or variant name that itself carries a price, a promotion, a gift or an availability claim would be copied next
+# to the real price.
+TITLE_STATUS = re.compile(r"(?<!\w)(giá|sỉ|sale|giảm|khuyến|mãi|hết|còn|sẵn|giao|order|freeship|free|tặng|kèm|quà|mua|"
+                          r"xả|thanh lý|deal|flash|hot)(?!\w)|\d\s*(k|đ|%|nghìn|ngàn|tr)(?!\w)")
 
 
 def words(text: str) -> list[str]:
@@ -111,26 +113,17 @@ def vnd(value) -> str | None:
 
 
 def customer_asks_about(product: dict, products: list[dict], text: str) -> bool:
-    """True when every word of the text is this product's title word or an allowed word, and the text names the
-    product unambiguously: its whole title, or at least two of its title words including one no other product's title
-    has, with no other product's title holding every title word the customer used."""
+    """True when every word of the text is this product's title word or an allowed word, the text holds the product's
+    whole title (a shortened name such as "iphone 15 pro" can mean a model the shop does not carry), and no other
+    product's title also holds that whole title."""
     used_words = words(text)
-    title = set(words(product["title"]))
-    if not used_words or any(w not in ALLOWED_WORDS and w not in title for w in used_words):
+    title_words = words(product["title"])
+    if not used_words or not title_words or any(w not in ALLOWED_WORDS and w not in title_words for w in used_words):
         return False
-    used = title & set(used_words)
-    others = [set(words(r["title"])) for r in products if r["id"] != product["id"]]
-    distinctive = used - set().union(*others)
-    whole = " ".join(words(product["title"])) in " ".join(used_words)
-    if not (whole or (len(used) >= 2 and distinctive)):
+    phrase = f" {' '.join(title_words)} "
+    if phrase not in f" {' '.join(used_words)} ":
         return False
-    return not any(used <= other for other in others)
-
-
-def variant_name(product: dict) -> str:
-    """The single variant's name from the knowledge text ("Phân loại: Combo 5 đôi (SKU T5)"), if any."""
-    names = re.findall(r"^Phân loại: (.+?) \(SKU [^)]*\)$", product.get("text", ""), re.MULTILINE)
-    return names[0].strip() if len(names) == 1 else ""
+    return not any(phrase in f" {' '.join(words(r['title']))} " for r in products if r["id"] != product["id"])
 
 
 def templated_answer(cited: list[dict], items: list[dict], message: str) -> str | None:
@@ -141,13 +134,19 @@ def templated_answer(cited: list[dict], items: list[dict], message: str) -> str 
 
     Fail-closed: exactly one cited record, a product with a single variant, a whole positive VND price and a title with
     no price or status of its own; the current message asks the price, holds only that product's title words and
-    allowed words, and names that product unambiguously (customer_asks_about). Earlier messages are never used: a photo,
-    a staff suggestion or another turn may have changed which product "it" is. The variant name is kept, so a pack
-    ("Combo 5 đôi", "Túi 5kg") is never read as a unit price."""
+    allowed words, and holds that product's whole title, which no other title contains (customer_asks_about). Earlier
+    messages are never used: a photo, a staff suggestion or another turn may have changed which product "it" is. The
+    variant name (a Go attribute) is required and kept, so a pack ("Combo 5 đôi", "Túi 5kg") is never read as a unit
+    price; a title or variant name carrying its own price, promotion, gift or availability is never copied."""
     if len(cited) != 1 or not cited[0]["id"].startswith("product:"):
         return None
     product, attributes = cited[0], cited[0]["attributes"]
     if any(re.search(r"_\d+$", key) for key in attributes) or TITLE_STATUS.search(product["title"].lower()):
+        return None
+    # The single variant's name comes from Go as an attribute (never parsed from chunked text): without it the reply
+    # could state a pack's price ("Combo 5 đôi") as a unit price.
+    variant = str(attributes.get("variant", "")).strip()
+    if not variant or TITLE_STATUS.search(variant.lower()) or "{" in variant or "}" in variant:
         return None
     price = vnd(attributes.get("price"))
     text = " ".join(words(message))
@@ -155,8 +154,8 @@ def templated_answer(cited: list[dict], items: list[dict], message: str) -> str 
         return None
     if not customer_asks_about(product, [r for r in items if r["id"].startswith("product:")], message):
         return None
-    variant = variant_name(product)
-    name = f"{product['title']} ({variant})" if variant and variant.lower() != product["title"].lower() else product["title"]
+    name = product["title"] if variant.lower() in (product["title"].lower(), "mặc định", "default") \
+        else f"{product['title']} ({variant})"
     return f"Dạ {name} giá {price} ạ."
 
 def numbers(text: str) -> set[str]:

@@ -171,3 +171,19 @@ func TestKnowledgeSyncRetriesTransientAndRecordsPermanentFailures(t *testing.T) 
 		t.Fatal(claimed, err)
 	}
 }
+
+func TestKnowledgeSyncNamesTheOnlyVariant(t *testing.T) {
+	stock := int64(40)
+	store := &fakeSyncStore{job: syncJob(types.KnowledgeSourceProduct), product: &types.KnowledgeProduct{ID: "s1", Name: "Tất cổ ngắn",
+		Revision: 1700000000000001, Variants: []types.KnowledgeVariant{
+			{SKU: "T5", Name: "Combo 5 đôi", Price: "50000.00", PriceProvided: true, Stock: &stock},
+		}}}
+	ai := &fakeKnowledgeAI{}
+	if claimed, err := NewKnowledgeSyncService(store, ai).SyncOne(context.Background()); !claimed || err != nil {
+		t.Fatalf("claimed=%v err=%v", claimed, err)
+	}
+	want := map[string]string{"sku": "T5", "price": "50000", "stock": "40", "variant": "Combo 5 đôi"}
+	if got := ai.upserts[0].Attributes; !reflect.DeepEqual(got, want) {
+		t.Fatalf("a single variant carries its name: %v", got)
+	}
+}

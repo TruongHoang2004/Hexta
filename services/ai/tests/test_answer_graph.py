@@ -15,7 +15,7 @@ from tests.fakes import MemoryKnowledge, fake_router, jev_response
 
 PRODUCT = {"id": "product:polo", "title": "Áo Polo Dry-Fit",
            "text": "Áo Polo Dry-Fit, chất liệu co giãn. Hotline 0912 345 678.",
-           "attributes": {"price": "299.000đ", "stock": "15"}}
+           "attributes": {"price": "299.000đ", "stock": "15", "variant": "Mặc định"}}
 
 
 class AnswerProvider(BaseAIProvider):
@@ -210,11 +210,11 @@ def test_numbers_only_from_the_message_and_masked_contacts_are_review_only():
     # Decomposed (NFD) text that masks nothing is not mistaken for a masked answer.
     import unicodedata
     nfd = unicodedata.normalize("NFD", "Dạ áo Polo Dry-Fit giá 299.000đ ạ.")
-    result, _ = run(AnswerProvider(good(text=nfd)), request(message="áo polo giá bao nhiêu"))
+    result, _ = run(AnswerProvider(good(text=nfd)), request(message="áo polo dry-fit giá bao nhiêu"))
     assert result.reason == "knowledge_answer" and result.text == POLO_TEMPLATE
     # The tenant hotline from the knowledge is kept and does not block auto-send.
     result, _ = run(AnswerProvider(good(text="Dạ áo Polo Dry-Fit giá 299.000đ, hotline 0912 345 678 ạ.")),
-                    request(message="áo polo giá bao nhiêu"))
+                    request(message="áo polo dry-fit giá bao nhiêu"))
     assert result.reason == "knowledge_answer" and result.text == POLO_TEMPLATE
     # A message that also carries the customer's phone is not a plain price question: staff answer it.
     result, _ = run(AnswerProvider(good(text="Dạ áo Polo Dry-Fit giá 299.000đ ạ.")))
@@ -314,7 +314,7 @@ def test_any_real_component_makes_runs_paid_for_recovery(monkeypatch):
 
 
 def test_fake_provider_answers_offline_from_knowledge():
-    result, _ = run(FakeProvider(), request(message="áo polo giá bao nhiêu"))
+    result, _ = run(FakeProvider(), request(message="áo polo dry-fit giá bao nhiêu"))
     assert result.route == "generate" and result.cited_source_ids == ["product:polo"]
     # A price question naming the product gets the template filled from its data.
     assert result.text == POLO_TEMPLATE
@@ -326,7 +326,7 @@ def test_small_catalog_is_sent_whole_first_without_search_and_can_auto_send():
              "attributes": {"price": "450.000đ", "stock": "3"}}
     knowledge = MemoryKnowledge([PRODUCT, other], full=True)
     provider = AnswerProvider(good())
-    result, _ = run(provider, request(message="áo polo giá bao nhiêu"), knowledge=knowledge)
+    result, _ = run(provider, request(message="áo polo dry-fit giá bao nhiêu"), knowledge=knowledge)
     # Products the question is not about do not block the template.
     assert result.route == "generate" and result.reason == "knowledge_answer"
     assert knowledge.queries == [] and knowledge.catalogs == [("tenant1", {"v1"})]
@@ -408,7 +408,7 @@ def test_catalog_answer_naming_an_unasked_product_stays_review_only():
     maxi = {"id": "product:maxi", "title": "Đầm Maxi Đi Biển", "text": "Đầm Maxi Đi Biển.",
             "attributes": {"price": "590.000đ", "stock": "0"}}
     text = "Dạ áo Polo Dry-Fit giá 299.000đ, shop còn 15 cái ạ. Đầm maxi bên em cũng còn hàng ạ."
-    result = catalog_result([PRODUCT, maxi], text, "áo polo giá bao nhiêu")
+    result = catalog_result([PRODUCT, maxi], text, "áo polo dry-fit giá bao nhiêu")
     assert result.reason == "knowledge_answer" and result.text == POLO_TEMPLATE
 
 
@@ -437,6 +437,9 @@ def test_catalog_document_answer_to_a_product_question_stays_review_only():
 
 
 def product(pid, title, price, stock, text="", **attributes):
+    # Go sends a single variant's name as the "variant" attribute.
+    if not any(k.endswith("_2") for k in attributes):
+        attributes.setdefault("variant", "Mặc định")
     return {"id": f"product:{pid}", "title": title, "text": f"{title}\n{text}".strip(),
             "attributes": {"price": price, "stock": stock, **attributes}}
 
@@ -513,7 +516,7 @@ def test_price_questions_get_the_template_and_stock_questions_go_to_staff():
     ([product("tee", "Áo Thun Basic", "150000", ""), OXFORD], "áo thun basic giá bao nhiêu", [], "product:tee",
      "Dạ Áo Thun Basic giá 150.000đ ạ."),
     # A single variant keeps its name, so a pack is never read as a unit price.
-    ([product("tat", "Tất Cổ Ngắn", "50000", "40", "Phân loại: Combo 5 đôi (SKU T5)"), OXFORD],
+    ([product("tat", "Tất Cổ Ngắn", "50000", "40", "Phân loại: Combo 5 đôi (SKU T5)", variant="Combo 5 đôi"), OXFORD],
      "tất cổ ngắn giá bao nhiêu shop", [], "product:tat", "Dạ Tất Cổ Ngắn (Combo 5 đôi) giá 50.000đ ạ."),
 ])
 def test_template_fills_from_product_data(items, message, history, cited, expected):
@@ -649,3 +652,44 @@ def test_round_six_cases_go_to_staff(items, message, history, cited):
     result, _ = run(AnswerProvider(good(text="Dạ vâng ạ.", cited_source_ids=[cited])),
                     request(message=message, history=history), knowledge=MemoryKnowledge(items, full=True))
     assert result.reason != "knowledge_answer"
+
+
+@pytest.mark.parametrize("items,message,cited", [
+    # Without the structured variant name (only parsed text, as after chunking a long description), no template.
+    ([{**product("tat", "Tất Cổ Ngắn", "50000", "40", "Phân loại: Combo 5 đôi (SKU T5)"),
+       "attributes": {"price": "50000", "stock": "40", "sku": "T5"}}, OXFORD], "tất cổ ngắn giá bao nhiêu shop", "product:tat"),
+    # Titles or variant names that claim availability, a promotion or a gift.
+    ([product("ao", "[Có Sẵn] Áo Thun Basic", "150000", "0"), OXFORD], "[có sẵn] áo thun basic giá bao nhiêu", "product:ao"),
+    ([product("ao", "Áo Thun Basic Sẵn Hàng Giao Ngay", "150000", "0"), OXFORD],
+     "áo thun basic sẵn hàng giao ngay giá bao nhiêu", "product:ao"),
+    ([product("srm", "Sữa Rửa Mặt Cerave Tặng Kèm Bông Tẩy Trang", "350000", "5"), OXFORD],
+     "sữa rửa mặt cerave tặng kèm bông tẩy trang giá bao nhiêu", "product:srm"),
+    ([product("ao", "Áo Thun Basic Mua 1 Tặng 1", "150000", "5"), OXFORD], "áo thun basic mua 1 tặng 1 giá bao nhiêu",
+     "product:ao"),
+    ([product("ao", "Áo Thun Basic Xả Kho Thanh Lý", "150000", "5"), OXFORD], "áo thun basic xả kho thanh lý giá bao nhiêu",
+     "product:ao"),
+    ([product("ao", "Áo Thun Basic", "150000", "0", variant="Đen - hết hàng"), OXFORD], "áo thun basic giá bao nhiêu",
+     "product:ao"),
+    ([product("ao", "Áo Thun Basic", "150000", "5", variant="Sale 50% còn 99k"), OXFORD], "áo thun basic giá bao nhiêu",
+     "product:ao"),
+    # The gift, or a shortened model name, is not the whole title.
+    ([product("srm", "Sữa Rửa Mặt Cerave", "350000", "5"), OXFORD], "bông tẩy trang giá bao nhiêu shop", "product:srm"),
+    ([product("op", "Ốp Lưng iPhone 15 Pro Max", "120000", "5"), product("op14", "Ốp Lưng iPhone 14", "90000", "5")],
+     "ốp lưng iphone 15 pro giá bao nhiêu", "product:op"),
+    ([product("s24", "Điện Thoại Samsung Galaxy S24 Ultra 256GB", "25990000", "2"),
+      product("a55", "Điện Thoại Samsung Galaxy A55 128GB", "8990000", "3")], "samsung galaxy s24 giá bao nhiêu ạ",
+     "product:s24"),
+])
+def test_round_seven_cases_go_to_staff(items, message, cited):
+    result, _ = run(AnswerProvider(good(text="Dạ vâng ạ.", cited_source_ids=[cited])),
+                    request(message=message, history=[]), knowledge=MemoryKnowledge(items, full=True))
+    assert result.reason != "knowledge_answer"
+
+
+def test_whole_title_with_a_named_variant_gets_the_template():
+    items = [product("s24", "Điện Thoại Samsung Galaxy S24 Ultra 256GB", "25990000", "2", variant="Titan Đen"), OXFORD]
+    result, _ = run(AnswerProvider(good(text="Dạ vâng ạ.", cited_source_ids=["product:s24"])),
+                    request(message="điện thoại samsung galaxy s24 ultra 256gb giá bao nhiêu ạ", history=[]),
+                    knowledge=MemoryKnowledge(items, full=True))
+    assert result.reason == "knowledge_answer"
+    assert result.text == "Dạ Điện Thoại Samsung Galaxy S24 Ultra 256GB (Titan Đen) giá 25.990.000đ ạ."

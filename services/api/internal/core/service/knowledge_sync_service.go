@@ -135,6 +135,15 @@ func productKnowledge(product *types.KnowledgeProduct) types.KnowledgeSource {
 		}
 		lines = append(lines, "Phân loại: "+variant.Name+" (SKU "+variant.SKU+")")
 		attributes["sku"+suffix] = variant.SKU
+		if len(product.Variants) == 1 {
+			// A single variant's name ("Combo 5 đôi", "Túi 5kg") lets the AI's automatic price reply say what the
+			// price is for; only then, so ten variants stay within the AI service's 30 attributes.
+			name := []rune(variant.Name)
+			if len(name) > 500 {
+				name = name[:500]
+			}
+			attributes["variant"] = string(name)
+		}
 		if variant.PriceProvided {
 			if price, err := decimal.NewFromString(variant.Price); err == nil {
 				attributes["price"+suffix] = price.String()

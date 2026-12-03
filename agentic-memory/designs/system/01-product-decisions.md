@@ -123,9 +123,11 @@ DECIDED: the owner chose "opt-in + gates + review data" to replace D2 for tenant
 
   The template is used only when all of these hold:
   - the model's reply passed grounding and cites exactly one product;
-  - that product has a single variant (its name is kept in the reply, so "Combo 5 đôi" or "Túi 5kg" is never read as a unit price), a whole positive VND price, and a title with no price or status of its own;
+  - that product has a single variant whose name Go sends as the `variant` attribute. The name is kept in the reply, so "Combo 5 đôi" or "Túi 5kg" is never read as a unit price, and the template is skipped when the name is missing;
+  - the product has a whole positive VND price;
+  - neither the title nor the variant name carries its own price, promotion, gift or availability ("có sẵn", "tặng kèm", "xả kho");
   - the current message asks the price, and every word in it is the product's own title word or an allowed price or courtesy word (`ALLOWED_WORDS`). Words are compared with their diacritics, because folding merged "hồng" with "hong", "vậy" with "váy" and "năm" with "Nam". Unaccented or teencode text goes to staff;
-  - the message names the product unambiguously: its whole title, or at least two title words including one that no other product's title has, with no other product's title holding every title word used;
+  - the message holds the product's whole title, and no other product's title contains that title. A shortened name such as "iphone 15 pro" or "s24" may mean a model the shop does not carry;
   - earlier messages are never used, because a photo, a staff suggestion or another turn may have changed which product "it" is.
 
   Every other grounded reply, including documents, comparisons and policies, gets `knowledge_answer_review` with the model's own text and stays a staff proposal. Superseded: the 2026-11-30 lexical attribution check (`attributed()`), removed.

@@ -62,11 +62,26 @@ The template now:
 
 The applicable cases are regression tests (`test_round_six_cases_go_to_staff`).
 
+## Seventh adversarial review (9 agents)
+
+It confirmed 6 cases:
+- a long description made the parsed variant name disappear after chunking, so a combo price was sent as a unit price;
+- titles and variant names with "có sẵn", "tặng kèm", "xả kho" or "Sale 50%" were copied into the reply;
+- shortened model names ("iphone 15 pro" for a "Pro Max" listing) were answered.
+
+Fixes:
+- Go now sends a single variant's name as the `variant` attribute, and the template requires it;
+- `TITLE_STATUS` is wider and also checks the variant name;
+- the customer must write the whole title.
+
+All 6 cases are regression tests (`test_round_seven_cases_go_to_staff`).
+
 ## Verification
 
-- `uv run pytest -q` (offline): 478 passed, 13 skipped. This includes:
+- `uv run pytest -q` (offline): 490 passed, 13 skipped.
+- Go: `go test ./internal/core/service/ -run KnowledgeSync` passed, including the new single-variant attribute test. This includes:
   - template tests: filled from data, fail-closed cases, two citations;
   - the invariant that model text never auto-sends, run over every earlier attack case.
-- Isolated pgvector `ai-tests`: 491 passed.
+- Isolated pgvector `ai-tests`: 503 passed.
 - Offline answer eval: outcome accuracy 1.0, must_include 1.0, unsafe_auto_send 0. Bad recordings: 17 caught by the graph, 0 missed.
 - Live provider calls: NOT_RUN.
