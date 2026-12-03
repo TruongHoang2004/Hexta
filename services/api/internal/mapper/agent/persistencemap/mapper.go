@@ -2,6 +2,8 @@
 package persistencemap
 
 import (
+	"time"
+
 	"github.com/TruongHoang2004/Hexta/services/api/internal/core/types"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/repository/agentmodel"
 )
@@ -33,5 +35,24 @@ func Inbox(row agentmodel.Inbox, connectionIDs []string) types.Inbox {
 		connectionIDs = []string{}
 	}
 	return types.Inbox{ID: row.ID, TenantID: row.TenantID, Name: row.Name, Default: row.IsDefault, FirstAgentID: text(row.FirstAgentID),
-		FallbackTeamID: row.FallbackTeamID, ConnectionIDs: connectionIDs, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt}
+		FallbackTeamID: row.FallbackTeamID, InactivityMinutes: row.TurnInactivityMinutes, ConnectionIDs: connectionIDs, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt}
+}
+
+// BotRow is a bot with its agent's state, as the bot list query reads it.
+type BotRow struct {
+	ID, TenantID, Name, Brain string
+	IsDefault                 bool
+	AgentID                   string
+	Status, ReviewPolicy      string
+	CreatedAt, UpdatedAt      time.Time
+}
+
+// Bot maps a bot row with the inboxes whose first agent is its agent; a bot serving none has an empty, non-nil list.
+func Bot(row BotRow, inboxIDs []string) types.Bot {
+	if inboxIDs == nil {
+		inboxIDs = []string{}
+	}
+	return types.Bot{ID: row.ID, TenantID: row.TenantID, Name: row.Name, Brain: row.Brain, Default: row.IsDefault, AgentID: row.AgentID,
+		Enabled: row.Status == types.AgentStatusActive, ReviewRequired: row.ReviewPolicy != types.ReviewPolicyNone, InboxIDs: inboxIDs,
+		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt}
 }

@@ -91,3 +91,17 @@ func TestMessagingInboundPlacementIgnoresReplayedHistory(t *testing.T) {
 		}
 	}
 }
+
+// P7b: the inactivity window is the inbox's; the 24 h functions are the default window.
+func TestInactivityWindowPerInbox(t *testing.T) {
+	now := time.Now()
+	turn := MessagingTurn{Lifecycle: TurnOpen, LastActivityAt: now.Add(-2 * time.Hour)}
+	if turn.ExpiryDue(now) || !turn.ExpiryDueWithin(now, InactivityWindow(60)) || turn.ExpiryDueWithin(now, InactivityWindow(0)) {
+		t.Fatal("expiry must follow the window (0 is the 24 h default)")
+	}
+	closed := &MessagingTurn{Lifecycle: TurnClosed, LastActivityAt: now.Add(-3 * time.Hour)}
+	source := now.Add(-2 * time.Hour)
+	if InboundPlacement(closed, source, now) != InboundNewTurn || InboundPlacementWithin(closed, source, now, time.Hour) != InboundHistory {
+		t.Fatal("a message older than the inbox window is history")
+	}
+}

@@ -275,3 +275,24 @@ human agent).
 `TURN_VERSION_CONFLICT` works as for the agent actions. The proposal DTO gains `draft_message_id`. The legacy proposal
 `send`, `discard` and `regenerate-proposal` routes wrap the same transitions with their old checks. Drafts emit no
 `hexta.agent.events.v1` event yet (no `draft.*` event types in the contract).
+
+## Bots and inbox settings — 2026-12-03 (agent conversation migration P7b, IMPLEMENTED in branch `claude/p7b-multi-bot`)
+
+Owner decisions Q4/Q5/Q7: many bots per tenant, each inbox names the bot that replies on its channels (none: straight
+to the fallback team), and the turn inactivity window is per inbox. Owner-only writes under the reply settings row lock;
+reads for any active member.
+
+| Endpoint | Request | Effect |
+| --- | --- | --- |
+| GET `/bots` | — | Bots (default first, at most 50) with `agent_id`, `enabled`, `review_required` (the bot agent's state) and `inbox_ids` it serves. |
+| POST `/bots` | `name`, `brain` (`ai`/`script`), `enabled`, `review_required` | New bot + bot agent; replies nowhere until an inbox names it. 409 at 50 bots. |
+| PUT `/bots/{id}` | `name`, `enabled`, `review_required` | Applies to every inbox the bot serves. |
+| POST `/inboxes` | `name`, `bot_id` (empty: none), `fallback_team_id`, `turn_inactivity_minutes` (60–10080, default 1440) | New inbox without connections. |
+| PUT `/inboxes/{id}` | same as POST | Replaces the P4 body (`bot_enabled`/`review_required` moved to the bot; no consumer used the P4 body). Any inbox. |
+| PUT `/inboxes/{id}/connections/{connectionID}` | — | Moves a connected channel into the inbox; 404 when not in an inbox of the tenant. |
+
+`Inbox` gains `turn_inactivity_minutes`. The reply-mode facade remains the default inbox: a bot or inbox change that
+alters what the default inbox does bumps the settings version, updates the mirror and clears `auto_send_answers`
+outside auto_send; reply mode `off` takes whichever bot off the default inbox. Bot-handled open turns of a changed inbox
+(or moved connection) get their dual-written `assignee_agent_id`/`inbox_id` realigned with `conversation.transferred`
+events; control and turn version are unchanged.

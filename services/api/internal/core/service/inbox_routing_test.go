@@ -173,7 +173,7 @@ func TestInboxBotOffHandsBotTurnToTeam(t *testing.T) {
 	}
 	inbox := scanID(t, b, `SELECT id FROM inboxes WHERE tenant_id = ? AND is_default`, b.tenant)
 	team := scanID(t, b, `SELECT id FROM teams WHERE tenant_id = ? AND is_default`, b.tenant)
-	updated, err := b.settings.UpdateInbox(ctx, b.tenant, b.owner, inbox, types.InboxUpdate{BotEnabled: false, ReviewRequired: true, FallbackTeamID: team})
+	updated, err := b.settings.UpdateInbox(ctx, b.tenant, b.owner, inbox, types.InboxInput{Name: "Default", FallbackTeamID: team})
 	if err != nil || updated.Routing.BotOn() || updated.Inbox.FirstAgentID != "" {
 		t.Fatalf("the bot must be off: %+v %v", updated, err)
 	}

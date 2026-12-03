@@ -45,7 +45,7 @@ func Teams(values []types.Team) dto.TeamsResponse {
 
 func Inbox(value types.Inbox) dto.Inbox {
 	return dto.Inbox{ID: value.ID, Name: value.Name, IsDefault: value.Default, FirstAgentID: optional(value.FirstAgentID), FallbackTeamID: value.FallbackTeamID,
-		ConnectionIDs: ids(value.ConnectionIDs), CreatedAt: value.CreatedAt, UpdatedAt: value.UpdatedAt}
+		TurnInactivityMinutes: value.InactivityMinutes, ConnectionIDs: ids(value.ConnectionIDs), CreatedAt: value.CreatedAt, UpdatedAt: value.UpdatedAt}
 }
 
 func Inboxes(values []types.Inbox) dto.InboxesResponse {
@@ -59,4 +59,17 @@ func Inboxes(values []types.Inbox) dto.InboxesResponse {
 // InboxSettings maps an inbox with its routing rule.
 func InboxSettings(value types.InboxSettings) dto.InboxSettingsResponse {
 	return dto.InboxSettingsResponse{Inbox: Inbox(value.Inbox), BotEnabled: value.Routing.BotOn(), ReviewRequired: !value.Routing.AutoSend()}
+}
+
+func Bot(value types.Bot) dto.Bot {
+	return dto.Bot{ID: value.ID, Name: value.Name, Brain: value.Brain, IsDefault: value.Default, AgentID: value.AgentID, Enabled: value.Enabled,
+		ReviewRequired: value.ReviewRequired, InboxIDs: ids(value.InboxIDs), CreatedAt: value.CreatedAt, UpdatedAt: value.UpdatedAt}
+}
+
+func Bots(values []types.Bot) dto.BotsResponse {
+	result := dto.BotsResponse{Items: make([]dto.Bot, len(values))}
+	for i, value := range values {
+		result.Items[i] = Bot(value)
+	}
+	return result
 }

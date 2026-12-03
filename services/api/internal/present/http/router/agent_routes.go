@@ -13,5 +13,10 @@ func RegisterAgentRoutes(params Params, agents *controller.AgentController, auth
 	resources.GET("/agents", agents.ListAgents)
 	resources.GET("/teams", agents.ListTeams)
 	resources.GET("/inboxes", agents.ListInboxes)
+	resources.POST("/inboxes", agents.CreateInbox)
 	resources.PUT("/inboxes/:id", agents.UpdateInbox)
+	resources.PUT("/inboxes/:id/connections/:connectionID", agents.MoveConnection)
+	resources.GET("/bots", agents.ListBots)
+	resources.POST("/bots", agents.CreateBot)
+	resources.PUT("/bots/:id", agents.UpdateBot)
 }

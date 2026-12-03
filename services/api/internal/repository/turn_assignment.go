@@ -25,6 +25,11 @@ const (
 	threadInboxSQL = `COALESCE((SELECT ic.inbox_id FROM messaging_threads th
 		JOIN inbox_connections ic ON ic.tenant_id = th.tenant_id AND ic.connection_id = th.connection_id
 		WHERE th.tenant_id = ? AND th.id = ?), (SELECT i.id FROM inboxes i WHERE i.tenant_id = ? AND i.is_default))`
+	// threadBotAgentSQL is the bot agent of a bot-handled turn (P7b, owner decision Q4): the bot named by the thread
+	// inbox (its first agent, when that is a bot agent, enabled or not), else the tenant's default bot agent.
+	// Parameters: tenant, then threadInboxSQL's (tenant, thread, tenant), then defaultBotAgentSQL's (tenant).
+	threadBotAgentSQL = `COALESCE((SELECT a.id FROM inboxes i JOIN agents a ON a.tenant_id = i.tenant_id AND a.id = i.first_agent_id AND a.type = 'bot'
+		WHERE i.tenant_id = ? AND i.id = ` + threadInboxSQL + `), ` + defaultBotAgentSQL + `)`
 )
 
 // turnAssignmentColumns returns the assignment columns of a turn as it will be stored: value is the turn after the
@@ -42,7 +47,7 @@ func turnAssignmentColumns(value types.MessagingTurn) map[string]any {
 	target := types.TurnAssignmentFor(value)
 	switch {
 	case target.BotAgent:
-		columns["assignee_agent_id"] = gorm.Expr(defaultBotAgentSQL, value.TenantID)
+		columns["assignee_agent_id"] = gorm.Expr(threadBotAgentSQL, value.TenantID, value.TenantID, value.ThreadID, value.TenantID, value.TenantID)
 	case target.MemberID != nil:
 		columns["assignee_agent_id"] = gorm.Expr(memberAgentSQL, value.TenantID, *target.MemberID)
 	}
@@ -61,7 +66,8 @@ func NewTurnAssignmentRepository(db *gorm.DB) *TurnAssignmentRepository {
 }
 
 // turnAssignmentExpected derives every turn's expected agent-model assignment from its legacy fields, in SQL, with
-// the same mapping as types.TurnAssignmentFor and the backfill migration. It also flags turns whose state needs an
+// the same mapping as types.TurnAssignmentFor and turnAssignmentColumns (a bot-handled turn belongs to its inbox's
+// bot, else the default bot: P7b). It also flags turns whose state needs an
 // agent, team or inbox that does not exist (unresolved). Parameters: tenant, tenant (” = every tenant).
 const turnAssignmentExpected = `WITH expected AS (
 	SELECT t.tenant_id, t.id AS turn_id, t.lifecycle,
@@ -75,7 +81,7 @@ const turnAssignmentExpected = `WITH expected AS (
 		t.assignee_agent_id, t.team_id, t.inbox_id,
 		CASE
 			WHEN t.lifecycle = 'closed' THEN ha.id
-			WHEN t.control = 'system' AND t.assignee_id IS NULL AND NOT t.needs_human THEN ba.id
+			WHEN t.control = 'system' AND t.assignee_id IS NULL AND NOT t.needs_human THEN COALESCE(ia.id, ba.id)
 			WHEN t.control = 'sales' AND t.assignee_id IS NOT NULL THEN ma.id
 		END AS want_agent,
 		CASE
@@ -83,7 +89,7 @@ const turnAssignmentExpected = `WITH expected AS (
 		END AS want_team,
 		COALESCE(ic.inbox_id, di.id) AS want_inbox,
 		(t.lifecycle = 'closed' AND t.last_handler_id IS NOT NULL AND ha.id IS NULL)
-			OR (t.lifecycle = 'open' AND t.control = 'system' AND t.assignee_id IS NULL AND NOT t.needs_human AND ba.id IS NULL)
+			OR (t.lifecycle = 'open' AND t.control = 'system' AND t.assignee_id IS NULL AND NOT t.needs_human AND COALESCE(ia.id, ba.id) IS NULL)
 			OR (t.lifecycle = 'open' AND t.control = 'sales' AND t.assignee_id IS NOT NULL AND ma.id IS NULL)
 			OR (t.lifecycle = 'open' AND NOT (t.control = 'system' AND t.assignee_id IS NULL AND NOT t.needs_human) AND tm.id IS NULL)
 			OR COALESCE(ic.inbox_id, di.id) IS NULL AS unresolved
@@ -91,6 +97,8 @@ const turnAssignmentExpected = `WITH expected AS (
 	JOIN messaging_threads th ON th.tenant_id = t.tenant_id AND th.id = t.thread_id
 	LEFT JOIN inbox_connections ic ON ic.tenant_id = th.tenant_id AND ic.connection_id = th.connection_id
 	LEFT JOIN inboxes di ON di.tenant_id = t.tenant_id AND di.is_default
+	LEFT JOIN inboxes wi ON wi.tenant_id = t.tenant_id AND wi.id = COALESCE(ic.inbox_id, di.id)
+	LEFT JOIN agents ia ON ia.tenant_id = t.tenant_id AND ia.id = wi.first_agent_id AND ia.type = 'bot'
 	LEFT JOIN teams tm ON tm.tenant_id = t.tenant_id AND tm.is_default
 	LEFT JOIN bots b ON b.tenant_id = t.tenant_id AND b.is_default
 	LEFT JOIN agents ba ON ba.tenant_id = t.tenant_id AND ba.bot_id = b.id

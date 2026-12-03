@@ -46,13 +46,58 @@ type Team struct {
 }
 
 // Inbox groups channel connections under one routing rule: FirstAgentID (empty when none) takes new conversations,
-// otherwise they go to FallbackTeamID's queue. ConnectionIDs are ordered by ID.
+// otherwise they go to FallbackTeamID's queue. ConnectionIDs are ordered by ID. InactivityMinutes is how long an open
+// turn of the inbox may stay inactive before it closes (P7b, owner decision Q7).
 type Inbox struct {
 	ID, TenantID, Name           string
 	Default                      bool
 	FirstAgentID, FallbackTeamID string
+	InactivityMinutes            int
 	ConnectionIDs                []string
 	CreatedAt, UpdatedAt         time.Time
+}
+
+// Multiple bots (agent conversation migration P7b, owner decision Q4): a tenant has many bots; each inbox names the
+// bot that replies on its channels (its first agent). A bot's agent carries whether it is enabled and whether its
+// replies wait for review, for every inbox it serves.
+const (
+	// InboxInactivityDefault, Min and Max bound an inbox's turn inactivity window in minutes (24 h, 1 h, 7 days).
+	InboxInactivityDefault = 1440
+	InboxInactivityMin     = 60
+	InboxInactivityMax     = 10080
+	// BotListLimit bounds a tenant's bots; each bot is configured by the owner.
+	BotListLimit = 50
+)
+
+// Bot is one bot with its agent's state and the inboxes it serves.
+type Bot struct {
+	ID, TenantID, Name, Brain string
+	Default                   bool
+	AgentID                   string
+	Enabled, ReviewRequired   bool
+	InboxIDs                  []string
+	CreatedAt, UpdatedAt      time.Time
+}
+
+// BotInput creates or replaces a bot's settings (the brain is fixed at creation).
+type BotInput struct {
+	Name, Brain             string
+	Enabled, ReviewRequired bool
+}
+
+// InboxInput creates or replaces an inbox's settings. BotID empty means no bot: conversations go straight to the
+// fallback team (owner decision Q5).
+type InboxInput struct {
+	Name, BotID, FallbackTeamID string
+	InactivityMinutes           int
+}
+
+// InactivityWindow is the inbox's turn inactivity window; zero (unknown) is the 24 h default.
+func InactivityWindow(minutes int) time.Duration {
+	if minutes <= 0 {
+		return TurnInactivityWindow
+	}
+	return time.Duration(minutes) * time.Minute
 }
 
 // BotAgentState is how the tenant reply mode is expressed on the default bot agent and default inbox.
@@ -102,7 +147,7 @@ type TurnSendInput struct {
 // migration P3: dual write, nothing reads it yet). The repository resolves each part to a row ID inside the tenant;
 // a part that does not resolve is stored as NULL and reported by the consistency checker.
 type TurnAssignment struct {
-	// BotAgent assigns the turn to the tenant's default bot agent.
+	// BotAgent assigns the turn to its inbox's bot agent, else the tenant's default bot agent (P7b).
 	BotAgent bool
 	// MemberID assigns the turn to that member's human agent.
 	MemberID *string
@@ -179,6 +224,8 @@ type InboxRouting struct {
 	BotAgentID string
 	// ReviewPolicy is that bot agent's review policy (empty without a bot).
 	ReviewPolicy string
+	// InactivityMinutes is the inbox's turn inactivity window (0 without an inbox: the 24 h default).
+	InactivityMinutes int
 }
 
 // BotOn reports whether the bot takes conversations of this inbox (today's reply mode suggest or auto_send).
@@ -212,13 +259,6 @@ func ReplyModeFor(botEnabled, reviewRequired bool) string {
 	default:
 		return ReplyModeAutoSend
 	}
-}
-
-// InboxUpdate is the owner's change to an inbox's routing rule: whether the bot takes new conversations, whether its
-// replies wait for review, and the team that takes conversations the bot does not.
-type InboxUpdate struct {
-	BotEnabled, ReviewRequired bool
-	FallbackTeamID             string
 }
 
 // InboxSettings is an inbox with the routing rule its bot agent gives it.

@@ -40,14 +40,16 @@ type TeamsResponse struct {
 // conversations, otherwise they go to fallback_team_id's queue. connection_ids are ordered by id. is_default marks
 // the inbox new connections join.
 type Inbox struct {
-	ID             string    `json:"id"`
-	Name           string    `json:"name"`
-	IsDefault      bool      `json:"is_default"`
-	FirstAgentID   *string   `json:"first_agent_id"`
-	FallbackTeamID string    `json:"fallback_team_id"`
-	ConnectionIDs  []string  `json:"connection_ids"`
-	CreatedAt      time.Time `json:"created_at"`
-	UpdatedAt      time.Time `json:"updated_at"`
+	ID             string  `json:"id"`
+	Name           string  `json:"name"`
+	IsDefault      bool    `json:"is_default"`
+	FirstAgentID   *string `json:"first_agent_id"`
+	FallbackTeamID string  `json:"fallback_team_id"`
+	// TurnInactivityMinutes is how long an open conversation of this inbox may stay inactive before it closes.
+	TurnInactivityMinutes int       `json:"turn_inactivity_minutes"`
+	ConnectionIDs         []string  `json:"connection_ids"`
+	CreatedAt             time.Time `json:"created_at"`
+	UpdatedAt             time.Time `json:"updated_at"`
 }
 
 // InboxesResponse lists the tenant's inboxes: the default first, then by name and id (at most 100).
@@ -55,18 +57,54 @@ type InboxesResponse struct {
 	Items []Inbox `json:"items"`
 }
 
-// UpdateInboxRequest replaces an inbox's routing rule (all fields required). bot_enabled: the bot agent takes new
-// conversations of this inbox; otherwise they wait in fallback_team_id's queue. review_required: every bot reply
-// waits for staff review (only script answers and clarifying questions are ever sent without it). Turning the bot off
-// resets review_required to true.
-type UpdateInboxRequest struct {
-	BotEnabled     *bool  `json:"bot_enabled" validate:"required"`
+// InboxRequest creates or replaces an inbox's settings (agent conversation P7b). bot_id names the bot that replies on
+// the inbox's channels; empty or null: no bot, conversations go straight to fallback_team_id's queue.
+// turn_inactivity_minutes (60–10080, default 1440 when 0 or omitted) closes an inactive open conversation.
+type InboxRequest struct {
+	Name                  string `json:"name" validate:"required,max=320"`
+	BotID                 string `json:"bot_id" validate:"omitempty,uuid"`
+	FallbackTeamID        string `json:"fallback_team_id" validate:"required,uuid"`
+	TurnInactivityMinutes int    `json:"turn_inactivity_minutes" validate:"omitempty,min=60,max=10080"`
+}
+
+// Bot is one bot of the tenant: enabled and review_required are its agent's state, shared by every inbox in
+// inbox_ids (the inboxes whose bot it is).
+type Bot struct {
+	ID             string    `json:"id"`
+	Name           string    `json:"name"`
+	Brain          string    `json:"brain" enums:"ai,script"`
+	IsDefault      bool      `json:"is_default"`
+	AgentID        string    `json:"agent_id"`
+	Enabled        bool      `json:"enabled"`
+	ReviewRequired bool      `json:"review_required"`
+	InboxIDs       []string  `json:"inbox_ids"`
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
+}
+
+// BotsResponse lists the tenant's bots, default first.
+type BotsResponse struct {
+	Items []Bot `json:"items"`
+}
+
+// CreateBotRequest adds a bot; it replies nowhere until an inbox names it.
+type CreateBotRequest struct {
+	Name           string `json:"name" validate:"required,max=320"`
+	Brain          string `json:"brain" validate:"required,oneof=ai script" enums:"ai,script"`
+	Enabled        *bool  `json:"enabled" validate:"required"`
 	ReviewRequired *bool  `json:"review_required" validate:"required"`
-	FallbackTeamID string `json:"fallback_team_id" validate:"required"`
+}
+
+// UpdateBotRequest replaces a bot's name and state (all fields required).
+type UpdateBotRequest struct {
+	Name           string `json:"name" validate:"required,max=320"`
+	Enabled        *bool  `json:"enabled" validate:"required"`
+	ReviewRequired *bool  `json:"review_required" validate:"required"`
 }
 
 // InboxSettingsResponse is an inbox with its routing rule: bot_enabled reports that its first agent is an active bot
-// agent, review_required that the bot's replies wait for staff review (always true while the bot is off).
+// agent, review_required that the bot's replies wait for staff review (always true while the bot is off). Both are
+// derived for the default inbox only (the reply mode); read a non-default inbox's bot from the bot list.
 type InboxSettingsResponse struct {
 	Inbox          Inbox `json:"inbox"`
 	BotEnabled     bool  `json:"bot_enabled"`

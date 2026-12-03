@@ -87,15 +87,16 @@ func (s *IngressService) Consume(ctx context.Context, e messaging.MessageReceive
 		if err != nil {
 			return err
 		}
+		// The thread's inbox decides the new turn's handling and the inactivity window (P7b).
+		routing, err := tx.ThreadRouting(ctx, e.TenantID, thread.ID)
+		if err != nil {
+			return err
+		}
 		// Placement uses the source event time: a delayed or replayed message older than the closed turn's
 		// activity is kept as history on that turn and neither reopens it nor manufactures a new one.
-		placement := types.InboundPlacement(turn, e.SourceAt, time.Now().UTC())
+		placement := types.InboundPlacementWithin(turn, e.SourceAt, time.Now().UTC(), types.InactivityWindow(routing.InactivityMinutes))
 		switch placement {
 		case types.InboundNewTurn:
-			routing, err := tx.ThreadRouting(ctx, e.TenantID, thread.ID)
-			if err != nil {
-				return err
-			}
 			turn = &types.MessagingTurn{ID: messagingID(), TenantID: e.TenantID, ThreadID: thread.ID, Lifecycle: types.TurnOpen, ContextRevision: 1, ControlGeneration: 1, Version: 1, LastActivityAt: e.SourceAt}
 			routeNewTurn(turn, routing)
 			if err = tx.SaveTurn(ctx, *turn, true); err != nil {

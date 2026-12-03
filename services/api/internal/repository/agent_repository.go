@@ -22,6 +22,8 @@ type AgentStore interface {
 	Teams(ctx context.Context, tenant string) ([]types.Team, *apperrors.Error)
 	// Inboxes lists the tenant's inboxes, the default first, then by name and ID (bounded by InboxListLimit).
 	Inboxes(ctx context.Context, tenant string) ([]types.Inbox, *apperrors.Error)
+	// Bots lists the tenant's bots with the inboxes each serves (P7b). See bot_inbox_repository.go.
+	Bots(ctx context.Context, tenant string) ([]types.Bot, *apperrors.Error)
 }
 
 type AgentRepository struct{ *SalesRepository }

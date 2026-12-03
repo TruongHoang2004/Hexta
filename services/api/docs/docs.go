@@ -825,6 +825,203 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/tenants/{tenantID}/bots": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Active tenant membership required (agent conversation P7b). Each bot has one bot agent whose state (enabled, review_required) applies to every inbox in inbox_ids. Default bot first, then by creation time (at most 50).",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Agents"
+                ],
+                "summary": "List the tenant's bots",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenantID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_BotsResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Tenant owner only (agent conversation P7b). The bot replies nowhere until an inbox names it (PUT inboxes/{id} bot_id). 409 when the tenant already has 50 bots.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Agents"
+                ],
+                "summary": "Create a bot",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenantID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Bot",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.CreateBotRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_Bot"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenantID}/bots/{id}": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Tenant owner only (agent conversation P7b). enabled lets the bot take new conversations of the inboxes that name it (disabled: they go to the fallback team, and a bot-handled conversation is handed to staff by its next customer message); review_required makes every reply wait for staff review. Changing the default inbox's bot changes the reply mode accordingly.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Agents"
+                ],
+                "summary": "Replace a bot's name and state",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenantID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Bot ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Bot",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.UpdateBotRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_Bot"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/tenants/{tenantID}/channels/facebook/connections": {
             "post": {
                 "security": [
@@ -2014,16 +2211,14 @@ const docTemplate = `{
                         }
                     }
                 }
-            }
-        },
-        "/api/v1/tenants/{tenantID}/inboxes/{id}": {
-            "put": {
+            },
+            "post": {
                 "security": [
                     {
                         "BearerAuth": []
                     }
                 ],
-                "description": "Tenant owner only. Replaces the routing rule of the default inbox (409 for any other inbox while one bot serves one inbox per tenant): bot_enabled lets the bot agent take new conversations, otherwise they wait in the fallback_team_id queue (a team of this tenant); review_required makes every bot reply wait for staff review. The bot settings are the reply mode (GET/PUT settings/reply-mode reads and writes the same state): bot off is off, bot on with review is suggest, without review auto_send. A change bumps the reply settings version, clears auto_send_answers outside auto_send, never moves existing conversations and never sends existing proposals; a conversation still under bot handling is handed to staff (reason bot_off) by its next customer message. No optimistic version: the last write wins.",
+                "description": "Tenant owner only (agent conversation P7b). A new inbox has no channel connections; move connections into it with PUT inboxes/{id}/connections/{connectionID}. bot_id names the bot that replies on its channels (empty: none, conversations go straight to fallback_team_id's queue). turn_inactivity_minutes (60–10080, default 1440) closes an inactive open conversation.",
                 "consumes": [
                     "application/json"
                 ],
@@ -2033,7 +2228,71 @@ const docTemplate = `{
                 "tags": [
                     "Agents"
                 ],
-                "summary": "Change an inbox's routing rule",
+                "summary": "Create an inbox",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenantID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Inbox",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.InboxRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_InboxSettingsResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenantID}/inboxes/{id}": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Tenant owner only (agent conversation P7b; replaces the P4 bot_enabled/review_required body, which now lives on the bot). Sets the inbox's name, the bot that replies on its channels (bot_id; empty: none, conversations go straight to fallback_team_id's queue), the fallback team and turn_inactivity_minutes (60–10080, default 1440). A bot's enabled/review state is changed with PUT bots/{id}. Changing the default inbox's bot changes the reply mode (GET settings/reply-mode reads it; the settings version moves on and auto_send_answers is cleared outside auto_send). Existing conversations keep their control; bot-handled ones answer the next customer message with the new bot. No optimistic version: the last write wins.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Agents"
+                ],
+                "summary": "Replace an inbox's settings",
                 "parameters": [
                     {
                         "type": "string",
@@ -2050,12 +2309,12 @@ const docTemplate = `{
                         "required": true
                     },
                     {
-                        "description": "Routing rule",
+                        "description": "Inbox",
                         "name": "request",
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.UpdateInboxRequest"
+                            "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.InboxRequest"
                         }
                     }
                 ],
@@ -2089,9 +2348,75 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/errors.ErrorResponse"
                         }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenantID}/inboxes/{id}/connections/{connectionID}": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Tenant owner only (agent conversation P7b). The connection's conversations follow the target inbox's bot, fallback team and inactivity window from their next customer message. 404 when the connection is not in an inbox of this tenant (unknown or disconnected). Moving into its current inbox is a no-op.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Agents"
+                ],
+                "summary": "Move a channel connection into an inbox",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenantID",
+                        "in": "path",
+                        "required": true
                     },
-                    "409": {
-                        "description": "Conflict",
+                    {
+                        "type": "string",
+                        "description": "Inbox ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Channel connection ID",
+                        "name": "connectionID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_InboxSettingsResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/errors.ErrorResponse"
                         }
@@ -7575,6 +7900,59 @@ const docTemplate = `{
                 }
             }
         },
+        "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.Bot": {
+            "type": "object",
+            "properties": {
+                "agent_id": {
+                    "type": "string"
+                },
+                "brain": {
+                    "type": "string",
+                    "enum": [
+                        "ai",
+                        "script"
+                    ]
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "enabled": {
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "inbox_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "is_default": {
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "review_required": {
+                    "type": "boolean"
+                },
+                "updated_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.BotsResponse": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.Bot"
+                    }
+                }
+            }
+        },
         "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ChatMessage": {
             "type": "object",
             "required": [
@@ -7720,6 +8098,34 @@ const docTemplate = `{
                 }
             }
         },
+        "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.CreateBotRequest": {
+            "type": "object",
+            "required": [
+                "brain",
+                "enabled",
+                "name",
+                "review_required"
+            ],
+            "properties": {
+                "brain": {
+                    "type": "string",
+                    "enum": [
+                        "ai",
+                        "script"
+                    ]
+                },
+                "enabled": {
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string",
+                    "maxLength": 320
+                },
+                "review_required": {
+                    "type": "boolean"
+                }
+            }
+        },
         "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.CreateKnowledgeDocumentRequest": {
             "type": "object",
             "required": [
@@ -7839,8 +8245,36 @@ const docTemplate = `{
                 "name": {
                     "type": "string"
                 },
+                "turn_inactivity_minutes": {
+                    "description": "TurnInactivityMinutes is how long an open conversation of this inbox may stay inactive before it closes.",
+                    "type": "integer"
+                },
                 "updated_at": {
                     "type": "string"
+                }
+            }
+        },
+        "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.InboxRequest": {
+            "type": "object",
+            "required": [
+                "fallback_team_id",
+                "name"
+            ],
+            "properties": {
+                "bot_id": {
+                    "type": "string"
+                },
+                "fallback_team_id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string",
+                    "maxLength": 320
+                },
+                "turn_inactivity_minutes": {
+                    "type": "integer",
+                    "maximum": 10080,
+                    "minimum": 60
                 }
             }
         },
@@ -10154,6 +10588,26 @@ const docTemplate = `{
                 }
             }
         },
+        "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.UpdateBotRequest": {
+            "type": "object",
+            "required": [
+                "enabled",
+                "name",
+                "review_required"
+            ],
+            "properties": {
+                "enabled": {
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string",
+                    "maxLength": 320
+                },
+                "review_required": {
+                    "type": "boolean"
+                }
+            }
+        },
         "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.UpdateConnectionRequest": {
             "type": "object",
             "required": [
@@ -10172,25 +10626,6 @@ const docTemplate = `{
                 "bot_token": {
                     "type": "string",
                     "maxLength": 128
-                }
-            }
-        },
-        "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.UpdateInboxRequest": {
-            "type": "object",
-            "required": [
-                "bot_enabled",
-                "fallback_team_id",
-                "review_required"
-            ],
-            "properties": {
-                "bot_enabled": {
-                    "type": "boolean"
-                },
-                "fallback_team_id": {
-                    "type": "string"
-                },
-                "review_required": {
-                    "type": "boolean"
                 }
             }
         },
@@ -10528,6 +10963,24 @@ const docTemplate = `{
             "properties": {
                 "data": {
                     "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.AttachmentUpload"
+                },
+                "meta": {}
+            }
+        },
+        "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_Bot": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.Bot"
+                },
+                "meta": {}
+            }
+        },
+        "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_BotsResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.BotsResponse"
                 },
                 "meta": {}
             }

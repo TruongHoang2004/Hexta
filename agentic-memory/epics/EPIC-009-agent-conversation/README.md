@@ -55,7 +55,8 @@ Mirrors the plan's phases and exit checks. A phase is checked only after its PR 
 - [x] P7 — `hexta.agent.events.v1`: merged in #142 (2026-12-03); producer-only from the API outbox. Exit check still
   open: events flowing on prod and a consumer lag metric (no consumer yet).
 - [ ] P7b — Multiple bots and per-inbox settings (Q4, Q7): bot per inbox via `first_agent_id` in every write path,
-  bot management and inbox settings screen, per-inbox inactivity window.
+  bot management and inbox settings screen, per-inbox inactivity window. Backend in review (`claude/p7b-multi-bot`);
+  web screen open.
 - [ ] P8 — Bot Runtime shadow then per-tenant cutover: all tenants on v2 for a release cycle; handoff and latency
   metrics no worse than the P0 baseline.
 - [ ] P9 — Decommission the legacy path.
@@ -81,6 +82,8 @@ One session per phase (other parallel sessions add their own files here).
   with `TURN_VERSION_CONFLICT`; legacy turn routes are wrappers; web switched.
 - [2026-12-03 P6 drafts](sessions/2026-12-03_p6-drafts.md) — merged (#148, #149): draft messages,
   approve/reject/ask-bot, backfill, web draft components.
+- [2026-12-03 P7b multiple bots](sessions/2026-12-03_p7b-multi-bot.md) — in-review: bots per inbox, inbox settings
+  and per-inbox inactivity window (backend); web settings screen next.
 - [2026-12-03 P7 agent events](sessions/2026-12-03_p7-agent-events.md) — merged (#142): `agent.AgentEvent` contract;
   repository-level outbox emission on every turn/message write.
 

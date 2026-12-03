@@ -68,41 +68,167 @@ func (ctrl *AgentController) ListInboxes(c *gin.Context) {
 	agentList(ctrl, c, ctrl.agents.Inboxes, httpmap.Inboxes)
 }
 
+// bindAgentJSON reads a small JSON body and validates it.
+func (ctrl *AgentController) bindAgentJSON(c *gin.Context, input any) bool {
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 4*1024)
+	if err := c.ShouldBindJSON(input); err != nil {
+		ctrl.ErrorData(c, apperrors.ErrBadRequest(c.Request.Context()).SetDetail("invalid JSON request"))
+		return false
+	}
+	if err := ctrl.ValidateRequest(c.Request.Context(), input); err != nil {
+		ctrl.ErrorData(c, err)
+		return false
+	}
+	return true
+}
+
+func inboxInput(input dto.InboxRequest) types.InboxInput {
+	return types.InboxInput{Name: input.Name, BotID: input.BotID, FallbackTeamID: input.FallbackTeamID, InactivityMinutes: input.TurnInactivityMinutes}
+}
+
+// CreateInbox
+// @Summary Create an inbox
+// @Description Tenant owner only (agent conversation P7b). A new inbox has no channel connections; move connections into it with PUT inboxes/{id}/connections/{connectionID}. bot_id names the bot that replies on its channels (empty: none, conversations go straight to fallback_team_id's queue). turn_inactivity_minutes (60–10080, default 1440) closes an inactive open conversation.
+// @Tags Agents
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param tenantID path string true "Tenant ID"
+// @Param request body dto.InboxRequest true "Inbox"
+// @Success 200 {object} response.Response[dto.InboxSettingsResponse]
+// @Failure 400,401,403 {object} apperrors.ErrorResponse
+// @Router /api/v1/tenants/{tenantID}/inboxes [post]
+func (ctrl *AgentController) CreateInbox(c *gin.Context) {
+	var input dto.InboxRequest
+	if !ctrl.messagingResourceIDs(c) || !ctrl.bindAgentJSON(c, &input) {
+		return
+	}
+	tenant, actor := salesScope(c)
+	result, err := ctrl.settings.CreateInbox(c.Request.Context(), tenant, actor, inboxInput(input))
+	if err != nil {
+		ctrl.ErrorData(c, err)
+		return
+	}
+	ctrl.Success(c, httpmap.InboxSettings(result))
+}
+
 // UpdateInbox
-// @Summary Change an inbox's routing rule
-// @Description Tenant owner only. Replaces the routing rule of the default inbox (409 for any other inbox while one bot serves one inbox per tenant): bot_enabled lets the bot agent take new conversations, otherwise they wait in the fallback_team_id queue (a team of this tenant); review_required makes every bot reply wait for staff review. The bot settings are the reply mode (GET/PUT settings/reply-mode reads and writes the same state): bot off is off, bot on with review is suggest, without review auto_send. A change bumps the reply settings version, clears auto_send_answers outside auto_send, never moves existing conversations and never sends existing proposals; a conversation still under bot handling is handed to staff (reason bot_off) by its next customer message. No optimistic version: the last write wins.
+// @Summary Replace an inbox's settings
+// @Description Tenant owner only (agent conversation P7b; replaces the P4 bot_enabled/review_required body, which now lives on the bot). Sets the inbox's name, the bot that replies on its channels (bot_id; empty: none, conversations go straight to fallback_team_id's queue), the fallback team and turn_inactivity_minutes (60–10080, default 1440). A bot's enabled/review state is changed with PUT bots/{id}. Changing the default inbox's bot changes the reply mode (GET settings/reply-mode reads it; the settings version moves on and auto_send_answers is cleared outside auto_send). Existing conversations keep their control; bot-handled ones answer the next customer message with the new bot. No optimistic version: the last write wins.
 // @Tags Agents
 // @Accept json
 // @Produce json
 // @Security BearerAuth
 // @Param tenantID path string true "Tenant ID"
 // @Param id path string true "Inbox ID"
-// @Param request body dto.UpdateInboxRequest true "Routing rule"
+// @Param request body dto.InboxRequest true "Inbox"
 // @Success 200 {object} response.Response[dto.InboxSettingsResponse]
-// @Failure 400,401,403,404,409 {object} apperrors.ErrorResponse
+// @Failure 400,401,403,404 {object} apperrors.ErrorResponse
 // @Router /api/v1/tenants/{tenantID}/inboxes/{id} [put]
 func (ctrl *AgentController) UpdateInbox(c *gin.Context) {
-	if !ctrl.messagingResourceIDs(c) {
-		return
-	}
-	var input dto.UpdateInboxRequest
-	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 4*1024)
-	if err := c.ShouldBindJSON(&input); err != nil {
-		ctrl.ErrorData(c, apperrors.ErrBadRequest(c.Request.Context()).SetDetail("invalid JSON request"))
-		return
-	}
-	if err := ctrl.ValidateRequest(c.Request.Context(), input); err != nil {
-		ctrl.ErrorData(c, err)
+	var input dto.InboxRequest
+	if !ctrl.messagingResourceIDs(c) || !ctrl.bindAgentJSON(c, &input) {
 		return
 	}
 	tenant, actor := salesScope(c)
-	result, err := ctrl.settings.UpdateInbox(c.Request.Context(), tenant, actor, c.Param("id"),
-		types.InboxUpdate{BotEnabled: *input.BotEnabled, ReviewRequired: *input.ReviewRequired, FallbackTeamID: input.FallbackTeamID})
+	result, err := ctrl.settings.UpdateInbox(c.Request.Context(), tenant, actor, c.Param("id"), inboxInput(input))
 	if err != nil {
 		ctrl.ErrorData(c, err)
 		return
 	}
 	ctrl.Success(c, httpmap.InboxSettings(result))
+}
+
+// MoveConnection
+// @Summary Move a channel connection into an inbox
+// @Description Tenant owner only (agent conversation P7b). The connection's conversations follow the target inbox's bot, fallback team and inactivity window from their next customer message. 404 when the connection is not in an inbox of this tenant (unknown or disconnected). Moving into its current inbox is a no-op.
+// @Tags Agents
+// @Produce json
+// @Security BearerAuth
+// @Param tenantID path string true "Tenant ID"
+// @Param id path string true "Inbox ID"
+// @Param connectionID path string true "Channel connection ID"
+// @Success 200 {object} response.Response[dto.InboxSettingsResponse]
+// @Failure 400,401,403,404 {object} apperrors.ErrorResponse
+// @Router /api/v1/tenants/{tenantID}/inboxes/{id}/connections/{connectionID} [put]
+func (ctrl *AgentController) MoveConnection(c *gin.Context) {
+	if !ctrl.messagingResourceIDs(c) {
+		return
+	}
+	tenant, actor := salesScope(c)
+	result, err := ctrl.settings.MoveConnection(c.Request.Context(), tenant, actor, c.Param("id"), c.Param("connectionID"))
+	if err != nil {
+		ctrl.ErrorData(c, err)
+		return
+	}
+	ctrl.Success(c, httpmap.InboxSettings(result))
+}
+
+// ListBots
+// @Summary List the tenant's bots
+// @Description Active tenant membership required (agent conversation P7b). Each bot has one bot agent whose state (enabled, review_required) applies to every inbox in inbox_ids. Default bot first, then by creation time (at most 50).
+// @Tags Agents
+// @Produce json
+// @Security BearerAuth
+// @Param tenantID path string true "Tenant ID"
+// @Success 200 {object} response.Response[dto.BotsResponse]
+// @Failure 400,401,403 {object} apperrors.ErrorResponse
+// @Router /api/v1/tenants/{tenantID}/bots [get]
+func (ctrl *AgentController) ListBots(c *gin.Context) {
+	agentList(ctrl, c, ctrl.agents.Bots, httpmap.Bots)
+}
+
+// CreateBot
+// @Summary Create a bot
+// @Description Tenant owner only (agent conversation P7b). The bot replies nowhere until an inbox names it (PUT inboxes/{id} bot_id). 409 when the tenant already has 50 bots.
+// @Tags Agents
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param tenantID path string true "Tenant ID"
+// @Param request body dto.CreateBotRequest true "Bot"
+// @Success 200 {object} response.Response[dto.Bot]
+// @Failure 400,401,403,409 {object} apperrors.ErrorResponse
+// @Router /api/v1/tenants/{tenantID}/bots [post]
+func (ctrl *AgentController) CreateBot(c *gin.Context) {
+	var input dto.CreateBotRequest
+	if !ctrl.messagingResourceIDs(c) || !ctrl.bindAgentJSON(c, &input) {
+		return
+	}
+	tenant, actor := salesScope(c)
+	result, err := ctrl.settings.CreateBot(c.Request.Context(), tenant, actor, types.BotInput{Name: input.Name, Brain: input.Brain, Enabled: *input.Enabled, ReviewRequired: *input.ReviewRequired})
+	if err != nil {
+		ctrl.ErrorData(c, err)
+		return
+	}
+	ctrl.Success(c, httpmap.Bot(result))
+}
+
+// UpdateBot
+// @Summary Replace a bot's name and state
+// @Description Tenant owner only (agent conversation P7b). enabled lets the bot take new conversations of the inboxes that name it (disabled: they go to the fallback team, and a bot-handled conversation is handed to staff by its next customer message); review_required makes every reply wait for staff review. Changing the default inbox's bot changes the reply mode accordingly.
+// @Tags Agents
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param tenantID path string true "Tenant ID"
+// @Param id path string true "Bot ID"
+// @Param request body dto.UpdateBotRequest true "Bot"
+// @Success 200 {object} response.Response[dto.Bot]
+// @Failure 400,401,403,404 {object} apperrors.ErrorResponse
+// @Router /api/v1/tenants/{tenantID}/bots/{id} [put]
+func (ctrl *AgentController) UpdateBot(c *gin.Context) {
+	var input dto.UpdateBotRequest
+	if !ctrl.messagingResourceIDs(c) || !ctrl.bindAgentJSON(c, &input) {
+		return
+	}
+	tenant, actor := salesScope(c)
+	result, err := ctrl.settings.UpdateBot(c.Request.Context(), tenant, actor, c.Param("id"), types.BotInput{Name: input.Name, Enabled: *input.Enabled, ReviewRequired: *input.ReviewRequired})
+	if err != nil {
+		ctrl.ErrorData(c, err)
+		return
+	}
+	ctrl.Success(c, httpmap.Bot(result))
 }
 
 // agentList validates the tenant path ID, reads one list as the authenticated actor and maps it to its DTO.

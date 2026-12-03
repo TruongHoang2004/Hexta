@@ -9,9 +9,10 @@ import (
 )
 
 // RequireAgentFoundation fails the test unless every tenant has a consistent agent model foundation: exactly one
-// default bot (brain ai), bot agent, team and inbox; the bot agent and the inbox's first agent follow
-// types.BotAgentStateFor(reply mode); every member has an active human agent in the default team and every active
-// human agent is a member; and the default inbox holds exactly the non-disconnected connections.
+// default bot (brain ai), bot agent, team and inbox; every bot has one bot agent; the reply-mode mirror is the mode the
+// default inbox's bot gives (types.InboxRouting.ReplyMode; P7b: many bots, any of them may serve the default inbox);
+// an inbox's first agent is a bot agent; every member has an active human agent in the default team and every active
+// human agent is a member; and the non-disconnected connections are each in an inbox.
 func RequireAgentFoundation(t *testing.T, db *gorm.DB) {
 	t.Helper()
 	violations, err := AgentFoundationViolations(db)
@@ -55,10 +56,13 @@ func AgentFoundationViolations(db *gorm.DB) ([]string, error) {
 		{"active human agent without a membership", `SELECT a.tenant_id FROM agents a
 			WHERE a.type = 'human' AND a.status = 'active' AND NOT EXISTS (
 				SELECT 1 FROM tenant_members m WHERE m.tenant_id = a.tenant_id AND m.user_id = a.member_id)`},
-		{"connection outside the default inbox", `SELECT c.tenant_id FROM messaging_connections c
-			LEFT JOIN inboxes i ON i.tenant_id = c.tenant_id AND i.is_default
-			LEFT JOIN inbox_connections ic ON ic.connection_id = c.id AND ic.inbox_id = i.id
+		{"connection outside every inbox", `SELECT c.tenant_id FROM messaging_connections c
+			LEFT JOIN inbox_connections ic ON ic.tenant_id = c.tenant_id AND ic.connection_id = c.id
 			WHERE c.status <> 'disconnected' AND ic.connection_id IS NULL`},
+		{"bot without exactly one bot agent", `SELECT b.tenant_id FROM bots b
+			WHERE (SELECT count(*) FROM agents a WHERE a.tenant_id = b.tenant_id AND a.bot_id = b.id AND a.type = 'bot') <> 1`},
+		{"inbox whose first agent is not a bot agent", `SELECT i.tenant_id FROM inboxes i
+			JOIN agents a ON a.tenant_id = i.tenant_id AND a.id = i.first_agent_id WHERE a.type <> 'bot'`},
 		{"disconnected connection still in an inbox", `SELECT c.tenant_id FROM inbox_connections ic
 			JOIN messaging_connections c ON c.id = ic.connection_id WHERE c.status = 'disconnected'`},
 	}
@@ -67,19 +71,18 @@ func AgentFoundationViolations(db *gorm.DB) ([]string, error) {
 			return nil, err
 		}
 	}
-	// The reply-mode mapping is checked against the Go mapping so the backfill SQL and the sync paths agree.
+	// The reply-mode mirror is checked against the Go derivation from the default inbox's routing rule.
 	var rows []struct {
-		TenantID, Status, ReviewPolicy string
-		Mode                           *string
-		FirstIsBot, FirstIsNull        bool
+		TenantID     string
+		Mode         *string
+		BotAgentID   *string
+		ReviewPolicy *string
 	}
-	if err := db.Raw(`SELECT b.tenant_id, a.status, a.review_policy, s.reply_mode AS mode,
-			COALESCE(i.first_agent_id = a.id, false) AS first_is_bot, i.first_agent_id IS NULL AS first_is_null
-		FROM bots b
-		JOIN agents a ON a.tenant_id = b.tenant_id AND a.bot_id = b.id
-		JOIN inboxes i ON i.tenant_id = b.tenant_id AND i.is_default
-		LEFT JOIN tenant_reply_settings s ON s.tenant_id = b.tenant_id
-		WHERE b.is_default`).Scan(&rows).Error; err != nil {
+	if err := db.Raw(`SELECT i.tenant_id, s.reply_mode AS mode, a.id AS bot_agent_id, a.review_policy
+		FROM inboxes i
+		LEFT JOIN agents a ON a.tenant_id = i.tenant_id AND a.id = i.first_agent_id AND a.type = 'bot' AND a.status = 'active'
+		LEFT JOIN tenant_reply_settings s ON s.tenant_id = i.tenant_id
+		WHERE i.is_default`).Scan(&rows).Error; err != nil {
 		return nil, err
 	}
 	for _, row := range rows {
@@ -87,12 +90,15 @@ func AgentFoundationViolations(db *gorm.DB) ([]string, error) {
 		if row.Mode != nil {
 			mode = *row.Mode
 		}
-		want := types.BotAgentStateFor(mode)
-		if row.Status != want.Status || row.ReviewPolicy != want.ReviewPolicy {
-			violations = append(violations, fmt.Sprintf("%s: bot agent is %s/%s for reply mode %s", row.TenantID, row.Status, row.ReviewPolicy, mode))
+		routing := types.InboxRouting{}
+		if row.BotAgentID != nil {
+			routing.BotAgentID = *row.BotAgentID
+			if row.ReviewPolicy != nil {
+				routing.ReviewPolicy = *row.ReviewPolicy
+			}
 		}
-		if want.FirstOnInbox != row.FirstIsBot || (!want.FirstOnInbox && !row.FirstIsNull) {
-			violations = append(violations, fmt.Sprintf("%s: default inbox first agent does not match reply mode %s", row.TenantID, mode))
+		if routing.ReplyMode() != mode {
+			violations = append(violations, fmt.Sprintf("%s: default inbox routes as %s but the reply mode mirror is %s", row.TenantID, routing.ReplyMode(), mode))
 		}
 	}
 	return violations, nil
