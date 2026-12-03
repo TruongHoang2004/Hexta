@@ -1,8 +1,8 @@
 ---
 epic: EPIC-009
 session: 2026-12-03_p3-assignment-dual-write
-status: in-review
-completed: false
+status: merged
+completed: true
 date: 2026-12-03
 ---
 
@@ -23,7 +23,7 @@ team queue.
 
 ## Outcome and decisions
 
-IMPLEMENTED (in review):
+IMPLEMENTED and merged (PR #139, merge commit `8d66ea1` on `main`, verified 2026-12-03):
 
 - Schema (`migrations/schema/api.sql`, `migrations/api/20261203062802_turn_assignment.sql`): `messaging_turns`
   gains nullable `assignee_agent_id`, `team_id`, `inbox_id` with tenant-scoped composite FKs to `agents`, `teams`,
@@ -49,7 +49,7 @@ IMPLEMENTED (in review):
 
 ## Verification and evidence
 
-- PASS: gofmt, `go vet ./...` (services/api), `go test -race -count=1` for `internal/core/types`,
+- PASS: CI on #139 (10 checks green). Local: gofmt, `go vet ./...` (services/api), `go test -race -count=1` for `internal/core/types`,
   `internal/repository/...`, `internal/core/service`, `internal/present/...`, `cmd/...` against a disposable
   pgvector pg17 server (`API_TEST_DATABASE_URL`, Atlas-migrated throwaway databases); includes
   `TestTurnAssignmentDualWriteOnEveryWritePath` (checker clean after each write path),
