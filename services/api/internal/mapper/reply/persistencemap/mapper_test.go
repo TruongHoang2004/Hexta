@@ -1,7 +1,6 @@
 package persistencemap
 
 import (
-	"errors"
 	"reflect"
 	"testing"
 
@@ -9,12 +8,10 @@ import (
 	"github.com/TruongHoang2004/Hexta/services/api/internal/repository/replymodel"
 )
 
-func TestSettingsRejectUnknownStoredMode(t *testing.T) {
-	if _, err := Settings(replymodel.Settings{ReplyMode: "always"}); !errors.Is(err, ErrStoredMode) {
-		t.Fatal("an unknown stored mode must never be read as a send permission")
-	}
-	value, err := Settings(replymodel.Settings{TenantID: "t", ReplyMode: types.ReplyModeAutoSend, Version: 3})
-	if err != nil || !value.Configured || value.Mode != types.ReplyModeAutoSend || value.Version != 3 {
+// The reply mode is not stored (P9c): it is derived from the default inbox, never read from the settings row.
+func TestSettingsCarryNoStoredMode(t *testing.T) {
+	value, err := Settings(replymodel.Settings{TenantID: "t", AutoSendAnswers: true, Version: 3})
+	if err != nil || !value.Configured || value.Mode != "" || value.Version != 3 || !value.AutoSendAnswers {
 		t.Fatal(value, err)
 	}
 }

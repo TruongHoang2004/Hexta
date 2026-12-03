@@ -1,10 +1,8 @@
 package testutil
 
 import (
-	"fmt"
 	"testing"
 
-	"github.com/TruongHoang2004/Hexta/services/api/internal/core/types"
 	"gorm.io/gorm"
 )
 
@@ -69,36 +67,6 @@ func AgentFoundationViolations(db *gorm.DB) ([]string, error) {
 	for _, check := range checks {
 		if err := collect(check.reason, check.query); err != nil {
 			return nil, err
-		}
-	}
-	// The reply-mode mirror is checked against the Go derivation from the default inbox's routing rule.
-	var rows []struct {
-		TenantID     string
-		Mode         *string
-		BotAgentID   *string
-		ReviewPolicy *string
-	}
-	if err := db.Raw(`SELECT i.tenant_id, s.reply_mode AS mode, a.id AS bot_agent_id, a.review_policy
-		FROM inboxes i
-		LEFT JOIN agents a ON a.tenant_id = i.tenant_id AND a.id = i.first_agent_id AND a.type = 'bot' AND a.status = 'active'
-		LEFT JOIN tenant_reply_settings s ON s.tenant_id = i.tenant_id
-		WHERE i.is_default`).Scan(&rows).Error; err != nil {
-		return nil, err
-	}
-	for _, row := range rows {
-		mode := types.ReplyModeOff
-		if row.Mode != nil {
-			mode = *row.Mode
-		}
-		routing := types.InboxRouting{}
-		if row.BotAgentID != nil {
-			routing.BotAgentID = *row.BotAgentID
-			if row.ReviewPolicy != nil {
-				routing.ReviewPolicy = *row.ReviewPolicy
-			}
-		}
-		if routing.ReplyMode() != mode {
-			violations = append(violations, fmt.Sprintf("%s: default inbox routes as %s but the reply mode mirror is %s", row.TenantID, routing.ReplyMode(), mode))
 		}
 	}
 	return violations, nil

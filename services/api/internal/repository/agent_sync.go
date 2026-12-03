@@ -56,18 +56,6 @@ func (s agentSync) defaults(tenant string) (agentDefaults, error) {
 	return agentDefaults{BotID: value(row.BotID), BotAgentID: value(row.BotAgentID), TeamID: value(row.TeamID), InboxID: value(row.InboxID)}, nil
 }
 
-// replyMode reads the stored reply mode; a tenant that never saved one is off.
-func (s agentSync) replyMode(tenant string) (string, error) {
-	var modes []string
-	if err := s.db.Raw(`SELECT reply_mode FROM tenant_reply_settings WHERE tenant_id = ?`, tenant).Scan(&modes).Error; err != nil {
-		return "", err
-	}
-	if len(modes) == 0 {
-		return types.ReplyModeOff, nil
-	}
-	return modes[0], nil
-}
-
 // ensureDefaults returns the tenant's default bot, bot agent, team and inbox, creating whichever is missing. Inserts
 // use ON CONFLICT DO NOTHING on the per-tenant default indexes, so concurrent callers converge on the same rows.
 func (s agentSync) ensureDefaults(tenant string) (agentDefaults, error) {
@@ -87,11 +75,8 @@ func (s agentSync) ensureDefaults(tenant string) (agentDefaults, error) {
 		}
 	}
 	if d.BotAgentID == "" {
-		mode, err := s.replyMode(tenant)
-		if err != nil {
-			return d, err
-		}
-		state := types.BotAgentStateFor(mode)
+		// A missing bot agent is created disabled (reply mode off); the owner turns it on (P9c: no stored mode).
+		state := types.BotAgentStateFor(types.ReplyModeOff)
 		if err := s.db.Exec(`INSERT INTO agents (id, tenant_id, type, bot_id, status, review_policy, created_at, updated_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT ON CONSTRAINT agents_tenant_bot_key DO NOTHING`,
 			uuid.NewString(), tenant, types.AgentTypeBot, d.BotID, state.Status, state.ReviewPolicy, now, now).Error; err != nil {

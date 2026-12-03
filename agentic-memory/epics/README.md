@@ -12,6 +12,6 @@ Updated 2026-12-03. Navigation/status only: read the relevant epic and latest re
 | [EPIC-006](EPIC-006-provider-observability/README.md) | Real providers, checkpoints and self-host traces | in-progress | false |
 | [EPIC-007](EPIC-007-orders-workflows/README.md) | Sales, configurable work and owner overview | in-progress | false |
 | [EPIC-008](EPIC-008-integrations-deployment/README.md) | Direct Facebook/Telegram connector and eventual VPS deployment | in-progress | false |
-| [EPIC-009](EPIC-009-agent-conversation/README.md) | Agent-based conversation migration (P0–P10); P0–P5, P7 and [P6a/P6b drafts](EPIC-009-agent-conversation/sessions/2026-12-03_p6-drafts.md) merged; P6c open | in-progress | false |
+| [EPIC-009](EPIC-009-agent-conversation/README.md) | Agent-based conversation migration (P0–P10 merged 2026-12-03; P9c contraction in review) | in-review | false |
 
 Dated delivery/PR status and active slices: [status log](STATUS.md) — read only when continuing that work. State/completion semantics and session protocol live in [project memory](../README.md); new sessions use [the template](_SESSION_TEMPLATE.md). Removed-file lookup: [archive ledger](../ARCHIVE_INDEX.md).

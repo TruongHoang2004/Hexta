@@ -32,9 +32,17 @@ func seedTenant(t *testing.T, db *gorm.DB, status string, members ...string) str
 	return id
 }
 
+// seedReplyMode stores a saved reply mode as rows written before P9c did (the mode column exists only in the history
+// before the contraction); on the current schema it stores the settings row without a mode.
 func seedReplyMode(t *testing.T, db *gorm.DB, tenant, mode string) {
 	t.Helper()
-	require.NoError(t, db.Exec(`INSERT INTO tenant_reply_settings (tenant_id, reply_mode, version, updated_by, updated_at) VALUES (?, ?, 1, 'owner', now())`, tenant, mode).Error)
+	var columns int64
+	require.NoError(t, db.Raw(`SELECT count(*) FROM information_schema.columns WHERE table_name = 'tenant_reply_settings' AND column_name = 'reply_mode'`).Scan(&columns).Error)
+	if columns == 1 {
+		require.NoError(t, db.Exec(`INSERT INTO tenant_reply_settings (tenant_id, reply_mode, version, updated_by, updated_at) VALUES (?, ?, 1, 'owner', now())`, tenant, mode).Error)
+		return
+	}
+	require.NoError(t, db.Exec(`INSERT INTO tenant_reply_settings (tenant_id, version, updated_by, updated_at) VALUES (?, 1, 'owner', now())`, tenant).Error)
 }
 
 func seedConnection(t *testing.T, db *gorm.DB, tenant, status string) string {
@@ -152,9 +160,10 @@ func TestAgentFoundationRepairsATenantWithoutOne(t *testing.T) {
 	seedReplyMode(t, db, tenant, types.ReplyModeSuggest)
 	_, err := NewTenantDBRepository(db).AddTenantMember(context.Background(), &model.TenantMember{TenantID: tenant, UserID: "sale", Role: model.RoleMember})
 	require.Nil(t, err)
-	// The owner predates the sync, so only the new member has an agent; the defaults now exist and follow suggest.
-	require.EqualValues(t, 1, count(t, db, `SELECT count(*) FROM agents WHERE tenant_id = ? AND type = 'bot' AND status = 'active' AND review_policy = 'required'`, tenant))
-	require.EqualValues(t, 1, count(t, db, `SELECT count(*) FROM inboxes i JOIN agents a ON a.id = i.first_agent_id WHERE i.tenant_id = ? AND a.type = 'bot'`, tenant))
+	// The owner predates the sync, so only the new member has an agent; the defaults now exist. No mode is stored
+	// since P9c, so a repaired bot starts off and the default inbox has no bot until the owner turns it on.
+	require.EqualValues(t, 1, count(t, db, `SELECT count(*) FROM agents WHERE tenant_id = ? AND type = 'bot' AND status = 'disabled'`, tenant))
+	require.EqualValues(t, 0, count(t, db, `SELECT count(*) FROM inboxes i JOIN agents a ON a.id = i.first_agent_id WHERE i.tenant_id = ? AND a.type = 'bot'`, tenant))
 	require.EqualValues(t, 1, count(t, db, `SELECT count(*) FROM agents WHERE tenant_id = ? AND member_id = 'sale'`, tenant))
 }
 
@@ -193,13 +202,11 @@ func TestAgentFoundationFollowsConnectionWrites(t *testing.T) {
 	require.Zero(t, count(t, db, `SELECT count(*) FROM inbox_connections WHERE connection_id = ?`, rolledBack.ID))
 	testutil.RequireAgentFoundation(t, db)
 
-	// The checker itself reports a connection that left its inbox and a default inbox routing out of step with the
-	// reply-mode mirror (P7b: the mode is the default inbox's bot, not the default bot's own state).
+	// The checker itself reports a connection that left its inbox and an inbox whose first agent is not a bot agent.
 	live := types.ChannelConnection{ID: uuid.NewString(), TenantID: created.ID, Platform: types.ChannelPlatformFacebook, AccountID: "page-3", AccountName: "Page 3", Status: types.ChannelStatusActive, Version: 1, Enabled: true, UpdatedAt: now}
 	require.Nil(t, channels.Within(ctx, func(r ChannelStore) *apperrors.Error { return r.InsertConnection(ctx, live) }))
 	require.NoError(t, db.Exec(`DELETE FROM inbox_connections WHERE connection_id = ?`, live.ID).Error)
-	require.NoError(t, db.Exec(`UPDATE agents SET status = 'active' WHERE tenant_id = ? AND type = 'bot'`, created.ID).Error)
-	require.NoError(t, db.Exec(`UPDATE inboxes SET first_agent_id = (SELECT id FROM agents WHERE tenant_id = ? AND type = 'bot') WHERE tenant_id = ? AND is_default`, created.ID, created.ID).Error)
+	require.NoError(t, db.Exec(`UPDATE inboxes SET first_agent_id = (SELECT id FROM agents WHERE tenant_id = ? AND type = 'human' LIMIT 1) WHERE tenant_id = ? AND is_default`, created.ID, created.ID).Error)
 	violations, checkErr := testutil.AgentFoundationViolations(db)
 	require.NoError(t, checkErr)
 	require.Len(t, violations, 2, "%v", violations)

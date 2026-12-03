@@ -11,7 +11,7 @@ Owner decisions: keep the existing topics and their wire formats; each topic car
 | `hexta.outbound.intent.v1` | `delivery.SendRequested` | flat + `Meta` | API outbox → connector | connection:recipient |
 | `hexta.outbound.result.v1` | `delivery.SendCompleted` | flat + `Meta` | connector outbox → API delivery (also marks `auth_expired` connections) | intent |
 | `hexta.orders.events.v1` | `order.OrderConfirmed` | `events.Envelope` (`order.confirmed`) | API outbox → (none yet) | order (aggregate) |
-| `hexta.agent.events.v1` | `agent.AgentEvent` (`agent/agent_event.go`) | flat + `Meta` (outbox type `agent.event`) | API outbox → (none yet; planned Bot Runtime, realtime gateway) | `tenant_id:turn_id` |
+| `hexta.agent.events.v1` | `agent.AgentEvent` (`agent/agent_event.go`) | flat + `Meta` (outbox type `agent.event`) | API outbox (relayed by `ingress`) → `bot-worker` (group `hexta-bot-worker-v1`, EPIC-009 P8/P9b) | `tenant_id:turn_id` |
 
 `hexta.connector.health.v1` (`connection.HealthChanged`) was retired on 2026-12-03 (EPIC-009 P1). It was only ever produced on the same failed send that already wrote an `auth_expired` result. `SendCompleted` gained an additive `connection_version` (the intent's connection version; omitted/0 on older events). The API delivery consumer marks the connection `auth_expired` in the result transaction, fenced by that version, whether or not the attempt was already recorded; for older events without it, it falls back to the API attempt's version when the result is first applied. The connector no longer writes health rows. Its relay finishes any leftover health row without publishing it. The topic is no longer provisioned, but an existing broker keeps it until an operator deletes it. The `connector.outbound_events` topic check constraint still allows the old name; that is harmless and can be tightened in a later migration.
 
@@ -141,3 +141,17 @@ Measure ingress rates, consumer lag/age, outbox oldest unpublished age, retries/
 Required tests: broker outage after inbox commit; publish ack lost; consumer crash before/after DB commit; rebalance during claim; duplicate/reordered events; stale AI result after sale takeover; cancel during lease; hot-tenant throttling; poison schema; retry ordering; replay with no external effects; retention expiry followed by DB snapshot reconciliation; disk full and degraded ISR. Throughput and latency SLOs are agreed only after representative load tests.
 
 References: [Kafka delivery semantics](https://kafka.apache.org/41/design/design/#message-delivery-semantics), [Kafka producer configuration](https://kafka.apache.org/41/configuration/producer-configs/), [Debezium outbox event router](https://debezium.io/documentation/reference/stable/transformations/outbox-event-router.html), [PostgreSQL locking](https://www.postgresql.org/docs/17/sql-select.html).
+
+## Current consumers after the agent conversation migration — 2026-12-03 (EPIC-009 P0–P10, IMPLEMENTED)
+
+| Topic | Producer | Consumer(s) |
+| --- | --- | --- |
+| `hexta.ingress.received.v1` | connector worker (inbound relay) | ingress (`hexta-api-ingress-v1`) |
+| `hexta.outbound.intent.v1` | API outbox (relayed by ingress) | connector worker (`hexta-connector-outbound-v1`) |
+| `hexta.outbound.result.v1` | connector worker (outbound relay; carries channel auth failures since P1) | ingress (`hexta-api-outbound-result-v1`) |
+| `hexta.messaging.conversations.v1` | API outbox | ingress (`hexta-api-conversation-view-v1`) |
+| `hexta.agent.events.v1` | API outbox | bot-worker (`hexta-bot-worker-v1`), the only bot runtime since P9b |
+| `hexta.orders.events.v1` | API outbox | none yet |
+
+AI run completion is not a topic: Python calls Go back over gRPC (`AIRunCallbackService.NotifyRunCompleted`, P8b), served
+by messaging-command, which marks the bot worker's run due.

@@ -5,7 +5,6 @@ import "time"
 
 type Settings struct {
 	TenantID        string
-	ReplyMode       string
 	AutoSendAnswers bool
 	Version         int64
 	UpdatedBy       string
@@ -36,8 +35,6 @@ type Proposal struct {
 	// CitedSourceIDs is a JSON string array (jsonb).
 	CitedSourceIDs string `gorm:"column:cited_source_ids"`
 	DraftMessageID *string
-	Attempts       int
-	AvailableAt    time.Time
 	Version        int64
 	CreatedAt      time.Time
 	UpdatedAt      time.Time

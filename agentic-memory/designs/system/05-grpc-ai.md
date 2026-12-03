@@ -190,3 +190,13 @@ enabled without a key and Gemini embeddings without a key are logged and stay of
 is disabled Jev and paid embeddings stay off. Every stock change (inventory create/reserve/release/deduct/adjust)
 enqueues the variant's product in the same transaction (one coalesced job per product). `knowledge-resync` (API
 CLI) re-enqueues all live sources after an embedding model switch; the sync job logs failed/stuck counts.
+
+## Run completion callback and the bot worker — 2026-12-03 (EPIC-009 P8b/P9b, IMPLEMENTED)
+
+`proto/hexta/ai/v1/callback.proto` adds `AIRunCallbackService.NotifyRunCompleted(tenant_id, run_id, status)`: Python's
+durable worker calls it (bearer `AI_INTERNAL_TOKEN`, 2 s timeout, best effort) when it stores a terminal state;
+messaging-command serves it and marks the bot worker's waiting run (`bot_runtime_decisions`, run ID = decision ID) due.
+The callback carries identifiers only; the bot worker still reads the run with `GetRun`. With the callback configured
+the fallback poll is every 15 s, at most 7 attempts (90 s). The Go caller of `StartRun`/`GetRun`/`CancelRun` is the bot
+worker (`cmd/bot-worker`); the reply router loop was removed in P9b. Python runs execute in the `ai-worker`
+container (`AI_ROLE=worker`), the `ai` container serves gRPC/HTTP only (`AI_ROLE=api`, P10).
