@@ -251,7 +251,9 @@ def build_graph(provider: BaseAIProvider, *, router=None, knowledge=None, simula
         request = state["request"]
         session = await sessions.build(request.tenant_id, request.session_id,
                                        [h.model_dump() for h in request.history])
-        context = request.model_dump(exclude={"tenant_id", "session_id", "allow_knowledge_answer"})
+        # The shop's own AI instructions (constraints) only shape the wording of knowledge answers: the routing classifier
+        # and the verbatim candidate generator never see them.
+        context = request.model_dump(exclude={"tenant_id", "session_id", "allow_knowledge_answer", "constraints"})
         # The prompt gets the recent window verbatim and the rest of the session as a summary (bounded size).
         context["history"] = [{"role": h["role"], "text": h["text"]} for h in session.recent]
         context["conversation_summary"] = redact(session.summary)
@@ -262,7 +264,6 @@ def build_graph(provider: BaseAIProvider, *, router=None, knowledge=None, simula
             s["trigger"], s["text"] = redact(s["trigger"]), redact(s["text"])
         for item in [*context["history"], *context["facts"]]:
             item["text"] = redact(item["text"])
-        context["constraints"] = [redact(c) for c in context["constraints"]]
         if await provider.estimate_tokens(json.dumps(context, ensure_ascii=False)) > provider.max_input_tokens:
             raise ProviderError("INPUT_BUDGET_EXCEEDED")
         return {"context": context, "session": session, "steps": [*state["steps"], "prepare_context"]}
@@ -404,19 +405,21 @@ def build_graph(provider: BaseAIProvider, *, router=None, knowledge=None, simula
         session = state["session"]
         catalog = state.get("knowledge_source") == "catalog"
 
+        # The owner's instructions for the AI (Go sends them as constraints), stable for the tenant: they lead.
+        shop = {"shop_instructions": "\n".join(request.constraints)} if request.constraints else {}
+
         def answer_context(items):
-            # Stable parts first, so providers can cache the prefix: a whole catalog is identical across the tenant's
-            # questions and leads; otherwise the session (stable across a chat's turns) leads and searched knowledge,
-            # which changes with every question, follows it.
+            # Stable parts first, so providers can cache the prefix: the shop's instructions, then a whole catalog
+            # (identical across the tenant's questions); otherwise the session (stable across a chat's turns) leads
+            # and searched knowledge, which changes with every question, follows it.
             session_part = {
                 "conversation_summary": session.summary,
                 "conversation": [{"role": h["role"], "text": redact_pii(h["text"], addresses=False)}
                                  for h in session.recent]}
-            question = {"customer_message": redact_pii(request.message, addresses=False),
-                        "constraints": list(request.constraints)}
+            question = {"customer_message": redact_pii(request.message, addresses=False)}
             if catalog:
-                return {"knowledge": items, **session_part, **question}
-            return {**session_part, "knowledge": items, **question}
+                return {**shop, "knowledge": items, **session_part, **question}
+            return {**shop, **session_part, "knowledge": items, **question}
 
         try:
             try:
