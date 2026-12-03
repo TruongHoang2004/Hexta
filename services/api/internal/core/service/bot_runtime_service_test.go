@@ -68,7 +68,7 @@ func botDecisions(t *testing.T, b botFixture, turn string) []types.BotDecision {
 	t.Helper()
 	var rows []struct {
 		ID, Mode, Status, Route, Outcome string
-		Attempts                          int
+		Attempts                         int
 	}
 	if err := b.db.Raw(`SELECT id, mode, status, COALESCE(route, '') AS route, COALESCE(outcome, '') AS outcome, attempts FROM bot_runtime_decisions WHERE turn_id = ? ORDER BY created_at`, turn).Scan(&rows).Error; err != nil {
 		t.Fatal(err)
@@ -211,4 +211,3 @@ func TestBotRuntimeActsForV2Tenant(t *testing.T) {
 		t.Fatalf("transient failure retried: %+v", last)
 	}
 }
-
