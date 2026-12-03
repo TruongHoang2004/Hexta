@@ -58,7 +58,8 @@ def test_whole_session_reaches_the_answer_as_summary_plus_recent_window():
         name, model, simulated = "test", "test", True
 
         async def route(self, message, scripts, history):
-            assert len(history) == 12  # the router reads the recent window
+            # The router reads the whole session itself and bounds it; only the answer prompt uses the summary.
+            assert len(history) == 60
             return RouteDecision(route="answer", probability=0.9, router="deterministic", router_model="test")
 
         async def close(self):

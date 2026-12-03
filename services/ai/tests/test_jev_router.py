@@ -21,21 +21,80 @@ def route(router, message="áo polo còn size L không", scripts=SCRIPTS, histor
 def test_questions_carry_only_redacted_text_and_local_script_labels():
     router, client = fake_router(jev_response("script", script="s1"))
     decision = route(router, "ship về 12 đường Lê Lợi, Quận 1 bao nhiêu? sdt 0912 345 678",
-                     # Jev takes the newest 6 history items (its maximum); older ones reach only the answer model.
-                     history=[{"role": "user", "text": "older message that is not sent"},
+                     history=[{"role": "user", "text": "sdt cũ 0987 654 321"},
                               *[{"role": "user", "text": f"tin {i}"} for i in range(5)],
                               {"role": "assistant", "text": "Dạ shop chào bạn"},
                               {"role": "user", "text": "mail mình a.b@gmail.com"}])
     sent = json.dumps(client.calls[0], ensure_ascii=False)
     assert decision.route == "script" and decision.script_id == "ver-ship" and decision.router == "jev"
     assert client.calls[0]["model"] == "jev-1.14.0"
-    for private in ("0912", "a.b@gmail.com", "Lê Lợi", "ver-ship", "ver-hours", "older message"):
+    for private in ("0912", "0987", "a.b@gmail.com", "Lê Lợi", "ver-ship", "ver-hours"):
         assert private not in sent
-    assert "[PHONE]" in sent and "[ADDRESS]" in sent
+    assert "[PHONE]" in sent and "[ADDRESS]" in sent and "[EMAIL]" in sent
     questions = client.calls[0]["questions"]
     assert set(questions) == {"intent", "wants_human", "script", "script_fits"}
     assert set(questions["script"]["criteria"]) == {"s1", "s2"}
-    assert len(client.calls[0]["state"]["recent_messages"]) == 6
+    # A short session reaches Jev whole, oldest first, with no digest.
+    state = client.calls[0]["state"]
+    assert len(state["recent_messages"]) == 8 and "earlier_customer_messages" not in state
+    assert state["recent_messages"][0] == {"from": "customer", "text": "sdt cũ [PHONE]"}
+    assert state["recent_messages"][-1]["text"] == "mail mình [EMAIL]"
+
+
+def test_long_session_keeps_an_early_complaint_in_the_extractive_digest():
+    router, client = fake_router(jev_response("human", wants_human=0.9), context_chars=500, earlier_chars=300)
+    history = [{"role": "user", "text": "đơn hôm qua giao sai màu, sdt 0912 345 678"},
+               {"role": "assistant", "text": "Dạ shop xin lỗi ạ. " + "x" * 2000},
+               *[m for i in range(30) for m in ({"role": "user", "text": f"hỏi thêm câu {i}"},
+                                               {"role": "assistant", "text": f"dạ trả lời {i}"})]]
+    assert route(router, "giờ sao shop?", history=history).route == "human"
+    state = client.calls[0]["state"]
+    recent, earlier = state["recent_messages"], state["earlier_customer_messages"]
+    # Verbatim window: newest messages within the budget, contiguous and oldest first.
+    assert sum(len(m["text"]) for m in recent) <= 500 and recent[-1]["text"] == "dạ trả lời 29"
+    assert recent[0]["from"] in ("customer", "shop") and len(recent) < 62
+    # Digest: older customer messages only, oldest first, redacted, no model call; the complaint is kept.
+    assert sum(len(line) + 1 for line in earlier) <= 300
+    assert all("dạ trả lời" not in line and "xin lỗi" not in line for line in earlier)
+    assert earlier[0] == "đơn hôm qua giao sai màu, sdt [PHONE]" and earlier[1] == "hỏi thêm câu 0"
+    sent = json.dumps(state, ensure_ascii=False)
+    assert "0912" not in sent
+
+
+def test_digest_keeps_the_newest_older_customer_messages_when_it_overflows():
+    router, client = fake_router(jev_response("answer"), history_messages=2, earlier_chars=30)
+    history = [{"role": "user", "text": f"câu hỏi số {i}"} for i in range(10)]
+    route(router, history=history)
+    state = client.calls[0]["state"]
+    assert [m["text"] for m in state["recent_messages"]] == ["câu hỏi số 8", "câu hỏi số 9"]
+    assert state["earlier_customer_messages"] == ["câu hỏi số 6", "câu hỏi số 7"]
+
+
+def test_shop_replies_are_clipped_and_customer_messages_kept_whole():
+    router, client = fake_router(jev_response("answer"), shop_message_chars=50)
+    customer = "mình muốn hỏi " + "rất kỹ " * 100
+    route(router, history=[{"role": "assistant", "text": "Dạ " + "y" * 500}, {"role": "user", "text": customer}])
+    shop, mine = client.calls[0]["state"]["recent_messages"]
+    assert shop["from"] == "shop" and shop["text"] == ("Dạ " + "y" * 47) + "…"
+    assert mine == {"from": "customer", "text": " ".join(customer.split())}
+
+
+def test_zero_history_sends_only_the_latest_message():
+    router, client = fake_router(jev_response("answer"), history_messages=0, earlier_chars=0)
+    route(router, history=[{"role": "user", "text": "trước đó"}])
+    assert client.calls[0]["state"] == {"customer_message": "áo polo còn size L không", "recent_messages": []}
+
+
+def test_conversation_settings_come_from_env(monkeypatch):
+    for name, value in {"AI_JEV_HISTORY_MESSAGES": "50", "AI_JEV_CONTEXT_CHARS": "8000",
+                        "AI_JEV_SHOP_MESSAGE_CHARS": "120", "AI_JEV_EARLIER_CHARS": "0"}.items():
+        monkeypatch.setenv(name, value)
+    config = jev_config_from_env()
+    assert (config.history_messages, config.context_chars, config.shop_message_chars, config.earlier_chars) == \
+        (50, 8000, 120, 0)
+    monkeypatch.setenv("AI_JEV_CONTEXT_CHARS", "100")
+    with pytest.raises(RuntimeError):
+        jev_config_from_env()
 
 
 def test_no_scripts_means_no_script_option():

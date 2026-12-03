@@ -65,9 +65,9 @@ The summary is produced by `provider.summarize(previous_summary, new_messages)` 
 
 The rest of the graph uses the two parts as follows.
 
-- **Classifier, Jev, answer prompts.** They receive `conversation_summary` plus the recent window.
+- **Classifier and answer prompts.** They receive `conversation_summary` plus the recent window.
   - The byte budget check now applies to this bounded context. A long session therefore no longer fails with `INPUT_BUDGET_EXCEEDED`.
-  - Jev's default history rises from 2 to 6 messages. 6 is its validated maximum.
+- **Jev** (superseded 2026-12-03, owner decision): Jev does not receive the model-written summary. It reads the session itself, redacted: the newest messages verbatim within a character budget and an extractive digest of older customer messages, with no model call. See the Jev design §2.1.
 - **History-aware retrieval.**
   - The retrieval query becomes the message plus the last `AI_RAG_HISTORY_MESSAGES` customer messages (default 2), PII-redacted.
   - When there is history, both the plain query and the history query are searched. The results are merged per source, keeping the higher similarity, then the existing floor, top-k and budget apply.
