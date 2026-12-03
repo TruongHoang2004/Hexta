@@ -44,7 +44,8 @@ Mirrors the plan's phases and exit checks. A phase is checked only after its PR 
   HTTP processes; no behavior change.
 - [ ] P2 — Agents, teams, inboxes, bots: additive schema + backfill; DB consistency test proves every tenant is
   consistent.
-- [ ] P3 — Assignment dual-write: zero mismatches on prod for a release cycle.
+- [x] P3 — Assignment dual-write: merged in #139 (2026-12-03). Exit check still open: zero mismatches on prod for a
+  release cycle (`cmd/turn-assignment-check`, not yet run on demo/prod).
 - [ ] P4 — Inbox routing replaces tenant reply mode: characterization tests for the three modes still pass.
 - [ ] P5 — Unified agent actions (humans first): web uses only action endpoints; wrappers unused for a release.
 - [ ] P6 — Drafts replace proposals: no new proposal rows; all review flows on drafts.
