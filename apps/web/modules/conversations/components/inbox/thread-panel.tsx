@@ -9,6 +9,7 @@ import { QuickReplyPicker } from "@/modules/quick-replies";
 import { platformLabel, type ChannelConnection } from "@/modules/settings";
 import { useAuthStore } from "@/store/useAuthStore";
 import type { StreamListener } from "../../hooks/use-conversation-stream";
+import type { AgentDirectory } from "../../services/turn-actions";
 import { useAttachmentUploads } from "../../hooks/use-attachment-uploads";
 import { useReplyMode } from "../../hooks/use-reply-mode";
 import { useReplySender } from "../../hooks/use-reply-sender";
@@ -36,6 +37,7 @@ export function ThreadPanel({
   owner,
   members,
   connections,
+  agents,
   subscribe,
   onChanged,
   onBack,
@@ -46,6 +48,8 @@ export function ThreadPanel({
   members: TenantMember[];
   // null while unknown; the API still rejects sends on inactive connections.
   connections: ChannelConnection[] | null;
+  /** Agents and default team that commands address; null until loaded. */
+  agents: AgentDirectory | null;
   subscribe: (listener: StreamListener) => () => void;
   onChanged: () => void;
   /** Back to the conversation list (small screens show one or the other). */
@@ -54,7 +58,7 @@ export function ThreadPanel({
   const t = useT();
   const memberName = useMemberName(members);
   const userID = useAuthStore((state) => state.user?.id);
-  const thread = useThread({ tenantID, threadID, subscribe, onChanged });
+  const thread = useThread({ tenantID, threadID, userID, agents, subscribe, onChanged });
   const { detail } = thread;
   const platform = threadPlatform(detail);
   const media = useMediaRefresh({ detail, poll: thread.poll });
@@ -71,10 +75,18 @@ export function ThreadPanel({
       thread.reload();
       onChanged();
     },
+    onStale: () => {
+      thread.reload();
+      onChanged();
+    },
   });
   const resender = useMessageResend({
     tenantID,
     onSent: () => {
+      thread.reload();
+      onChanged();
+    },
+    onStale: () => {
       thread.reload();
       onChanged();
     },

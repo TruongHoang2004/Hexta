@@ -45,6 +45,8 @@ type ErrorResponse struct {
 	Detail     string `json:"detail,omitempty"`
 	Source     string `json:"source"`
 	HTTPStatus int    `json:"http_status"`
+	// Data is an optional safe public payload of the failure, such as the current state a conflict was decided on.
+	Data any `json:"data,omitempty"`
 }
 
 const (
@@ -74,6 +76,9 @@ type Error struct {
 	Detail     string       `json:"detail"`
 	Source     Source       `json:"source"`
 	HTTPStatus int          `json:"http_status"`
+	// Data is an optional public payload (see ErrorResponse.Data). The presentation layer maps it to a transport
+	// shape before it is serialized; it must never hold secrets or private payloads.
+	Data any `json:"data,omitempty"`
 }
 
 func (e *Error) Error() string {
@@ -109,6 +114,12 @@ func (e *Error) SetMessage(msg string) *Error {
 
 func (e *Error) SetDetail(detail string) *Error {
 	e.Detail = detail
+	return e
+}
+
+// SetData attaches a safe public payload to the error.
+func (e *Error) SetData(data any) *Error {
+	e.Data = data
 	return e
 }
 
@@ -187,6 +198,7 @@ func ConvertErrorToResponse(err *Error) *ErrorResponse {
 		Detail:     err.Detail,
 		Source:     string(err.Source),
 		HTTPStatus: err.HTTPStatus,
+		Data:       err.Data,
 	}
 }
 

@@ -36,6 +36,10 @@ type Turn struct {
 	Outcome           *string
 	Note              *string
 	LastHandlerID     *string
+	// Read here, written only by turnAssignmentColumns (repository/turn_assignment.go): turns are written from column
+	// maps, never from this struct, and TurnRow leaves both nil.
+	AssigneeAgentID *string
+	TeamID          *string
 }
 
 func (Turn) TableName() string { return "messaging_turns" }

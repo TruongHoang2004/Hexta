@@ -32,7 +32,8 @@ func ThreadRow(value types.MessagingThread) messagingmodel.Thread {
 }
 func Turn(row messagingmodel.Turn) types.MessagingTurn {
 	return types.MessagingTurn{ID: row.ID, TenantID: row.TenantID, ThreadID: row.ThreadID, Lifecycle: row.Lifecycle, Control: row.Control, AssigneeID: row.AssigneeID, NeedsHuman: row.NeedsHuman, NeedsHumanReason: text(row.NeedsHumanReason), ContextRevision: row.ContextRevision, ControlGeneration: row.ControlGeneration, Version: row.Version, LastActivityAt: row.LastActivityAt, ClosedAt: row.ClosedAt, ReviewPending: row.ReviewPending,
-		CloseCause: text(row.CloseCause), ClosedBy: text(row.ClosedBy), Outcome: text(row.Outcome), Note: text(row.Note), LastHandlerID: row.LastHandlerID}
+		CloseCause: text(row.CloseCause), ClosedBy: text(row.ClosedBy), Outcome: text(row.Outcome), Note: text(row.Note), LastHandlerID: row.LastHandlerID,
+		AssigneeAgentID: row.AssigneeAgentID, TeamID: row.TeamID}
 }
 func TurnRow(value types.MessagingTurn) messagingmodel.Turn {
 	return messagingmodel.Turn{ID: value.ID, TenantID: value.TenantID, ThreadID: value.ThreadID, Lifecycle: value.Lifecycle, Control: value.Control, AssigneeID: value.AssigneeID, NeedsHuman: value.NeedsHuman, NeedsHumanReason: optional(value.NeedsHumanReason), ContextRevision: value.ContextRevision, ControlGeneration: value.ControlGeneration, Version: value.Version, LastActivityAt: value.LastActivityAt, ClosedAt: value.ClosedAt, ReviewPending: value.ReviewPending,

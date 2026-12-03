@@ -1,8 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { toast } from "@hexta/ui";
 import { useErrorText } from "@/lib/errors";
-import { messaging, type MessagingDetail, type MessagingMessage } from "../services/messaging";
+import { conversationActionsEnabled } from "@/lib/features";
+import { useT } from "@/lib/i18n/provider";
+import { messaging, type MessagingDetail, type MessagingMessage, type MessagingTurn } from "../services/messaging";
+import { isTurnVersionConflict, transferTarget, type AgentDirectory } from "../services/turn-actions";
 import type { StreamListener } from "./use-conversation-stream";
 import type { HandoffReason, ThreadCommand } from "../types";
 
@@ -31,17 +35,23 @@ const maxJumpPages = 40;
 
 /**
  * Loads one conversation with its newest messages, pages older ones and runs turn commands
- * (claim, assign, handoff, return to bot). Through `subscribe` it also
+ * (claim, assign, handoff, return to bot, resolve) as agent actions at the turn version shown; when the turn changed
+ * meanwhile (409 TURN_VERSION_CONFLICT) it refreshes the conversation and says so in a toast. Through `subscribe` it also
  * appends messages pushed for this thread the moment they arrive, patches delivery state, and quietly reloads the
  * turn (its version feeds `expected_version`), keeping older pages already loaded.
  */
 export function useThread(args: {
   tenantID: string;
   threadID: string;
+  /** The signed-in member; their own agent claims turns. */
+  userID?: string;
+  /** Agents and default team that transfers address; null until loaded. */
+  agents: AgentDirectory | null;
   subscribe: (listener: StreamListener) => () => void;
   onChanged: () => void;
 }) {
-  const { tenantID, threadID, subscribe, onChanged } = args;
+  const { tenantID, threadID, userID, agents, subscribe, onChanged } = args;
+  const t = useT();
   const errorText = useErrorText();
   const [detail, setDetail] = useState<MessagingDetail | null>(null);
   const [refresh, setRefresh] = useState(0);
@@ -108,18 +118,43 @@ export function useThread(args: {
     [subscribe, threadID],
   );
 
+  /**
+   * The request a command makes: an agent action, or the legacy route when the rollback switch is set. Null when the
+   * agents a transfer addresses are not loaded.
+   */
+  function request(turn: MessagingTurn, action: ThreadCommand, assignee: string | null, reason: HandoffReason) {
+    if (!conversationActionsEnabled) return () => messaging.command(tenantID, turn, action, assignee, reason);
+    if (action === "resolve") return () => messaging.resolve(tenantID, turn);
+    const target = agents
+      ? transferTarget({ command: action, directory: agents, userID: userID ?? "", assignee, reason, currentReason: turn.needs_human_reason })
+      : null;
+    return target ? () => messaging.transfer(tenantID, turn, target) : null;
+  }
+
   async function command(action: ThreadCommand, assignee: string | null, reason: HandoffReason) {
     const turn = detail?.conversation.turn;
     if (!turn || busy) return false;
+    const run = request(turn, action, assignee, reason);
+    if (!run) {
+      setError(t("desk.actions.agentsUnavailable"));
+      return false;
+    }
     setBusy(true);
     setError("");
     try {
-      await messaging.command(tenantID, turn, action, assignee, reason);
+      await run();
       reload();
       onChanged();
       return true;
     } catch (err) {
-      setError(errorText(err));
+      if (isTurnVersionConflict(err)) {
+        // The conversation changed since it was shown (a colleague, the bot or the customer): show it as it is now.
+        toast.info(t("desk.turnChanged"));
+        reload();
+        onChanged();
+      } else {
+        setError(errorText(err));
+      }
       return false;
     } finally {
       setBusy(false);

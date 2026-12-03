@@ -2,7 +2,9 @@ package errors
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -64,4 +66,15 @@ func TestErrors(t *testing.T) {
 			t.Errorf("expected detail '%s', got '%s'", detail, err.Detail)
 		}
 	})
+}
+
+func TestErrorDataIsSerializedOnlyWhenSet(t *testing.T) {
+	plain, err := json.Marshal(ConvertErrorToResponse(ErrConflict(context.Background(), "turn", "changed")))
+	if err != nil || strings.Contains(string(plain), `"data"`) {
+		t.Fatalf("an error without data must omit it: %s %v", plain, err)
+	}
+	withData, err := json.Marshal(ConvertErrorToResponse(ErrConflict(context.Background(), "turn", "changed").SetData(map[string]int{"version": 3})))
+	if err != nil || !strings.Contains(string(withData), `"data":{"version":3}`) {
+		t.Fatalf("data must be serialized: %s %v", withData, err)
+	}
 }

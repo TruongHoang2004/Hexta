@@ -71,6 +71,48 @@ type MessagingTurn struct {
 	// conversation counts as waiting for staff and does not expire until the proposal is sent, discarded or
 	// superseded.
 	ReviewPending bool `json:"review_pending"`
+	// AssigneeAgentID is the agent (human or bot) that holds the turn; omitted when it waits in a team queue.
+	AssigneeAgentID *string `json:"assignee_agent_id,omitempty"`
+	// TeamID is the team whose queue the turn is in; omitted while the bot handles it and on closed turns.
+	TeamID *string `json:"team_id,omitempty"`
+}
+
+// TurnSendActionRequest sends a real channel reply as the turn's assignee (agent action send).
+type TurnSendActionRequest struct {
+	// ExpectedTurnVersion is the turn version the caller last saw; a different current version is a 409
+	// TURN_VERSION_CONFLICT whose data is the current turn.
+	ExpectedTurnVersion int64 `json:"expected_turn_version" validate:"min=1"`
+	// ClientMessageID makes the send idempotent: a retry with the same ID and input returns the original message.
+	ClientMessageID string   `json:"client_message_id" validate:"required,uuid"`
+	Text            string   `json:"text" validate:"omitempty,max=2000"`
+	Attachments     []string `json:"attachments" validate:"omitempty,max=10,dive,uuid"`
+}
+
+// TurnTransferActionRequest moves a turn to one agent (human or the bot) or to a team queue.
+type TurnTransferActionRequest struct {
+	ExpectedTurnVersion int64 `json:"expected_turn_version" validate:"min=1"`
+	// ToAgentID is a human agent (claim when it is the caller's own, else reassign) or the inbox's bot agent.
+	ToAgentID string `json:"to_agent_id" validate:"required_without=ToTeamID,excluded_with=ToTeamID,omitempty,uuid"`
+	// ToTeamID is the tenant's default team: the turn waits in its queue with Reason.
+	ToTeamID string `json:"to_team_id" validate:"omitempty,uuid"`
+	// Reason is the handoff reason of a team transfer (default staff_handoff); not allowed with to_agent_id.
+	Reason string `json:"reason" validate:"excluded_with=ToAgentID,omitempty,oneof=customer_requested_staff insufficient_information ai_error business_review staff_handoff" enums:"customer_requested_staff,insufficient_information,ai_error,business_review,staff_handoff"`
+}
+
+// TurnActionRequest carries only the turn version (agent action resolve).
+type TurnActionRequest struct {
+	ExpectedTurnVersion int64 `json:"expected_turn_version" validate:"min=1"`
+}
+
+// TurnVersionConflict is the error body of a 409 TURN_VERSION_CONFLICT: data is the turn as it is now.
+type TurnVersionConflict struct {
+	Code       string        `json:"code" example:"TURN_VERSION_CONFLICT"`
+	Message    string        `json:"message"`
+	TraceID    string        `json:"trace_id,omitempty"`
+	Detail     string        `json:"detail,omitempty"`
+	Source     string        `json:"source"`
+	HTTPStatus int           `json:"http_status"`
+	Data       MessagingTurn `json:"data"`
 }
 
 // MessagingSessionRequest closes a session manually or edits a closed session's outcome and note.

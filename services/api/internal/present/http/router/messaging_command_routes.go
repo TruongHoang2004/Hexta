@@ -30,6 +30,10 @@ func registerMessagingCommandRoutes(resources *gin.RouterGroup, handle func(stri
 		{"/turns/:id/regenerate-proposal", "RegenerateProposal"},
 		{"/turns/:id/close", "CloseSession"},
 		{"/turns/:id/outcome", "UpdateSessionOutcome"},
+		// Agent actions (agent conversation migration P5); the legacy turn routes above wrap the same transitions.
+		{"/turns/:id/actions/send", "ActionSend"},
+		{"/turns/:id/actions/transfer", "ActionTransfer"},
+		{"/turns/:id/actions/resolve", "ActionResolve"},
 	} {
 		resources.POST(route.path, handle(route.name))
 	}
@@ -70,6 +74,12 @@ func RegisterMessagingCommandRoutes(params Params, health *controller.HealthCont
 			return commands.CreateAttachment
 		case "CompleteAttachment":
 			return commands.CompleteAttachment
+		case "ActionSend":
+			return commands.ActionSend
+		case "ActionTransfer":
+			return commands.ActionTransfer
+		case "ActionResolve":
+			return commands.ActionResolve
 		default:
 			return commands.SendChannel
 		}

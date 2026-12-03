@@ -1,5 +1,12 @@
 import { sdk } from "@/lib/sdk";
 import type { SessionOutcome } from "../types";
+import {
+  agentDirectory,
+  type AgentDirectory,
+  type AgentRow,
+  type TeamRow,
+  type TransferTarget,
+} from "./turn-actions";
 
 export interface MessagingTurn {
   id: string;
@@ -32,6 +39,10 @@ export interface MessagingTurn {
    * (and is listed under the waiting filter) and does not expire until the proposal is sent, discarded or superseded.
    */
   review_pending?: boolean;
+  /** Agent (human or bot) holding the turn; absent while it waits in a team queue. Older API builds omit it. */
+  assignee_agent_id?: string;
+  /** Team whose queue holds the turn; absent while the bot handles it and on closed turns. */
+  team_id?: string;
 }
 export interface Conversation {
   thread: {
@@ -163,6 +174,13 @@ export interface ChannelSendInput {
   expected_version: number;
   context_revision: number;
 }
+/** Agent action send: a channel reply at the turn version the desk shows. */
+export interface ActionSendInput {
+  client_message_id: string;
+  text?: string;
+  attachments?: string[];
+  expected_turn_version: number;
+}
 /** Actor recorded on messages the bot sent itself (auto_send). */
 export const botActorID = "system:bot";
 const base = (tenant: string) => `/api/v1/tenants/${tenant}`;
@@ -276,6 +294,36 @@ export const messaging = {
     const result = await sdk.client.post<{ data: ReplyProposal }>(
       `${base(tenant)}/turns/${turn}/regenerate-proposal`,
     );
+    return result.data.data;
+  },
+  /** The tenant's agents and default team, to address transfers (agent actions). */
+  async agentDirectory(tenant: string, signal?: AbortSignal): Promise<AgentDirectory> {
+    const [agents, teams] = await Promise.all([
+      sdk.client.get<{ data: { items: AgentRow[] } }>(`${base(tenant)}/agents`, { signal }),
+      sdk.client.get<{ data: { items: TeamRow[] } }>(`${base(tenant)}/teams`, { signal }),
+    ]);
+    return agentDirectory(agents.data.data.items, teams.data.data.items);
+  },
+  /**
+   * Agent action transfer. A stale turn version fails with 409 TURN_VERSION_CONFLICT (see isTurnVersionConflict).
+   */
+  async transfer(tenant: string, turn: MessagingTurn, target: TransferTarget): Promise<MessagingTurn> {
+    const result = await sdk.client.post<{ data: MessagingTurn }>(`${base(tenant)}/turns/${turn.id}/actions/transfer`, {
+      expected_turn_version: turn.version,
+      ...target,
+    });
+    return result.data.data;
+  },
+  /** Agent action resolve: the assignee clears needs-human. */
+  async resolve(tenant: string, turn: MessagingTurn): Promise<MessagingTurn> {
+    const result = await sdk.client.post<{ data: MessagingTurn }>(`${base(tenant)}/turns/${turn.id}/actions/resolve`, {
+      expected_turn_version: turn.version,
+    });
+    return result.data.data;
+  },
+  /** Agent action send; retry with the same client_message_id to replay instead of duplicating. */
+  async sendAction(tenant: string, turn: string, input: ActionSendInput): Promise<MessagingMessage> {
+    const result = await sdk.client.post<{ data: MessagingMessage }>(`${base(tenant)}/turns/${turn}/actions/send`, input);
     return result.data.data;
   },
   async send(

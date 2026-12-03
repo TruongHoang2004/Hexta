@@ -5,6 +5,7 @@ import { ExpiredConnectionBanner } from "@/modules/settings";
 import { secondaryClass } from "@/components/primitives";
 import { useWorkspace } from "@/components/layout/workspace-context";
 import { useT } from "@/lib/i18n/provider";
+import { useAgentDirectory } from "../../hooks/use-agent-directory";
 import { useChannelConnections } from "../../hooks/use-channel-connections";
 import { useConversationStream } from "../../hooks/use-conversation-stream";
 import { useInboxConversations } from "../../hooks/use-inbox-conversations";
@@ -28,6 +29,7 @@ export function InboxScreen() {
   const list = useInboxConversations(tenantID, refresh, liveList);
   const { members, error: membersError } = useTenantMembers(tenantID);
   const connections = useChannelConnections(tenantID, refresh);
+  const agents = useAgentDirectory(tenantID, refresh);
   const waitingCount = useWaitingCount(tenantID, refresh);
   const reloadList = () => setRefresh((v) => v + 1);
   if (!tenant) return null;
@@ -86,6 +88,7 @@ export function InboxScreen() {
             owner={isOwner}
             members={members}
             connections={connections}
+            agents={agents}
             subscribe={subscribe}
             onChanged={reloadList}
             onBack={() => setSelected("")}

@@ -21,12 +21,20 @@ func commandRouteEngine(handle func(string) gin.HandlerFunc) *gin.Engine {
 func TestMessagingCommandRoutesAreAllWrites(t *testing.T) {
 	engine := commandRouteEngine((&MessagingCommandGateway{}).Handle)
 	routes := engine.Routes()
-	if len(routes) != 15 {
-		t.Fatalf("want 15 command routes, got %d", len(routes))
+	// 15 conversation commands plus the 3 agent actions (P5).
+	if len(routes) != 18 {
+		t.Fatalf("want 18 command routes, got %d", len(routes))
 	}
+	paths := map[string]bool{}
 	for _, route := range routes {
 		if route.Method != http.MethodPost {
 			t.Fatalf("command side must only expose writes, found %s %s", route.Method, route.Path)
+		}
+		paths[route.Path] = true
+	}
+	for _, action := range []string{"send", "transfer", "resolve"} {
+		if !paths["/tenants/:tenantID/turns/:id/actions/"+action] {
+			t.Fatalf("missing agent action %s", action)
 		}
 	}
 }

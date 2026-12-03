@@ -242,7 +242,10 @@ export const vi = {
       assignTo: "Phân công cho",
       assignQueue: "Hàng chờ (chưa phân công)",
       you: "Bạn",
+      agentsUnavailable: "Không tải được danh sách nhân viên. Tải lại trang rồi thử lại.",
     },
+    /** Toast after an action on a conversation that changed meanwhile (409 turn version conflict). */
+    turnChanged: "Cuộc hội thoại vừa thay đổi và đã được tải lại. Kiểm tra rồi thử lại.",
     handoffDialog: {
       title: "Bàn giao hội thoại",
       body: "Hội thoại sẽ về hàng chờ nhân viên. Chọn lý do để người nhận hiểu bối cảnh.",

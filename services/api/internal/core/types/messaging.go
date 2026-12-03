@@ -32,6 +32,10 @@ type MessagingTurn struct {
 	// 2026-11-26): the turn counts as waiting for staff and does not expire. It is cleared when the proposal is sent,
 	// discarded or superseded and on every control change, so it is only ever set on a BOT_ACTIVE open turn.
 	ReviewPending bool
+	// AssigneeAgentID and TeamID are the agent-model assignment as stored by the turn assignment dual write (agent
+	// conversation migration P3). They are read-only here: every turn write derives them from the legacy fields above.
+	// Nil when the turn is unassigned (or a reference did not resolve).
+	AssigneeAgentID, TeamID *string
 }
 
 // A conversation session is a turn: it ends by the fixed 24-hour inactivity expiry or a manual close.

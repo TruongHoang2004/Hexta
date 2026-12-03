@@ -11,7 +11,8 @@ func Thread(value types.MessagingThread) dto.MessagingThread {
 }
 func Turn(value types.MessagingTurn) dto.MessagingTurn {
 	return dto.MessagingTurn{ID: value.ID, ThreadID: value.ThreadID, Lifecycle: value.Lifecycle, Control: value.Control, HandlingState: value.ReportedHandlingState(), AssigneeID: value.AssigneeID, NeedsHuman: value.NeedsHuman, NeedsHumanReason: value.NeedsHumanReason, ContextRevision: value.ContextRevision, ControlGeneration: value.ControlGeneration, Version: value.Version, LastActivityAt: value.LastActivityAt, ClosedAt: value.ClosedAt, ReviewPending: value.ReviewPending,
-		CloseCause: value.CloseCause, ClosedBy: value.ClosedBy, Outcome: value.Outcome, Note: value.Note, LastHandlerID: value.LastHandlerID}
+		CloseCause: value.CloseCause, ClosedBy: value.ClosedBy, Outcome: value.Outcome, Note: value.Note, LastHandlerID: value.LastHandlerID,
+		AssigneeAgentID: value.AssigneeAgentID, TeamID: value.TeamID}
 }
 func Sessions(value types.MessagingSessionPage) dto.MessagingSessionPage {
 	result := dto.MessagingSessionPage{Items: make([]dto.MessagingSession, len(value.Items)), NextCursor: value.NextCursor}
