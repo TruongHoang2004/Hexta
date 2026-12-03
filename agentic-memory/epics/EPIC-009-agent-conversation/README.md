@@ -50,7 +50,8 @@ Mirrors the plan's phases and exit checks. A phase is checked only after its PR 
   modes pass unchanged. Web still uses the reply-mode facade; the inbox settings screen is not built yet.
 - [ ] P5 — Unified agent actions (humans first): web uses only action endpoints; wrappers unused for a release.
 - [ ] P6 — Drafts replace proposals: no new proposal rows; all review flows on drafts.
-- [ ] P7 — `hexta.agent.events.v1`: events flow on prod with a consumer lag metric.
+- [x] P7 — `hexta.agent.events.v1`: merged in #142 (2026-12-03); producer-only from the API outbox. Exit check still
+  open: events flowing on prod and a consumer lag metric (no consumer yet).
 - [ ] P8 — Bot Runtime shadow then per-tenant cutover: all tenants on v2 for a release cycle; handoff and latency
   metrics no worse than the P0 baseline.
 - [ ] P9 — Decommission the legacy path.
@@ -72,6 +73,8 @@ One session per phase (other parallel sessions add their own files here).
   command, this epic.
 - [2026-12-03 P4 inbox routing](sessions/2026-12-03_p4-inbox-routing.md) — merged (#141): decisions read the inbox
   routing rule; reply-mode facade; `PUT /inboxes/{id}`.
+- [2026-12-03 P7 agent events](sessions/2026-12-03_p7-agent-events.md) — merged (#142): `agent.AgentEvent` contract;
+  repository-level outbox emission on every turn/message write.
 
 ## Remaining work and next handoff
 
