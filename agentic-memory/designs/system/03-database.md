@@ -384,3 +384,21 @@ Current API and AI schemas use root Atlas environments, reviewed versioned SQL a
 ## Messaging simulator slice — local 2026-11-02
 
 IMPLEMENTED locally/unmerged: `messaging_threads`, `messaging_turns`, `messaging_messages` in desired API schema and generated Atlas migration `20261102163407_messaging_inbox.sql`. Simulator-only tenant/external-key binding; one-open-turn partial uniqueness; composite tenant/thread/turn FKs; tenant/request-key uniqueness; independent control, context and resource versions. Immutable messages are explicitly simulated. Assignment is a historical user reference; current membership is service-checked under transaction, rather than a foreign key that prevents membership revocation. Full connector/revision/proposal/inbox/outbox/attempt schema above remains TARGET. [Design](../2026-11-02_messaging-inbox_design.md) and [session](../../epics/EPIC-004-messaging/sessions/2026-11-02_messaging-inbox.md) own exact verification and gaps.
+
+## Agent conversation schema — 2026-12-03 (EPIC-009 P2–P9c, IMPLEMENTED)
+
+| Table / column | Purpose |
+| --- | --- |
+| `bots` (+ `name`), `agents`, `teams`, `team_agents`, `inboxes` (+ `turn_inactivity_minutes`), `inbox_connections` | Agent model (P2, P7b): many bots per tenant, each inbox names its bot (`first_agent_id`), fallback team and inactivity window. |
+| `messaging_turns.assignee_agent_id`, `team_id`, `inbox_id` | Agent-model assignment, written with the legacy control fields by one writer (P3); a bot-handled turn belongs to its inbox's bot. |
+| `messaging_messages.author_agent_id`, `draft_state`, `cited_source_ids`, status `draft` | Drafts (P6): a bot answer waiting for review; never conversation history. |
+| `messaging_reply_proposals` (+ `draft_message_id`) | The bot's decision record (route, source, review outcome, AI answer stats), one per bot send; `attempts`/`available_at` dropped in P9c (no router queue). |
+| `bot_runtime_decisions` (+ `requested_by`) | The bot worker's work: one row per customer-message event or ask-bot request; waiting AI runs. |
+| `tenant_reply_settings` | Version, row lock for routing rule changes and the AI answer opt-in; the `reply_mode` mirror dropped in P9c (the mode is the default inbox). |
+
+Kept on purpose (P9c decision, 2026-12-03): `messaging_turns.control`, `assignee_id`, `needs_human`,
+`needs_human_reason`, `control_generation` and `review_pending`. The escalation flag (needs-human survives a claim
+until resolved), the draft fence (`control_generation`) and the waiting-for-review queue (`review_pending`) are product
+state the agent columns do not replace; `control`/`assignee_id` are written atomically with the agent columns by the
+single turn writer and every rule reads them. Dropping them is a rewrite without behavior gain; revisit if a reader
+needs only the agent model.

@@ -1,7 +1,7 @@
 ---
 epic: EPIC-009
 title: Agent-based conversation handling
-status: in-progress
+status: in-review
 completed: false
 updated: 2026-12-03
 ---
@@ -34,36 +34,21 @@ replaces the reply router; deployables become HTTP-only or worker-only. Strangle
 
 ## Acceptance checklist
 
-Mirrors the plan's phases and exit checks. A phase is checked only after its PR is merged into `main`.
+Mirrors the plan's phases. A phase is checked once its PRs are merged into `main`. Owner decision 2026-12-03: production
+is a development environment, so exit checks that waited a release cycle on production are not required.
 
-- [ ] P0 — Decisions and safety net: owner answered Q1–Q7 and the `AGENTS.md` wording (2026-12-03); characterization
-  suite and `reply-baseline` merged (#137). Open: a pre-migration baseline report (where it may run is an owner
-  decision).
-- [ ] P1 — Quick wins: `hexta.connector.health.v1` folded into `hexta.outbound.result.v1`; background workers out of
-  HTTP processes; no behavior change.
-- [ ] P2 — Agents, teams, inboxes, bots: additive schema + backfill; DB consistency test proves every tenant is
-  consistent.
-- [x] P3 — Assignment dual-write: merged in #139 (2026-12-03). Exit check still open: zero mismatches on prod for a
-  release cycle (`cmd/turn-assignment-check`, not yet run on demo/prod).
-- [x] P4 — Inbox routing replaces tenant reply mode: merged in #141 (2026-12-03); characterization tests for the three
-  modes pass unchanged. Web still uses the reply-mode facade; the inbox settings screen is not built yet.
-- [x] P5 — Unified agent actions (humans first): merged in #146 (2026-12-03); web uses only the action endpoints.
-  Exit check still open: legacy wrappers unused in production logs for a release.
-- [ ] P6 — Drafts replace proposals: all review flows on drafts. Split (owner, 2026-12-03): P6a backend/schema/
-  endpoints merged in #148 and P6b web merged in #149 (2026-12-03); open: P6c retire the legacy proposal routes after a
-  release without use. Proposal rows remain the router's job record until P8 (see the P6 session).
-- [x] P7 — `hexta.agent.events.v1`: merged in #142 (2026-12-03); producer-only from the API outbox. Exit check still
-  open: events flowing on prod and a consumer lag metric (no consumer yet).
-- [ ] P7b — Multiple bots and per-inbox settings (Q4, Q7): bot per inbox via `first_agent_id` in every write path,
-  bot management and inbox settings screen, per-inbox inactivity window. Backend in review (#153); web
-  screen in review (`claude/p7b-web`).
-- [ ] P8 — Bot Runtime shadow then per-tenant cutover (split P8a–P8d, owner 2026-12-03; P8a merged in #155; P8b merged in #156; P8c/P8d merged in
-  #157; operator cutover pending): all tenants on v2 for a release cycle; handoff and latency
-  metrics no worse than the P0 baseline.
-- [ ] P9 — Decommission the legacy path. Owner 2026-12-03: production is a dev environment, so no release-cycle wait.
-  P9a merged (#159); P9b (bot worker is the only runtime, router removed) in review; P9c open.
-- [ ] P10 — HTTP / worker deployable split: every container HTTP-only or worker-only (push-gateway excepted). In
-  review (`claude/p10-deployable-split`): router loop → ingress, connector and ai roles, compose workers.
+- [x] P0 — Decisions (Q1–Q7, 2026-12-03) and safety net (#137). The pre-migration baseline report was not recorded.
+- [x] P1 — Health topic folded into outbound results (#135); background loops out of HTTP processes (#138).
+- [x] P2 — Agents, teams, inboxes, bots (#136).
+- [x] P3 — Assignment dual write (#139).
+- [x] P4 — Inbox routing replaces tenant reply mode (#141).
+- [x] P5 — Unified agent actions (#146).
+- [x] P6 — Drafts replace proposals for review (#148, #149); proposals stay the bot's decision record (P9c decision).
+- [x] P7 — `hexta.agent.events.v1` (#142); consumed by the bot worker since P8.
+- [x] P7b — Multiple bots and per-inbox settings (#153, #154).
+- [x] P8 — Bot Runtime: bot actions (#155), run callback (#156), bot worker (#157).
+- [x] P9 — Legacy path decommissioned: routes (#159), single runtime (#160), contraction and docs (P9c PR).
+- [x] P10 — HTTP / worker deployable split (#158).
 
 ## Evidence and verification boundary
 

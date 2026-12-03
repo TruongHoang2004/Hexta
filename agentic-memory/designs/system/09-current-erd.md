@@ -427,3 +427,11 @@ erDiagram
 - Workflow models: [workflowmodel/models.go](../../../services/api/internal/repository/workflowmodel/models.go).
 
 Atlas ownership follow-up (2026-10-20): AI table shape is unchanged, but its SQL is now in the Atlas AI history; runtime startup no longer migrates. Independent Atlas metadata schemas remain excluded from this business ERD.
+
+## Agent conversation tables — 2026-12-03 (EPIC-009)
+
+The overview diagram adds the agent model: `bots` (one bot agent each), `agents` (human or bot), `teams` /
+`team_agents`, `inboxes` (bot = `first_agent_id`, `fallback_team_id`, `turn_inactivity_minutes`) and
+`inbox_connections`; `messaging_turns` reference their agent, team and inbox; `messaging_reply_proposals` record bot
+decisions with their draft message; `bot_runtime_decisions` hold the bot worker's work. See
+[03-database](03-database.md) "Agent conversation schema".

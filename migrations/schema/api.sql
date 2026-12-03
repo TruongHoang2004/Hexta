@@ -876,7 +876,8 @@ CREATE TABLE "order_case_events" (
 -- 'suggest' or 'auto_send' new turns start under bot handling.
 CREATE TABLE "tenant_reply_settings" (
   "tenant_id" character varying(36) NOT NULL,
-  "reply_mode" character varying(16) NOT NULL,
+  -- The reply mode itself is the default inbox's routing rule (agent conversation P4); the mirror column was dropped
+  -- in P9c. This row keeps the settings version, its row lock (serializes routing rule changes) and the opt-in below.
   -- Owner opt-in (2026-11-30, replaces D2 for opted-in tenants): in auto_send mode the bot may also send a fully
   -- grounded AI answer itself. It can be enabled only in auto_send mode and once staff-reviewed AI answers meet the
   -- readiness bar; leaving auto_send turns it off.
@@ -886,7 +887,6 @@ CREATE TABLE "tenant_reply_settings" (
   "updated_at" timestamptz NOT NULL,
   PRIMARY KEY ("tenant_id"),
   CONSTRAINT "tenant_reply_settings_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
-  CONSTRAINT "tenant_reply_settings_mode_check" CHECK ((reply_mode)::text = ANY ((ARRAY['off'::character varying, 'suggest'::character varying, 'auto_send'::character varying])::text[])),
   CONSTRAINT "tenant_reply_settings_version_check" CHECK (version > 0)
 );
 -- Bot reply proposals (MVP 5 FR-5.2/FR-5.3). A row starts as a durable routing job for one customer message and
@@ -914,8 +914,6 @@ CREATE TABLE "messaging_reply_proposals" (
   -- Whether staff edited the text before sending (status sent only; NULL before this was recorded). Staff-reviewed AI
   -- answers sent unedited count as accepted for the auto-send readiness bar.
   "edited" boolean NULL,
-  "attempts" integer NOT NULL DEFAULT 0,
-  "available_at" timestamptz NOT NULL,
   -- Knowledge sources an AI answer cites (product:<id>, document:<id>, script:<id>, fact:<id>), for staff review.
   "cited_source_ids" jsonb NOT NULL DEFAULT '[]',
   -- The draft message holding this proposal's candidate for review (P6); set while and after it is pending.
@@ -942,8 +940,6 @@ CREATE TABLE "messaging_reply_proposals" (
   CONSTRAINT "messaging_reply_proposals_version_check" CHECK (version > 0),
   CONSTRAINT "messaging_reply_proposals_citations_check" CHECK ((jsonb_typeof(cited_source_ids) = 'array'::text) AND (jsonb_array_length(cited_source_ids) <= 20))
 );
--- Router work queue: routing jobs that are due, oldest first.
-CREATE INDEX "idx_messaging_reply_proposals_routing" ON "messaging_reply_proposals" ("available_at") WHERE ((status)::text = 'routing'::text);
 -- Decided AI answers of a tenant, newest first: auto-send readiness and the daily auto-send cap.
 CREATE INDEX "idx_messaging_reply_proposals_ai_answers" ON "messaging_reply_proposals" ("tenant_id", "updated_at") WHERE (((source)::text = 'ai'::text) AND ((route)::text = 'answer'::text) AND ((status)::text = ANY ((ARRAY['sent'::character varying, 'auto_sent'::character varying, 'discarded'::character varying])::text[])));
 -- Proposals of one turn, newest first.

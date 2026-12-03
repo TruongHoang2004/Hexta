@@ -1,7 +1,9 @@
 # Agent-based conversation handling (AI as an agent)
 
-Status: PROPOSAL for owner review (2026-12-03); the open questions Q1–Q7 were DECIDED by the owner on 2026-12-03
-(section 8). Phases P0–P7 are IMPLEMENTED per the [EPIC-009 index](../epics/EPIC-009-agent-conversation/README.md).
+Status: IMPLEMENTED (2026-12-03). The owner decided Q1–Q7 on 2026-12-03 (section 8); phases P0–P10 are implemented and
+merged per the [EPIC-009 index](../epics/EPIC-009-agent-conversation/README.md) (evidence and deviations in each
+phase session: drafts keep a proposal decision record, deployable names kept, legacy turn columns kept on purpose). The
+"Problem" section below describes the pre-migration state.
 Supersedes the direction of [the AI async callback plan](../plans/2026-12-03_ai-run-async-callback_plan.md).
 
 ## 1. Design summary

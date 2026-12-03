@@ -95,7 +95,7 @@ func (r *MessagingRepository) SaveReplySettings(ctx context.Context, value types
 		return nil
 	}
 	result := r.db.WithContext(ctx).Model(&replymodel.Settings{}).Where("tenant_id = ? AND version = ?", value.TenantID, value.Version-1).
-		Select("reply_mode", "auto_send_answers", "version", "updated_by", "updated_at").Updates(&row)
+		Select("auto_send_answers", "version", "updated_by", "updated_at").Updates(&row)
 	if result.Error != nil {
 		return salesDBError(ctx, result.Error)
 	}
@@ -163,7 +163,7 @@ func (r *MessagingRepository) SaveProposal(ctx context.Context, value types.Repl
 	row := replymap.ProposalRow(value)
 	db := r.db.WithContext(ctx)
 	result := db.Model(&replymodel.Proposal{}).Where("tenant_id = ? AND id = ? AND version = ?", value.TenantID, value.ID, value.Version-1).
-		Select("status", "route", "source", "script_version_id", "ai_run_id", "text", "reason", "decided_by", "sent_message_id", "edited", "cited_source_ids", "draft_message_id", "attempts", "available_at", "version", "updated_at").
+		Select("status", "route", "source", "script_version_id", "ai_run_id", "text", "reason", "decided_by", "sent_message_id", "edited", "cited_source_ids", "draft_message_id", "version", "updated_at").
 		Updates(&row)
 	if result.Error != nil {
 		return salesDBError(ctx, result.Error)

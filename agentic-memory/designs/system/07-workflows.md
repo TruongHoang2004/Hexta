@@ -117,3 +117,18 @@ IMPLEMENTED locally/unmerged: new simulator work starts in WAITING_STAFF; existi
 Commands lock the same tenant-qualified thread gate as inbound/manual reply, compare expected_version, increment generation/version, then save transition + audit atomically. Competing claim/reassignment/return commands cannot both win. A stale command or reply cannot overwrite new control. UNKNOWN control combinations do not authorize bot handling or manual replies. Existing unassigned sales-controlled rows remain visible in the queue without a data migration. Reason/history is persisted in audit; a Desk history/summary view is still pending.
 
 The sender remains a simulator. No AI run, durable output intent, cancellation worker, live provider dispatch or notification is added by this slice. Generation fencing for actual AI results is a future acceptance requirement, not proven by the control counter alone. [Session](../../epics/EPIC-004-messaging/sessions/2026-11-10_chatbot-desk-control.md) records verification boundaries.
+
+## Agent-based conversation flow — 2026-12-03 (EPIC-009, IMPLEMENTED)
+
+1. A customer message reaches ingress; the turn is opened by its inbox's routing rule (the inbox's bot, or straight to
+   the fallback team). On a bot-handled turn the bot's pending answer is superseded. The message write emits
+   `message.created` on `hexta.agent.events.v1`.
+2. The bot worker consumes it: media → handoff; a matching script; otherwise the AI (`StartRun`, completion callback,
+   sparse `GetRun`). It fences work whose turn moved on.
+3. It sends the candidate through the bot action endpoint as the bot agent at the event's turn version
+   (`/api/v1/bot/…/actions/send`, bot token). Go applies the review policy and the auto-send gates: a draft for review
+   or an automatic send (outbound intent); a handoff moves the turn to the team queue.
+4. Staff act through the agent actions (`/turns/{id}/actions/send|transfer|resolve|ask-bot`) and drafts
+   (`/drafts/{id}/approve|reject`), each guarded by `expected_turn_version`. Ask-bot records a request the bot worker
+   answers with a draft for that member.
+5. Inactive turns close after their inbox's window (default 24 h), checked by ingress.

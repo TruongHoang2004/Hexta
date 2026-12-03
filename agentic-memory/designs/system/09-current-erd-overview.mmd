@@ -34,3 +34,19 @@ erDiagram
     workflow_steps ||--o{ work_items : current_step
     work_items ||--o{ work_events : transition_history
     tenants ||..o{ ai_runtime_runs : context_only
+    %% Agent conversation (EPIC-009, 2026-12-03)
+    tenants ||--o{ bots : bots
+    bots ||--|| agents : bot_agent
+    tenants ||--o{ agents : agents
+    tenants ||--o{ teams : teams
+    teams ||--o{ team_agents : members
+    agents ||--o{ team_agents : membership
+    tenants ||--o{ inboxes : inboxes
+    agents |o--o{ inboxes : first_agent_bot
+    teams ||--o{ inboxes : fallback_team
+    inboxes ||--o{ inbox_connections : channels
+    messaging_turns }o..o| agents : assignee_agent
+    messaging_turns }o..o| inboxes : inbox
+    messaging_turns ||--o{ messaging_reply_proposals : bot_decisions
+    messaging_reply_proposals |o--o| messaging_messages : draft
+    tenants ||--o{ bot_runtime_decisions : bot_worker_work
