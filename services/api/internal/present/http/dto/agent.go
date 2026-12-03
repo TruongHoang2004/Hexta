@@ -1,0 +1,56 @@
+package dto
+
+import "time"
+
+// Agent is a tenant-scoped actor that can be assigned conversations. member_id (the member's user ID) is set for a
+// human agent, bot_id for a bot agent. review_policy required means its replies wait for staff review.
+type Agent struct {
+	ID           string    `json:"id"`
+	Type         string    `json:"type" enums:"human,bot"`
+	MemberID     *string   `json:"member_id"`
+	BotID        *string   `json:"bot_id"`
+	Status       string    `json:"status" enums:"active,disabled"`
+	ReviewPolicy string    `json:"review_policy" enums:"none,required"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
+}
+
+// AgentsResponse lists the tenant's agents: bot agents first, then by creation time and id (at most 500).
+type AgentsResponse struct {
+	Items []Agent `json:"items"`
+}
+
+// Team is a named group of agents; agent_ids are its members ordered by id. is_default marks the "Sales" team every
+// member joins.
+type Team struct {
+	ID        string    `json:"id"`
+	Name      string    `json:"name"`
+	IsDefault bool      `json:"is_default"`
+	AgentIDs  []string  `json:"agent_ids"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// TeamsResponse lists the tenant's teams: the default first, then by name and id (at most 100).
+type TeamsResponse struct {
+	Items []Team `json:"items"`
+}
+
+// Inbox groups channel connections under one routing rule: first_agent_id (null when none) takes new
+// conversations, otherwise they go to fallback_team_id's queue. connection_ids are ordered by id. is_default marks
+// the inbox new connections join.
+type Inbox struct {
+	ID             string    `json:"id"`
+	Name           string    `json:"name"`
+	IsDefault      bool      `json:"is_default"`
+	FirstAgentID   *string   `json:"first_agent_id"`
+	FallbackTeamID string    `json:"fallback_team_id"`
+	ConnectionIDs  []string  `json:"connection_ids"`
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
+}
+
+// InboxesResponse lists the tenant's inboxes: the default first, then by name and id (at most 100).
+type InboxesResponse struct {
+	Items []Inbox `json:"items"`
+}

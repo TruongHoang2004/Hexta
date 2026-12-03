@@ -170,12 +170,27 @@ func (r *ChannelRepository) TenantAccount(ctx context.Context, tenant, platform,
 	return &value, nil
 }
 
+// InsertConnection stores a new connection and adds it to the tenant's default inbox; call it inside Within so both
+// commit together.
 func (r *ChannelRepository) InsertConnection(ctx context.Context, value types.ChannelConnection) *apperrors.Error {
 	row := persistencemap.ConnectionRow(value)
 	if err := r.db.WithContext(ctx).Create(&row).Error; err != nil {
 		return channelDBError(ctx, err)
 	}
+	if err := r.syncInbox(ctx, value); err != nil {
+		return channelDBError(ctx, err)
+	}
 	return nil
+}
+
+// syncInbox keeps inbox membership in step with the connection status: a disconnected connection leaves its inbox,
+// any other status keeps (or puts) it in one.
+func (r *ChannelRepository) syncInbox(ctx context.Context, value types.ChannelConnection) error {
+	sync := newAgentSync(ctx, r.db)
+	if value.Status == types.ChannelStatusDisconnected {
+		return sync.connectionDisconnected(value.TenantID, value.ID)
+	}
+	return sync.connectionAdded(value.TenantID, value.ID)
 }
 
 // SaveConnection applies a versioned change; the expected version predicate rejects concurrent updates.
@@ -188,6 +203,9 @@ func (r *ChannelRepository) SaveConnection(ctx context.Context, value types.Chan
 	}
 	if result.RowsAffected != 1 {
 		return apperrors.ErrConflict(ctx, "connection", "changed; refresh before retrying")
+	}
+	if err := r.syncInbox(ctx, value); err != nil {
+		return channelDBError(ctx, err)
 	}
 	return nil
 }
