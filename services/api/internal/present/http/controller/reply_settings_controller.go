@@ -24,7 +24,7 @@ func NewReplySettingsController(validate *validator.Validate, settings *service.
 
 // GetReplyMode
 // @Summary Read the tenant's bot reply mode
-// @Description Active tenant membership required. reply_mode is off (the default), suggest or auto_send. auto_send_answers is the owner's opt-in to automatic AI answers; ai_answers reports the staff review results it requires. configured=false means the owner never saved a mode; reply_mode then reads as off and new conversations wait for staff.
+// @Description Active tenant membership required. reply_mode is off (the default), suggest or auto_send. auto_send_answers is the owner's opt-in to automatic AI answers; ai_answers reports the staff review results it requires. configured=false means the owner never saved a mode; reply_mode then reads as off and new conversations wait for staff. reply_mode is derived from the default inbox's routing rule (see PUT inboxes/{id}): off when its first agent is not an active bot, suggest when the bot's replies need review, auto_send otherwise.
 // @Tags Messaging
 // @Produce json
 // @Security BearerAuth
@@ -47,7 +47,7 @@ func (ctrl *ReplySettingsController) GetReplyMode(c *gin.Context) {
 
 // UpdateReplyMode
 // @Summary Change the tenant's bot reply mode
-// @Description Tenant owner only. off: the bot never runs; new conversations wait for staff, and a customer message on a conversation still under bot handling hands it to staff (reason bot_off). suggest: the bot proposes and a sale sends. auto_send: while a conversation is under bot handling the bot sends script answers and clarifying questions itself; AI-written answers wait for staff review unless auto_send_answers is on. auto_send_answers=true (auto_send only) also lets the bot send AI answers that are grounded in cited tenant knowledge, routed by Jev and confident enough, once ai_answers.ready (409 otherwise), up to a daily limit; any other mode turns it off. With suggest or auto_send new conversations start under bot handling. expected_version is the version last read (0 before the first save); a stale version is 409. A mode change never moves existing conversations and never sends existing proposals.
+// @Description Tenant owner only. off: the bot never runs; new conversations wait for staff, and a customer message on a conversation still under bot handling hands it to staff (reason bot_off). suggest: the bot proposes and a sale sends. auto_send: while a conversation is under bot handling the bot sends script answers and clarifying questions itself; AI-written answers wait for staff review unless auto_send_answers is on. auto_send_answers=true (auto_send only) also lets the bot send AI answers that are grounded in cited tenant knowledge, routed by Jev and confident enough, once ai_answers.ready (409 otherwise), up to a daily limit; any other mode turns it off. With suggest or auto_send new conversations start under bot handling. expected_version is the version last read (0 before the first save); a stale version is 409. A mode change never moves existing conversations and never sends existing proposals. The mode is written to the default inbox and its bot agent (the routing rule every conversation decision reads) in the same transaction.
 // @Tags Messaging
 // @Accept json
 // @Produce json

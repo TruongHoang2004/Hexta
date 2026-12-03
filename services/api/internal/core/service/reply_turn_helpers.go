@@ -19,11 +19,13 @@ func applyHandoff(turn *types.MessagingTurn, reason string) {
 	turn.ReviewPending = false
 }
 
-// newTurnHandling sets a new turn's starting control from the reply mode. With suggest or auto_send the bot handles
-// new turns (suggest never sends without a sale). With off, the default for every tenant, a new turn waits for
-// staff with needs_human raised and no reason, and no routing job is created.
-func newTurnHandling(turn *types.MessagingTurn, settings types.ReplySettings) {
-	if settings.BotOn() {
+// routeNewTurn sets a new turn's starting control from its inbox's routing rule (agent conversation migration P4,
+// replacing the tenant reply mode). When the inbox's first agent is an active bot the bot handles the turn (with
+// review required nothing is sent without a sale). Otherwise the turn waits in the inbox's fallback team queue:
+// staff control with needs_human raised and no reason, and no routing job is created. The result is expressed in the
+// legacy fields; the turn assignment dual write derives the agent, team and inbox columns from them.
+func routeNewTurn(turn *types.MessagingTurn, routing types.InboxRouting) {
+	if routing.BotOn() {
 		turn.Control, turn.NeedsHuman = "system", false
 		return
 	}
@@ -55,26 +57,27 @@ func botHandoff(ctx context.Context, r repository.MessagingStore, turn *types.Me
 	return r.Audit(ctx, turn.TenantID, types.BotActorID, "messaging.handoff", "messaging_turn", turn.ID, payload)
 }
 
-// botIntake applies the reply mode to a live customer message appended to an existing turn, before the caller
-// records the message, bumps the turn and saves it. On a BOT_ACTIVE turn while the bot is off the turn is handed to
-// staff (reason bot_off) instead of being routed; otherwise the message will supersede the turn's live proposal
+// botIntake applies the inbox routing rule to a live customer message appended to an existing turn, before the
+// caller records the message, bumps the turn and saves it. On a BOT_ACTIVE turn whose inbox no longer routes to an
+// active bot (the routing rule changed: the bot was turned off) the turn is transferred to the fallback team queue
+// (reason bot_off) instead of being routed; otherwise the message will supersede the turn's live proposal
 // (enqueueBotRouting), so a proposal waiting for review no longer holds the turn in the waiting queue.
 func botIntake(ctx context.Context, r repository.MessagingStore, turn *types.MessagingTurn, now time.Time) *apperrors.Error {
 	if turn.HandlingState() != "BOT_ACTIVE" {
 		return nil
 	}
-	settings, err := r.ReplySettings(ctx, turn.TenantID, false)
+	routing, err := r.ThreadRouting(ctx, turn.TenantID, turn.ThreadID)
 	if err != nil {
 		return err
 	}
-	if !settings.BotOn() {
+	if !routing.BotOn() {
 		return botHandoff(ctx, r, turn, types.HandoffReasonBotOff, map[string]any{"router_reason": types.HandoffReasonBotOff}, now)
 	}
 	turn.ReviewPending = false
 	return nil
 }
 
-// errBotOff refuses an action that needs the bot while the tenant's reply mode is off.
+// errBotOff refuses an action that needs the bot while the conversation's inbox has no active bot (reply mode off).
 func errBotOff(ctx context.Context, action string) *apperrors.Error {
 	return apperrors.ErrConflict(ctx, "bot", "is off: choose a reply mode in Settings before "+action)
 }

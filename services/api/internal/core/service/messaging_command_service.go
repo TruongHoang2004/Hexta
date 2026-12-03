@@ -98,12 +98,12 @@ func (s *MessagingCommandService) Inbound(ctx context.Context, tenant, actor str
 		// Simulated input is always new at processing time, so a closed latest turn opens a new unassigned turn.
 		create := types.InboundPlacement(turn, now, now) != types.InboundAppend
 		if create {
-			settings, err := r.ReplySettings(ctx, tenant, false)
+			routing, err := r.ThreadRouting(ctx, tenant, thread.ID)
 			if err != nil {
 				return err
 			}
 			turn = &types.MessagingTurn{ID: messagingID(), TenantID: tenant, ThreadID: thread.ID, Lifecycle: types.TurnOpen, ControlGeneration: 1}
-			newTurnHandling(turn, settings)
+			routeNewTurn(turn, routing)
 		} else if err := botIntake(ctx, r, turn, now); err != nil {
 			return err
 		}
@@ -197,12 +197,13 @@ func (s *MessagingCommandService) Command(ctx context.Context, tenant, actor, id
 			if turn.HandlingState() != "STAFF_ACTIVE" && turn.HandlingState() != "WAITING_STAFF" {
 				return apperrors.ErrConflict(ctx, "turn", "not under staff control")
 			}
-			// With the reply mode off the bot is off: returning a conversation to it would leave nobody answering.
-			settings, err := r.ReplySettings(ctx, tenant, false)
+			// Without an active bot on the conversation's inbox (reply mode off) returning it to the bot would leave
+			// nobody answering.
+			routing, err := r.ThreadRouting(ctx, tenant, turn.ThreadID)
 			if err != nil {
 				return err
 			}
-			if !settings.BotOn() {
+			if !routing.BotOn() {
 				return errBotOff(ctx, "returning the conversation to the bot")
 			}
 			// Explicit, authorized return is the only path back to automation; it clears the escalation.

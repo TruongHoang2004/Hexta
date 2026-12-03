@@ -38,6 +38,8 @@ type MessagingStore interface {
 	InsertOutbound(context.Context, types.OutboundIntent, types.OutboundAttempt, *model.DomainEvent) *apperrors.Error
 	// Bot reply routing and proposals (MVP 5). See reply_repository.go.
 	ReplySettings(context.Context, string, bool) (types.ReplySettings, *apperrors.Error)
+	// ThreadRouting is the routing rule of the thread's inbox (agent conversation P4). See inbox_routing.go.
+	ThreadRouting(ctx context.Context, tenant, thread string) (types.InboxRouting, *apperrors.Error)
 	InsertRouting(context.Context, types.ReplyProposal) *apperrors.Error
 	Proposal(context.Context, string, string, bool) (*types.ReplyProposal, *apperrors.Error)
 	SaveProposal(context.Context, types.ReplyProposal) *apperrors.Error

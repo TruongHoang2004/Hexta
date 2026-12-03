@@ -186,11 +186,11 @@ func (s *MessagingCommandService) RegenerateProposal(ctx context.Context, tenant
 		default:
 			return apperrors.ErrConflict(ctx, "turn", "is waiting for staff; claim it before requesting a proposal")
 		}
-		settings, err := r.ReplySettings(ctx, tenant, false)
+		routing, err := r.ThreadRouting(ctx, tenant, turn.ThreadID)
 		if err != nil {
 			return err
 		}
-		if !settings.BotOn() {
+		if !routing.BotOn() {
 			return errBotOff(ctx, "requesting a bot proposal")
 		}
 		message, err := r.LatestInbound(ctx, tenant, turnID)
