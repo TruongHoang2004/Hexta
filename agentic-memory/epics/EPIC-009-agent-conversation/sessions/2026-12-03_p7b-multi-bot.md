@@ -6,7 +6,7 @@ completed: false
 date: 2026-12-03
 ---
 
-# P7b: multiple bots and per-inbox settings (backend)
+# P7b: multiple bots and per-inbox settings
 
 ## Scope
 
@@ -43,6 +43,17 @@ IMPLEMENTED in the branch (not merged):
   the thread inbox's window. `ExpiryDue`/`InboundPlacement` keep the 24 h default for the characterization tests.
 - Scripts and knowledge stay tenant-wide (bot scoping waits for P8).
 
+### Web, branch `claude/p7b-web` stacked on the backend
+
+- Settings › Bots & inboxes (`/tenants/:id/settings/inboxes`, `BotsInboxesScreen` in `modules/conversations`): inboxes
+  with who answers them (bot, bot off → team, or no bot → team), fallback team, window in hours (1–168 ↔ 60–10080
+  minutes), their channels with a "move to" select; bots with on/off, review and the inboxes they answer; owner forms
+  for new/edited bots and inboxes. Members read only. The reply-mode screen is unchanged (default inbox facade).
+- Pure form rules in `services/bot-inbox-forms.ts` with `node --test`; data in `useBotsInboxes`, writes in
+  `useBotsInboxesEditor`. vi/en strings.
+- Checks: `pnpm --filter web lint`, `pnpm --filter web run build`, web `node --test` (25/25) PASS. NOT_RUN: manual
+  browser check against a running stack.
+
 ## Verification and evidence
 
 - PASS locally: gofmt, `go vet ./services/api/... ./packages/shared/...`, `go test -race -count=1 ./services/api/...
@@ -54,7 +65,6 @@ IMPLEMENTED in the branch (not merged):
 
 ## Remaining work and handoff
 
-- Web: Settings screen for bots and inboxes (name, bot per inbox, review/enable, fallback team, inactivity window,
-  move channels); the reply-mode screen keeps working as the default inbox facade.
+- Web screen implemented in `claude/p7b-web` (above); merge after the backend.
 - Known gap (pre-existing since P3): a disconnected connection's threads fall back to the default inbox but their turns'
   stored `inbox_id` is not realigned; `RealignTurns` could be called on disconnect.

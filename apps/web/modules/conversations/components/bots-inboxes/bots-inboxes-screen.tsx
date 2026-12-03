@@ -1,0 +1,105 @@
+"use client";
+
+import { useState } from "react";
+import { Button } from "@hexta/ui";
+import { Notice } from "@/components/primitives";
+import { useWorkspace } from "@/components/layout/workspace-context";
+import { useT } from "@/lib/i18n/provider";
+import { useBotsInboxes } from "../../hooks/use-bots-inboxes";
+import { useBotsInboxesEditor } from "../../hooks/use-bots-inboxes-editor";
+import { BotForm } from "./bot-form";
+import { BotList } from "./bot-list";
+import { InboxForm } from "./inbox-form";
+import { InboxList } from "./inbox-list";
+
+/**
+ * Settings › Bots & inboxes (agent conversation P7b): the tenant's bots and, per inbox, which bot answers its channels
+ * (or none: straight to the team), the fallback team and how long an inactive conversation stays open. Every member
+ * reads; only the owner changes it. The reply mode screen still controls the default inbox.
+ */
+export function BotsInboxesScreen() {
+  const { tenant, isOwner } = useWorkspace();
+  const t = useT();
+  const tenantID = tenant?.id ?? "";
+  const [revision, setRevision] = useState(0);
+  const { data, loading, error } = useBotsInboxes(tenantID, revision);
+  const editor = useBotsInboxesEditor(tenantID, () => setRevision((value) => value + 1));
+  const defaultTeam = data.teams.find((team) => team.is_default)?.id ?? data.teams[0]?.id ?? "";
+  const editing = editor.editing;
+
+  return (
+    <div className="max-w-3xl space-y-6">
+      <div>
+        <h2 className="text-lg font-semibold">{t("botsInboxes.title")}</h2>
+        <p className="mt-1 text-sm text-muted">{t("botsInboxes.intro")}</p>
+        {!isOwner && <p className="mt-1 text-sm text-muted">{t("botsInboxes.ownerOnly")}</p>}
+      </div>
+      <Notice error={editor.error || error} success={editor.notice ? t(`botsInboxes.notice.${editor.notice}`) : ""} />
+      {loading && !data.inboxes.length ? (
+        <p role="status" className="text-sm text-muted">
+          {t("common.loading")}
+        </p>
+      ) : (
+        <>
+          <section aria-labelledby="inboxes-heading" className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 id="inboxes-heading" className="font-semibold">
+                {t("botsInboxes.inboxesTitle")}
+              </h3>
+              {isOwner && !editing && (
+                <Button type="button" variant="outline" disabled={editor.busy || !defaultTeam} onClick={() => editor.openInbox(data.bots, defaultTeam)}>
+                  {t("botsInboxes.inbox.add")}
+                </Button>
+              )}
+            </div>
+            {editing?.kind === "inbox" && (
+              <InboxForm
+                form={editing.form}
+                bots={data.bots}
+                teams={data.teams}
+                valid={editor.valid}
+                busy={editor.busy}
+                onChange={editor.changeInbox}
+                onSave={editor.save}
+                onCancel={editor.close}
+              />
+            )}
+            <InboxList
+              inboxes={data.inboxes}
+              bots={data.bots}
+              teams={data.teams}
+              connections={data.connections}
+              canManage={isOwner && !editing}
+              busy={editor.busy}
+              onEdit={(inbox) => editor.openInbox(data.bots, defaultTeam, inbox)}
+              onMove={editor.move}
+            />
+          </section>
+          <section aria-labelledby="bots-heading" className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 id="bots-heading" className="font-semibold">
+                {t("botsInboxes.botsTitle")}
+              </h3>
+              {isOwner && !editing && (
+                <Button type="button" variant="outline" disabled={editor.busy} onClick={() => editor.openBot()}>
+                  {t("botsInboxes.bot.add")}
+                </Button>
+              )}
+            </div>
+            {editing?.kind === "bot" && (
+              <BotForm
+                form={editing.form}
+                valid={editor.valid}
+                busy={editor.busy}
+                onChange={editor.changeBot}
+                onSave={editor.save}
+                onCancel={editor.close}
+              />
+            )}
+            <BotList bots={data.bots} inboxes={data.inboxes} canManage={isOwner && !editing} busy={editor.busy} onEdit={editor.openBot} />
+          </section>
+        </>
+      )}
+    </div>
+  );
+}
