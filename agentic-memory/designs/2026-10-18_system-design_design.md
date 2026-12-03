@@ -13,6 +13,7 @@ Canonical architecture/contract navigation. Engineering policy is selected throu
 | Media service (customer images, videos, files on R2) | [media service design](2026-12-01_media-service_design.md) |
 | Kafka delivery target | [06-kafka-events](system/06-kafka-events.md) |
 | Business workflows and concurrency | [07-workflows](system/07-workflows.md) |
+| Agent-based conversation handling (AI as an agent) | [Proposal 2026-12-03](2026-12-03_agent-based-conversation_design.md) |
 | Runtime, security, verification limits and operations | [08-operations-security](system/08-operations-security.md) |
 | Physical code/migration ERD | [09-current-erd](system/09-current-erd.md) |
 
