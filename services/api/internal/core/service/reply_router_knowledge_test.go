@@ -91,14 +91,14 @@ func TestRouterUsesOnlyKnownAIHandoffReasons(t *testing.T) {
 	}
 }
 
-// offAtRead reports the bot off to the router's first read (outside the decision transaction) while the stored mode
-// is on: the owner turned the bot back on between route() and apply().
+// offAtRead reports the bot off to the router's first read (outside the decision transaction) while the stored
+// routing rule has it on: the owner turned the bot back on between route() and apply().
 type offAtRead struct{ repository.ReplyRouterStore }
 
-func (o offAtRead) ReplySettings(ctx context.Context, tenant string, lock bool) (types.ReplySettings, *apperrors.Error) {
-	settings, err := o.ReplyRouterStore.ReplySettings(ctx, tenant, lock)
-	settings.Mode = types.ReplyModeOff
-	return settings, err
+func (o offAtRead) ThreadRouting(ctx context.Context, tenant, thread string) (types.InboxRouting, *apperrors.Error) {
+	routing, err := o.ReplyRouterStore.ThreadRouting(ctx, tenant, thread)
+	routing.BotAgentID, routing.ReviewPolicy = "", ""
+	return routing, err
 }
 
 func TestRouterRequeuesJobWhenBotTurnsBackOnDuringRouting(t *testing.T) {

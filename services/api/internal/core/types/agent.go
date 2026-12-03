@@ -144,3 +144,63 @@ type TurnAssignmentSample struct {
 	InboxMismatch bool   `json:"inbox_mismatch"`
 	Unresolved    bool   `json:"unresolved"`
 }
+
+// InboxRouting is the routing rule that applies to one conversation thread (agent conversation migration P4): the
+// inbox holding the thread's channel connection, else the tenant's default inbox (simulator threads, disconnected
+// connections). New turns go to BotAgentID when the inbox's first agent is an active bot agent, otherwise to the
+// FallbackTeamID queue (owner default Q5: an inbox without an active bot routes straight to its team). A tenant with no
+// inbox resolves to the zero value: no bot, which fails closed to staff.
+type InboxRouting struct {
+	InboxID, FallbackTeamID string
+	DefaultInbox            bool
+	// BotAgentID is the inbox's first agent when it is an active bot agent; empty when the bot does not take new turns.
+	BotAgentID string
+	// ReviewPolicy is that bot agent's review policy (empty without a bot).
+	ReviewPolicy string
+}
+
+// BotOn reports whether the bot takes conversations of this inbox (today's reply mode suggest or auto_send).
+func (r InboxRouting) BotOn() bool { return r.BotAgentID != "" }
+
+// AutoSend reports whether the bot may send its eligible replies without staff review (today's auto_send). Any
+// review policy other than none keeps every reply waiting for review.
+func (r InboxRouting) AutoSend() bool { return r.BotOn() && r.ReviewPolicy == ReviewPolicyNone }
+
+// ReplyMode expresses the routing rule as the legacy tenant reply mode, the inverse of BotAgentStateFor for the
+// default inbox (used by the reply-mode facade).
+func (r InboxRouting) ReplyMode() string {
+	switch {
+	case !r.BotOn():
+		return ReplyModeOff
+	case r.AutoSend():
+		return ReplyModeAutoSend
+	default:
+		return ReplyModeSuggest
+	}
+}
+
+// ReplyModeFor maps an inbox's bot settings to the reply mode with the same behavior: bot off is off whatever the
+// review choice; bot on is suggest with review, auto_send without.
+func ReplyModeFor(botEnabled, reviewRequired bool) string {
+	switch {
+	case !botEnabled:
+		return ReplyModeOff
+	case reviewRequired:
+		return ReplyModeSuggest
+	default:
+		return ReplyModeAutoSend
+	}
+}
+
+// InboxUpdate is the owner's change to an inbox's routing rule: whether the bot takes new conversations, whether its
+// replies wait for review, and the team that takes conversations the bot does not.
+type InboxUpdate struct {
+	BotEnabled, ReviewRequired bool
+	FallbackTeamID             string
+}
+
+// InboxSettings is an inbox with the routing rule its bot agent gives it.
+type InboxSettings struct {
+	Inbox   Inbox
+	Routing InboxRouting
+}
