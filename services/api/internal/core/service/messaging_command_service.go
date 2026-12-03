@@ -142,17 +142,38 @@ func messagingLockedTurn(ctx context.Context, r repository.MessagingStore, tenan
 	}
 	return r.Turn(ctx, tenant, id)
 }
+
+// Command runs a legacy turn command as a thin wrapper over the agent actions (P5): claim = transfer to the caller,
+// assign = transfer to the member's agent (or back to the queue), handoff = transfer to the team queue with the
+// reason, return-to-bot = transfer to the bot, resolve unchanged. It keeps the legacy contract exactly: the caller's
+// expected_version, the owner check and target membership lock before the thread lock, and the legacy conflict error.
 func (s *MessagingCommandService) Command(ctx context.Context, tenant, actor, id, action string, input types.MessagingCommand) (*types.MessagingTurn, *apperrors.Error) {
 	if input.ExpectedVersion < 1 {
 		return nil, apperrors.ErrBadRequest(ctx).SetDetail("positive expected_version required")
 	}
-	if action == "handoff" {
-		switch input.Reason {
-		case "customer_requested_staff", "insufficient_information", "ai_error", "business_review", "staff_handoff":
-		default:
+	var act turnAction
+	switch action {
+	case "claim":
+		act.target.kind = transferClaim
+	case "assign":
+		act.target = transferTarget{kind: transferMember, member: input.AssigneeID}
+		if input.AssigneeID == nil {
+			act.target.kind = transferUnassign
+		}
+	case "handoff":
+		if !handoffReasons[input.Reason] {
 			return nil, apperrors.ErrBadRequest(ctx).SetDetail("valid handoff reason required")
 		}
+		act.target = transferTarget{kind: transferTeam, reason: input.Reason}
+	case "return-to-bot":
+		act.target.kind = transferBot
+	case "resolve":
+		act.resolve = true
+	default:
+		return nil, apperrors.ErrBadRequest(ctx).SetDetail("unsupported conversation command")
 	}
+	// The audit keeps recording the request's reason for every command, as before.
+	act.target.reason = input.Reason
 	var result *types.MessagingTurn
 	err := s.authorized(ctx, tenant, actor, func(r repository.MessagingStore, owner bool) *apperrors.Error {
 		// Lock target membership before the thread, consistent with actor membership checks.
@@ -177,100 +198,11 @@ func (s *MessagingCommandService) Command(ctx context.Context, tenant, actor, id
 		if turn.Lifecycle != "open" || turn.Version != input.ExpectedVersion {
 			return apperrors.ErrConflict(ctx, "turn", "changed; refresh before retrying")
 		}
-		before := *turn
-		// Control-changing commands fence stale AI/output by bumping the control generation; resolve does not
-		// change control.
-		fence := true
-		switch action {
-		case "handoff":
-			if turn.AssigneeID != nil && *turn.AssigneeID != actor && !owner {
-				return apperrors.ErrForbidden(ctx).SetDetail("current assignee or tenant owner required")
-			}
-			if turn.HandlingState() == "WAITING_STAFF" {
-				return apperrors.ErrConflict(ctx, "turn", "already waiting for staff")
-			}
-			applyHandoff(turn, input.Reason)
-		case "return-to-bot":
-			if !owner && (turn.AssigneeID == nil || *turn.AssigneeID != actor) {
-				return apperrors.ErrForbidden(ctx).SetDetail("current assignee or tenant owner required")
-			}
-			if turn.HandlingState() != "STAFF_ACTIVE" && turn.HandlingState() != "WAITING_STAFF" {
-				return apperrors.ErrConflict(ctx, "turn", "not under staff control")
-			}
-			// Without an active bot on the conversation's inbox (reply mode off) returning it to the bot would leave
-			// nobody answering.
-			routing, err := r.ThreadRouting(ctx, tenant, turn.ThreadID)
-			if err != nil {
-				return err
-			}
-			if !routing.BotOn() {
-				return errBotOff(ctx, "returning the conversation to the bot")
-			}
-			// Explicit, authorized return is the only path back to automation; it clears the escalation.
-			turn.AssigneeID = nil
-			turn.Control = "system"
-			turn.NeedsHuman = false
-			turn.NeedsHumanReason = ""
-		case "claim":
-			if turn.AssigneeID != nil && *turn.AssigneeID != actor {
-				return apperrors.ErrConflict(ctx, "turn", "already assigned")
-			}
-			// needs_human survives the claim: the assigned sale resolves it explicitly.
-			turn.AssigneeID = &actor
-			turn.Control = "sales"
-		case "assign":
-			turn.AssigneeID = input.AssigneeID
-			turn.Control = "sales"
-			// Unassignment returns the work to the staff queue, which must not expire unattended.
-			if input.AssigneeID == nil {
-				turn.NeedsHuman = true
-			}
-		case "resolve":
-			if turn.AssigneeID == nil || *turn.AssigneeID != actor || turn.HandlingState() != "STAFF_ACTIVE" {
-				return apperrors.ErrForbidden(ctx).SetDetail("only the assigned sale can resolve needs-human")
-			}
-			if !turn.NeedsHuman {
-				return apperrors.ErrConflict(ctx, "turn", "does not need a person")
-			}
-			// Resolving restarts the inactivity window but keeps staff control; nothing returns to the bot.
-			turn.NeedsHuman = false
-			turn.NeedsHumanReason = ""
-			if now := time.Now().UTC(); now.After(turn.LastActivityAt) {
-				turn.LastActivityAt = now
-			}
-			fence = false
-		default:
-			return apperrors.ErrBadRequest(ctx).SetDetail("unsupported conversation command")
-		}
-		// Mirrors SaveTurn: any assignment records the session's last handler.
-		if turn.AssigneeID != nil {
-			handler := *turn.AssigneeID
-			turn.LastHandlerID = &handler
-		}
-		cancelled := 0
-		if fence {
-			turn.ControlGeneration++
-			// Every control change leaves bot handling or restarts it, so no proposal waits for review any more.
-			turn.ReviewPending = false
-			// A control change stops automatic sending, including bot replies already queued: undispatched sends
-			// are cancelled here (before the turn row is written, matching the delivery consumer's lock order);
-			// pending proposals become stale through the generation bump.
-			if cancelled, err = r.CancelPendingBotSends(ctx, tenant, id, time.Now().UTC()); err != nil {
-				return err
-			}
-		}
-		turn.Version++
-		if err := r.SaveTurn(ctx, *turn, false); err != nil {
+		if err := applyTurnAction(ctx, r, turnCaller{member: actor, owner: owner}, turn, act); err != nil {
 			return err
 		}
 		result = turn
-		return r.Audit(ctx, tenant, actor, "messaging."+action, "messaging_turn", id, map[string]any{
-			"version": turn.Version, "control_generation": turn.ControlGeneration,
-			"before": before.HandlingState(), "after": turn.HandlingState(),
-			"previous_assignee_id": before.AssigneeID, "assignee_id": turn.AssigneeID,
-			"reason": input.Reason, "needs_human": turn.NeedsHuman, "previous_needs_human_reason": before.NeedsHumanReason,
-			"cancelled_bot_sends": cancelled,
-		})
+		return nil
 	})
 	return result, err
 }
@@ -359,11 +291,27 @@ const outboundIntentTTL = 10 * time.Minute
 // Attachments are the actor's ready uploads on this turn. Each is sent as its own message with its own intent (one
 // provider call per intent), in the given order, followed by the text message when there is text. The first message
 // carries client_message_id and is the result; the others use keys derived from it, so a retry is idempotent.
+//
+// It is the legacy route over the same send as the agent action send (SendTurnMessage), keeping its context revision
+// check and conflict error.
 func (s *MessagingCommandService) SendChannel(ctx context.Context, tenant, actor, id string, input types.ChannelSendInput) (*types.MessagingMessage, *apperrors.Error) {
+	if input.ExpectedVersion < 1 || input.ContextRevision < 1 {
+		return nil, apperrors.ErrBadRequest(ctx).SetDetail("text (1–2000) or 1–10 distinct attachment IDs, and positive version/context required")
+	}
+	return s.sendChannel(ctx, tenant, actor, id, input, false)
+}
+
+// sendChannel is the one channel send. An agent action (agentAction true) acts as the caller's active human agent
+// and checks only the turn version (turn version conflict); the legacy route also checks the context revision and
+// keeps its conflict error. Both replay a known client_message_id before the freshness check.
+func (s *MessagingCommandService) sendChannel(ctx context.Context, tenant, actor, id string, input types.ChannelSendInput, agentAction bool) (*types.MessagingMessage, *apperrors.Error) {
 	input.Text = strings.TrimSpace(input.Text)
 	ids, ok := attachmentIDs(input.Attachments)
 	hasText := input.Text != ""
-	if !ok || (!hasText && len(ids) == 0) || (hasText && !messagingText(input.Text, delivery.MaxTextRunes)) || input.ExpectedVersion < 1 || input.ContextRevision < 1 {
+	if !ok || (!hasText && len(ids) == 0) || (hasText && !messagingText(input.Text, delivery.MaxTextRunes)) {
+		if agentAction {
+			return nil, apperrors.ErrBadRequest(ctx).SetDetail("text (1–2000) or 1–10 distinct attachment IDs required")
+		}
 		return nil, apperrors.ErrBadRequest(ctx).SetDetail("text (1–2000) or 1–10 distinct attachment IDs, and positive version/context required")
 	}
 	if _, err := uuid.Parse(input.ClientMessageID); err != nil {
@@ -387,7 +335,7 @@ func (s *MessagingCommandService) SendChannel(ctx context.Context, tenant, actor
 	var result *types.MessagingMessage
 	var sent []*types.MessagingMessage
 	fresh := false
-	err := s.authorized(ctx, tenant, actor, func(r repository.MessagingStore, _ bool) *apperrors.Error {
+	send := func(r repository.MessagingStore, caller turnCaller) *apperrors.Error {
 		turn, err := messagingLockedTurn(ctx, r, tenant, id)
 		if err != nil {
 			return err
@@ -399,8 +347,8 @@ func (s *MessagingCommandService) SendChannel(ctx context.Context, tenant, actor
 		if thread.ConnectionID == "" || thread.RecipientID == "" {
 			return apperrors.ErrConflict(ctx, "conversation", "has no connected channel")
 		}
-		if turn.AssigneeID == nil || *turn.AssigneeID != actor || turn.HandlingState() != "STAFF_ACTIVE" {
-			return apperrors.ErrForbidden(ctx).SetDetail("only the assigned sale under sales control may reply")
+		if err := authorizeTurnAction(ctx, caller, turn, turnActionSend, transferTarget{}); err != nil {
+			return err
 		}
 		old, err := r.MessageByKey(ctx, tenant, input.ClientMessageID)
 		if err != nil {
@@ -413,7 +361,11 @@ func (s *MessagingCommandService) SendChannel(ctx context.Context, tenant, actor
 			result = old
 			return nil
 		}
-		if turn.Lifecycle != "open" || turn.Version != input.ExpectedVersion || turn.ContextRevision != input.ContextRevision {
+		if agentAction {
+			if err := checkActionTurn(ctx, turn, input.ExpectedVersion); err != nil {
+				return err
+			}
+		} else if turn.Lifecycle != "open" || turn.Version != input.ExpectedVersion || turn.ContextRevision != input.ContextRevision {
 			return apperrors.ErrConflict(ctx, "turn", "new activity or ownership change; refresh and review before replying")
 		}
 		conn, err := r.SendConnection(ctx, tenant, thread.ConnectionID)
@@ -458,8 +410,20 @@ func (s *MessagingCommandService) SendChannel(ctx context.Context, tenant, actor
 		if err := r.SaveThread(ctx, *thread); err != nil {
 			return err
 		}
-		return r.Audit(ctx, tenant, actor, "messaging.channel_reply", "messaging_turn", id, map[string]string{"message_id": result.ID, "intent_id": intentID, "parts": strconv.Itoa(len(parts))})
-	})
+		audit := map[string]string{"message_id": result.ID, "intent_id": intentID, "parts": strconv.Itoa(len(parts))}
+		if caller.agent != nil {
+			audit["via"], audit["agent_id"] = "agent_action", caller.agent.ID
+		}
+		return r.Audit(ctx, tenant, actor, "messaging.channel_reply", "messaging_turn", id, audit)
+	}
+	var err *apperrors.Error
+	if agentAction {
+		err = s.agentAction(ctx, tenant, actor, send)
+	} else {
+		err = s.authorized(ctx, tenant, actor, func(r repository.MessagingStore, owner bool) *apperrors.Error {
+			return send(r, turnCaller{member: actor, owner: owner})
+		})
+	}
 	// A replay (fresh false, nothing sent) returns the original first message without announcing it again.
 	for _, message := range sent {
 		s.announce(ctx, message, fresh, err)

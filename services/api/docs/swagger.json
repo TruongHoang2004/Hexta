@@ -4696,6 +4696,255 @@
                 }
             }
         },
+        "/api/v1/tenants/{tenantID}/turns/{id}/actions/resolve": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The caller's active human agent must hold the turn under staff control. Restarts the 24-hour inactivity window and keeps staff control. 409 TURN_VERSION_CONFLICT when expected_turn_version is not current (data: the current turn); 409 CONFLICT when the turn is closed or does not need a person.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Messaging"
+                ],
+                "summary": "Resolve a turn's needs-human flag (agent action)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenantID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Turn ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Turn version",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.TurnActionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_MessagingTurn"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.TurnVersionConflict"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenantID}/turns/{id}/actions/send": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The caller's active human agent must hold the turn under staff control; the conversation's channel connection must be active. Records the message as sending with a single-attempt delivery intent, like the legacy channel send. Retrying the same client_message_id returns the original message (also across the legacy route). With attachments (the caller's ready uploads on this turn) each is sent as its own media message before the text; the response is the first message. 409 TURN_VERSION_CONFLICT when expected_turn_version is not current (data: the current turn); 409 CONFLICT when the turn is closed or an attachment is not ready or too large.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Messaging"
+                ],
+                "summary": "Send a channel reply as the turn's assignee (agent action)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenantID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Turn ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Message",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.TurnSendActionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_MessagingMessage"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.TurnVersionConflict"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenantID}/turns/{id}/actions/transfer": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Exactly one of to_agent_id and to_team_id. The caller's own human agent claims the turn (409 when someone else holds it, unless the caller owns the tenant). Another human agent: the tenant owner or the current assignee. The inbox's bot agent: the assignee or the owner, from staff control only, and only while the bot is on (409 otherwise). The default team's queue (with reason, default staff_handoff): the assignee or the owner when someone holds the turn, any member otherwise; 409 when it already waits. Every transfer fences bot work (control generation) and cancels undispatched bot sends. 409 TURN_VERSION_CONFLICT when expected_turn_version is not current (data: the current turn).",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Messaging"
+                ],
+                "summary": "Transfer a turn to an agent or to the team queue (agent action)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenantID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Turn ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Target",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.TurnTransferActionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_MessagingTurn"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.TurnVersionConflict"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/tenants/{tenantID}/turns/{id}/assign": {
             "post": {
                 "security": [
@@ -6487,6 +6736,9 @@
                 "code": {
                     "type": "string"
                 },
+                "data": {
+                    "description": "Data is an optional safe public payload of the failure, such as the current state a conflict was decided on."
+                },
                 "detail": {
                     "type": "string"
                 },
@@ -7861,6 +8113,10 @@
         "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.MessagingTurn": {
             "type": "object",
             "properties": {
+                "assignee_agent_id": {
+                    "description": "AssigneeAgentID is the agent (human or bot) that holds the turn; omitted when it waits in a team queue.",
+                    "type": "string"
+                },
                 "assignee_id": {
                     "type": "string"
                 },
@@ -7938,6 +8194,10 @@
                 "review_pending": {
                     "description": "ReviewPending is true while the bot handles the turn and its proposal waits for staff review: the\nconversation counts as waiting for staff and does not expire until the proposal is sent, discarded or\nsuperseded.",
                     "type": "boolean"
+                },
+                "team_id": {
+                    "description": "TeamID is the team whose queue the turn is in; omitted while the bot handles it and on closed turns.",
+                    "type": "string"
                 },
                 "thread_id": {
                     "type": "string"
@@ -9504,6 +9764,98 @@
             "properties": {
                 "revoked": {
                     "type": "boolean"
+                }
+            }
+        },
+        "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.TurnActionRequest": {
+            "type": "object",
+            "properties": {
+                "expected_turn_version": {
+                    "type": "integer",
+                    "minimum": 1
+                }
+            }
+        },
+        "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.TurnSendActionRequest": {
+            "type": "object",
+            "required": [
+                "client_message_id"
+            ],
+            "properties": {
+                "attachments": {
+                    "type": "array",
+                    "maxItems": 10,
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "client_message_id": {
+                    "description": "ClientMessageID makes the send idempotent: a retry with the same ID and input returns the original message.",
+                    "type": "string"
+                },
+                "expected_turn_version": {
+                    "description": "ExpectedTurnVersion is the turn version the caller last saw; a different current version is a 409\nTURN_VERSION_CONFLICT whose data is the current turn.",
+                    "type": "integer",
+                    "minimum": 1
+                },
+                "text": {
+                    "type": "string",
+                    "maxLength": 2000
+                }
+            }
+        },
+        "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.TurnTransferActionRequest": {
+            "type": "object",
+            "properties": {
+                "expected_turn_version": {
+                    "type": "integer",
+                    "minimum": 1
+                },
+                "reason": {
+                    "description": "Reason is the handoff reason of a team transfer (default staff_handoff); not allowed with to_agent_id.",
+                    "type": "string",
+                    "enum": [
+                        "customer_requested_staff",
+                        "insufficient_information",
+                        "ai_error",
+                        "business_review",
+                        "staff_handoff"
+                    ]
+                },
+                "to_agent_id": {
+                    "description": "ToAgentID is a human agent (claim when it is the caller's own, else reassign) or the inbox's bot agent.",
+                    "type": "string"
+                },
+                "to_team_id": {
+                    "description": "ToTeamID is the tenant's default team: the turn waits in its queue with Reason.",
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.TurnVersionConflict": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string",
+                    "example": "TURN_VERSION_CONFLICT"
+                },
+                "data": {
+                    "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.MessagingTurn"
+                },
+                "detail": {
+                    "type": "string"
+                },
+                "http_status": {
+                    "type": "integer"
+                },
+                "message": {
+                    "type": "string"
+                },
+                "source": {
+                    "type": "string"
+                },
+                "trace_id": {
+                    "type": "string"
                 }
             }
         },

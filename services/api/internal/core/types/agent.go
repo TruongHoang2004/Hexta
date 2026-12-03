@@ -76,6 +76,28 @@ func BotAgentStateFor(mode string) BotAgentState {
 	}
 }
 
+// Agent actions (agent conversation migration P5): one contract for every agent, guarded by the turn version.
+
+// TurnVersionConflictCode is the error code of an agent action whose expected_turn_version is not the turn's current
+// version; the error data is the current turn.
+const TurnVersionConflictCode = "TURN_VERSION_CONFLICT"
+
+// TurnTransferInput moves a turn to exactly one of an agent (ToAgentID) or a team queue (ToTeamID, with Reason).
+type TurnTransferInput struct {
+	ExpectedVersion     int64
+	ToAgentID, ToTeamID string
+	// Reason is the handoff reason of a team transfer; empty means staff_handoff.
+	Reason string
+}
+
+// TurnSendInput sends a channel reply as the turn's assignee; ClientMessageID makes it idempotent.
+type TurnSendInput struct {
+	ExpectedVersion int64
+	ClientMessageID string
+	Text            string
+	Attachments     []string
+}
+
 // TurnAssignment is the agent-model assignment of a turn, derived from its legacy control fields (agent conversation
 // migration P3: dual write, nothing reads it yet). The repository resolves each part to a row ID inside the tenant;
 // a part that does not resolve is stored as NULL and reported by the consistency checker.

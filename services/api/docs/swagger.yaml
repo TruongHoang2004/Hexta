@@ -4,6 +4,9 @@ definitions:
     properties:
       code:
         type: string
+      data:
+        description: Data is an optional safe public payload of the failure, such
+          as the current state a conflict was decided on.
       detail:
         type: string
       http_status:
@@ -948,6 +951,10 @@ definitions:
     type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.MessagingTurn:
     properties:
+      assignee_agent_id:
+        description: AssigneeAgentID is the agent (human or bot) that holds the turn;
+          omitted when it waits in a team queue.
+        type: string
       assignee_id:
         type: string
       close_cause:
@@ -1014,6 +1021,10 @@ definitions:
           conversation counts as waiting for staff and does not expire until the proposal is sent, discarded or
           superseded.
         type: boolean
+      team_id:
+        description: TeamID is the team whose queue the turn is in; omitted while
+          the bot handles it and on closed turns.
+        type: string
       thread_id:
         type: string
       version:
@@ -2081,6 +2092,77 @@ definitions:
     properties:
       revoked:
         type: boolean
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.TurnActionRequest:
+    properties:
+      expected_turn_version:
+        minimum: 1
+        type: integer
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.TurnSendActionRequest:
+    properties:
+      attachments:
+        items:
+          type: string
+        maxItems: 10
+        type: array
+      client_message_id:
+        description: 'ClientMessageID makes the send idempotent: a retry with the
+          same ID and input returns the original message.'
+        type: string
+      expected_turn_version:
+        description: |-
+          ExpectedTurnVersion is the turn version the caller last saw; a different current version is a 409
+          TURN_VERSION_CONFLICT whose data is the current turn.
+        minimum: 1
+        type: integer
+      text:
+        maxLength: 2000
+        type: string
+    required:
+    - client_message_id
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.TurnTransferActionRequest:
+    properties:
+      expected_turn_version:
+        minimum: 1
+        type: integer
+      reason:
+        description: Reason is the handoff reason of a team transfer (default staff_handoff);
+          not allowed with to_agent_id.
+        enum:
+        - customer_requested_staff
+        - insufficient_information
+        - ai_error
+        - business_review
+        - staff_handoff
+        type: string
+      to_agent_id:
+        description: ToAgentID is a human agent (claim when it is the caller's own,
+          else reassign) or the inbox's bot agent.
+        type: string
+      to_team_id:
+        description: 'ToTeamID is the tenant''s default team: the turn waits in its
+          queue with Reason.'
+        type: string
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.TurnVersionConflict:
+    properties:
+      code:
+        example: TURN_VERSION_CONFLICT
+        type: string
+      data:
+        $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.MessagingTurn'
+      detail:
+        type: string
+      http_status:
+        type: integer
+      message:
+        type: string
+      source:
+        type: string
+      trace_id:
+        type: string
     type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.UpdateAIInstructionsRequest:
     properties:
@@ -5958,6 +6040,188 @@ paths:
       summary: List the tenant's teams
       tags:
       - Agents
+  /api/v1/tenants/{tenantID}/turns/{id}/actions/resolve:
+    post:
+      consumes:
+      - application/json
+      description: 'The caller''s active human agent must hold the turn under staff
+        control. Restarts the 24-hour inactivity window and keeps staff control. 409
+        TURN_VERSION_CONFLICT when expected_turn_version is not current (data: the
+        current turn); 409 CONFLICT when the turn is closed or does not need a person.'
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Turn ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Turn version
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.TurnActionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_MessagingTurn'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.TurnVersionConflict'
+      security:
+      - BearerAuth: []
+      summary: Resolve a turn's needs-human flag (agent action)
+      tags:
+      - Messaging
+  /api/v1/tenants/{tenantID}/turns/{id}/actions/send:
+    post:
+      consumes:
+      - application/json
+      description: 'The caller''s active human agent must hold the turn under staff
+        control; the conversation''s channel connection must be active. Records the
+        message as sending with a single-attempt delivery intent, like the legacy
+        channel send. Retrying the same client_message_id returns the original message
+        (also across the legacy route). With attachments (the caller''s ready uploads
+        on this turn) each is sent as its own media message before the text; the response
+        is the first message. 409 TURN_VERSION_CONFLICT when expected_turn_version
+        is not current (data: the current turn); 409 CONFLICT when the turn is closed
+        or an attachment is not ready or too large.'
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Turn ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Message
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.TurnSendActionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_MessagingMessage'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.TurnVersionConflict'
+      security:
+      - BearerAuth: []
+      summary: Send a channel reply as the turn's assignee (agent action)
+      tags:
+      - Messaging
+  /api/v1/tenants/{tenantID}/turns/{id}/actions/transfer:
+    post:
+      consumes:
+      - application/json
+      description: 'Exactly one of to_agent_id and to_team_id. The caller''s own human
+        agent claims the turn (409 when someone else holds it, unless the caller owns
+        the tenant). Another human agent: the tenant owner or the current assignee.
+        The inbox''s bot agent: the assignee or the owner, from staff control only,
+        and only while the bot is on (409 otherwise). The default team''s queue (with
+        reason, default staff_handoff): the assignee or the owner when someone holds
+        the turn, any member otherwise; 409 when it already waits. Every transfer
+        fences bot work (control generation) and cancels undispatched bot sends. 409
+        TURN_VERSION_CONFLICT when expected_turn_version is not current (data: the
+        current turn).'
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Turn ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Target
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.TurnTransferActionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_MessagingTurn'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.TurnVersionConflict'
+      security:
+      - BearerAuth: []
+      summary: Transfer a turn to an agent or to the team queue (agent action)
+      tags:
+      - Messaging
   /api/v1/tenants/{tenantID}/turns/{id}/assign:
     post:
       consumes:

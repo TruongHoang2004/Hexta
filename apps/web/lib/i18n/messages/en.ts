@@ -242,7 +242,10 @@ export const en: Messages = {
       assignTo: "Assign to",
       assignQueue: "Queue (unassigned)",
       you: "You",
+      agentsUnavailable: "Agents could not be loaded. Refresh the page and try again.",
     },
+    /** Toast after an action on a conversation that changed meanwhile (409 turn version conflict). */
+    turnChanged: "This conversation changed meanwhile and has been refreshed. Check it and try again.",
     handoffDialog: {
       title: "Hand over conversation",
       body: "The conversation goes back to the staff queue. Pick a reason so the next person has context.",

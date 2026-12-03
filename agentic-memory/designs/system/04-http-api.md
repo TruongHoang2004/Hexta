@@ -233,3 +233,25 @@ Each Facebook Page or Telegram bot is one connection with a type (`platform`); a
 | `POST …/channels/telegram/connections` | owner | Telegram Bot Token connect (unchanged) |
 
 The per-platform `GET/PATCH …/channels/{facebook,telegram}/connections` routes were removed (pre-production; the web app was the only consumer). Type-specific copy and capabilities live in `types.ChannelPlatforms` (thread name, auth-expired message, credential rotation); `types.ChannelConnectionActions` derives the allowed actions. Adding a type means one registry entry, its connect flow and a connector plugin.
+
+## Agent actions — 2026-12-03 (agent conversation migration P5, IMPLEMENTED in branch `claude/p5-agent-actions-4a14ee`)
+
+One action contract for human agents on the messaging-command process, under `/api/v1/tenants/{tenantID}/turns/{id}/actions/`
+([plan P5](../../plans/2026-12-03_agent-based-conversation-migration_plan.md), [design §5](../2026-12-03_agent-based-conversation_design.md)):
+
+| Endpoint | Request | Authority and effect |
+| --- | --- | --- |
+| POST `send` | `expected_turn_version`, `client_message_id`, `text` and/or `attachments` | Caller's active human agent holds the turn under staff control (legacy assignee and stored `assignee_agent_id` both match). Same outbound pipeline and request hash as `/messages`; a known `client_message_id` replays before the version check. |
+| POST `transfer` | `expected_turn_version`, exactly one of `to_agent_id` / `to_team_id` (+ `reason`, team only, default `staff_handoff`) | Own agent: claim (owner takes over a held turn). Other human agent: owner or current assignee. Inbox bot agent: assignee or owner, from staff control, bot on. Default team: assignee or owner when held, any member otherwise. Fences bot work (`control_generation`). |
+| POST `resolve` | `expected_turn_version` | Assignee under staff control clears needs-human. |
+
+A version that is not current returns 409 with code `TURN_VERSION_CONFLICT` and `data` = the current `MessagingTurn`
+(shared `ErrorResponse.data`, additive); a closed turn and other business conflicts stay plain 409 `CONFLICT`. The
+caller's member must have an active human agent (403 otherwise). There is no note concept yet, so `/note` is not
+implemented. `MessagingTurn` gains read-only `assignee_agent_id` and `team_id`.
+
+The legacy `/claim`, `/assign`, `/handoff`, `/return-to-bot`, `/resolve` and `/messages` routes are thin wrappers over
+the same transitions (`authorizeTurnAction` / `applyTurnAction`): they keep their `expected_version` (and
+`context_revision` for `/messages`), owner/membership checks, lock order, audit names and legacy conflict errors.
+Close, outcome, simulator and proposal routes are unchanged. The web desk uses the action endpoints (rollback: build
+with `NEXT_PUBLIC_CONVERSATION_ACTIONS=legacy`, or revert the web change).
