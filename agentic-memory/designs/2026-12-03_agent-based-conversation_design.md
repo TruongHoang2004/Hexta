@@ -1,6 +1,7 @@
 # Agent-based conversation handling (AI as an agent)
 
-Status: PROPOSAL for owner review (2026-12-03). Nothing here is DECIDED or IMPLEMENTED except where marked.
+Status: PROPOSAL for owner review (2026-12-03); the open questions Q1–Q7 were DECIDED by the owner on 2026-12-03
+(section 8). Phases P0–P7 are IMPLEMENTED per the [EPIC-009 index](../epics/EPIC-009-agent-conversation/README.md).
 Supersedes the direction of [the AI async callback plan](../plans/2026-12-03_ai-run-async-callback_plan.md).
 
 ## 1. Design summary
@@ -182,14 +183,14 @@ Detailed plan: [agent-based conversation migration](../plans/2026-12-03_agent-ba
 5. **Cleanup:** drop legacy turn columns, the `hexta.connector.health.v1` topic and the `hexta.ai.requested.v1` /
    `hexta.ai.results.v1` TARGET rows in 06-kafka-events.
 
-## 8. Open questions (owner)
+## 8. Owner decisions (2026-12-03, answers to the former open questions)
 
-| ID | Question |
-| --- | --- |
-| Q1 | Deliver in phases (section 7) or as one change? |
-| Q2 | Bot Runtime → Conversation transport: internal gRPC, or the same HTTP API the UI uses (bot token like a user; also allows external webhook bots)? |
-| Q3 | Restate "Go owns business authorization and sending" in `AGENTS.md` as "Conversation authorizes every agent action; bots have no special authority"? |
-| Q4 | Bot cardinality: one bot per tenant, per inbox, or many bots per tenant? |
-| Q5 | With no bot on an inbox, do messages still pass through a "manual" bot or go straight to the team queue (no bot in the path)? |
-| Q6 | Keep Python durable runs (Bot Runtime → `StartRun` + completion callback) or call AI synchronously inside a bounded Bot Runtime worker? |
-| Q7 | Is the 24 h turn window still a Conversation rule, or a per-inbox setting? |
+| ID | Question | DECIDED |
+| --- | --- | --- |
+| Q1 | Deliver in phases or as one change? | Phases (section 7, migration plan P0–P10). |
+| Q2 | Bot Runtime → Conversation transport | The same HTTP action contract the UI uses, with a bot credential scoped to one tenant and bot (also allows external webhook bots later). No internal gRPC write path. |
+| Q3 | Restate the authorization boundary | Yes: "Conversation authorizes every agent action; bots have no special authority" (`AGENTS.md`, `rules/api-service/authorization.md` SEC-007, 06-kafka-events). |
+| Q4 | Bot cardinality | Many bots per tenant. The owner chooses which bot replies on which channel: each inbox (a set of channel connections) names its bot as `first_agent_id`. The tenant "default bot" becomes only the bot of the default inbox and of migrated data. |
+| Q5 | Inbox without a bot | Messages go straight to the inbox's fallback team queue; no bot in the path. |
+| Q6 | AI calls from the Bot Runtime | Keep Python durable runs: `StartRun` plus a completion callback (no `GetRun` polling). |
+| Q7 | Turn inactivity window | A per-inbox setting (default 24 h), no longer a single Conversation constant. |

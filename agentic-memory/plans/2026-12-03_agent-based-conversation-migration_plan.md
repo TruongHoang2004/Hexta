@@ -39,7 +39,8 @@ exit check and a rollback.
 | P5 | Unified agent actions (humans) | L | P3 | conflict message when acting on a stale turn |
 | P6 | Drafts replace proposals | L | P5 | proposal card becomes draft card |
 | P7 | `hexta.agent.events.v1` | M | P3 | optional realtime |
-| P8 | Bot Runtime (shadow → per-tenant cutover) | XL | P4, P5, P6, P7 | none if equivalent; per-tenant switch |
+| P7b | Multiple bots and per-inbox settings | M | P4 | owner picks the bot and inactivity window per inbox |
+| P8 | Bot Runtime (shadow → per-tenant cutover) | XL | P4, P5, P6, P7, P7b | none if equivalent; per-tenant switch |
 | P9 | Decommission legacy path | M | P8 on all tenants | none |
 | P10 | HTTP / worker deployable split | M | P1, P8 | none |
 
@@ -49,16 +50,16 @@ P1 can run in parallel with P2–P3. P7 can run in parallel with P5–P6.
 
 ### P0 — Decisions and safety net
 
-1. Owner answers design Q1–Q7. Defaults this plan assumes until answered:
+1. Owner answers to design Q1–Q7 (DECIDED 2026-12-03, design section 8):
    - Q1 phased;
    - Q2 bot calls the same HTTP action contract as the UI with a bot credential;
-   - Q4 one bot agent per tenant first;
+   - Q4 many bots per tenant; each inbox names the bot that replies on its channels (new phase P7b);
    - Q5 an inbox with no bot routes straight to its team queue;
    - Q6 Bot Runtime calls AI with `StartRun`, and Python calls back (no `GetRun` polling);
-   - Q7 the 24 h window stays a Conversation rule.
-2. Owner decision on `AGENTS.md`: "Go owns business authorization and sending" restated as "Conversation authorizes
-   every agent action; bots have no special authority". Update `AGENTS.md`, `rules/api-service/authorization.md` and
-   06-kafka-events in the same change.
+   - Q7 the turn inactivity window is a per-inbox setting, default 24 h (new phase P7b).
+2. DECIDED 2026-12-03: "Go owns business authorization and sending" restated as "Conversation authorizes every agent
+   action; bots have no special authority" in `AGENTS.md`, `rules/api-service/authorization.md` (SEC-007) and
+   06-kafka-events.
 3. Characterization tests that pin current behavior, to be kept green through P8:
    - new turn with mode `off` / `suggest` / `auto_send`;
    - bot handoff reasons and `control_generation` fencing of in-flight jobs;
@@ -180,12 +181,29 @@ Exit: no new proposal rows; all review flows on drafts. Rollback: router flag wr
 
 Exit: events flow on prod; a consumer lag metric exists. Rollback: nothing consumes them yet.
 
+### P7b — Multiple bots and per-inbox settings (owner decisions Q4, Q7)
+
+1. Bots: drop the one-default-bot assumption from write paths. The turn assignment dual write and the reply
+   router resolve the bot as the thread inbox's `first_agent_id` (today `defaultBotAgentSQL`); `bots.is_default`
+   stays only to seed the default inbox and the P2/P3 backfills.
+2. Owner API and Settings screen: create/rename/disable bots (brain `script` or `ai`, review policy on its agent);
+   assign a bot (or none) per inbox; move channel connections between inboxes. An inbox's bot must be an active bot
+   agent of the same tenant.
+3. Per-inbox inactivity window: `inboxes.turn_inactivity_minutes` (default 1440, bounded); expiry candidates and the
+   reopen rule read the window of the turn's inbox instead of `types.TurnInactivityWindow`.
+4. Scripts and knowledge stay tenant-wide in P7b; the optional `bot_id` scope (design section 4) waits for P8.
+
+Exit: two bots in one tenant answer on different channels in tests; expiry follows each inbox's window; the
+characterization suite stays green with the default inbox at 24 h. Rollback: one bot on the default inbox behaves
+exactly as before.
+
 ### P8 — Bot Runtime (shadow, then per-tenant cutover)
 
 1. New command `bot-worker` (in `services/api` first, as `cmd/bot-worker`; a separate module later if wanted):
    - Kafka consumer of `hexta.agent.events.v1`, filtered to turns whose assignee is a bot agent;
    - dedupe by `event_id`;
-   - bot credential scoped to one tenant and agent.
+   - bot credential scoped to one tenant and bot agent; it calls the HTTP action contract (Q2), never a private
+     write path.
 2. Brains: move `MatchScript` into the script brain; the AI brain calls `StartRun`. Python gets
    `NotifyRunCompleted` (gRPC callback to bot-worker, Q6) plus a sparse deadline sweep; no `GetRun` polling.
 3. Bot actions use only the P5 contract: `send` (draft or direct per `review_policy`), `transfer` (handoff with
