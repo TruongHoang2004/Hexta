@@ -48,7 +48,18 @@ IMPLEMENTED (in review):
 
 ## Verification and evidence
 
-See the PR for exact commands and results. Rollback: the tables are unused by behavior; leave them (a later
+PR: https://github.com/TruongHoang2004/Hexta/pull/136 (open; merge not yet verified).
+
+- PASS: `sh scripts/check-gofmt.sh`; `go vet ./services/api/... ./services/media/... ./packages/shared/...`;
+  `go test -race -count=1 ./services/api/... ./packages/shared/...` against a disposable Postgres 17.7 server
+  (`API_TEST_DATABASE_URL`, Atlas-migrated throwaway databases) — includes the backfill and sync-path consistency
+  tests; `make migrate-validate`; `atlas migrate diff --env api` reports no drift.
+- Swagger regenerated with the documented `swag init` arguments using swag v1.16.6 (go.mod) via `go run`; the local
+  swag v1.16.4 behind `make swagger` fails on the Go 1.27 standard library.
+- NOT_RUN: `make migrate-diff` through the docker migrator (host `atlas migrate diff --env api` used instead, same
+  env as CI); media DB tests (no `MEDIA_TEST_DATABASE_URL` locally, code untouched); upgrade on demo/prod snapshots.
+
+Rollback: the tables are unused by behavior; leave them (a later
 migration may drop them if the agent model is abandoned).
 
 ## Remaining work and handoff
