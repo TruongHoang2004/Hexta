@@ -11,7 +11,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from langsmith import tracing_context
 
-from hexta_ai.rpc import start_server
+from hexta_ai.rpc import ai_role_from_env, start_server
 from hexta_ai.graph import PreviewRequest, PreviewResult, build_graph
 from hexta_ai.knowledge.service import knowledge_from_env
 from hexta_ai.providers import BaseAIProvider, ProviderError, is_real, provider_from_env
@@ -52,11 +52,24 @@ class RuntimeProfile:
                           and (knowledge is None or knowledge.simulated))
 
 
-def create_app(internal_token: str | None = None, provider: BaseAIProvider | None = None, *,
-               router=_FROM_ENV, knowledge=_FROM_ENV) -> FastAPI:
-    token = internal_token if internal_token is not None else os.getenv("AI_INTERNAL_TOKEN", "")
-    if len(token) < 24:
-        raise RuntimeError("AI_INTERNAL_TOKEN must contain at least 24 characters")
+class Runtime:
+    """The AI runtime shared by the API role and the worker role (P10): the answer graph and what it holds."""
+
+    def __init__(self, selected, router, knowledge, profile, run, consultant, summaries_pool, enabled):
+        self.selected, self.router, self.knowledge, self.profile = selected, router, knowledge, profile
+        self.run, self.consultant, self.summaries_pool, self.enabled = run, consultant, summaries_pool, enabled
+
+    async def close(self):
+        await self.selected.close()
+        if self.router is not None:
+            await self.router.close()
+        if self.knowledge is not None:
+            await self.knowledge.close()
+        if self.summaries_pool is not None:
+            await self.summaries_pool.close()
+
+
+def build_runtime(provider: BaseAIProvider | None = None, *, router=_FROM_ENV, knowledge=_FROM_ENV) -> Runtime:
     # Fail-safe (owner decision 2026-11-26): missing or partial AI settings disable AI with a logged reason instead
     # of failing startup. Only a real (paid) answer model may turn on Jev or paid embeddings: disabled AI and the
     # offline fake provider never bill anything, whatever keys are present, so a fake answer can only come from
@@ -79,7 +92,6 @@ def create_app(internal_token: str | None = None, provider: BaseAIProvider | Non
     log.warning("AI runtime %s: provider=%s model=%s router=%s embeddings=%s", state,
                 selected.name, selected.model, getattr(router, "name", "jev" if router else "none"),
                 getattr(getattr(knowledge, "embeddings", None), "model", "none"))
-    runtime = {}
 
     async def run(request: PreviewRequest) -> PreviewResult:
         # Never inherit hosted tracing settings for prompts, PII or credentials.
@@ -87,14 +99,32 @@ def create_app(internal_token: str | None = None, provider: BaseAIProvider | Non
             result = await graph.ainvoke({"request": request}, {"recursion_limit": 12})
         return result["result"]
 
+    return Runtime(selected, router, knowledge, profile, run, consultant, summaries_pool, enabled)
+
+
+def internal_token_from_env(internal_token: str | None = None) -> str:
+    token = internal_token if internal_token is not None else os.getenv("AI_INTERNAL_TOKEN", "")
+    if len(token) < 24:
+        raise RuntimeError("AI_INTERNAL_TOKEN must contain at least 24 characters")
+    return token
+
+
+def create_app(internal_token: str | None = None, provider: BaseAIProvider | None = None, *,
+               router=_FROM_ENV, knowledge=_FROM_ENV) -> FastAPI:
+    token = internal_token_from_env(internal_token)
+    rt = build_runtime(provider, router=router, knowledge=knowledge)
+    selected, profile, run, consultant, knowledge = rt.selected, rt.profile, rt.run, rt.consultant, rt.knowledge
+    runtime = {}
+
     @asynccontextmanager
     async def lifespan(app):
         server = service = None
         try:
             if os.getenv("AI_GRPC_ENABLED", "true").lower() == "true":
+                # AI_ROLE=api serves gRPC without run workers (they run in the ai-worker container, P10).
                 server, service = await start_server(
                     token, os.getenv("AI_GRPC_ADDRESS", "0.0.0.0:50051"), runner=run, provider=profile,
-                    knowledge=knowledge,
+                    knowledge=knowledge, workers=ai_role_from_env() != "api",
                 )
             runtime["service"] = service
             yield
@@ -103,13 +133,7 @@ def create_app(internal_token: str | None = None, provider: BaseAIProvider | Non
                 await server.stop(grace=2)
             if service:
                 await service.close()
-            await selected.close()
-            if router is not None:
-                await router.close()
-            if knowledge is not None:
-                await knowledge.close()
-            if summaries_pool is not None:
-                await summaries_pool.close()
+            await rt.close()
 
     app = FastAPI(lifespan=lifespan, title="Hexta AI Service", version="0.2.0",
                   docs_url=None, redoc_url=None)

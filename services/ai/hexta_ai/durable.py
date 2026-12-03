@@ -51,7 +51,8 @@ class DurableAIService(AIService):
         self.workers = [asyncio.create_task(self.work()) for _ in range(self.concurrency)]
 
     async def ready(self):
-        if not self.workers or any(w.done() for w in self.workers):
+        # concurrency 0 is the API role (P10): runs are executed by the ai-worker container.
+        if self.concurrency and (not self.workers or any(w.done() for w in self.workers)):
             raise RuntimeError("AI worker is unavailable")
         await self.store.ping()
         if self.knowledge is not None:

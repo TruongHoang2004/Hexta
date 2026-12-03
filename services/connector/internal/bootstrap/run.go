@@ -22,7 +22,36 @@ import (
 	"time"
 )
 
+// Connector roles (agent conversation migration P10): http serves the webhooks and /internal/*; worker runs the
+// inbound relay, the outbound result relay and the outbound intent consumer; all (default) runs both, as before.
+const (
+	RoleAll    = "all"
+	RoleHTTP   = "http"
+	RoleWorker = "worker"
+)
+
+// RoleFromEnv reads CONNECTOR_ROLE (empty: all).
+func RoleFromEnv() (string, error) {
+	switch role := strings.TrimSpace(os.Getenv("CONNECTOR_ROLE")); role {
+	case "":
+		return RoleAll, nil
+	case RoleAll, RoleHTTP, RoleWorker:
+		return role, nil
+	default:
+		return "", errors.New("CONNECTOR_ROLE must be http, worker or all")
+	}
+}
+
 func Run(ctx context.Context) error {
+	role, err := RoleFromEnv()
+	if err != nil {
+		return err
+	}
+	return RunRole(ctx, role)
+}
+
+// RunRole runs the connector in one role until ctx ends.
+func RunRole(ctx context.Context, role string) error {
 	for _, key := range []string{"CONNECTOR_DATABASE_URL", "KAFKA_BROKERS", "META_APP_ID"} {
 		if os.Getenv(key) == "" {
 			return errors.New("missing connector configuration")
@@ -118,7 +147,44 @@ func Run(ctx context.Context) error {
 	}
 	workerCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	serveHTTP, runWorkers := role != RoleWorker, role != RoleHTTP
+	workers := 0
 	done := make(chan struct{}, 3)
+	if runWorkers {
+		workers = 3
+		startWorkers(workerCtx, done, store, pub, names, media, publishers, brokers, sender)
+	}
+	if !serveHTTP {
+		<-ctx.Done()
+		cancel()
+		for i := 0; i < workers; i++ {
+			<-done
+		}
+		return nil
+	}
+	errch := make(chan error, 1)
+	go func() { errch <- server.ListenAndServe() }()
+	select {
+	case <-ctx.Done():
+	case err = <-errch:
+	}
+	cancel()
+	shutdown, stop := context.WithTimeout(context.Background(), 15*time.Second)
+	defer stop()
+	_ = server.Shutdown(shutdown)
+	for i := 0; i < workers; i++ {
+		<-done
+	}
+	if errors.Is(err, http.ErrServerClosed) {
+		return nil
+	}
+	return err
+}
+
+// startWorkers runs the inbound relay, the outbound result relay and the outbound intent consumer until ctx ends;
+// each signals done when it stops.
+func startWorkers(workerCtx context.Context, done chan<- struct{}, store *repository.Store, pub *kafkatransport.Publisher, names *service.SenderNames,
+	media *service.InboundMedia, publishers map[string]*kafkatransport.Publisher, brokers []string, sender *service.OutboundService) {
 	go func() {
 		defer func() { done <- struct{}{} }()
 		ticker := time.NewTicker(time.Second)
@@ -152,23 +218,6 @@ func Run(ctx context.Context) error {
 		defer func() { done <- struct{}{} }()
 		consumeIntents(workerCtx, brokers, sender)
 	}()
-	errch := make(chan error, 1)
-	go func() { errch <- server.ListenAndServe() }()
-	select {
-	case <-ctx.Done():
-	case err = <-errch:
-	}
-	cancel()
-	shutdown, stop := context.WithTimeout(context.Background(), 15*time.Second)
-	defer stop()
-	_ = server.Shutdown(shutdown)
-	for i := 0; i < 3; i++ {
-		<-done
-	}
-	if errors.Is(err, http.ErrServerClosed) {
-		return nil
-	}
-	return err
 }
 
 // relayOutbound publishes committed result events at least once; API consumers deduplicate by identity. A row for

@@ -10,6 +10,7 @@ import (
 	aiv1 "github.com/TruongHoang2004/Hexta/services/api/internal/infrastructure/ai/rpc"
 	apigrpc "github.com/TruongHoang2004/Hexta/services/api/internal/present/grpc"
 	"google.golang.org/grpc"
+	"gorm.io/gorm"
 
 	"github.com/TruongHoang2004/Hexta/services/api/internal/core/service"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/infrastructure/ai"
@@ -21,10 +22,10 @@ import (
 // replyRouterInterval is the idle wait between scans of due routing jobs.
 const replyRouterInterval = time.Second
 
-// BuildReplyRouter runs the bot reply router (MVP 5) in the messaging command process, which owns conversation
-// writes. Several instances may run it: every decision is applied under the thread lock with a conditional
-// proposal update, so a job is decided once.
-func BuildReplyRouter() fx.Option {
+// BuildRunCallback serves the AI run completion callback (P8b) in the messaging command process (agent conversation
+// P10: that process now only serves HTTP and this internal gRPC endpoint; the reply router loop runs in the ingress
+// worker). The callback marks the run's job due in the database, where the router loop picks it up.
+func BuildRunCallback() fx.Option {
 	return fx.Options(
 		fx.Provide(
 			func(r *repository.MessagingRepository) repository.ReplyRouterStore { return r },
@@ -35,6 +36,26 @@ func BuildReplyRouter() fx.Option {
 			service.NewReplyRouterService,
 		),
 		fx.Invoke(registerRunCallback),
+		fx.Invoke(func(lc fx.Lifecycle, client *ai.RunClient) {
+			lc.Append(fx.Hook{OnStop: func(context.Context) error { return client.Close() }})
+		}),
+	)
+}
+
+// buildIngressReplyRouter runs the bot reply router (MVP 5; runtime v1 tenants) in the ingress worker (P10). Several
+// instances may run it: every decision is applied under the thread lock with a conditional proposal update, so a job
+// is decided once. With the run callback configured (messaging.run_callback_address) it polls AI runs sparsely.
+func buildIngressReplyRouter() fx.Option {
+	return fx.Options(
+		fx.Provide(func(cfg *config.Config, db *gorm.DB, store *repository.MessagingRepository, runs *ai.RunClient) *service.ReplyRouterService {
+			scripts := service.NewScriptService(repository.NewScriptRepository(db), repository.NewTenantDBRepository(db))
+			instructions := service.NewAIInstructionsService(repository.NewAIInstructionsRepository(db))
+			router := service.NewReplyRouterService(store, scripts, instructions, runs)
+			if addr := cfg.Messaging.RunCallbackAddress; addr != "" && !strings.Contains(addr, "${") && len(cfg.AI.InternalToken) >= 24 {
+				router.UseRunCallback()
+			}
+			return router
+		}),
 		fx.Invoke(registerReplyRouter),
 	)
 }
@@ -76,7 +97,7 @@ func registerRunCallback(lc fx.Lifecycle, cfg *config.Config, router *service.Re
 	return nil
 }
 
-func registerReplyRouter(lc fx.Lifecycle, router *service.ReplyRouterService, client *ai.RunClient, logger *zap.SugaredLogger) {
+func registerReplyRouter(lc fx.Lifecycle, router *service.ReplyRouterService, logger *zap.SugaredLogger) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	lc.Append(fx.Hook{
@@ -94,7 +115,7 @@ func registerReplyRouter(lc fx.Lifecycle, router *service.ReplyRouterService, cl
 			case <-stopCtx.Done():
 				return stopCtx.Err()
 			}
-			return client.Close()
+			return nil
 		},
 	})
 }
