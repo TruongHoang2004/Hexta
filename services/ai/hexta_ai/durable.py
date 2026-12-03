@@ -30,9 +30,11 @@ def worker_concurrency_from_env() -> int:
 
 class DurableAIService(AIService):
     def __init__(self, token, store: RunStore, runner=run_graph, provider=None, knowledge=None,
-                 concurrency: int | None = None):
+                 concurrency: int | None = None, callback=None):
         super().__init__(token, runner, provider=provider, knowledge=knowledge)
         self.store = store
+        # Optional RunCallback: tells Go a run finished (P8b); Go polls sparsely without it.
+        self.callback = callback
         self.concurrency = concurrency if concurrency is not None else worker_concurrency_from_env()
         self.workers: list[asyncio.Task] = []
 
@@ -109,7 +111,7 @@ class DurableAIService(AIService):
             saved = pb.Run.FromString(bytes(row["result"]))
             # A stored candidate always wins over replay, even for a legacy partial row.
             if saved.status == pb.RUN_STATUS_SUCCEEDED:
-                await self.store.finish(row, saved)
+                await self.finish(row, saved)
                 return
             if row.get("error_code") == "LLM_CALL_STARTED":
                 raise ProviderError("LLM_RECOVERY_UNCERTAIN")
@@ -131,7 +133,7 @@ class DurableAIService(AIService):
                         return
                 result = await task
             candidate = completed_run(self.store.decode(row), result)
-            await self.store.finish(row, candidate)
+            await self.finish(row, candidate)
         except asyncio.CancelledError:
             # Only graceful shutdown requeues; lost leases must retain recovery attempts.
             with suppress(DatabaseError):
@@ -145,14 +147,23 @@ class DurableAIService(AIService):
             failed.error_code = (error.code if isinstance(error, ProviderError) else
                                  "LLM_PROVIDER_ERROR" if self.provider and not self.provider.simulated else
                                  "SIMULATION_RUN_FAILED")
-            await self.store.finish(row, failed)
+            await self.finish(row, failed)
         finally:
             if task:
                 task.cancel()
                 with suppress(asyncio.CancelledError, Exception):
                     await task
 
+    async def finish(self, row, result):
+        """Stores the terminal result and, when it was this worker's to store, notifies Go."""
+        stored = await self.store.finish(row, result)
+        if stored and self.callback is not None:
+            self.callback.notify(row["tenant_id"], row["run_id"], result.status)
+        return stored
+
     async def close(self):
+        if self.callback is not None:
+            await self.callback.close()
         for worker in self.workers:
             worker.cancel()
         for worker in self.workers:

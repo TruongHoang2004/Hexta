@@ -39,6 +39,7 @@ messaging:
   command_url: http://localhost:8082
   command_port: "8082"
   bot_token_secret: ${MESSAGING_BOT_TOKEN_SECRET}
+  run_callback_address: ${MESSAGING_RUN_CALLBACK_ADDRESS}
 
 kafka:
   brokers: ${KAFKA_BROKERS}

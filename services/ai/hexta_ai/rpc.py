@@ -192,11 +192,13 @@ async def start_server(token: str, address: str, service: AIService | None = Non
         from hexta_ai.durable import DurableAIService
         from hexta_ai.store import RunStore
         from hexta_ai.durable import worker_concurrency_from_env
+        from hexta_ai.callback import run_callback_from_env
 
         concurrency = worker_concurrency_from_env()
         # Each worker holds at most one pooled connection at a time; keep spare connections for RPCs.
         service = DurableAIService(token, RunStore(dsn, max_size=max(10, concurrency + 6)), runner=runner,
-                                   provider=provider, knowledge=knowledge, concurrency=concurrency)
+                                   provider=provider, knowledge=knowledge, concurrency=concurrency,
+                                   callback=run_callback_from_env(token))
         try:
             await service.start()
         except BaseException:

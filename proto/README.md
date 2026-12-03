@@ -26,6 +26,15 @@ Add compatible fields with new field numbers; reserve removed names/numbers. Int
 session summary cache by tenant, `turn_id` and these ids (design `2026-12-02_ai-session-context-cache`). Older callers
 send no ids and get no cache reuse; the field numbers and RPCs are unchanged.
 
+2026-12-03 additive change (agent conversation P8b): `callback.proto` adds `AIRunCallbackService.NotifyRunCompleted`
+(`tenant_id`, `run_id`, terminal `status`), served by Go (messaging-command) and called by Python when a durable run
+ends. Generate it with the same pins, next to `service.proto`:
+
+```sh
+services/ai/.venv/bin/python -m grpc_tools.protoc -I proto --python_out=services/ai/generated --grpc_python_out=services/ai/generated proto/hexta/ai/v1/callback.proto
+PATH="$(go env GOPATH)/bin:$PATH" protoc -I proto --go_out=services/api --go_opt=module=github.com/TruongHoang2004/Hexta/services/api --go-grpc_out=services/api --go-grpc_opt=module=github.com/TruongHoang2004/Hexta/services/api proto/hexta/ai/v1/callback.proto
+```
+
 ## Media service contract (`hexta/media/v1`)
 
 `proto/hexta/media/v1/service.proto` is the internal media gRPC contract (design:
