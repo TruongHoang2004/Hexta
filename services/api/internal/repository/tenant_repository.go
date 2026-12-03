@@ -48,7 +48,8 @@ func (r *TenantRepository) CreateTenant(ctx context.Context, tenant *model.Tenan
 			return err
 		}
 
-		return nil
+		// The new tenant gets its default bot, team and inbox, and the owner its human agent.
+		return newAgentSync(ctx, tx).memberJoined(tenant.ID, ownerID)
 	})
 
 	if err != nil {
@@ -148,8 +149,15 @@ func (r *TenantRepository) TenantMemberEmails(ctx context.Context, tenantID stri
 	return emails, nil
 }
 
+// AddTenantMember adds the member and its human agent (in the default team) in one transaction.
 func (r *TenantRepository) AddTenantMember(ctx context.Context, member *model.TenantMember) (*model.TenantMember, *errors.Error) {
-	if err := r.db.WithContext(ctx).Create(member).Error; err != nil {
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(member).Error; err != nil {
+			return err
+		}
+		return newAgentSync(ctx, tx).memberJoined(member.TenantID, member.UserID)
+	})
+	if err != nil {
 		return nil, r.returnError(ctx, err)
 	}
 	return member, nil

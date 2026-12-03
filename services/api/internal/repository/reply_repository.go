@@ -24,6 +24,8 @@ type ReplySettingsStore interface {
 	ReplySettings(context.Context, string, bool) (types.ReplySettings, *apperrors.Error)
 	// SaveReplySettings inserts the first row (create) or updates the row whose version is value.Version-1.
 	SaveReplySettings(context.Context, types.ReplySettings, bool) *apperrors.Error
+	// SyncBotAgent applies the reply mode to the tenant's default bot agent and default inbox.
+	SyncBotAgent(ctx context.Context, tenant string, state types.BotAgentState) *apperrors.Error
 	// AIAnswerStats counts the tenant's staff-reviewed AI answers since the first time and bot-sent ones since the
 	// second.
 	AIAnswerStats(context.Context, string, time.Time, time.Time) (types.AIAnswerStats, *apperrors.Error)
@@ -82,6 +84,13 @@ func (r *MessagingRepository) SaveReplySettings(ctx context.Context, value types
 	}
 	if result.RowsAffected != 1 {
 		return apperrors.ErrConflict(ctx, "reply settings", "changed; refresh before retrying")
+	}
+	return nil
+}
+
+func (r *MessagingRepository) SyncBotAgent(ctx context.Context, tenant string, state types.BotAgentState) *apperrors.Error {
+	if err := newAgentSync(ctx, r.db).applyBotState(tenant, state); err != nil {
+		return salesDBError(ctx, err)
 	}
 	return nil
 }

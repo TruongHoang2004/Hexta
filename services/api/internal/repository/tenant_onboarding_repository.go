@@ -96,6 +96,10 @@ func (r *TenantOnboardingRepository) Provision(ctx context.Context, row *model.T
 	if err := r.db.WithContext(ctx).Create(&model.TenantMember{TenantID: row.ID, UserID: row.OwnerID, Role: model.RoleOwner}).Error; err != nil {
 		return salesDBError(ctx, err)
 	}
+	// The new tenant gets its default bot, team and inbox, and the owner its human agent.
+	if err := newAgentSync(ctx, r.db).memberJoined(row.ID, row.OwnerID); err != nil {
+		return salesDBError(ctx, err)
+	}
 	return nil
 }
 func (r *TenantOnboardingRepository) Invitation(ctx context.Context, id, hash string, lock bool) (*model.TenantInvitation, *apperrors.Error) {
@@ -149,6 +153,9 @@ func (r *TenantOnboardingRepository) AddMember(ctx context.Context, tenant, user
 		return nil
 	}
 	if err := r.db.WithContext(ctx).Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "tenant_id"}, {Name: "user_id"}}, DoNothing: true}).Create(&model.TenantMember{TenantID: tenant, UserID: user, Role: model.RoleMember}).Error; err != nil {
+		return salesDBError(ctx, err)
+	}
+	if err := newAgentSync(ctx, r.db).memberJoined(tenant, user); err != nil {
 		return salesDBError(ctx, err)
 	}
 	return nil
