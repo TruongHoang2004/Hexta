@@ -46,7 +46,8 @@ Mirrors the plan's phases and exit checks. A phase is checked only after its PR 
   consistent.
 - [x] P3 — Assignment dual-write: merged in #139 (2026-12-03). Exit check still open: zero mismatches on prod for a
   release cycle (`cmd/turn-assignment-check`, not yet run on demo/prod).
-- [ ] P4 — Inbox routing replaces tenant reply mode: characterization tests for the three modes still pass.
+- [x] P4 — Inbox routing replaces tenant reply mode: merged in #141 (2026-12-03); characterization tests for the three
+  modes pass unchanged. Web still uses the reply-mode facade; the inbox settings screen is not built yet.
 - [ ] P5 — Unified agent actions (humans first): web uses only action endpoints; wrappers unused for a release.
 - [ ] P6 — Drafts replace proposals: no new proposal rows; all review flows on drafts.
 - [ ] P7 — `hexta.agent.events.v1`: events flow on prod with a consumer lag metric.
@@ -69,6 +70,8 @@ One session per phase (other parallel sessions add their own files here).
 
 - [2026-12-03 P0 safety net](sessions/2026-12-03_p0-safety-net.md) — in-review: characterization tests, `reply-baseline`
   command, this epic.
+- [2026-12-03 P4 inbox routing](sessions/2026-12-03_p4-inbox-routing.md) — merged (#141): decisions read the inbox
+  routing rule; reply-mode facade; `PUT /inboxes/{id}`.
 
 ## Remaining work and next handoff
 

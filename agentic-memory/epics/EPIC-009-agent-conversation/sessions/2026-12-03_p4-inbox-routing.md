@@ -1,8 +1,8 @@
 ---
 epic: EPIC-009
 session: 2026-12-03_p4-inbox-routing
-status: in-review
-completed: false
+status: merged
+completed: true
 date: 2026-12-03
 ---
 
@@ -24,7 +24,7 @@ straight to its team queue.
 
 ## Outcome and decisions
 
-IMPLEMENTED (in review):
+IMPLEMENTED and merged (PR #141, merge commit `3ccc660` on `main`, verified 2026-12-03):
 
 - Resolution (`repository/inbox_routing.go` `ThreadRouting`, `DefaultInboxRouting`; `types.InboxRouting`): the
   thread's inbox is the inbox holding its connection, else the default inbox (same rule as the P3 `inbox_id` dual
@@ -64,6 +64,7 @@ restore `newTurnHandling`; no schema change.
 
 ## Verification and evidence
 
+- PASS: CI on #141 (Go test & lint, Docker image builds incl. web, Vercel).
 - PASS (local, disposable pgvector pg17 via `API_TEST_DATABASE_URL`, Atlas-migrated throwaway DBs): `sh
   scripts/check-gofmt.sh`; `go vet ./services/api/... ./packages/shared/...`; `go test -race -count=1
   ./services/api/...` — all `TestCharacterization*` unchanged, new `TestInboxRouting*`, `TestInboxBotOffHandsBotTurnToTeam`,
