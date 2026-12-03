@@ -43,9 +43,17 @@ func registerMessagingCommandRoutes(resources *gin.RouterGroup, handle func(stri
 	}
 }
 
+// registerBotActionRoutes mounts the bot agent actions (agent conversation P8a) on the messaging command process only:
+// a bot runtime calls them directly with a bot token; the public API gateway does not forward them.
+func registerBotActionRoutes(bot *gin.RouterGroup, commands *controller.MessagingCommandController) {
+	bot.POST("/turns/:id/actions/send", commands.BotSend)
+	bot.POST("/turns/:id/actions/transfer", commands.BotTransfer)
+}
+
 // RegisterMessagingCommandRoutes is the whole HTTP surface of the messaging command process.
-func RegisterMessagingCommandRoutes(params Params, health *controller.HealthController, auth *middleware.AuthMiddleware, tenants *middleware.TenantMiddleware, commands *controller.MessagingCommandController) {
+func RegisterMessagingCommandRoutes(params Params, health *controller.HealthController, auth *middleware.AuthMiddleware, tenants *middleware.TenantMiddleware, bots *middleware.BotAuthMiddleware, commands *controller.MessagingCommandController) {
 	params.Public.GET("/health", health.HealthCheck)
+	registerBotActionRoutes(params.Public.Group("/bot/tenants/:tenantID", bots.Require()), commands)
 	account := params.Public.Group("", auth.RequireAuth())
 	resources := tenantResources(account.Group("/tenants"), tenants)
 	registerMessagingCommandRoutes(resources, func(name string) gin.HandlerFunc {
