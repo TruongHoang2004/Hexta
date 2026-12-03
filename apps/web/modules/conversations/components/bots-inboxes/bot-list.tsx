@@ -1,0 +1,56 @@
+"use client";
+
+import { Button } from "@hexta/ui";
+import { StatusChip } from "@/components/primitives";
+import { useT } from "@/lib/i18n/provider";
+import type { Bot, Inbox } from "../../services/bots-inboxes";
+
+/** The tenant's bots with their state and the inboxes they answer. */
+export function BotList({
+  bots,
+  inboxes,
+  canManage,
+  busy,
+  onEdit,
+}: {
+  bots: Bot[];
+  inboxes: Inbox[];
+  canManage: boolean;
+  busy: boolean;
+  onEdit: (bot: Bot) => void;
+}) {
+  const t = useT();
+  const inboxName = (id: string) => inboxes.find((inbox) => inbox.id === id)?.name ?? id;
+  return (
+    <ul className="divide-y divide-border rounded-xl border border-border bg-surface">
+      {bots.map((bot) => (
+        <li key={bot.id} className="flex flex-wrap items-start justify-between gap-3 p-4">
+          <div className="min-w-0 space-y-1">
+            <p className="flex flex-wrap items-center gap-2 font-medium">
+              {bot.name}
+              <StatusChip tone={bot.enabled ? "success" : "neutral"}>
+                {bot.enabled ? t("botsInboxes.bot.on") : t("botsInboxes.bot.off")}
+              </StatusChip>
+              {bot.enabled && (
+                <StatusChip tone={bot.review_required ? "warning" : "neutral"}>
+                  {bot.review_required ? t("botsInboxes.bot.reviewed") : t("botsInboxes.bot.autoSend")}
+                </StatusChip>
+              )}
+            </p>
+            <p className="text-sm text-muted">
+              {t(`botsInboxes.brain.${bot.brain}`)} ·{" "}
+              {bot.inbox_ids.length
+                ? t("botsInboxes.bot.answers", { inboxes: bot.inbox_ids.map(inboxName).join(", ") })
+                : t("botsInboxes.bot.unused")}
+            </p>
+          </div>
+          {canManage && (
+            <Button type="button" variant="outline" disabled={busy} onClick={() => onEdit(bot)}>
+              {t("botsInboxes.edit")}
+            </Button>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
