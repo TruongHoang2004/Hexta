@@ -5,12 +5,12 @@ import { useT } from "@/lib/i18n/provider";
 import type { ReplyProposal } from "../../services/messaging";
 import type { ReplyMode } from "../../services/reply-mode";
 import type { ProposalAccess } from "../../utils";
-import { ProposalCitations } from "./proposal-citations";
-import { ProposalEditor } from "./proposal-editor";
-import { ProposalStale } from "./proposal-stale";
+import { DraftCitations } from "./draft-citations";
+import { DraftEditor } from "./draft-editor";
+import { DraftStale } from "./draft-stale";
 
-/** S-07 proposal card: the bot's reply waiting for a sale, its source, and the routing or stale states. */
-export function ProposalCard({
+/** S-07 draft card (agent conversation P6): the bot's draft reply waiting for a sale, its source, and the routing or stale states. */
+export function DraftCard({
   proposal,
   mode,
   access,
@@ -71,7 +71,7 @@ export function ProposalCard({
           <span className="text-muted">{t("desk.proposal.reviewHint")}</span>
         </p>
       )}
-      {proposal.status !== "routing" && <ProposalCitations citations={proposal.citations ?? []} />}
+      {proposal.status !== "routing" && <DraftCitations citations={proposal.citations ?? []} />}
       {error && (
         <p role="alert" className="text-sm text-error">
           {error}
@@ -87,7 +87,7 @@ export function ProposalCard({
           {t("desk.proposal.routing")}
         </p>
       ) : proposal.stale ? (
-        <ProposalStale
+        <DraftStale
           text={proposal.text ?? ""}
           canRegenerate={access.canRegenerate}
           canDiscard={access.canDiscard}
@@ -96,7 +96,7 @@ export function ProposalCard({
           onDiscard={onDiscard}
         />
       ) : (
-        <ProposalEditor
+        <DraftEditor
           key={proposal.id}
           proposalID={proposal.id}
           text={proposal.text ?? ""}

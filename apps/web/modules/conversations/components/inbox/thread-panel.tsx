@@ -28,7 +28,7 @@ import { NeedsHumanPanel } from "./needs-human-panel";
 import { ReplyComposer } from "./reply-composer";
 import { SessionPanel } from "./session-panel";
 import { ThreadHeader } from "./thread-header";
-import { ThreadProposal } from "./thread-proposal";
+import { ThreadDraft } from "./thread-draft";
 
 /** The selected conversation: header, history, reply box and the customer panel. */
 export function ThreadPanel({
@@ -190,7 +190,7 @@ export function ThreadPanel({
           )}
           {turn && proposal && (
             <div className="max-h-[45%] shrink-0 overflow-y-auto">
-              <ThreadProposal
+              <ThreadDraft
                 key={proposal.id}
                 tenantID={tenantID}
                 turn={turn}

@@ -4,7 +4,7 @@ import { Button } from "@hexta/ui";
 import { useT } from "@/lib/i18n/provider";
 
 /** A stale proposal: control changed after the bot created it, so it can never be sent. */
-export function ProposalStale({
+export function DraftStale({
   text,
   canRegenerate,
   canDiscard,
