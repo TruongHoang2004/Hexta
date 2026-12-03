@@ -129,11 +129,14 @@ def asks_price_or_stock(text: str) -> tuple[bool, bool]:
 
 
 def templated_answer(cited: list[dict], items: list[dict], message: str, earlier: list[str]) -> str | None:
-    """The auto-send text for a price or stock question about one product, filled from that product's data, or None.
+    """The auto-send text for a price question about one product, filled from that product's price, or None.
+
+    Owner 2026-12-03: the template never claims availability (stock synced into Hexta may not match the shop's real
+    inventory), so any question about stock goes to staff.
 
     Fail-closed: exactly one cited record, a product with a single variant and a whole positive VND price; the current
-    message asks about price or stock; and either the message names that product (customer_asks_about), or the
-    message holds only cue and courtesy words and the latest earlier customer message names it."""
+    message asks about price and not about stock; and either the message names that product (customer_asks_about),
+    or the message holds only cue and courtesy words and the latest earlier customer message names it."""
     if len(cited) != 1 or not cited[0]["id"].startswith("product:"):
         return None
     product, attributes = cited[0], cited[0]["attributes"]
@@ -141,7 +144,7 @@ def templated_answer(cited: list[dict], items: list[dict], message: str, earlier
         return None
     price = vnd(attributes.get("price"))
     asks_price, asks_stock = asks_price_or_stock(message)
-    if price is None or price == "0đ" or not (asks_price or asks_stock):
+    if price is None or price == "0đ" or not asks_price or asks_stock:
         return None
     products = [r for r in items if r["id"].startswith("product:")]
     if not customer_asks_about(product, products, message):
@@ -149,12 +152,8 @@ def templated_answer(cited: list[dict], items: list[dict], message: str, earlier
         if not bare or any(w not in ALLOWED_WORDS for w in bare) or not earlier \
                 or not customer_asks_about(product, products, earlier[-1]):
             return None
-    stock = str(attributes.get("stock", "")).strip()
-    if not re.fullmatch(r"-?\d+", stock):
-        return None if asks_stock else f"Dạ {product['title']} giá {price} ạ."
-    if int(stock) > 0:
-        return f"Dạ {product['title']} giá {price}, shop còn hàng ạ."
-    return f"Dạ {product['title']} giá {price}, hiện shop tạm hết hàng ạ."
+    return f"Dạ {product['title']} giá {price} ạ."
+
 
 def numbers(text: str) -> set[str]:
     """Digit sequences with thousand/decimal separators removed ("1.250.000" -> "1250000")."""

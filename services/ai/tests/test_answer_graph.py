@@ -43,8 +43,8 @@ class AnswerProvider(BaseAIProvider):
         return self.result, Usage(input_tokens=100, output_tokens=20)
 
 
-TEMPLATE = re.compile(r"^Dạ .+ giá \d{1,3}(?:\.\d{3})*đ(?:, shop còn hàng|, hiện shop tạm hết hàng)? ạ\.$")
-POLO_TEMPLATE = "Dạ Áo Polo Dry-Fit giá 299.000đ, shop còn hàng ạ."
+TEMPLATE = re.compile(r"^Dạ .+ giá \d{1,3}(?:\.\d{3})*đ ạ\.$")
+POLO_TEMPLATE = "Dạ Áo Polo Dry-Fit giá 299.000đ ạ."
 
 
 def never_model_text(result, text):
@@ -493,23 +493,28 @@ def test_unverifiable_catalog_answers_never_auto_send(items, message, history, t
     never_model_text(result, text)
 
 
-def test_price_and_stock_questions_get_the_template():
-    for message in ("Áo thun basic giá bao nhiêu shop?", "áo thun basic còn không", "ao thun basic con hang ko"):
-        result, _ = run(AnswerProvider(good(text="Dạ còn ạ.", cited_source_ids=["product:tee"])),
+def test_price_questions_get_the_template_and_stock_questions_go_to_staff():
+    # Owner 2026-12-03: the template never claims availability; synced stock may not match the shop's inventory.
+    for message, reason in (("Áo thun basic giá bao nhiêu shop?", "knowledge_answer"),
+                            ("áo thun basic còn không", "knowledge_answer_review"),
+                            ("ao thun basic con hang ko", "knowledge_answer_review"),
+                            ("áo thun basic giá bao nhiêu, còn hàng không", "knowledge_answer_review")):
+        result, _ = run(AnswerProvider(good(text="Dạ vâng ạ.", cited_source_ids=["product:tee"])),
                         request(message=message, history=[]), knowledge=MemoryKnowledge([TEE80, OXFORD, SHIP1], full=True))
-        assert result.reason == "knowledge_answer", message
-        assert result.text == "Dạ Áo Thun Basic giá 150.000đ, shop còn hàng ạ."
+        assert result.reason == reason, message
+        if reason == "knowledge_answer":
+            assert result.text == "Dạ Áo Thun Basic giá 150.000đ ạ."
 
 
 @pytest.mark.parametrize("items,message,history,cited,expected", [
     # Price written as Go stores it, out of stock, unknown stock.
     ([product("tee", "Áo Thun Basic", "150000", "0"), OXFORD], "áo thun basic giá bao nhiêu", [], "product:tee",
-     "Dạ Áo Thun Basic giá 150.000đ, hiện shop tạm hết hàng ạ."),
+     "Dạ Áo Thun Basic giá 150.000đ ạ."),
     ([product("tee", "Áo Thun Basic", "150000", ""), OXFORD], "áo thun basic giá bao nhiêu", [], "product:tee",
      "Dạ Áo Thun Basic giá 150.000đ ạ."),
     # A follow-up that names no product uses the product named in the latest customer messages.
     ([TEE80, OXFORD], "giá bao nhiêu vậy shop", [{"role": "user", "text": "áo thun basic còn không"}], "product:tee",
-     "Dạ Áo Thun Basic giá 150.000đ, shop còn hàng ạ."),
+     "Dạ Áo Thun Basic giá 150.000đ ạ."),
 ])
 def test_template_fills_from_product_data(items, message, history, cited, expected):
     result, _ = run(AnswerProvider(good(text="Dạ vâng ạ.", cited_source_ids=[cited])),
@@ -602,12 +607,12 @@ def test_template_only_answers_plain_price_or_stock_questions(items, message, hi
 
 
 @pytest.mark.parametrize("message,history", [
-    ("áo thun basic còn hàng không shop", []),
+    ("áo thun basic giá bao nhiêu shop", []),
     ("Áo Thun Basic giá bao nhiêu ạ", []),
-    ("shop ơi áo thun basic còn không", []),
+    ("shop ơi áo thun basic giá sao", []),
     ("giá bao nhiêu vậy shop", [{"role": "user", "text": "áo thun basic còn không ạ"}]),
 ])
 def test_plain_questions_still_get_the_template(message, history):
     result, _ = run(AnswerProvider(good(text="Dạ vâng ạ.", cited_source_ids=["product:basic"])),
                     request(message=message, history=history), knowledge=MemoryKnowledge([BASIC, POLO_NAM, OXFORD], full=True))
-    assert result.reason == "knowledge_answer" and result.text == "Dạ Áo Thun Basic giá 150.000đ, shop còn hàng ạ."
+    assert result.reason == "knowledge_answer" and result.text == "Dạ Áo Thun Basic giá 150.000đ ạ."

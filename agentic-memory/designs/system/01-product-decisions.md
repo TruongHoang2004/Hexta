@@ -119,15 +119,12 @@ DECIDED: the owner chose "opt-in + gates + review data" to replace D2 for tenant
   - fewer than 100 AI answers auto-sent by the tenant in the last 24 hours (a soft cap).
 - **Per-answer gate (Python), owner 2026-12-03 ("Làm theo mẫu").** Model-written text never auto-sends. Three adversarial reviews showed that the earlier lexical attribution check could not verify free text: prices in words, teencode negations ("hong còn"), invented promotions and policies all passed it.
 
-  `knowledge_answer` now goes only to a fixed template that the AI service fills from one product's own data:
-  - "Dạ {title} giá {price}, shop còn hàng ạ.";
-  - "…, hiện shop tạm hết hàng ạ." when stock is 0 or less;
-  - "Dạ {title} giá {price} ạ." when stock is unknown and only the price was asked.
+  `knowledge_answer` now goes only to a fixed price template that the AI service fills from one product's own data: "Dạ {title} giá {price} ạ." The owner later decided, the same day, that the template never claims availability: synced stock may not match a shop's real inventory, so any stock question goes to staff, and the count is never shown.
 
   The template is used only when all of these hold:
   - the model's reply passed grounding and cites exactly one product;
   - that product has a single variant and a whole VND price;
-  - the current message asks about price or stock;
+  - the current message asks about price and not about stock;
   - the question is closed-world: every word is the cited product's own title word, a price/stock cue or a courtesy/question word (`ALLOWED_WORDS`). Any other word sends it to staff: a colour, a size, "14" against a title's "13", a quantity, a unit, a deposit, a complaint, a cancellation, a refund, another product, another language;
   - the customer names the product: its whole title, or at least two title words including one that no other product's title has, and no other product's title holds every title word the customer used. A message that only holds cue and courtesy words may rely on the latest earlier customer message instead, which must pass the same test.
 
@@ -135,7 +132,7 @@ DECIDED: the owner chose "opt-in + gates + review data" to replace D2 for tenant
 
   Residual risks:
   - wrong routing by Jev, or a wrong citation by the model, cannot change which product the template describes, because the customer's own words must name it;
-  - stock synced before the moment of sending can be out of date.
+  - a price synced before the moment of sending can be out of date.
 
 PROPOSAL (to tune from live data): every threshold above (constants `types.AutoAnswer*`, Python `AI_ANSWER_MIN_CONFIDENCE`), and the allowed word list (`ALLOWED_WORDS`, `PRICE_WORDS`, `STOCK_WORDS` in `services/ai/hexta_ai/graph.py`). Widening the list makes more plain questions auto-send. Every added word must be one that cannot change what the customer asks.
 

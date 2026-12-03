@@ -41,7 +41,8 @@ Matching is now closed-world: every word of the question must be the product's o
 
 ## Owner follow-up 2026-12-03
 
-The template no longer tells the customer the stock count ("…, shop còn hàng ạ."). The owner said the number is not needed.
+- First: the template no longer told the customer the stock count ("…, shop còn hàng ạ."). The owner said the number is not needed.
+- Then: "Nếu trả lời như bạn thì chúng ta sẽ phải quản lý kho khá khó đấy". The template now states the price only ("Dạ {title} giá {price} ạ."), and any stock question goes to staff. The eval case price-5 no longer expects "hết hàng" in the auto-sent text.
 
 ## Verification
 

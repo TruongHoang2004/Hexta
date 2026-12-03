@@ -1083,7 +1083,7 @@ export const vi = {
       title: "Tự gửi câu trả lời do AI viết",
       on: "Đang bật",
       off: "Đang tắt",
-      body: "Khi bật, bot tự trả lời câu hỏi giá hoặc tồn kho về đúng một sản phẩm khách đã nêu tên, bằng câu cố định điền từ dữ liệu sản phẩm: \"Dạ <sản phẩm> giá <giá>, shop còn hàng ạ.\" Câu trả lời AI tự viết (chính sách, so sánh, tư vấn) vẫn chờ nhân viên duyệt.",
+      body: "Khi bật, bot tự trả lời câu hỏi giá về đúng một sản phẩm khách đã nêu tên, bằng câu cố định điền từ dữ liệu sản phẩm: \"Dạ <sản phẩm> giá <giá> ạ.\" Bot không tự trả lời còn hay hết hàng. Câu trả lời AI tự viết (tồn kho, chính sách, so sánh, tư vấn) vẫn chờ nhân viên duyệt.",
       reviewed: "Câu trả lời AI đã duyệt ({days} ngày)",
       acceptRate: "Tỉ lệ gửi nguyên văn",
       sentToday: "Bot tự gửi trong 24 giờ",
