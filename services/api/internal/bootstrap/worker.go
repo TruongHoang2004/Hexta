@@ -14,7 +14,7 @@ import (
 
 // BuildIngressWorker composes the API background worker (cmd/ingress): the Kafka consumers (inbound messages,
 // delivery results, conversation view), the domain event outbox relay, the 24-hour turn expiry job and the AI
-// knowledge sync job and the bot reply router (P10). It serves no HTTP. The app must also provide *gorm.DB
+// knowledge sync job. It serves no HTTP (the bot reply router is retired: the bot worker answers, P9b). The app must also provide *gorm.DB
 // (BuildDatabase) and the logger.
 func BuildIngressWorker() fx.Option {
 	return fx.Options(
@@ -29,11 +29,9 @@ func BuildIngressWorker() fx.Option {
 		),
 		BuildOutbox(),
 		BuildTurnExpiry(),
-		// The run client's close hook is registered before knowledge sync and the router, so both stop before it closes.
+		// The run client's close hook is registered before knowledge sync, so sync stops before the client closes.
 		buildAIRunClient(),
 		BuildKnowledgeSync(),
-		// The bot reply router (runtime v1 tenants) runs here since P10, so the messaging command process serves only.
-		buildIngressReplyRouter(),
 		fx.Invoke(registerIngressConsumers),
 	)
 }

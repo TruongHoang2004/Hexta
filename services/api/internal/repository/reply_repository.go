@@ -53,8 +53,6 @@ type ReplySettingsStore interface {
 // decision is rechecked under the thread lock inside Within.
 type ReplyRouterStore interface {
 	MessagingStore
-	// RoutingDue lists due routing jobs, oldest first, bounded by limit.
-	RoutingDue(context.Context, time.Time, int) ([]types.ProposalRef, *apperrors.Error)
 	// WakeBotDecision makes a bot worker's waiting AI run due now (the callback also serves runtime v2, P8d).
 	WakeBotDecision(ctx context.Context, tenant, runID string, now time.Time) (bool, *apperrors.Error)
 }
@@ -114,25 +112,32 @@ func (r *MessagingRepository) SyncBotAgent(ctx context.Context, tenant string, s
 	return nil
 }
 
-// InsertRouting supersedes the turn's live (routing or pending) proposals and records a new routing job, so a
-// turn has at most one live proposal and it always answers the newest message.
-func (r *MessagingRepository) InsertRouting(ctx context.Context, value types.ReplyProposal) *apperrors.Error {
+// SupersedeLiveProposals supersedes the turn's live (routing or pending) proposals and rejects their pending drafts.
+func (r *MessagingRepository) SupersedeLiveProposals(ctx context.Context, tenant, turn string, now time.Time) *apperrors.Error {
 	db := r.db.WithContext(ctx)
-	// The superseded proposal's pending draft is rejected with it (P6).
 	if err := db.Model(&messagingmodel.Message{}).
-		Where("tenant_id = ? AND draft_state = ? AND id IN (?)", value.TenantID, types.DraftPending,
+		Where("tenant_id = ? AND draft_state = ? AND id IN (?)", tenant, types.DraftPending,
 			db.Model(&replymodel.Proposal{}).Select("draft_message_id").
-				Where("tenant_id = ? AND turn_id = ? AND status = ? AND draft_message_id IS NOT NULL", value.TenantID, value.TurnID, types.ProposalPending)).
+				Where("tenant_id = ? AND turn_id = ? AND status = ? AND draft_message_id IS NOT NULL", tenant, turn, types.ProposalPending)).
 		Update("draft_state", types.DraftRejected).Error; err != nil {
 		return salesDBError(ctx, err)
 	}
 	if err := db.Model(&replymodel.Proposal{}).
-		Where("tenant_id = ? AND turn_id = ? AND status IN ?", value.TenantID, value.TurnID, []string{types.ProposalRouting, types.ProposalPending}).
-		Updates(map[string]any{"status": types.ProposalSuperseded, "version": gorm.Expr("version + 1"), "updated_at": value.CreatedAt}).Error; err != nil {
+		Where("tenant_id = ? AND turn_id = ? AND status IN ?", tenant, turn, []string{types.ProposalRouting, types.ProposalPending}).
+		Updates(map[string]any{"status": types.ProposalSuperseded, "version": gorm.Expr("version + 1"), "updated_at": now}).Error; err != nil {
 		return salesDBError(ctx, err)
 	}
+	return nil
+}
+
+// InsertRouting supersedes the turn's live proposals and records a new decision record (status routing) for the bot
+// send action, so a turn has at most one live proposal and it always answers the newest message.
+func (r *MessagingRepository) InsertRouting(ctx context.Context, value types.ReplyProposal) *apperrors.Error {
+	if err := r.SupersedeLiveProposals(ctx, value.TenantID, value.TurnID, value.CreatedAt); err != nil {
+		return err
+	}
 	row := replymap.ProposalRow(value)
-	if err := db.Create(&row).Error; err != nil {
+	if err := r.db.WithContext(ctx).Create(&row).Error; err != nil {
 		return salesDBError(ctx, err)
 	}
 	return nil
@@ -336,19 +341,6 @@ func minTime(a, b time.Time) time.Time {
 	return b
 }
 
-func (r *MessagingRepository) RoutingDue(ctx context.Context, now time.Time, limit int) ([]types.ProposalRef, *apperrors.Error) {
-	rows := []replymodel.Proposal{}
-	if err := r.db.WithContext(ctx).Select("tenant_id", "thread_id", "id").Where("status = ? AND available_at <= ?", types.ProposalRouting, now).
-		Order("available_at").Limit(limit).Find(&rows).Error; err != nil {
-		return nil, salesDBError(ctx, err)
-	}
-	refs := make([]types.ProposalRef, len(rows))
-	for i, row := range rows {
-		refs[i] = types.ProposalRef{TenantID: row.TenantID, ThreadID: row.ThreadID, ProposalID: row.ID}
-	}
-	return refs, nil
-}
-
 // LiveProposals returns the turn's live proposals (routing or pending, at most one) with their script label.
 func (r *MessagingRepository) LiveProposals(ctx context.Context, tenant, turn string) ([]types.ProposalView, *apperrors.Error) {
 	rows := []replymodel.ProposalLabel{}
@@ -363,6 +355,19 @@ func (r *MessagingRepository) LiveProposals(ctx context.Context, tenant, turn st
 	result := make([]types.ProposalView, len(rows))
 	for i, row := range rows {
 		result[i] = replymap.ProposalView(row)
+	}
+	if len(result) == 0 || result[0].Proposal.Status != types.ProposalRouting {
+		// The bot worker preparing an answer (P9b) shows as a routing proposal ahead of any pending one.
+		waiting, err := r.WaitingBotDecision(ctx, tenant, turn)
+		if err != nil {
+			return nil, err
+		}
+		if waiting != nil {
+			routing := types.ProposalView{Proposal: types.ReplyProposal{ID: waiting.ID, TenantID: tenant, ThreadID: waiting.ThreadID, TurnID: turn,
+				TriggerMessageID: waiting.TriggerMessageID, ControlGeneration: waiting.ControlGeneration, ContextRevision: waiting.ContextRevision,
+				Status: types.ProposalRouting, RequestedBy: waiting.RequestedBy, Version: 1, CreatedAt: waiting.CreatedAt, UpdatedAt: waiting.UpdatedAt}}
+			result = append([]types.ProposalView{routing}, result...)
+		}
 	}
 	if err := r.labelCitations(ctx, tenant, result); err != nil {
 		return nil, err

@@ -296,11 +296,7 @@ CREATE TABLE "tenants" (
   "owner_id" character varying(255) NOT NULL,
   "created_at" timestamptz NULL,
   "updated_at" timestamptz NULL,
-  -- Which bot runtime answers this tenant's bot-handled conversations (agent conversation P8): v1 the reply router in
-  -- the messaging command process; v2 the bot worker through the bot action endpoints. Switched per tenant (P8d).
-  "bot_runtime" character varying(8) NOT NULL DEFAULT 'v1',
-  PRIMARY KEY ("id"),
-  CONSTRAINT "tenants_bot_runtime_check" CHECK ("bot_runtime" IN ('v1', 'v2'))
+  PRIMARY KEY ("id")
 );
 -- Create index "idx_tenants_owner_id" to table: "tenants"
 CREATE INDEX "idx_tenants_owner_id" ON "tenants" ("owner_id");
@@ -1161,10 +1157,10 @@ CREATE INDEX "idx_messaging_turns_open_agent" ON "messaging_turns" ("tenant_id",
 CREATE INDEX "idx_messaging_turns_open_team_queue" ON "messaging_turns" ("tenant_id", "team_id") WHERE "lifecycle" = 'open' AND "assignee_agent_id" IS NULL;
 -- Message author (P6): tenant-scoped reference into the agent model.
 ALTER TABLE "messaging_messages" ADD CONSTRAINT "messaging_messages_author_agent_fkey" FOREIGN KEY ("tenant_id", "author_agent_id") REFERENCES "agents" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION;
--- Bot runtime decisions (agent conversation P8c/P8d). The bot worker records one row per customer message event it
--- handled (event_id deduplicates redeliveries): in shadow mode (tenant on v1) the decision it would take, compared with
--- the reply router's proposal for the same trigger message; in act mode (v2) its pending AI run (id = run ID = the bot
--- send request ID) until the candidate is sent through the bot action endpoint.
+-- Bot runtime decisions (agent conversation P8/P9). The bot worker records one row per customer message event it
+-- handled (event_id deduplicates redeliveries) and one per staff ask-bot request (event_id = the request's own ID,
+-- requested_by = the member): its pending AI run (id = run ID = the bot send request ID) until the candidate is sent
+-- through the bot action endpoint. Shadow rows are history from the P8c comparison.
 CREATE TABLE "bot_runtime_decisions" (
   "id" uuid NOT NULL,
   "tenant_id" character varying(36) NOT NULL,
@@ -1173,6 +1169,8 @@ CREATE TABLE "bot_runtime_decisions" (
   "thread_id" uuid NOT NULL,
   "trigger_message_id" uuid NOT NULL,
   "bot_agent_id" uuid NOT NULL,
+  -- The member who asked for this decision (ask-bot); NULL for a customer message.
+  "requested_by" character varying(255) NULL,
   "mode" character varying(8) NOT NULL,
   "status" character varying(16) NOT NULL,
   "route" character varying(16) NULL,
@@ -1195,5 +1193,5 @@ CREATE TABLE "bot_runtime_decisions" (
 );
 -- Act-mode work queue: waiting AI runs that are due, oldest first.
 CREATE INDEX "idx_bot_runtime_decisions_waiting" ON "bot_runtime_decisions" ("available_at") WHERE "status" = 'waiting';
--- Shadow comparison by trigger message.
-CREATE INDEX "idx_bot_runtime_decisions_trigger" ON "bot_runtime_decisions" ("tenant_id", "trigger_message_id");
+-- Decisions of a turn (the desk shows a waiting one as the bot preparing a reply).
+CREATE INDEX "idx_bot_runtime_decisions_turn" ON "bot_runtime_decisions" ("tenant_id", "turn_id") WHERE "status" = 'waiting';

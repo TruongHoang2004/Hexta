@@ -173,12 +173,11 @@ func TestAutoAnswerSendsOnlyGroundedAnswersOfOptedInTenant(t *testing.T) {
 		"auto_answer_not_ready":   {Reviewed: 40, Accepted: 20},
 		"auto_answer_daily_limit": {Reviewed: 40, Accepted: 40, AutoSent: types.AutoAnswerDailyLimit},
 	} {
-		router := NewReplyRouterService(fixedStats{repository.NewMessagingRepository(b.db), stats}, b.scripts, b.instructions, b.ai)
+		// The stats are read in the bot send's decision transaction.
+		commands := NewMessagingCommandService(fixedStats{repository.NewMessagingRepository(b.db), stats})
 		b.ai.run = groundedAnswer()
 		m := b.customer(t, "auto-"+reason, "áo thun giá bao nhiêu")
-		if _, _, err := router.RouteDue(context.Background()); err != nil {
-			t.Fatal(err)
-		}
+		b.routeWith(t, nil, commands)
 		d := b.detail(t, m.ThreadID)
 		rows := b.proposals(t, d.Conversation.Turn.ID)
 		if len(outbound(d)) != 0 || rows[0].Status != types.ProposalPending || deref(rows[0].Reason) != reason {
@@ -187,7 +186,7 @@ func TestAutoAnswerSendsOnlyGroundedAnswersOfOptedInTenant(t *testing.T) {
 	}
 }
 
-// fixedStats reports fixed AI answer stats to the router's decision transaction.
+// fixedStats reports fixed AI answer stats to the bot send's decision transaction.
 type fixedStats struct {
 	repository.ReplyRouterStore
 	stats types.AIAnswerStats

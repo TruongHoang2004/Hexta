@@ -118,7 +118,7 @@ func (s *MessagingCommandService) Inbound(ctx context.Context, tenant, actor str
 			return err
 		}
 		fresh = true
-		if _, err := enqueueBotRouting(ctx, r, *turn, *result, "", now); err != nil {
+		if err := supersedeBotWork(ctx, r, *turn, now); err != nil {
 			return err
 		}
 		thread.UpdatedAt = now

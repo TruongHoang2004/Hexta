@@ -22,7 +22,7 @@ func optional(value string) *string {
 
 func Decision(row botmodel.Decision) types.BotDecision {
 	return types.BotDecision{ID: row.ID, TenantID: row.TenantID, EventID: row.EventID, TurnID: row.TurnID, ThreadID: row.ThreadID,
-		TriggerMessageID: row.TriggerMessageID, BotAgentID: row.BotAgentID, Mode: row.Mode, Status: row.Status, Route: text(row.Route),
+		TriggerMessageID: row.TriggerMessageID, BotAgentID: row.BotAgentID, RequestedBy: text(row.RequestedBy), Mode: row.Mode, Status: row.Status, Route: text(row.Route),
 		ScriptVersionID: text(row.ScriptVersionID), Outcome: text(row.Outcome), Reason: text(row.Reason), TurnVersion: row.TurnVersion,
 		ControlGeneration: row.ControlGeneration, ContextRevision: row.ContextRevision, Attempts: row.Attempts, AvailableAt: row.AvailableAt,
 		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt}
@@ -30,7 +30,7 @@ func Decision(row botmodel.Decision) types.BotDecision {
 
 func DecisionRow(value types.BotDecision) botmodel.Decision {
 	return botmodel.Decision{ID: value.ID, TenantID: value.TenantID, EventID: value.EventID, TurnID: value.TurnID, ThreadID: value.ThreadID,
-		TriggerMessageID: value.TriggerMessageID, BotAgentID: value.BotAgentID, Mode: value.Mode, Status: value.Status, Route: optional(value.Route),
+		TriggerMessageID: value.TriggerMessageID, BotAgentID: value.BotAgentID, RequestedBy: optional(value.RequestedBy), Mode: value.Mode, Status: value.Status, Route: optional(value.Route),
 		ScriptVersionID: optional(value.ScriptVersionID), Outcome: optional(value.Outcome), Reason: optional(value.Reason), TurnVersion: value.TurnVersion,
 		ControlGeneration: value.ControlGeneration, ContextRevision: value.ContextRevision, Attempts: value.Attempts, AvailableAt: value.AvailableAt,
 		CreatedAt: value.CreatedAt, UpdatedAt: value.UpdatedAt}

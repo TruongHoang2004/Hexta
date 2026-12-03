@@ -9,13 +9,16 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 	"time"
 
 	"github.com/TruongHoang2004/Hexta/packages/shared/events"
+	"github.com/TruongHoang2004/Hexta/packages/shared/events/agent"
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/messaging"
 	apperrors "github.com/TruongHoang2004/Hexta/packages/shared/pkg/errors"
+	"github.com/TruongHoang2004/Hexta/services/api/internal/core/model"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/core/types"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/repository"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/repository/messagingmodel"
@@ -135,15 +138,34 @@ func receiveChannelEvent(t *testing.T, f salesFixture, conn types.ChannelConnect
 	return types.MessagingThread{ID: row.ID}
 }
 
+// routingJobs counts the bot's open work on a turn (P9b): customer message events on the bot-held turn the bot worker
+// has not handled yet, plus its waiting decisions (AI runs, ask-bot requests).
 func routingJobs(t *testing.T, b botFixture, turn string) int {
 	t.Helper()
 	count := 0
-	for _, row := range b.proposals(t, turn) {
-		if row.Status == types.ProposalRouting {
+	var rows []struct{ ID, Payload string }
+	if err := b.db.Raw(`SELECT id, payload FROM domain_events WHERE tenant_id = ? AND aggregate_id = ? AND event_type = ?`,
+		b.tenant, turn, model.DomainEventAgentEvent).Scan(&rows).Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range rows {
+		var e agent.AgentEvent
+		if b.seen[row.ID] || json.Unmarshal([]byte(row.Payload), &e) != nil {
+			continue
+		}
+		if e.EventType != agent.EventMessageCreated || e.Direction != agent.DirectionInbound || e.AssigneeAgentID == nil {
+			continue
+		}
+		routing := threadRouting(t, b, e.ThreadID)
+		if routing.BotOn() && routing.BotAgentID == *e.AssigneeAgentID {
 			count++
 		}
 	}
-	return count
+	var waiting int64
+	if err := b.db.Raw(`SELECT count(*) FROM bot_runtime_decisions WHERE tenant_id = ? AND turn_id = ? AND status = 'waiting'`, b.tenant, turn).Scan(&waiting).Error; err != nil {
+		t.Fatal(err)
+	}
+	return count + int(waiting)
 }
 
 // New turns from the simulator and from channel ingress start under the same rule for each reply mode; a second
@@ -182,11 +204,10 @@ func TestCharacterizationNewTurnByReplyModeOnBothIngressPaths(t *testing.T) {
 			for path, thread := range map[string]string{"simulator": simulated, "channel": channel} {
 				turn := b.turnOf(t, thread)
 				rows := b.proposals(t, turn.ID)
-				if turn.HandlingState() != tc.state || turn.ContextRevision != 2 || turn.ControlGeneration != 1 || len(rows) != 2*tc.jobs || routingJobs(t, b, turn.ID) != tc.jobs {
+				// P9b: each customer message on a bot turn is bot work (an agent event for the bot worker); no job row
+				// is written at ingress. The older message's work is fenced when the bot acts (turn version).
+				if turn.HandlingState() != tc.state || turn.ContextRevision != 2 || turn.ControlGeneration != 1 || len(rows) != 0 || routingJobs(t, b, turn.ID) != 2*tc.jobs {
 					t.Fatalf("%s: second message changed handling or routing: %+v rows=%d", path, turn, len(rows))
-				}
-				if tc.jobs > 0 && rows[0].Status != types.ProposalSuperseded {
-					t.Fatalf("%s: the older routing job must be superseded by the newer message: %+v", path, rows[0])
 				}
 			}
 			if len(b.ai.started) != 0 {
@@ -217,7 +238,7 @@ func TestCharacterizationRouterHandoffReasonMatrix(t *testing.T) {
 	repo := repository.NewMessagingRepository(f.db)
 	lastAttempt := func(t *testing.T, turn string) {
 		t.Helper()
-		if err := f.db.Table("messaging_reply_proposals").Where("tenant_id = ? AND turn_id = ? AND status = ?", f.tenant, turn, types.ProposalRouting).
+		if err := f.db.Table("bot_runtime_decisions").Where("tenant_id = ? AND turn_id = ? AND status = ?", f.tenant, turn, types.BotDecisionWaiting).
 			Updates(map[string]any{"attempts": replyAIMaxAttempts - 1, "available_at": time.Now().UTC().Add(-time.Second)}).Error; err != nil {
 			t.Fatal(err)
 		}
@@ -253,10 +274,14 @@ func TestCharacterizationRouterHandoffReasonMatrix(t *testing.T) {
 			thread := tc.arrive(t)
 			before := b.turnOf(t, thread)
 			if tc.prepare != nil {
+				// The first pass starts the AI run and waits; prepare then puts it at its last attempt.
+				if decided := b.routeWith(t, router, nil); decided != 0 {
+					t.Fatalf("first pass decided=%d", decided)
+				}
 				tc.prepare(t, before.ID)
 			}
-			if _, decided, err := router.RouteDue(context.Background()); err != nil || decided != 1 {
-				t.Fatalf("decided=%d err=%v", decided, err)
+			if decided := b.routeWith(t, router, nil); decided != 1 {
+				t.Fatalf("decided=%d", decided)
 			}
 			detail := b.detail(t, thread)
 			turn := detail.Conversation.Turn
@@ -331,24 +356,28 @@ func TestCharacterizationControlGenerationFencesInFlightAIRun(t *testing.T) {
 			start := b.turnOf(t, message.ThreadID)
 			tc.act(t, b, start)
 			acted := b.turnOf(t, message.ThreadID)
-			b.router.now = func() time.Time { return time.Now().UTC().Add(time.Minute) }
+			later := func() time.Time { return time.Now().UTC().Add(time.Minute) }
+			b.router.now, b.runtime.now = later, later
 			b.route(t)
 			after := b.turnOf(t, message.ThreadID)
 			rows := b.proposals(t, start.ID)
-			if rows[0].Status != types.ProposalSuperseded || deref(rows[0].Text) != "" || deref(rows[0].Source) != "" {
-				t.Fatalf("the in-flight job must be superseded without a candidate: %+v", rows[0])
+			// P9b: the in-flight run is fenced by the turn version when the bot worker resumes it: dropped (stale)
+			// without reading its AI result and without a proposal.
+			decisions := botDecisions(t, b, start.ID)
+			if decisions[0].Status != types.BotDecisionDone || decisions[0].Outcome != "stale" {
+				t.Fatalf("the in-flight work must be dropped: %+v", decisions[0])
 			}
 			if b.ai.polled != 0 {
 				t.Fatal("a fenced job must not read its AI run")
 			}
 			if !tc.newJob {
-				if len(rows) != 1 || after.Version != acted.Version || after.HandlingState() != tc.state || len(outbound(b.detail(t, message.ThreadID))) != 0 {
+				if len(rows) != 0 || after.Version != acted.Version || after.HandlingState() != tc.state || len(outbound(b.detail(t, message.ThreadID))) != 0 {
 					t.Fatalf("the fenced job must not touch the turn or send: %+v rows=%d", after, len(rows))
 				}
 				return
 			}
-			// The newer message's own job is routed at the current basis and, being a static clarification, auto-sent.
-			if len(rows) != 2 || rows[1].Status != types.ProposalAutoSent || rows[1].ContextRevision != acted.ContextRevision || len(b.ai.started) != 2 {
+			// The newer message's own work is decided at the current basis and, being a static clarification, auto-sent.
+			if len(rows) != 1 || rows[0].Status != types.ProposalAutoSent || rows[0].ContextRevision != acted.ContextRevision || len(b.ai.started) != 2 {
 				t.Fatalf("the newer message must be routed on its own basis: %+v", rows)
 			}
 			if sent := outbound(b.detail(t, message.ThreadID)); len(sent) != 1 || sent[0].ActorID != types.BotActorID {
@@ -490,8 +519,12 @@ func TestCharacterizationExpiryByHandlingState(t *testing.T) {
 	}
 	b.route(t)
 	queuedTurn := b.turnOf(t, queued.ThreadID)
-	if rows := b.proposals(t, queuedTurn.ID); len(rows) != 1 || rows[0].Status != types.ProposalSuperseded {
-		t.Fatalf("the closed turn's job must be superseded: %+v", rows)
+	// P9b: the bot worker sees the message after the turn closed and drops it (stale), writing no proposal.
+	if rows := b.proposals(t, queuedTurn.ID); len(rows) != 0 {
+		t.Fatalf("the closed turn gets no proposal: %+v", rows)
+	}
+	if d := botDecisions(t, b, queuedTurn.ID); len(d) != 1 || d[0].Outcome != "stale" {
+		t.Fatalf("the closed turn's work must be dropped: %+v", d)
 	}
 	if len(outbound(b.detail(t, queued.ThreadID))) != 0 || len(b.ai.started) != started {
 		t.Fatal("a job fenced by expiry sends nothing and calls no AI")
@@ -535,13 +568,14 @@ func TestCharacterizationReplyBaselineReport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantOutcomes := map[string]int64{types.ProposalAutoSent: 1, types.ProposalHandedOff: 1, types.ProposalSent: 1, types.ProposalDiscarded: 1, types.ProposalSuperseded: 1, types.ProposalRouting: 1}
+	// P9b: the newest message's work waits in the bot worker (no routing row), so it is not counted.
+	wantOutcomes := map[string]int64{types.ProposalAutoSent: 1, types.ProposalHandedOff: 1, types.ProposalSent: 1, types.ProposalDiscarded: 1, types.ProposalSuperseded: 1}
 	for status, n := range wantOutcomes {
 		if report.Outcomes[status] != n {
 			t.Fatalf("outcome %s: %d, want %d (%v)", status, report.Outcomes[status], n, report.Outcomes)
 		}
 	}
-	if report.Proposals.Total != 6 || report.Proposals.CustomerTriggered != 6 || report.AutoSent.Total != 1 || report.AutoSent.ByRoute[types.RouteScript] != 1 {
+	if report.Proposals.Total != 5 || report.Proposals.CustomerTriggered != 5 || report.AutoSent.Total != 1 || report.AutoSent.ByRoute[types.RouteScript] != 1 {
 		t.Fatalf("unexpected counts: %+v %+v", report.Proposals, report.AutoSent)
 	}
 	if report.Sent.Edited != 1 || report.OutcomesByRoute[types.RouteAnswer][types.ProposalSent] != 1 {

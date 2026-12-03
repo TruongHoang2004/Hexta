@@ -34,8 +34,6 @@ type AIInstructionsSource interface {
 }
 
 const (
-	// ReplyRouterBatch bounds one scan of due routing jobs.
-	ReplyRouterBatch = 20
 	// replyAIPollFirst is the first poll delay of an accepted AI run; it doubles up to replyAIPollDelay, so a fast run
 	// is picked up within about a second instead of after a fixed 2 s.
 	replyAIPollFirst = 250 * time.Millisecond
@@ -63,21 +61,16 @@ const (
 	replyTextLimit = 2000
 )
 
-// ReplyRouterService routes each customer message of a BOT_ACTIVE turn (MVP 5 FR-5.2):
+// ReplyRouterService is the bot's decision logic (the former reply router, MVP 5 FR-5.2; since agent conversation P9b
+// it has no loop and no job queue of its own: the bot worker drives it from the agent events and the bot send action
+// applies its decision rules). For one customer message:
 //
 //  1. an active script whose trigger matches (MatchScript, deterministic) gives the script answer;
-//  2. otherwise the AI service is asked for a candidate: an answer, a clarifying question, or a handoff;
+//  2. otherwise the AI service is asked for a candidate (StartRun, then the completion callback or a sparse GetRun);
 //  3. a handoff (or an AI failure) moves the turn to WAITING_STAFF with a reason.
 //
-// A candidate becomes a proposal tied to the turn, its control generation and its source. In auto_send mode Go
-// sends an eligible candidate (autoSendEligible: script answers and static clarifying questions; an AI-written
-// answer only when the owner opted in and autoAnswerEligible passes, see AutoAnswerPolicy in types)
-// itself through the outbound intent pipeline, but only while the turn is still BOT_ACTIVE at the same control
-// generation and context revision; otherwise the job is superseded. A proposal left pending on a BOT_ACTIVE turn
-// marks the turn ReviewPending (waiting for staff, no expiry). While the reply mode is off no script read or AI call
-// is made and a queued job is dropped: its turn is handed to staff (reason bot_off). Jobs are durable rows processed
-// after commit, so no transaction spans the script read or the AI call, and the decision (mode included) is
-// rechecked under the thread lock before anything is written.
+// decideJob turns a candidate into a pending proposal with its draft or, when every gate passes (autoSendEligible,
+// autoAnswerEligible and AutoAnswerPolicy), an automatic send; fenced work is superseded.
 type ReplyRouterService struct {
 	store        repository.ReplyRouterStore
 	scripts      ReplyScriptSource
@@ -86,55 +79,20 @@ type ReplyRouterService struct {
 	now          func() time.Time
 	// callback is set when the AI service calls back on run completion (P8b): polling becomes a sparse fallback.
 	callback bool
-	// wake is signalled when a job became due early (a run completion callback), so the loop runs now.
-	wake chan struct{}
 }
 
 func NewReplyRouterService(store repository.ReplyRouterStore, scripts ReplyScriptSource, instructions AIInstructionsSource, ai IReplyAIClient) *ReplyRouterService {
-	return &ReplyRouterService{store: store, scripts: scripts, instructions: instructions, ai: ai, now: func() time.Time { return time.Now().UTC() },
-		wake: make(chan struct{}, 1)}
+	return &ReplyRouterService{store: store, scripts: scripts, instructions: instructions, ai: ai, now: func() time.Time { return time.Now().UTC() }}
 }
 
 // UseRunCallback switches AI polling to the sparse fallback used when the AI service calls back on completion.
 func (s *ReplyRouterService) UseRunCallback() { s.callback = true }
 
-// Wakeups is signalled when a routing job became due early; the router loop should run at once.
-func (s *ReplyRouterService) Wakeups() <-chan struct{} { return s.wake }
-
-// Wake makes the routing job of an AI run due now (the run ID is the job ID), after the AI service reported that the
-// run ended. The report carries no result and is not trusted: the router reads the run with GetRun and rechecks
-// everything as on any poll. An unknown run, another tenant's run or a job no longer waiting is ignored.
+// Wake makes the bot worker's waiting AI run due now (the run ID is the decision ID), after the AI service reported
+// that the run ended (P8b callback). The report carries no result and is not trusted: the worker reads the run with
+// GetRun and rechecks everything. An unknown run or another tenant's run is ignored.
 func (s *ReplyRouterService) Wake(ctx context.Context, tenant, runID string) *apperrors.Error {
-	woke, found := false, true
-	err := s.store.Within(ctx, func(r repository.MessagingStore) *apperrors.Error {
-		job, err := r.Proposal(ctx, tenant, runID, true)
-		if err != nil {
-			if err.GetHttpStatus() == 404 {
-				found = false
-				return nil
-			}
-			return err
-		}
-		now := s.now()
-		if job.Status != types.ProposalRouting || !job.AvailableAt.After(now) {
-			return nil
-		}
-		job.AvailableAt, job.UpdatedAt = now, now
-		job.Version++
-		woke = true
-		return r.SaveProposal(ctx, *job)
-	})
-	if err == nil && !found {
-		// Not a router job: it may be the bot worker's run (runtime v2), which polls its own queue.
-		_, err = s.store.WakeBotDecision(ctx, tenant, runID, s.now())
-		return err
-	}
-	if err == nil && woke {
-		select {
-		case s.wake <- struct{}{}:
-		default:
-		}
-	}
+	_, err := s.store.WakeBotDecision(ctx, tenant, runID, s.now())
 	return err
 }
 
@@ -150,69 +108,6 @@ func (s *ReplyRouterService) pollDelay(attempts int) time.Duration {
 		return replyAICallbackFallback
 	}
 	return aiPollDelay(attempts)
-}
-
-// RouteDue processes one batch of due routing jobs and reports how many were seen and how many reached a decision.
-func (s *ReplyRouterService) RouteDue(ctx context.Context) (seen, decided int, failure *apperrors.Error) {
-	refs, err := s.store.RoutingDue(ctx, s.now(), ReplyRouterBatch)
-	if err != nil {
-		return 0, 0, err
-	}
-	for _, ref := range refs {
-		if ctx.Err() != nil {
-			break
-		}
-		ok, err := s.route(ctx, ref)
-		if err != nil {
-			// One failed job must not block the rest; it stays due and is retried on the next run.
-			if failure == nil {
-				failure = err
-			}
-			continue
-		}
-		if ok {
-			decided++
-		}
-	}
-	return len(refs), decided, failure
-}
-
-func (s *ReplyRouterService) route(ctx context.Context, ref types.ProposalRef) (bool, *apperrors.Error) {
-	job, err := s.store.Proposal(ctx, ref.TenantID, ref.ProposalID, false)
-	if err != nil {
-		return false, err
-	}
-	if job.Status != types.ProposalRouting {
-		return false, nil
-	}
-	turn, err := s.store.Turn(ctx, job.TenantID, job.TurnID)
-	if err != nil {
-		return false, err
-	}
-	// A fenced job needs no script read or AI call; apply records it as superseded. While the bot is off no AI
-	// call is made either; apply drops the job.
-	if job.Stale(*turn) || turn.ContextRevision != job.ContextRevision {
-		return s.apply(ctx, *job, nil)
-	}
-	routing, err := s.store.ThreadRouting(ctx, job.TenantID, job.ThreadID)
-	if err != nil {
-		return false, err
-	}
-	if !routing.BotOn() {
-		return s.apply(ctx, *job, nil)
-	}
-	message, err := s.store.Message(ctx, job.TenantID, job.TriggerMessageID)
-	if err != nil {
-		return false, err
-	}
-	candidate, wait, err := s.decide(ctx, *job, *message)
-	if err != nil {
-		return false, err
-	}
-	if wait {
-		return false, s.scheduleNextPoll(ctx, *job)
-	}
-	return s.apply(ctx, *job, candidate)
 }
 
 // decide chooses the router branch. wait=true means an accepted AI run is still in progress.
@@ -499,21 +394,6 @@ func aiPollDelay(attempts int) time.Duration {
 	return min(delay, replyAIPollDelay)
 }
 
-// scheduleNextPoll keeps a job whose AI run is still in progress and schedules the next poll.
-func (s *ReplyRouterService) scheduleNextPoll(ctx context.Context, job types.ReplyProposal) *apperrors.Error {
-	return s.store.Within(ctx, func(r repository.MessagingStore) *apperrors.Error {
-		current, err := r.Proposal(ctx, job.TenantID, job.ID, true)
-		if err != nil || current.Status != types.ProposalRouting || current.Version != job.Version {
-			return err
-		}
-		now := s.now()
-		current.Attempts++
-		current.AvailableAt, current.UpdatedAt = now.Add(s.pollDelay(current.Attempts)), now
-		current.Version++
-		return r.SaveProposal(ctx, *current)
-	})
-}
-
 // autoSendEligible is the auto_send gate for a candidate (owner decision D2, 2026-11-26): only a script answer (a
 // trigger match or an AI-selected script; apply also requires the version to still be active) and an AI clarifying
 // question may be sent automatically. An AI-written answer is otherwise a pending proposal for staff review; the
@@ -569,40 +449,6 @@ func autoAnswerAllowed(ctx context.Context, r repository.MessagingStore, tenant,
 		return false, "auto_answer_daily_limit", nil
 	}
 	return true, "", nil
-}
-
-// apply records the decision under the thread lock after rechecking the job, the turn and the inbox routing rule (bot
-// on, review policy). A nil candidate means the job was fenced or the bot was off when it was picked up.
-func (s *ReplyRouterService) apply(ctx context.Context, job types.ReplyProposal, candidate *types.ReplyCandidate) (bool, *apperrors.Error) {
-	decided := false
-	err := s.store.Within(ctx, func(r repository.MessagingStore) *apperrors.Error {
-		thread, err := r.Thread(ctx, job.TenantID, job.ThreadID, true)
-		if err != nil {
-			return err
-		}
-		p, err := r.Proposal(ctx, job.TenantID, job.ID, true)
-		if err != nil {
-			return err
-		}
-		if p.Status != types.ProposalRouting || p.Version != job.Version {
-			return nil
-		}
-		turn, err := r.Turn(ctx, job.TenantID, job.TurnID)
-		if err != nil {
-			return err
-		}
-		routing, err := r.ThreadRouting(ctx, job.TenantID, job.ThreadID)
-		if err != nil {
-			return err
-		}
-		now := s.now()
-		decided, err = decideJob(ctx, r, *thread, turn, routing, p, candidate, now)
-		return err
-	})
-	if err != nil {
-		return false, err
-	}
-	return decided, nil
 }
 
 // insertBotDraft records a pending proposal's candidate as the turn's pending draft, authored by the bot, and links it

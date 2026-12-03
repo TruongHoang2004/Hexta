@@ -17,10 +17,8 @@ import (
 
 // inboxRoutingSQL selects one inbox's routing rule; the bot agent columns are NULL unless the first agent is an
 // active bot agent. Parameters: tenant, then those of the inbox ID expression appended to it.
-const inboxRoutingSQL = `SELECT i.id AS inbox_id, i.fallback_team_id, i.is_default, i.turn_inactivity_minutes, a.id AS bot_agent_id, a.review_policy,
-		t.bot_runtime
+const inboxRoutingSQL = `SELECT i.id AS inbox_id, i.fallback_team_id, i.is_default, i.turn_inactivity_minutes, a.id AS bot_agent_id, a.review_policy
 	FROM inboxes i
-	JOIN tenants t ON t.id = i.tenant_id
 	LEFT JOIN agents a ON a.tenant_id = i.tenant_id AND a.id = i.first_agent_id AND a.type = ? AND a.status = ?
 	WHERE i.tenant_id = ? AND i.id = `
 
@@ -37,7 +35,6 @@ func (r *MessagingRepository) inboxRouting(ctx context.Context, idSQL string, ar
 		InboxID, FallbackTeamID string
 		IsDefault               bool
 		TurnInactivityMinutes   int
-		BotRuntime              string
 		BotAgentID              *string
 		ReviewPolicy            *string
 	}
@@ -50,7 +47,7 @@ func (r *MessagingRepository) inboxRouting(ctx context.Context, idSQL string, ar
 		return types.InboxRouting{}, nil
 	}
 	row := rows[0]
-	routing := types.InboxRouting{InboxID: row.InboxID, FallbackTeamID: row.FallbackTeamID, DefaultInbox: row.IsDefault, InactivityMinutes: row.TurnInactivityMinutes, BotRuntime: row.BotRuntime}
+	routing := types.InboxRouting{InboxID: row.InboxID, FallbackTeamID: row.FallbackTeamID, DefaultInbox: row.IsDefault, InactivityMinutes: row.TurnInactivityMinutes}
 	if row.BotAgentID != nil {
 		routing.BotAgentID = *row.BotAgentID
 		if row.ReviewPolicy != nil {

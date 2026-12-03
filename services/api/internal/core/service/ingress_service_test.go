@@ -3,6 +3,9 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"testing"
+	"time"
+
 	"github.com/TruongHoang2004/Hexta/packages/shared/events"
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/messaging"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/core/model"
@@ -10,8 +13,6 @@ import (
 	"github.com/TruongHoang2004/Hexta/services/api/internal/repository"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/repository/messagingmodel"
 	"github.com/google/uuid"
-	"testing"
-	"time"
 )
 
 func TestIngressNamesThreadFromSenderName(t *testing.T) {

@@ -61,7 +61,7 @@ Mirrors the plan's phases and exit checks. A phase is checked only after its PR 
   #157; operator cutover pending): all tenants on v2 for a release cycle; handoff and latency
   metrics no worse than the P0 baseline.
 - [ ] P9 — Decommission the legacy path. Owner 2026-12-03: production is a dev environment, so no release-cycle wait.
-  P9a (legacy turn/proposal routes and the web rollback flag removed) in review.
+  P9a merged (#159); P9b (bot worker is the only runtime, router removed) in review; P9c open.
 - [ ] P10 — HTTP / worker deployable split: every container HTTP-only or worker-only (push-gateway excepted). In
   review (`claude/p10-deployable-split`): router loop → ingress, connector and ai roles, compose workers.
 
@@ -94,6 +94,7 @@ One session per phase (other parallel sessions add their own files here).
 - [2026-12-03 P8c/P8d bot worker](sessions/2026-12-03_p8cd-bot-worker.md) — in-review: shadow decisions + report,
   per-tenant `bot_runtime` switch, act mode through the bot actions.
 - [2026-12-03 P10 deployable split](sessions/2026-12-03_p10-deployable-split.md) — in-review.
+- [2026-12-03 P9 decommission](sessions/2026-12-03_p9-decommission.md) — in-progress: P9a merged, P9b in review.
 - [2026-12-03 P7 agent events](sessions/2026-12-03_p7-agent-events.md) — merged (#142): `agent.AgentEvent` contract;
   repository-level outbox emission on every turn/message write.
 

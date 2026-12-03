@@ -289,5 +289,5 @@ type BotSendActionResponse struct {
 // BotTransferActionRequest hands the bot's conversation to the inbox's team queue with a bot handoff reason.
 type BotTransferActionRequest struct {
 	ExpectedTurnVersion int64  `json:"expected_turn_version" validate:"min=1"`
-	Reason              string `json:"reason" validate:"required,oneof=customer_requested_staff insufficient_information ai_error business_review" enums:"customer_requested_staff,insufficient_information,ai_error,business_review"`
+	Reason              string `json:"reason" validate:"required,oneof=customer_requested_staff insufficient_information ai_error business_review bot_off" enums:"customer_requested_staff,insufficient_information,ai_error,business_review,bot_off"`
 }

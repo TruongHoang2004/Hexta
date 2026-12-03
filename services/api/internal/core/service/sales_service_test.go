@@ -3,10 +3,11 @@ package service
 import (
 	"context"
 	"encoding/json"
-	"github.com/TruongHoang2004/Hexta/packages/shared/events/order"
 	"os"
 	"sync"
 	"testing"
+
+	"github.com/TruongHoang2004/Hexta/packages/shared/events/order"
 
 	apperrors "github.com/TruongHoang2004/Hexta/packages/shared/pkg/errors"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/core/model"

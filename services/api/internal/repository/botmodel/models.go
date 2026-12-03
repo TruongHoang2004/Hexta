@@ -11,6 +11,7 @@ type Decision struct {
 	ThreadID          string
 	TriggerMessageID  string
 	BotAgentID        string
+	RequestedBy       *string
 	Mode              string
 	Status            string
 	Route             *string

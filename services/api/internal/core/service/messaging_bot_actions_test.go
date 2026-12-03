@@ -119,9 +119,12 @@ func TestBotHandoffAction(t *testing.T) {
 	b, refs := actionsFixture(t, types.ReplyModeSuggest)
 	message := b.customer(t, "c1", "alo")
 	turn := b.turnOf(t, message.ThreadID)
-	if _, err := b.messaging.BotHandoff(ctx, b.tenant, refs.bot, turn.ID, turn.Version, "bot_off"); err == nil || err.GetHttpStatus() != 400 {
-		t.Fatalf("a Go-owned reason is not a bot reason: %v", err)
+	if _, err := b.messaging.BotHandoff(ctx, b.tenant, refs.bot, turn.ID, turn.Version, "staff_handoff"); err == nil || err.GetHttpStatus() != 400 {
+		t.Fatalf("a staff reason is not a bot reason: %v", err)
 	}
+	// bot_off is only for a bot that no longer serves the inbox (P9b).
+	_, err0 := b.messaging.BotHandoff(ctx, b.tenant, refs.bot, turn.ID, turn.Version, "bot_off")
+	requirePlainStatus(t, "bot_off by the active bot", err0, 403)
 	_, err := b.messaging.BotHandoff(ctx, b.tenant, refs.bot, turn.ID, turn.Version+1, "ai_error")
 	requireVersionConflict(t, "stale handoff", err, turn)
 	_, err = b.messaging.BotHandoff(ctx, b.tenant, uuid.NewString(), turn.ID, turn.Version, "ai_error")

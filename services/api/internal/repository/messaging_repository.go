@@ -42,6 +42,11 @@ type MessagingStore interface {
 	// ThreadRouting is the routing rule of the thread's inbox (agent conversation P4). See inbox_routing.go.
 	ThreadRouting(ctx context.Context, tenant, thread string) (types.InboxRouting, *apperrors.Error)
 	InsertRouting(context.Context, types.ReplyProposal) *apperrors.Error
+	SupersedeLiveProposals(ctx context.Context, tenant, turn string, now time.Time) *apperrors.Error
+	// Bot worker decisions (P9b: ask-bot records a request, bot send checks it). See bot_runtime_repository.go.
+	InsertBotDecision(ctx context.Context, value types.BotDecision) (bool, *apperrors.Error)
+	BotDecision(ctx context.Context, tenant, id string) (*types.BotDecision, *apperrors.Error)
+	WaitingBotDecision(ctx context.Context, tenant, turn string) (*types.BotDecision, *apperrors.Error)
 	Proposal(context.Context, string, string, bool) (*types.ReplyProposal, *apperrors.Error)
 	ProposalByDraft(context.Context, string, string, bool) (*types.ReplyProposal, *apperrors.Error)
 	SaveProposal(context.Context, types.ReplyProposal) *apperrors.Error
