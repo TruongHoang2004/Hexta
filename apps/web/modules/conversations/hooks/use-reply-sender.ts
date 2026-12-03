@@ -4,7 +4,6 @@ import { useRef, useState } from "react";
 import { SDKApiError } from "@hexta/sdk";
 import { toast } from "@hexta/ui";
 import { useErrorText } from "@/lib/errors";
-import { conversationActionsEnabled } from "@/lib/features";
 import { useT } from "@/lib/i18n/provider";
 import {
   messaging,
@@ -75,16 +74,12 @@ export function useReplySender(args: { tenantID: string; realChannel: boolean; o
     const pendingInput = pendingChannel.current;
     const withAttachments = !!pendingInput.attachments?.length;
     try {
-      if (conversationActionsEnabled) {
-        await messaging.sendAction(tenantID, turn.id, {
-          client_message_id: pendingInput.client_message_id,
-          ...(pendingInput.text ? { text: pendingInput.text } : {}),
-          ...(pendingInput.attachments ? { attachments: pendingInput.attachments } : {}),
-          expected_turn_version: pendingInput.expected_version,
-        });
-      } else {
-        await messaging.sendChannel(tenantID, turn.id, pendingInput);
-      }
+      await messaging.sendAction(tenantID, turn.id, {
+        client_message_id: pendingInput.client_message_id,
+        ...(pendingInput.text ? { text: pendingInput.text } : {}),
+        ...(pendingInput.attachments ? { attachments: pendingInput.attachments } : {}),
+        expected_turn_version: pendingInput.expected_version,
+      });
       pendingChannel.current = null;
       succeeded();
     } catch (err) {

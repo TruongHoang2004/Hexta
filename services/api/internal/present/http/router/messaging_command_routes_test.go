@@ -21,9 +21,10 @@ func commandRouteEngine(handle func(string) gin.HandlerFunc) *gin.Engine {
 func TestMessagingCommandRoutesAreAllWrites(t *testing.T) {
 	engine := commandRouteEngine((&MessagingCommandGateway{}).Handle)
 	routes := engine.Routes()
-	// 15 conversation commands, the 3 agent actions (P5) and ask-bot plus the 2 draft actions (P6).
-	if len(routes) != 21 {
-		t.Fatalf("want 21 command routes, got %d", len(routes))
+	// 6 conversation commands (simulator, attachments, close, outcome), the 3 agent actions (P5) and ask-bot plus the
+	// 2 draft actions (P6); the legacy turn and proposal routes were removed in P9.
+	if len(routes) != 12 {
+		t.Fatalf("want 12 command routes, got %d", len(routes))
 	}
 	paths := map[string]bool{}
 	for _, route := range routes {
@@ -47,7 +48,7 @@ func TestMessagingCommandRoutesAreAllWrites(t *testing.T) {
 func TestMessagingCommandGatewayWithoutTargetFailsClosed(t *testing.T) {
 	engine := commandRouteEngine(NewMessagingCommandGateway(&config.Config{}).Handle)
 	rec := httptest.NewRecorder()
-	engine.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/tenants/t1/turns/x/claim", strings.NewReader("{}")))
+	engine.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/tenants/t1/turns/x/actions/transfer", strings.NewReader("{}")))
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("want 503, got %d", rec.Code)
 	}
@@ -66,7 +67,7 @@ func TestMessagingCommandGatewayForwardsRequest(t *testing.T) {
 	engine := commandRouteEngine(NewMessagingCommandGateway(cfg).Handle)
 	front := httptest.NewServer(engine) // a real server: the proxy needs a CloseNotifier-capable writer
 	defer front.Close()
-	req, _ := http.NewRequest(http.MethodPost, front.URL+"/tenants/t1/turns/x/claim", strings.NewReader(`{"expected_version":1}`))
+	req, _ := http.NewRequest(http.MethodPost, front.URL+"/tenants/t1/turns/x/actions/transfer", strings.NewReader(`{"expected_version":1}`))
 	req.Header.Set("Authorization", "Bearer token")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -74,7 +75,7 @@ func TestMessagingCommandGatewayForwardsRequest(t *testing.T) {
 	}
 	defer resp.Body.Close()
 	rec := struct{ Code int }{resp.StatusCode}
-	if rec.Code != http.StatusCreated || gotPath != "/tenants/t1/turns/x/claim" || gotAuth != "Bearer token" || gotBody != `{"expected_version":1}` {
+	if rec.Code != http.StatusCreated || gotPath != "/tenants/t1/turns/x/actions/transfer" || gotAuth != "Bearer token" || gotBody != `{"expected_version":1}` {
 		t.Fatalf("not forwarded intact: status=%d path=%q auth=%q body=%q", rec.Code, gotPath, gotAuth, gotBody)
 	}
 }

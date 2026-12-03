@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import { SDKApiError } from "@hexta/sdk";
 import { toast } from "@hexta/ui";
-import { conversationActionsEnabled } from "@/lib/features";
 import { useErrorText } from "@/lib/errors";
 import { useT } from "@/lib/i18n/provider";
 import { messaging, type MessagingTurn, type ReplyProposal } from "../services/messaging";
@@ -18,8 +17,7 @@ const routingPollLimit = 20;
  * at the turn version the Desk shows. A retry after an uncertain approve reuses the same client_message_id and
  * version, so the API replays instead of sending twice. When the turn changed meanwhile (409 TURN_VERSION_CONFLICT)
  * the conversation is refreshed and a toast says so. While the draft is still routing, the conversation is re-read on
- * a short bounded poll. Rollback: a NEXT_PUBLIC_CONVERSATION_ACTIONS=legacy build, or a proposal without a draft,
- * uses the older proposal routes.
+ * a short bounded poll.
  */
 export function useDraftActions(args: {
   tenantID: string;
@@ -54,7 +52,7 @@ export function useDraftActions(args: {
     return () => clearInterval(timer);
   }, [routingID]);
 
-  const draftID = conversationActionsEnabled ? proposal?.draft_message_id : undefined;
+  const draftID = proposal?.draft_message_id;
 
   /** A turn version conflict refreshes the conversation instead of showing an error. */
   function conflicted(err: unknown) {
@@ -90,12 +88,9 @@ export function useDraftActions(args: {
     setBusy(true);
     setError("");
     try {
+      if (!draftID) throw new Error("The bot reply has no draft to approve");
       const body = { client_message_id: request.client_message_id, ...(request.text ? { text: request.text } : {}) };
-      if (draftID) {
-        await messaging.approveDraft(tenantID, draftID, { ...body, expected_turn_version: request.version });
-      } else {
-        await messaging.sendProposal(tenantID, turn.id, proposal.id, body);
-      }
+      await messaging.approveDraft(tenantID, draftID, { ...body, expected_turn_version: request.version });
       pending.current = null;
       setUncertain(false);
       onChanged();
@@ -119,12 +114,9 @@ export function useDraftActions(args: {
     uncertain,
     send,
     discard: () => {
-      if (!proposal) return Promise.resolve(false);
-      return run(() =>
-        draftID ? messaging.rejectDraft(tenantID, draftID, turn) : messaging.discardProposal(tenantID, turn.id, proposal.id),
-      );
+      if (!proposal || !draftID) return Promise.resolve(false);
+      return run(() => messaging.rejectDraft(tenantID, draftID, turn));
     },
-    regenerate: () =>
-      run(() => (conversationActionsEnabled ? messaging.askBot(tenantID, turn) : messaging.regenerateProposal(tenantID, turn.id))),
+    regenerate: () => run(() => messaging.askBot(tenantID, turn)),
   };
 }

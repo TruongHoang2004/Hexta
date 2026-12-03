@@ -66,60 +66,6 @@ func (ctrl *MessagingCommandController) Inbound(c *gin.Context) {
 	ctrl.Success(c, httpmap.Message(*result))
 }
 
-// Claim
-// @Summary Claim an unassigned conversation or take control of own assignment
-// @Description Simulator only; no real provider sending. Requires current active tenant membership.
-// @Tags Messaging
-// @Accept json
-// @Produce json
-// @Security BearerAuth
-// @Param tenantID path string true "Tenant ID"
-// @Param id path string true "Resource ID"
-// @Param request body dto.MessagingCommandRequest true "Command"
-// @Success 200 {object} response.Response[dto.MessagingTurn]
-// @Failure 400,401,403,404,409 {object} apperrors.ErrorResponse
-// @Router /api/v1/tenants/{tenantID}/turns/{id}/claim [post]
-func (ctrl *MessagingCommandController) Claim(c *gin.Context) {
-	var input dto.MessagingCommandRequest
-	if !ctrl.bind(c, &input) {
-		return
-	}
-	tenant, actor := salesScope(c)
-	result, err := ctrl.messaging.Command(c.Request.Context(), tenant, actor, c.Param("id"), "claim", types.MessagingCommand{ExpectedVersion: input.ExpectedVersion})
-	if err != nil {
-		ctrl.ErrorData(c, err)
-		return
-	}
-	ctrl.Success(c, httpmap.Turn(*result))
-}
-
-// Assign
-// @Summary Reassign or unassign a conversation as tenant owner
-// @Description Simulator only; no real provider sending. Requires current active tenant membership.
-// @Tags Messaging
-// @Accept json
-// @Produce json
-// @Security BearerAuth
-// @Param tenantID path string true "Tenant ID"
-// @Param id path string true "Resource ID"
-// @Param request body dto.MessagingCommandRequest true "Command"
-// @Success 200 {object} response.Response[dto.MessagingTurn]
-// @Failure 400,401,403,404,409 {object} apperrors.ErrorResponse
-// @Router /api/v1/tenants/{tenantID}/turns/{id}/assign [post]
-func (ctrl *MessagingCommandController) Assign(c *gin.Context) {
-	var input dto.MessagingCommandRequest
-	if !ctrl.bind(c, &input) {
-		return
-	}
-	tenant, actor := salesScope(c)
-	result, err := ctrl.messaging.Command(c.Request.Context(), tenant, actor, c.Param("id"), "assign", types.MessagingCommand{ExpectedVersion: input.ExpectedVersion, AssigneeID: input.AssigneeID})
-	if err != nil {
-		ctrl.ErrorData(c, err)
-		return
-	}
-	ctrl.Success(c, httpmap.Turn(*result))
-}
-
 // Send
 // @Summary Save a simulated reply as the current assigned sale
 // @Description Simulator only; no real provider sending. Requires current active tenant membership.
@@ -145,87 +91,6 @@ func (ctrl *MessagingCommandController) Send(c *gin.Context) {
 		return
 	}
 	ctrl.Success(c, httpmap.Message(*result))
-}
-
-// Handoff
-// @Summary Move a conversation to the durable staff queue with a reason
-// @Description Current assignee or tenant owner required for staffed conversations. Handoff of a bot conversation requires active tenant membership. No AI or live channel dispatch is performed.
-// @Tags Messaging
-// @Accept json
-// @Produce json
-// @Security BearerAuth
-// @Param tenantID path string true "Tenant ID"
-// @Param id path string true "Turn ID"
-// @Param request body dto.MessagingHandoffRequest true "Command"
-// @Success 200 {object} response.Response[dto.MessagingTurn]
-// @Failure 400,401,403,404,409 {object} apperrors.ErrorResponse
-// @Router /api/v1/tenants/{tenantID}/turns/{id}/handoff [post]
-func (ctrl *MessagingCommandController) Handoff(c *gin.Context) {
-	var input dto.MessagingHandoffRequest
-	if !ctrl.bind(c, &input) {
-		return
-	}
-	tenant, actor := salesScope(c)
-	result, err := ctrl.messaging.Command(c.Request.Context(), tenant, actor, c.Param("id"), "handoff", types.MessagingCommand{ExpectedVersion: input.ExpectedVersion, Reason: input.Reason})
-	if err != nil {
-		ctrl.ErrorData(c, err)
-		return
-	}
-	ctrl.Success(c, httpmap.Turn(*result))
-}
-
-// ReturnToBot
-// @Summary Explicitly return a conversation to bot control without replaying messages
-// @Description Current assignee or tenant owner required for staffed conversations. While the tenant's reply mode is off the bot is off and the return is refused with 409. No AI or live channel dispatch is performed.
-// @Tags Messaging
-// @Accept json
-// @Produce json
-// @Security BearerAuth
-// @Param tenantID path string true "Tenant ID"
-// @Param id path string true "Turn ID"
-// @Param request body dto.MessagingCommandRequest true "Command"
-// @Success 200 {object} response.Response[dto.MessagingTurn]
-// @Failure 400,401,403,404,409 {object} apperrors.ErrorResponse
-// @Router /api/v1/tenants/{tenantID}/turns/{id}/return-to-bot [post]
-func (ctrl *MessagingCommandController) ReturnToBot(c *gin.Context) {
-	var input dto.MessagingCommandRequest
-	if !ctrl.bind(c, &input) {
-		return
-	}
-	tenant, actor := salesScope(c)
-	result, err := ctrl.messaging.Command(c.Request.Context(), tenant, actor, c.Param("id"), "return-to-bot", types.MessagingCommand{ExpectedVersion: input.ExpectedVersion})
-	if err != nil {
-		ctrl.ErrorData(c, err)
-		return
-	}
-	ctrl.Success(c, httpmap.Turn(*result))
-}
-
-// Resolve
-// @Summary Mark a conversation's needs-human flag resolved
-// @Description Only the assigned sale under staff control can resolve. Restarts the 24-hour inactivity window and keeps staff control; nothing returns to the bot. 409 when the turn changed, is closed or does not need a person.
-// @Tags Messaging
-// @Accept json
-// @Produce json
-// @Security BearerAuth
-// @Param tenantID path string true "Tenant ID"
-// @Param id path string true "Turn ID"
-// @Param request body dto.MessagingCommandRequest true "Command"
-// @Success 200 {object} response.Response[dto.MessagingTurn]
-// @Failure 400,401,403,404,409 {object} apperrors.ErrorResponse
-// @Router /api/v1/tenants/{tenantID}/turns/{id}/resolve [post]
-func (ctrl *MessagingCommandController) Resolve(c *gin.Context) {
-	var input dto.MessagingCommandRequest
-	if !ctrl.bind(c, &input) {
-		return
-	}
-	tenant, actor := salesScope(c)
-	result, err := ctrl.messaging.Command(c.Request.Context(), tenant, actor, c.Param("id"), "resolve", types.MessagingCommand{ExpectedVersion: input.ExpectedVersion})
-	if err != nil {
-		ctrl.ErrorData(c, err)
-		return
-	}
-	ctrl.Success(c, httpmap.Turn(*result))
 }
 
 // CloseSession
@@ -280,33 +145,6 @@ func (ctrl *MessagingCommandController) UpdateSessionOutcome(c *gin.Context) {
 		return
 	}
 	ctrl.Success(c, httpmap.Turn(*result))
-}
-
-// SendChannel
-// @Summary Send a real channel reply (Facebook or Telegram) as the assigned sale
-// @Description Assigned sale under sales control only; the conversation's Page/bot connection must be active. Records the message as sending with a single-attempt delivery intent; the connector reports sent, failed (window_24h, auth_expired, rate_limit, invalid_recipient, bot_blocked, chat_not_found, transport, media_unavailable, media_rejected) or unknown. Never retried automatically. Retrying the same client_message_id returns the original message. With attachments (the caller's ready uploads on this turn), each is sent as its own media message before the text message; the response is the first message. 409 when an attachment is not ready or too large for the channel (Telegram: videos and files ≤20 MB).
-// @Tags Messaging
-// @Accept json
-// @Produce json
-// @Security BearerAuth
-// @Param tenantID path string true "Tenant ID"
-// @Param id path string true "Turn ID"
-// @Param request body dto.SendMessageRequest true "Message"
-// @Success 200 {object} response.Response[dto.MessagingMessage]
-// @Failure 400,401,403,404,409 {object} apperrors.ErrorResponse
-// @Router /api/v1/tenants/{tenantID}/turns/{id}/messages [post]
-func (ctrl *MessagingCommandController) SendChannel(c *gin.Context) {
-	var input dto.SendMessageRequest
-	if !ctrl.bind(c, &input) {
-		return
-	}
-	tenant, actor := salesScope(c)
-	result, err := ctrl.messaging.SendChannel(c.Request.Context(), tenant, actor, c.Param("id"), types.ChannelSendInput{ClientMessageID: input.ClientMessageID, Text: input.Text, Attachments: input.Attachments, ExpectedVersion: input.ExpectedVersion, ContextRevision: input.ContextRevision})
-	if err != nil {
-		ctrl.ErrorData(c, err)
-		return
-	}
-	ctrl.Success(c, httpmap.Message(*result))
 }
 
 // CreateAttachment
