@@ -65,6 +65,10 @@ type Config struct {
 		CommandURL string `yaml:"command_url" mapstructure:"command_url"`
 		// CommandPort is the listen port of the messaging command process.
 		CommandPort string `yaml:"command_port" mapstructure:"command_port"`
+		// BotTokenSecret signs the short-lived tokens a bot runtime uses to act as one bot agent of one tenant on the
+		// bot action endpoints (agent conversation P8a). Empty disables those endpoints; otherwise at least 32 bytes,
+		// and never one of the user JWT keys.
+		BotTokenSecret string `yaml:"bot_token_secret" mapstructure:"bot_token_secret"`
 	} `yaml:"messaging" mapstructure:"messaging"`
 	// Media is the internal media service (attachments and avatars); an empty address disables media reads, so
 	// attachments read as unavailable and conversations show no avatar.

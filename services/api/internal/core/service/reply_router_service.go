@@ -479,7 +479,7 @@ func autoAnswerEligible(candidate types.ReplyCandidate) bool {
 // in-flight automatic answer and every later one sees it; it also serializes a tenant's automatic AI answers, which
 // keeps the daily cap exact. The opt-in (auto_send_answers) still lives in tenant_reply_settings; the bot's review
 // policy is read again under that lock.
-func (s *ReplyRouterService) autoAnswerAllowed(ctx context.Context, r repository.MessagingStore, tenant, thread string, now time.Time) (bool, string, *apperrors.Error) {
+func autoAnswerAllowed(ctx context.Context, r repository.MessagingStore, tenant, thread string, now time.Time) (bool, string, *apperrors.Error) {
 	settings, err := r.ReplySettings(ctx, tenant, true)
 	if err != nil {
 		return false, "", err
@@ -529,109 +529,8 @@ func (s *ReplyRouterService) apply(ctx context.Context, job types.ReplyProposal,
 			return err
 		}
 		now := s.now()
-		p.Version++
-		p.UpdatedAt = now
-		person := p.RequestedBy != ""
-		state := turn.HandlingState()
-		fenced := p.Stale(*turn) || turn.ContextRevision != p.ContextRevision
-		botOff := !routing.BotOn()
-		if candidate == nil && !fenced && !botOff {
-			// route() saw the bot off and made no decision, but the owner turned it on again before this commit: the
-			// job is still current, so it is requeued for an immediate fresh decision instead of being dropped.
-			p.AvailableAt = now
-			return r.SaveProposal(ctx, *p)
-		}
-		decided = true
-		if candidate != nil {
-			p.Route, p.Source, p.ScriptVersionID, p.AIRunID, p.Text, p.Reason = candidate.Route, candidate.Source, candidate.ScriptVersionID, candidate.AIRunID, candidate.Text, candidate.Reason
-			p.CitedSourceIDs = candidate.CitedSourceIDs
-		}
-		switch {
-		case fenced:
-			// Control or context changed while the job waited: the output belongs to an old basis.
-			supersede(p, "")
-		case botOff && state == "BOT_ACTIVE" && !person:
-			// The owner turned the bot off after this customer message was queued: drop the job and hand the
-			// unanswered message to staff, as the next customer message would.
-			supersede(p, types.HandoffReasonBotOff)
-			p.Status, p.Route = types.ProposalHandedOff, types.RouteHandoff
-			if err := botHandoff(ctx, r, turn, types.HandoffReasonBotOff, map[string]any{"router_reason": types.HandoffReasonBotOff, "proposal_id": p.ID}, now); err != nil {
-				return err
-			}
-		case botOff:
-			// A person's request (or a turn no longer under the bot) while the bot is off: nothing is proposed.
-			supersede(p, types.HandoffReasonBotOff)
-		case candidate.Route == types.RouteHandoff && state == "BOT_ACTIVE" && !person:
-			p.Status = types.ProposalHandedOff
-			if err := botHandoff(ctx, r, turn, candidate.HandoffReason, map[string]any{"router_reason": candidate.Reason, "proposal_id": p.ID}, now); err != nil {
-				return err
-			}
-		case candidate.Route == types.RouteHandoff:
-			// A person asked for a proposal (staff already involved): nothing to propose, control unchanged.
-			p.Status = types.ProposalNoCandidate
-		case state == "BOT_ACTIVE" || (state == "STAFF_ACTIVE" && person):
-			p.Status = types.ProposalPending
-			eligible := autoSendEligible(*candidate)
-			if !eligible && state == "BOT_ACTIVE" && !person && routing.AutoSend() && autoAnswerEligible(*candidate) {
-				allowed, reason, err := s.autoAnswerAllowed(ctx, r, job.TenantID, job.ThreadID, now)
-				if err != nil {
-					return err
-				}
-				eligible = allowed
-				if reason != "" {
-					// Kept for review: why this grounded answer waits for staff instead of being sent.
-					p.Reason = reason
-				}
-			}
-			if state == "BOT_ACTIVE" && !person && routing.AutoSend() && eligible {
-				active := true
-				if p.Source == types.SourceScript {
-					// The script may have been deactivated or archived after the router read it; only a version
-					// that is still active may be sent automatically.
-					if active, err = r.ScriptVersionActive(ctx, job.TenantID, p.ScriptVersionID); err != nil {
-						return err
-					}
-				}
-				if !active {
-					// The source answer is no longer authorized: the proposal is never sendable, and the customer's
-					// message would otherwise sit unanswered on a bot-handled turn nobody watches, so hand it to
-					// staff (the same reason as an AI-selected script that no longer exists).
-					supersede(p, "script_inactive")
-					p.Status, p.Route = types.ProposalHandedOff, types.RouteHandoff
-					if err := botHandoff(ctx, r, turn, "insufficient_information", map[string]any{"router_reason": "script_inactive", "proposal_id": p.ID}, now); err != nil {
-						return err
-					}
-				} else {
-					sent, reason, err := s.autoSend(ctx, r, *thread, turn, *p, now)
-					if err != nil {
-						return err
-					}
-					if sent != nil {
-						p.Status, p.SentMessageID, p.DecidedBy = types.ProposalAutoSent, sent.ID, types.BotActorID
-					} else {
-						p.Reason = reason
-					}
-				}
-			}
-			// A proposal left pending under bot handling waits for staff review (suggest safety): the turn joins
-			// the waiting queue and does not expire until the proposal is sent, discarded or superseded.
-			if p.Status == types.ProposalPending && state == "BOT_ACTIVE" && !turn.ReviewPending {
-				turn.ReviewPending = true
-				turn.Version++
-				if err := r.SaveTurn(ctx, *turn, false); err != nil {
-					return err
-				}
-			}
-		default:
-			supersede(p, "")
-		}
-		if p.Status == types.ProposalPending {
-			// The candidate waits for review as a draft (P6); the draft follows the proposal from here on.
-			if err := insertBotDraft(ctx, r, *turn, p, now); err != nil {
-				return err
-			}
-		}
-		return r.SaveProposal(ctx, *p)
+		decided, err = decideJob(ctx, r, *thread, turn, routing, p, candidate, now)
+		return err
 	})
 	if err != nil {
 		return false, err
@@ -655,6 +554,118 @@ func insertBotDraft(ctx context.Context, r repository.MessagingStore, turn types
 	return nil
 }
 
+// decideJob records the decision for one routing job (status routing, read under the thread lock) on its turn, for the
+// reply router and for a bot agent's send action (P8a): a fenced or bot-off job is superseded (or handed to staff),
+// a handoff moves the turn to WAITING_STAFF, and a candidate becomes a pending proposal with its draft or, in auto_send
+// and only when every gate passes, an automatic send. It saves the proposal and reports whether a decision was made
+// (false only when a bot-off pre-check raced with the bot being turned on again and the job was requeued).
+func decideJob(ctx context.Context, r repository.MessagingStore, thread types.MessagingThread, turn *types.MessagingTurn, routing types.InboxRouting, p *types.ReplyProposal, candidate *types.ReplyCandidate, now time.Time) (bool, *apperrors.Error) {
+	p.Version++
+	p.UpdatedAt = now
+	person := p.RequestedBy != ""
+	state := turn.HandlingState()
+	fenced := p.Stale(*turn) || turn.ContextRevision != p.ContextRevision
+	botOff := !routing.BotOn()
+	if candidate == nil && !fenced && !botOff {
+		// route() saw the bot off and made no decision, but the owner turned it on again before this commit: the
+		// job is still current, so it is requeued for an immediate fresh decision instead of being dropped.
+		p.AvailableAt = now
+		return false, r.SaveProposal(ctx, *p)
+	}
+	decided := true
+	if candidate != nil {
+		p.Route, p.Source, p.ScriptVersionID, p.AIRunID, p.Text, p.Reason = candidate.Route, candidate.Source, candidate.ScriptVersionID, candidate.AIRunID, candidate.Text, candidate.Reason
+		p.CitedSourceIDs = candidate.CitedSourceIDs
+	}
+	switch {
+	case fenced:
+		// Control or context changed while the job waited: the output belongs to an old basis.
+		supersede(p, "")
+	case botOff && state == "BOT_ACTIVE" && !person:
+		// The owner turned the bot off after this customer message was queued: drop the job and hand the
+		// unanswered message to staff, as the next customer message would.
+		supersede(p, types.HandoffReasonBotOff)
+		p.Status, p.Route = types.ProposalHandedOff, types.RouteHandoff
+		if err := botHandoff(ctx, r, turn, types.HandoffReasonBotOff, map[string]any{"router_reason": types.HandoffReasonBotOff, "proposal_id": p.ID}, now); err != nil {
+			return false, err
+		}
+	case botOff:
+		// A person's request (or a turn no longer under the bot) while the bot is off: nothing is proposed.
+		supersede(p, types.HandoffReasonBotOff)
+	case candidate.Route == types.RouteHandoff && state == "BOT_ACTIVE" && !person:
+		p.Status = types.ProposalHandedOff
+		if err := botHandoff(ctx, r, turn, candidate.HandoffReason, map[string]any{"router_reason": candidate.Reason, "proposal_id": p.ID}, now); err != nil {
+			return false, err
+		}
+	case candidate.Route == types.RouteHandoff:
+		// A person asked for a proposal (staff already involved): nothing to propose, control unchanged.
+		p.Status = types.ProposalNoCandidate
+	case state == "BOT_ACTIVE" || (state == "STAFF_ACTIVE" && person):
+		p.Status = types.ProposalPending
+		eligible := autoSendEligible(*candidate)
+		if !eligible && state == "BOT_ACTIVE" && !person && routing.AutoSend() && autoAnswerEligible(*candidate) {
+			allowed, reason, err := autoAnswerAllowed(ctx, r, p.TenantID, p.ThreadID, now)
+			if err != nil {
+				return false, err
+			}
+			eligible = allowed
+			if reason != "" {
+				// Kept for review: why this grounded answer waits for staff instead of being sent.
+				p.Reason = reason
+			}
+		}
+		if state == "BOT_ACTIVE" && !person && routing.AutoSend() && eligible {
+			active := true
+			var err *apperrors.Error
+			if p.Source == types.SourceScript {
+				// The script may have been deactivated or archived after the router read it; only a version
+				// that is still active may be sent automatically.
+				if active, err = r.ScriptVersionActive(ctx, p.TenantID, p.ScriptVersionID); err != nil {
+					return false, err
+				}
+			}
+			if !active {
+				// The source answer is no longer authorized: the proposal is never sendable, and the customer's
+				// message would otherwise sit unanswered on a bot-handled turn nobody watches, so hand it to
+				// staff (the same reason as an AI-selected script that no longer exists).
+				supersede(p, "script_inactive")
+				p.Status, p.Route = types.ProposalHandedOff, types.RouteHandoff
+				if err := botHandoff(ctx, r, turn, "insufficient_information", map[string]any{"router_reason": "script_inactive", "proposal_id": p.ID}, now); err != nil {
+					return false, err
+				}
+			} else {
+				sent, reason, err := autoSend(ctx, r, thread, turn, *p, now)
+				if err != nil {
+					return false, err
+				}
+				if sent != nil {
+					p.Status, p.SentMessageID, p.DecidedBy = types.ProposalAutoSent, sent.ID, types.BotActorID
+				} else {
+					p.Reason = reason
+				}
+			}
+		}
+		// A proposal left pending under bot handling waits for staff review (suggest safety): the turn joins
+		// the waiting queue and does not expire until the proposal is sent, discarded or superseded.
+		if p.Status == types.ProposalPending && state == "BOT_ACTIVE" && !turn.ReviewPending {
+			turn.ReviewPending = true
+			turn.Version++
+			if err := r.SaveTurn(ctx, *turn, false); err != nil {
+				return false, err
+			}
+		}
+	default:
+		supersede(p, "")
+	}
+	if p.Status == types.ProposalPending {
+		// The candidate waits for review as a draft (P6); the draft follows the proposal from here on.
+		if err := insertBotDraft(ctx, r, *turn, p, now); err != nil {
+			return false, err
+		}
+	}
+	return decided, r.SaveProposal(ctx, *p)
+}
+
 // supersede records a job or proposal as never sendable, keeping no candidate text; reason replaces the decision
 // reason when set.
 func supersede(p *types.ReplyProposal, reason string) {
@@ -668,7 +679,7 @@ func supersede(p *types.ReplyProposal, reason string) {
 // autoSend sends a proposal as the bot. The caller holds the thread lock and has verified BOT_ACTIVE at the
 // proposal's generation and revision. A real-channel conversation whose connection is not active is left as a
 // pending proposal (reason returned) instead of failing.
-func (s *ReplyRouterService) autoSend(ctx context.Context, r repository.MessagingStore, thread types.MessagingThread, turn *types.MessagingTurn, p types.ReplyProposal, now time.Time) (*types.MessagingMessage, string, *apperrors.Error) {
+func autoSend(ctx context.Context, r repository.MessagingStore, thread types.MessagingThread, turn *types.MessagingTurn, p types.ReplyProposal, now time.Time) (*types.MessagingMessage, string, *apperrors.Error) {
 	hash := messagingHash(struct{ Actor, Turn, Proposal, Text string }{types.BotActorID, turn.ID, p.ID, p.Text})
 	message, intentID, reason, err := recordProposalReply(ctx, r, thread, turn, types.BotActorID, p.Text, p.ID, hash, now)
 	if err != nil || message == nil {

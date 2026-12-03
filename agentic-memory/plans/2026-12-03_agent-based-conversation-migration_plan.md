@@ -216,6 +216,11 @@ exactly as before.
 6. **Cutover per tenant:** a flag (`tenants.bot_runtime = v2`). The old reply router skips v2 tenants;
    `enqueueBotRouting` stops creating jobs for them. Order: demo tenant, internal tenants, then all.
 
+Delivery split (owner, 2026-12-03): P8a bot credential (internal short-lived signed token scoped to one tenant and
+bot agent, minted by the bot runtime) and the bot send/transfer actions applying the router's decision rules; P8b
+Python→Go `NotifyRunCompleted` callback; P8c `cmd/bot-worker` in shadow mode with a comparison report; P8d per-tenant
+cutover flag.
+
 Exit: all tenants on v2 for a release cycle, handoff and latency metrics no worse than the P0 baseline.
 Rollback: flip the tenant flag back (the old router still exists).
 

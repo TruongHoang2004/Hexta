@@ -170,6 +170,29 @@ type ProposalSendInput struct {
 	ClientMessageID, Text string
 }
 
+// Bot actions (agent conversation migration P8a). A bot agent acts through the same action contract as people, with a
+// credential scoped to its tenant and agent: it sends its candidate for the turn's newest customer message, and Go
+// applies the router's decision rules (review policy, auto-send gates, fencing) before anything reaches the customer.
+
+// BotSendInput is a bot agent's candidate at the turn version it saw. RequestID identifies the bot's decision
+// (idempotent: a retry returns the first outcome); it becomes the proposal ID. Every field is untrusted.
+type BotSendInput struct {
+	ExpectedVersion                                                      int64
+	RequestID                                                            string
+	Route, Source, ScriptVersionID, AIRunID, Text, Reason, HandoffReason string
+	CitedSourceIDs                                                       []string
+	RequiresReview, Simulated                                            bool
+	Router, RouterFallbackReason                                         string
+	RouteProbability, Confidence                                         float64
+}
+
+// BotSendResult is the outcome Go decided: Status is the proposal status (pending: a draft waits for review;
+// auto_sent: sent; handed_off: the turn waits for staff; superseded or no_candidate: nothing happened).
+type BotSendResult struct {
+	ProposalID, Status, DraftMessageID, SentMessageID, Reason string
+	Turn                                                      MessagingTurn
+}
+
 // DraftApproveInput approves a draft as-is (empty Text) or edited, at the turn version the reviewer saw.
 type DraftApproveInput struct {
 	ClientMessageID, Text string

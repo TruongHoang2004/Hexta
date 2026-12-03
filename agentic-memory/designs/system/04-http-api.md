@@ -296,3 +296,17 @@ alters what the default inbox does bumps the settings version, updates the mirro
 outside auto_send; reply mode `off` takes whichever bot off the default inbox. Bot-handled open turns of a changed inbox
 (or moved connection) get their dual-written `assignee_agent_id`/`inbox_id` realigned with `conversation.transferred`
 events; control and turn version are unchanged.
+
+## Bot agent actions — 2026-12-03 (agent conversation migration P8a, IMPLEMENTED in branch `claude/p8a-bot-actions`)
+
+Served by messaging-command only (not forwarded by the API gateway), under `/api/v1/bot/tenants/{tenantID}/turns/{id}/actions/`,
+authenticated with a bot token: HS256, audience `hexta-bot-actions`, claims `tid` (tenant) and `aid` (bot agent),
+lifetime ≤ 5 min, signed with `messaging.bot_token_secret` (`MESSAGING_BOT_TOKEN_SECRET`, ≥ 32 bytes, never a user JWT
+key; empty → 503). A token for another tenant is 403; user sessions never pass.
+
+| Endpoint | Body | Rule |
+| --- | --- | --- |
+| POST `send` | `expected_turn_version`, `request_id` (idempotency, becomes the proposal ID), `route` (`script`/`answer`/`clarify`/`handoff`), `source`, `script_version_id`, `ai_run_id`, `text`, `reason`, `handoff_reason`, `cited_source_ids`, `requires_review`, router metadata | The bot must hold the turn (BOT_ACTIVE, stored assignee = its agent, still the inbox's active bot). Go applies the router decision (`decideJob`): handoff → WAITING_STAFF; script → the active version's answer (bot text ignored; inactive → handoff); answers always reviewed unless the AI answer policy passes; review policy → draft. Response: `proposal_id`, `status`, `draft_message_id`, `sent_message_id`, `reason`, `turn`. |
+| POST `transfer` | `expected_turn_version`, `reason` (AI handoff reasons) | Bot handoff to the team queue (fences bot work, cancels undispatched bot sends). |
+
+Stale versions are 409 `TURN_VERSION_CONFLICT` (the bot drops its result).

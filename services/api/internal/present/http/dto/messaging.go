@@ -252,3 +252,42 @@ type MessagingDetail struct {
 	// Proposals are the latest turn's live bot reply proposals (at most one routing or pending proposal).
 	Proposals []ReplyProposal `json:"proposals"`
 }
+
+// BotSendActionRequest is a bot agent's candidate for the turn's newest customer message (agent conversation P8a).
+// request_id identifies the decision (a retry returns the first outcome). Go applies the inbox's review policy and the
+// auto-send gates; route script sends the active script version's answer, never text from the request.
+type BotSendActionRequest struct {
+	ExpectedTurnVersion  int64    `json:"expected_turn_version" validate:"min=1"`
+	RequestID            string   `json:"request_id" validate:"required,uuid"`
+	Route                string   `json:"route" validate:"required,oneof=script answer clarify handoff" enums:"script,answer,clarify,handoff"`
+	Source               string   `json:"source" validate:"omitempty,oneof=script ai" enums:"script,ai"`
+	ScriptVersionID      string   `json:"script_version_id" validate:"omitempty,max=36"`
+	AIRunID              string   `json:"ai_run_id" validate:"omitempty,max=100"`
+	Text                 string   `json:"text" validate:"omitempty,max=8000"`
+	Reason               string   `json:"reason" validate:"omitempty,max=64"`
+	HandoffReason        string   `json:"handoff_reason" validate:"omitempty,max=64"`
+	CitedSourceIDs       []string `json:"cited_source_ids" validate:"omitempty,max=20,dive,max=120"`
+	RequiresReview       bool     `json:"requires_review"`
+	Simulated            bool     `json:"simulated"`
+	Router               string   `json:"router" validate:"omitempty,max=32"`
+	RouterFallbackReason string   `json:"router_fallback_reason" validate:"omitempty,max=64"`
+	RouteProbability     float64  `json:"route_probability" validate:"min=0,max=1"`
+	Confidence           float64  `json:"confidence" validate:"min=0,max=1"`
+}
+
+// BotSendActionResponse is the outcome Go decided for a bot candidate: status pending (a draft waits for review),
+// auto_sent, handed_off, superseded or no_candidate.
+type BotSendActionResponse struct {
+	ProposalID     string        `json:"proposal_id"`
+	Status         string        `json:"status" enums:"pending,auto_sent,handed_off,superseded,no_candidate"`
+	DraftMessageID string        `json:"draft_message_id,omitempty"`
+	SentMessageID  string        `json:"sent_message_id,omitempty"`
+	Reason         string        `json:"reason,omitempty"`
+	Turn           MessagingTurn `json:"turn"`
+}
+
+// BotTransferActionRequest hands the bot's conversation to the inbox's team queue with a bot handoff reason.
+type BotTransferActionRequest struct {
+	ExpectedTurnVersion int64  `json:"expected_turn_version" validate:"min=1"`
+	Reason              string `json:"reason" validate:"required,oneof=customer_requested_staff insufficient_information ai_error business_review" enums:"customer_requested_staff,insufficient_information,ai_error,business_review"`
+}

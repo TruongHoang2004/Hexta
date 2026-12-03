@@ -269,6 +269,184 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/bot/tenants/{tenantID}/turns/{id}/actions/send": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Bot token only (scoped to this tenant and one bot agent). The bot must hold the conversation (bot-handled, its agent assigned, still the inbox's active bot). Go applies the router's rules: a handoff candidate moves the conversation to staff; script answers use the active script version's text; with review required (or a model-written answer outside the AI answer policy) a draft waits for staff; otherwise the reply is sent. request_id makes the call idempotent. 409 TURN_VERSION_CONFLICT when expected_turn_version is not current: drop the result.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Bot actions"
+                ],
+                "summary": "Send a bot agent's candidate (bot action)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenantID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Turn ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Candidate",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.BotSendActionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_BotSendActionResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.TurnVersionConflict"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/bot/tenants/{tenantID}/turns/{id}/actions/transfer": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Bot token only. The bot must hold the conversation. Moves it to the inbox's team queue with a bot handoff reason, fences in-flight bot work and cancels undispatched bot sends. 409 TURN_VERSION_CONFLICT when expected_turn_version is not current.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Bot actions"
+                ],
+                "summary": "Hand a bot's conversation to the team queue (bot action)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenantID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Turn ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Handoff",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.BotTransferActionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_MessagingTurn"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.TurnVersionConflict"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/channels/facebook/oauth/callback": {
             "get": {
                 "security": [
@@ -7942,6 +8120,140 @@ const docTemplate = `{
                 }
             }
         },
+        "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.BotSendActionRequest": {
+            "type": "object",
+            "required": [
+                "request_id",
+                "route"
+            ],
+            "properties": {
+                "ai_run_id": {
+                    "type": "string",
+                    "maxLength": 100
+                },
+                "cited_source_ids": {
+                    "type": "array",
+                    "maxItems": 20,
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "confidence": {
+                    "type": "number",
+                    "maximum": 1,
+                    "minimum": 0
+                },
+                "expected_turn_version": {
+                    "type": "integer",
+                    "minimum": 1
+                },
+                "handoff_reason": {
+                    "type": "string",
+                    "maxLength": 64
+                },
+                "reason": {
+                    "type": "string",
+                    "maxLength": 64
+                },
+                "request_id": {
+                    "type": "string"
+                },
+                "requires_review": {
+                    "type": "boolean"
+                },
+                "route": {
+                    "type": "string",
+                    "enum": [
+                        "script",
+                        "answer",
+                        "clarify",
+                        "handoff"
+                    ]
+                },
+                "route_probability": {
+                    "type": "number",
+                    "maximum": 1,
+                    "minimum": 0
+                },
+                "router": {
+                    "type": "string",
+                    "maxLength": 32
+                },
+                "router_fallback_reason": {
+                    "type": "string",
+                    "maxLength": 64
+                },
+                "script_version_id": {
+                    "type": "string",
+                    "maxLength": 36
+                },
+                "simulated": {
+                    "type": "boolean"
+                },
+                "source": {
+                    "type": "string",
+                    "enum": [
+                        "script",
+                        "ai"
+                    ]
+                },
+                "text": {
+                    "type": "string",
+                    "maxLength": 8000
+                }
+            }
+        },
+        "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.BotSendActionResponse": {
+            "type": "object",
+            "properties": {
+                "draft_message_id": {
+                    "type": "string"
+                },
+                "proposal_id": {
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "sent_message_id": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "pending",
+                        "auto_sent",
+                        "handed_off",
+                        "superseded",
+                        "no_candidate"
+                    ]
+                },
+                "turn": {
+                    "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.MessagingTurn"
+                }
+            }
+        },
+        "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.BotTransferActionRequest": {
+            "type": "object",
+            "required": [
+                "reason"
+            ],
+            "properties": {
+                "expected_turn_version": {
+                    "type": "integer",
+                    "minimum": 1
+                },
+                "reason": {
+                    "type": "string",
+                    "enum": [
+                        "customer_requested_staff",
+                        "insufficient_information",
+                        "ai_error",
+                        "business_review"
+                    ]
+                }
+            }
+        },
         "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.BotsResponse": {
             "type": "object",
             "properties": {
@@ -10972,6 +11284,15 @@ const docTemplate = `{
             "properties": {
                 "data": {
                     "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.Bot"
+                },
+                "meta": {}
+            }
+        },
+        "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_BotSendActionResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.BotSendActionResponse"
                 },
                 "meta": {}
             }

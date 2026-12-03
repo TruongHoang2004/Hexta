@@ -294,6 +294,20 @@ func (r *MessagingRepository) ScriptVersionActive(ctx context.Context, tenant, v
 	return len(ids) == 1, nil
 }
 
+// ScriptVersionAnswer returns the answer of a script version that is its script's active version (ok false
+// otherwise), locking the script row like ScriptVersionActive.
+func (r *MessagingRepository) ScriptVersionAnswer(ctx context.Context, tenant, version string) (string, bool, *apperrors.Error) {
+	var answers []string
+	if err := r.db.WithContext(ctx).Raw(`SELECT v.answer FROM scripts s JOIN script_versions v ON v.tenant_id = s.tenant_id AND v.id = s.active_version_id
+		WHERE s.tenant_id = ? AND s.active_version_id = ? AND s.status = ? FOR SHARE OF s`, tenant, version, types.ScriptStatusActive).Scan(&answers).Error; err != nil {
+		return "", false, salesDBError(ctx, err)
+	}
+	if len(answers) != 1 {
+		return "", false, nil
+	}
+	return answers[0], true, nil
+}
+
 // AIAnswerStats counts decided AI answers (source ai, route answer): staff-reviewed ones (sent with a recorded edit
 // flag, or discarded by a person) decided since reviewedSince, and bot-sent ones decided since autoSince. A
 // discarded stale proposal still counts as a rejection; sends from before the edit flag existed are not counted. The
