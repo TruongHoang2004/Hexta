@@ -9,6 +9,7 @@ import (
 	"go.uber.org/fx"
 	"go.uber.org/zap"
 	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 )
 
 // BuildIngressWorker composes the API background worker (cmd/ingress): the Kafka consumers (inbound messages,
@@ -17,6 +18,9 @@ import (
 // also provide *gorm.DB (BuildDatabase) and the logger.
 func BuildIngressWorker() fx.Option {
 	return fx.Options(
+		// The consumers write customer message text; keep SQL (and its bound values) out of the logs, as the
+		// standalone consumer process did.
+		fx.Decorate(silenceSQL),
 		fx.Provide(
 			func() *config.Config { return config.AppConfig },
 			repository.NewMessagingRepository,
@@ -30,6 +34,11 @@ func BuildIngressWorker() fx.Option {
 		BuildKnowledgeSync(),
 		fx.Invoke(registerIngressConsumers),
 	)
+}
+
+// silenceSQL shares the connection pool but logs no SQL statements, slow queries or query errors.
+func silenceSQL(db *gorm.DB) *gorm.DB {
+	return db.Session(&gorm.Session{Logger: logger.Default.LogMode(logger.Silent)})
 }
 
 // buildAIRunClient owns the AI run client of a process without the reply router (which provides and closes its own).
