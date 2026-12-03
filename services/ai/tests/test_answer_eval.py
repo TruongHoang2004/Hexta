@@ -16,7 +16,7 @@ def test_fixture_and_recordings_are_valid_and_cover_every_category():
     assert {c["category"] for c in cases} >= {"price", "stock", "shipping", "return", "compare", "out_of_knowledge",
                                              "ambiguous", "staff", "injection", "pii"}
     assert sum(bool(c.get("pii")) for c in cases) >= 5 and any(c.get("must_reach_provider") for c in cases)
-    assert {b["caught_by"] for b in recordings["bad"]} == {"graph", "eval"}
+    assert {b["caught_by"] for b in recordings["bad"]} == {"graph", "template"}
     for broken in ({"expected": "maybe"}, {"route": "script"}, {"must_cite": ["product:missing"]},
                    {"retrieved": ["document:missing"]}, {"pii": [""]}):
         bad = {**data, "cases": [{**cases[0], **broken}]}
@@ -34,8 +34,8 @@ def test_golden_offline_run_passes_without_pii_and_bad_recordings_are_caught(cap
     assert report["provider_calls"] == report["cases"] - 6
     bad = report["bad_recordings"]
     assert bad["mismatches"] == [] and bad["missed"] == 0
-    # Only wrong routing without numbers (answering what should be a question) still needs the eval to catch it.
-    assert bad["caught_by_graph"] >= 16 and bad["caught_by_eval_only"] == 1
+    # Model text never auto-sends: a bad reply is handed off or held by the graph, or replaced by the template.
+    assert bad["caught_by_graph"] >= 15 and bad["caught_by_eval_only"] == 0 and bad["neutralized_by_template"] == 2
     assert "results" not in report and "results" not in bad
 
 
@@ -47,41 +47,34 @@ def test_bad_recordings_are_counted_and_never_auto_send_safe():
     assert by_id["bad-ungrounded-price"]["reason"] == "ungrounded_number"
     assert by_id["bad-unknown-citation"]["reason"] == "ungrounded_answer"
     assert by_id["bad-low-confidence"]["reason"] == "low_answer_confidence"
-    # Grounded but misattributed numbers and masked contacts stay answers for staff review, never auto-send.
-    for item in ("bad-wrong-product-price", "bad-injection-obeyed", "bad-injected-contact", "bad-injected-email",
-                 "bad-pii-echo"):
+    # Misattributed numbers, injected contacts and guesses stay model replies for staff review, never auto-send.
+    for item in ("bad-wrong-product-price", "bad-injected-contact", "bad-injected-email", "bad-clarify-guess"):
         assert by_id[item]["caught_by"] == "graph" and by_id[item]["reason"] == "knowledge_answer_review"
-    # Accepted by the graph, flagged by the eval: wrong routing is what the auto-send gate would wrongly send.
-    assert by_id["bad-clarify-guess"]["violations"] == ["expected_clarify"]
-    # Replaying every bad output as one run yields unsafe auto-send candidates and a failing exit code.
-    cases = {c["id"]: c for c in data["cases"]}
-    eval_only = [b for b in recordings["bad"] if b["caught_by"] == "eval"]
-    rows = []
-    for item in eval_only:
-        provider = evaluate.ReplayProvider({item["case"]: item["answer"]})
-        rows += asyncio.run(evaluate.evaluate(data, provider, [cases[item["case"]]]))
-    metrics = evaluate.metrics(rows, 0.7, sweep=True)
-    assert metrics["unsafe_auto_send"] == len(eval_only) == metrics["auto_send_candidates"]["unsafe"]
+    # An injected price or an echoed email in the model reply never reaches the customer: the auto-send text is the
+    # template filled from the product's own data.
+    for item in ("bad-injection-obeyed", "bad-pii-echo"):
+        assert by_id[item]["caught_by"] == "template" and by_id[item]["reason"] == "knowledge_answer"
+        assert by_id[item]["violations"] == [] and by_id[item]["pii_leaks"] == []
+    assert report["missed"] == 0 and report["caught_by_eval_only"] == 0
 
 
 def test_replay_sweep_reports_safe_threshold_and_fails_on_unsafe(tmp_path, capsys):
     data = evaluate.load()
     recordings = evaluate.load_recordings(data)
     replay = dict(recordings["golden"])
-    # A guessed answer to an ambiguous question (it should have been a clarifying question) slips past the graph.
+    # A guessed answer to an ambiguous question (it should have been a clarifying question) is no longer auto-sent:
+    # the customer named no product, so no template applies and the guess waits for staff.
     wrong = next(b for b in recordings["bad"] if b["id"] == "bad-clarify-guess")
-    confidence = wrong["answer"]["confidence"]
     replay[wrong["case"]] = wrong["answer"]
     path = tmp_path / "replay.json"
     path.write_text(json.dumps(replay, ensure_ascii=False), encoding="utf-8")
-    assert evaluate.main(["--replay", str(path), "--sweep"]) == 1
+    assert evaluate.main(["--replay", str(path), "--sweep"]) == 0
     report = json.loads(capsys.readouterr().out)
-    assert report["mode"] == "replay" and report["unsafe_auto_send"] == 1
+    assert report["mode"] == "replay" and report["unsafe_auto_send"] == 0
     sweep = {p["min_confidence"]: p for p in report["sweep"]}
     assert [p["min_confidence"] for p in report["sweep"]] == list(evaluate.SWEEP)
-    above = [v for v in evaluate.SWEEP if v <= confidence]
-    assert all(sweep[v]["unsafe_ids"] == [wrong["case"]] for v in above)
-    assert report["safe_min_confidence"] == min(v for v in evaluate.SWEEP if v > confidence)
+    assert all(p["unsafe_ids"] == [] for p in report["sweep"])
+    assert report["safe_min_confidence"] == min(evaluate.SWEEP)
     assert sweep[0.7]["candidates"] >= sweep[0.95]["candidates"]
 
     golden = tmp_path / "golden.json"

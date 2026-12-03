@@ -1083,7 +1083,7 @@ export const en: Messages = {
       title: "Auto-send AI-written answers",
       on: "On",
       off: "Off",
-      body: "When on, the bot sends AI answers written from your documents, products and scripts itself, but only when the answer cites its sources, every number matches the source it names, it holds no unknown contact and it is confident enough. Other answers still wait for staff review.",
+      body: "When on, the bot answers a customer's price or stock question about one product they named itself, with a fixed reply filled from that product's data: \"Dạ <product> giá <price>, shop còn hàng (<stock> sản phẩm) ạ.\" Replies the AI writes freely (policies, comparisons, advice) still wait for staff review.",
       reviewed: "AI answers reviewed ({days} days)",
       acceptRate: "Sent unedited",
       sentToday: "Sent by the bot in 24 hours",

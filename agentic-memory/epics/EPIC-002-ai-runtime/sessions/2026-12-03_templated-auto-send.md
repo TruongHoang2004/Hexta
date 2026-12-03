@@ -1,0 +1,37 @@
+---
+epic: EPIC-002
+session: 2026-12-03_templated-auto-send
+status: in-review
+completed: false
+date: 2026-12-03
+---
+
+# Only a service-filled template may auto-send
+
+## Scope
+
+Owner decision 2026-12-03 ("Làm theo mẫu"): model-written text never auto-sends. Three adversarial reviews of PR #127 (65 agents in total) kept finding ways for a wrong free-text answer to pass the lexical attribution check:
+- prices written in words, or shorthand such as "trăm hai";
+- teencode or English negations: "hong còn", "khum", "sold out";
+- invented promotions and policies;
+- a stock count reused as a price.
+
+A blocklist cannot converge on free text.
+
+## Change (IMPLEMENTED)
+
+- **`templated_answer()` in `services/ai/hexta_ai/graph.py`.** It builds the only auto-send text, from one cited product's own data. The rules are in [01-product-decisions](../../../designs/system/01-product-decisions.md), "Automatic AI answers".
+- **Removed:** `attributed()`, `catalog_competitors()`, `identity_words()` and the cue regexes added in PR #127.
+- **Model replies:** they keep their text with reason `knowledge_answer_review`, and they stay subject to every grounding and handoff check.
+- **Eval:** a bad model reply that reaches auto-send is reported as `template` ("neutralized"). The two recordings that used to slip through now land there, and the clarify guess is now held by the graph.
+- **Go:** comment-only update. The Go gate is unchanged: it still requires `knowledge_answer`, so it now only ever sends the template.
+- **Web:** the opt-in card describes the template.
+- **Swagger:** regenerated for the DTO description.
+
+## Verification
+
+- `uv run pytest -q` (offline): 434 passed, 13 skipped. This includes:
+  - template tests: filled from data, fail-closed cases, two citations;
+  - the invariant that model text never auto-sends, run over every earlier attack case.
+- Offline answer eval: outcome accuracy 1.0, must_include 1.0, unsafe_auto_send 0. Bad recordings: 15 caught by the graph, 2 neutralized by the template, 0 missed.
+- Live provider calls: NOT_RUN.

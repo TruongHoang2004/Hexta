@@ -61,8 +61,8 @@ def redact(text: str) -> str:
     return re.sub(r"(?<!\w)\+?\d[\d ().-]{6,}\d(?!\w)", "[REDACTED_NUMBER]", text)
 
 
-# Reason of a knowledge answer that passed every grounding check but not the stricter auto-send checks: it stays a
-# candidate for staff review and Go never sends it automatically (Go auto-sends only reason knowledge_answer).
+# Reason of a grounded model-written answer: it stays a candidate for staff review and Go never sends it automatically
+# (Go auto-sends only reason knowledge_answer, which only the service-filled template gets).
 REVIEW_ONLY_REASON = "knowledge_answer_review"
 
 
@@ -73,112 +73,78 @@ def fold(text: str) -> str:
     return " ".join(re.findall(r"\w+", "".join(c for c in text if unicodedata.category(c) != "Mn")))
 
 
-# Auto-send cues a lexical check cannot verify, so they hold an answer for staff review: availability or size claims
-# about something other than a cited product's positive stock, negative availability, and other items ("cũng",
-# "khác"); magnitude shorthand or percentages ("80k", "1tr2", "50%") whose digits could match another value.
-NEGATIVE_OR_OTHER = re.compile(r"\b(het|khac|cung|khong con|ko con|k con|chua co|chua ve)\b")
-AVAILABILITY = re.compile(r"\b(con hang|het|size|san hang|co san|con mau|con size|con khong|con ko)\b")
-MAGNITUDE = re.compile(r"\d\s*(?:%|k\b|tr\b|tr\d|triệu|trieu|nghìn|nghin|ngàn|ngan|củ\b|cu\b)", re.IGNORECASE)
-
-
 def mentions(text: str, title: str) -> bool:
     folded, name = f" {fold(text)} ", fold(title)
     return bool(name) and f" {name} " in folded
 
 
-def identity_words(record: dict) -> set[str]:
-    """Words that name a product: its title, category line ("Danh mục: ...") and SKUs."""
-    category = " ".join(line.split(":", 1)[1] for line in record["text"].splitlines() if line.startswith("Danh mục:"))
-    skus = " ".join(str(v) for k, v in record["attributes"].items() if re.fullmatch(r"sku(_\d+)?", k))
-    return set(fold(f"{record['title']} {category} {skus}").split())
+# Owner decision 2026-12-03: model-written text is never sent automatically. Lexical checks could not verify free text
+# (prices in words, teencode negations, invented promotions all passed them), so the only AI answer that may auto-send
+# is a fixed template the service fills from one product's own data. The model's own reply stays a staff proposal.
+PRICE_QUESTION = re.compile(r"\b(gia|bao nhieu|bn|bnhieu|nhieu tien|bao tien|price)\b")
+STOCK_QUESTION = re.compile(r"\b(con hang|con khong|con ko|con k|con hok|con hong|con nua|het hang|het chua|co hang|"
+                            r"co san|con san|con may|con bao nhieu|may cai|stock|ton kho)\b")
+# A question that also asks about something the template does not answer (size, colour, shipping, returns, discounts,
+# wholesale, photos, material) is left to staff.
+OTHER_TOPIC = re.compile(r"\b(size|sz|mau|ship|giao|doi|tra|bao hanh|giam|sale|km|khuyen mai|combo|si|buon|cod|"
+                         r"freeship|anh|hinh|chat lieu|vai|kich thuoc|so do|can nang|ngay|bao lau)\b")
 
 
-def catalog_competitors(text: str, cited: list[dict], items: list[dict], question: str) -> list[dict]:
-    """The records attribution checks an answer against when the model saw the tenant's whole catalog. Not every
-    product (generic category words of unrelated products would hold almost every answer), but fail-closed:
+def vnd(value) -> str | None:
+    """A whole VND amount as Go stores it ("150000") or as written ("150.000đ"), formatted "150.000đ"; else None."""
+    text = str(value or "").strip().removesuffix("đ").strip()
+    if re.fullmatch(r"\d{1,3}(?:\.\d{3})+", text):
+        text = text.replace(".", "")
+    elif not re.fullmatch(r"\d+", text):
+        return None
+    return f"{int(text):,}".replace(",", ".") + "đ"
 
-    - every product the question is about (any identity word, category and SKU included, in the question or the
-      latest customer turns), as a search would have returned;
-    - every product the answer itself names (its full title, or any identity word, category and SKU included, that
-      the cited products lack), since the model may describe any product it was shown;
-    - cited and non-product records."""
+
+def named(product: dict, text: str) -> int:
+    """How strongly customer text names a product: its whole title (100), else the count of its title words used."""
+    if mentions(text, product["title"]):
+        return 100
+    return len(set(fold(product["title"]).split()) & set(fold(text).split()))
+
+
+def templated_answer(cited: list[dict], items: list[dict], message: str, earlier: list[str]) -> str | None:
+    """The auto-send text for a price or stock question about one product, filled from that product's data, or None.
+
+    Fail-closed: exactly one cited record, a product with a single variant and a whole VND price; the customer asks
+    about price or stock and nothing else the template does not answer; and the customer names that product (its whole title, or at least two of its title words)
+    more strongly than any other product, in the current message or, when the message names no product, in the latest
+    earlier customer messages."""
+    if len(cited) != 1 or not cited[0]["id"].startswith("product:"):
+        return None
+    product, attributes = cited[0], cited[0]["attributes"]
+    if any(re.search(r"_\d+$", key) for key in attributes):
+        return None
+    question = fold(message)
+    asks_price, asks_stock = bool(PRICE_QUESTION.search(question)), bool(STOCK_QUESTION.search(question))
+    price = vnd(attributes.get("price"))
+    if price is None or not (asks_price or asks_stock) or OTHER_TOPIC.search(question):
+        return None
     products = [r for r in items if r["id"].startswith("product:")]
-    asked, said = set(fold(question).split()), set(fold(text).split())
-    own = set().union(*(identity_words(r) for r in cited if r["id"].startswith("product:")))
-    cited_ids = {r["id"] for r in cited}
-    keep = {r["id"] for r in products
-            if r["id"] in cited_ids or identity_words(r) & asked
-            or mentions(text, r["title"]) or (identity_words(r) - own) & said}
-    return [r for r in items if not r["id"].startswith("product:") or r["id"] in keep]
-
-
-def attributed(text: str, cited: list[dict], retrieved: list[dict], question: str = "") -> bool:
-    """Auto-send attribution, stricter than grounding and fail-closed: an answer is auto-send eligible only when no
-    number or availability claim in it can belong to another record. Citations and wording are model output, so:
-
-    - if any product was retrieved, exactly one product must be cited, and the answer must name it and no other
-      retrieved product (an answer could cite one product and describe another, or cite a document to dodge the
-      stock rule);
-    - that product has a single variant (no price_2/stock_2 attributes) and a known positive stock (an availability
-      claim carries no number to check), and every number is its own price or stock or a contact from the tenant
-      knowledge (a description or a cited document could hold another price);
-    - with no product retrieved, any number must be the only number across the cited records (a price list or policy
-      with several numbers could be swapped), and the answer makes no availability or size claim;
-    - a product answer's price numbers must be its price, a stock number must read "còn N" or "tồn kho N", the question (with the
-      latest customer turns) must not be about another retrieved product, and the answer must not talk about other
-      items or negative availability;
-    - no magnitude shorthand or percentage anywhere.
-
-    Anything else stays a staff proposal (knowledge_answer_review)."""
-    if MAGNITUDE.search(text):
-        return False
-    folded = fold(text)
-    found = numbers(text)
-    contacts = {v for v in contact_values("\n".join(r["text"] for r in retrieved)) if v.isdigit()}
-    products = [r for r in retrieved if r["id"].startswith("product:")]
-    cited_products = [r for r in cited if r["id"].startswith("product:")]
-    if products or cited_products:
-        if len(cited_products) != 1:
-            return False
-        product = cited_products[0]
-        if not mentions(text, product["title"]):
-            return False
-        # Another retrieved product named even by a short name ("áo thun" for "Áo Thun Basic"): hold the answer if it
-        # uses any word of another product's title that the cited product's title lacks.
-        words, own_words = set(fold(text).split()), set(fold(product["title"]).split())
-        if any(r["id"] != product["id"] and (identity_words(r) - own_words) & words for r in products):
-            return False
-        if any(r["id"] != product["id"] and mentions(text, r["title"]) for r in products):
-            return False
-        # "Mẫu chị hỏi giá 150.000đ" when the customer asked about another product names it only by reference.
-        asked, own_identity = set(fold(question).split()), identity_words(product)
-        if any(r["id"] != product["id"] and (identity_words(r) - own_identity) & asked for r in products):
-            return False
-        if NEGATIVE_OR_OTHER.search(folded):
-            return False
-        attributes = product["attributes"]
-        if any(re.search(r"_\d+$", key) for key in attributes):
-            return False
-        try:
-            if int(str(attributes.get("stock", "")).strip()) <= 0:
-                return False
-        except ValueError:
-            return False
-        price, stock = numbers(str(attributes.get("price", ""))), numbers(str(attributes.get("stock", "")))
-        # A stock count reused as a price ("giá 80 nghìn" with 80 in stock) must not pass: stock only as "còn N" or
-        # "tồn kho N".
-        return all(n in price or n in contacts
-                   or (n in stock and re.search(rf"\b(?:con|con lai|ton kho) {n}\b", folded))
-                   for n in found)
-    if AVAILABILITY.search(folded):
-        return False
-    found -= contacts
-    if not found:
-        return True
-    available = set().union(*(numbers(f"{r['title']}\n{r['text']}\n{json.dumps(r['attributes'], ensure_ascii=False)}")
-                              for r in cited))
-    return len(available) == 1 and found <= available
-
+    for text in (message, " ".join(earlier)):
+        scores = {r["id"]: named(r, text) for r in products}
+        best = max(scores.values(), default=0)
+        if best < 2:
+            continue  # This text names no product: look at the earlier messages.
+        if scores.get(product["id"]) != best or list(scores.values()).count(best) != 1:
+            return None
+        # "Áo Thun Basic" also starts "Áo Thun Basic Đen": the customer may mean either.
+        if any(r["id"] != product["id"] and mentions(r["title"], product["title"]) and scores[r["id"]] >= 2
+               for r in products):
+            return None
+        break
+    else:
+        return None
+    stock = str(attributes.get("stock", "")).strip()
+    if not re.fullmatch(r"-?\d+", stock):
+        return None if asks_stock else f"Dạ {product['title']} giá {price} ạ."
+    if int(stock) > 0:
+        return f"Dạ {product['title']} giá {price}, shop còn hàng ({int(stock)} sản phẩm) ạ."
+    return f"Dạ {product['title']} giá {price}, hiện shop tạm hết hàng ạ."
 
 def numbers(text: str) -> set[str]:
     """Digit sequences with thousand/decimal separators removed ("1.250.000" -> "1250000")."""
@@ -537,14 +503,14 @@ def build_graph(provider: BaseAIProvider, *, router=None, knowledge=None, simula
                 # Every price, stock count or other number must come from the cited records.
                 output = handoff(state, "insufficient_information", "ungrounded_number")
             else:
-                cited_records = [known[i] for i in cited]
-                competing = catalog_competitors(text, cited_records, items,
-                                                " ".join([*customer_turns(state), request.message])) \
-                    if catalog else items
-                strict = attributed(text, cited_records, competing,
-                                    " ".join([*customer_turns(state), request.message]))
-                output = result(state, "generate", "knowledge_answer" if strict else REVIEW_ONLY_REASON, text,
-                                cited_source_ids=cited, confidence=answer.confidence)
+                # A malformed reply (template braces) is not rescued by the template: it is handed off below.
+                template = None if "{" in text or "}" in text else \
+                    templated_answer([known[i] for i in cited], items, request.message, customer_turns(state))
+                # Only the service-filled template may auto-send; the model's own reply waits for staff review.
+                output = (result(state, "generate", "knowledge_answer", template, cited_source_ids=cited,
+                                 confidence=answer.confidence) if template else
+                          result(state, "generate", REVIEW_ONLY_REASON, text, cited_source_ids=cited,
+                                 confidence=answer.confidence))
         return {"result": output.model_copy(update={"usage": total}), "usage": total, "steps": steps}
 
     def ask_clarification(state):

@@ -388,9 +388,10 @@ func autoSendEligible(candidate types.ReplyCandidate) bool {
 	return candidate.Route == types.RouteScript || candidate.Route == types.RouteClarify
 }
 
-// autoAnswerEligible is the per-answer gate for sending an AI-written answer automatically (owner decision
-// 2026-11-30): a real (not simulated) knowledge answer whose every number and citation the AI service already checked
-// against the tenant knowledge (reason knowledge_answer), with at least one valid citation, routed by Jev itself (no
+// autoAnswerEligible is the per-answer gate for sending an AI answer automatically (owner decisions 2026-11-30 and
+// 2026-12-03): a real (not simulated) knowledge answer with reason knowledge_answer, which the AI service gives only to
+// its fixed price/stock template filled from one cited product's data (model-written text is always
+// knowledge_answer_review), with at least one valid citation, routed by Jev itself (no
 // fallback router) with enough probability, and with enough answer confidence. The tenant opt-in, the readiness bar
 // and the daily cap are checked by apply.
 func autoAnswerEligible(candidate types.ReplyCandidate) bool {

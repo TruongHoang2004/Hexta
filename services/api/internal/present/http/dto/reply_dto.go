@@ -7,7 +7,7 @@ import "time"
 type ReplySettingsResponse struct {
 	ReplyMode  string `json:"reply_mode" enums:"off,suggest,auto_send"`
 	Configured bool   `json:"configured"`
-	// AutoSendAnswers: in auto_send mode the bot also sends fully grounded AI answers itself (owner opt-in).
+	// AutoSendAnswers: in auto_send mode the bot also sends templated AI price/stock answers itself (owner opt-in).
 	AutoSendAnswers bool `json:"auto_send_answers"`
 	// AIAnswers is the readiness bar the opt-in requires and the current staff review results.
 	AIAnswers AIAnswerReadiness `json:"ai_answers"`

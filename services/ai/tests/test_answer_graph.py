@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import re
 
 import pytest
 
@@ -40,6 +41,15 @@ class AnswerProvider(BaseAIProvider):
         if self.error:
             raise self.error
         return self.result, Usage(input_tokens=100, output_tokens=20)
+
+
+TEMPLATE = re.compile(r"^Dạ .+ giá \d{1,3}(?:\.\d{3})*đ(?:, shop còn hàng \(\d+ sản phẩm\)|, hiện shop tạm hết hàng)? ạ\.$")
+POLO_TEMPLATE = "Dạ Áo Polo Dry-Fit giá 299.000đ, shop còn hàng (15 sản phẩm) ạ."
+
+
+def never_model_text(result, text):
+    """Owner decision 2026-12-03: only the service-filled template auto-sends, never the model's own reply."""
+    assert result.reason != "knowledge_answer" or (result.text != text and TEMPLATE.match(result.text)), result.text
 
 
 def good(**changes):
@@ -181,9 +191,12 @@ OLD_PRICE = {"id": "product:sale", "title": "Áo Khoác Gió", "text": "Giá cũ
     ("Dạ áo Polo Dry-Fit giá 159.000đ ạ.", ["product:polo", "document:prices"], [PRODUCT, PRICES],
      "knowledge_answer_review"),
 ])
-def test_auto_send_attribution(text, cited, retrieved, reason):
+def test_model_text_never_auto_sends(text, cited, retrieved, reason):
+    # The old lexical attribution expectations (reason) no longer decide anything: whatever the model wrote, only the
+    # template can auto-send, and it is filled from the cited product's own data.
     result, _ = run(AnswerProvider(good(text=text, cited_source_ids=cited)), knowledge=MemoryKnowledge(retrieved))
-    assert result.route == "generate" and result.requires_review and result.reason == reason
+    assert result.route == "generate" and result.requires_review
+    never_model_text(result, text)
 
 
 def test_numbers_only_from_the_message_and_masked_contacts_are_review_only():
@@ -192,15 +205,16 @@ def test_numbers_only_from_the_message_and_masked_contacts_are_review_only():
     assert result.route == "generate" and result.reason == "knowledge_answer_review"
     # A contact not in the knowledge is masked, and masked text is never auto-sent.
     result, _ = run(AnswerProvider(good(text="Dạ áo Polo giá 299.000đ, liên hệ a.b@gmail.com ạ.")))
-    assert result.route == "generate" and "a.b@gmail.com" not in result.text and result.reason == "knowledge_answer_review"
+    assert result.route == "generate" and "a.b@gmail.com" not in result.text
+    never_model_text(result, "Dạ áo Polo giá 299.000đ, liên hệ a.b@gmail.com ạ.")
     # Decomposed (NFD) text that masks nothing is not mistaken for a masked answer.
     import unicodedata
     nfd = unicodedata.normalize("NFD", "Dạ áo Polo Dry-Fit giá 299.000đ ạ.")
     result, _ = run(AnswerProvider(good(text=nfd)))
-    assert result.reason == "knowledge_answer"
+    assert result.reason == "knowledge_answer" and result.text == POLO_TEMPLATE
     # The tenant hotline from the knowledge is kept and does not block auto-send.
     result, _ = run(AnswerProvider(good(text="Dạ áo Polo Dry-Fit giá 299.000đ, hotline 0912 345 678 ạ.")))
-    assert result.reason == "knowledge_answer"
+    assert result.reason == "knowledge_answer" and result.text == POLO_TEMPLATE
 
 
 def test_clarify_from_model_requires_review():
@@ -298,9 +312,8 @@ def test_any_real_component_makes_runs_paid_for_recovery(monkeypatch):
 def test_fake_provider_answers_offline_from_knowledge():
     result, _ = run(FakeProvider())
     assert result.route == "generate" and result.cited_source_ids == ["product:polo"]
-    # The fake answer quotes the record, so the tenant hotline stays and nothing is invented.
-    assert result.text == ("Dạ, về Áo Polo Dry-Fit ạ: Áo Polo Dry-Fit, chất liệu co giãn. Hotline 0912 345 678. "
-                           "Giá: 299.000đ. Tồn kho: 15 sản phẩm. Anh/chị cần shop hỗ trợ thêm gì không ạ?")
+    # A price question naming the product gets the template filled from its data.
+    assert result.text == POLO_TEMPLATE
     assert result.requires_review and result.candidate_kind == "generated" and result.reason == "knowledge_answer"
 
 
@@ -326,12 +339,13 @@ def test_catalog_answer_naming_a_product_the_question_is_about_stays_review_only
     assert result.route == "generate" and result.reason == "knowledge_answer_review"
 
 
-def test_catalog_policy_answer_with_products_present_can_auto_send():
+def test_document_answers_wait_for_staff():
     policy = {"id": "document:ship", "title": "Phí ship", "text": "Phí ship toàn quốc 30.000đ.", "attributes": {}}
     answer = good(text="Dạ phí ship toàn quốc là 30.000đ ạ.", cited_source_ids=["document:ship"])
     result, _ = run(AnswerProvider(answer), request(message="phí ship bao nhiêu"),
                     knowledge=MemoryKnowledge([PRODUCT, policy], full=True))
-    assert result.route == "generate" and result.reason == "knowledge_answer"
+    assert result.route == "generate" and result.reason == "knowledge_answer_review"
+    assert result.text == "Dạ phí ship toàn quốc là 30.000đ ạ."
 
 
 def test_search_keeps_the_session_first():
@@ -391,14 +405,14 @@ def test_catalog_answer_naming_an_unasked_product_stays_review_only():
             "attributes": {"price": "590.000đ", "stock": "0"}}
     text = "Dạ áo Polo Dry-Fit giá 299.000đ, shop còn 15 cái ạ. Đầm maxi bên em cũng còn hàng ạ."
     result = catalog_result([PRODUCT, maxi], text, "áo polo giá bao nhiêu")
-    assert result.reason == "knowledge_answer_review"
+    assert result.reason == "knowledge_answer" and result.text == POLO_TEMPLATE
 
 
 def test_catalog_answer_suggesting_a_colour_variant_on_a_vague_follow_up_stays_review_only():
     black = {"id": "product:den", "title": "Áo Polo Dry-Fit Đen", "text": "Áo Polo Dry-Fit Đen.",
              "attributes": {"price": "299.000đ", "stock": "0"}}
     text = "Dạ áo Polo Dry-Fit giá 299.000đ, shop còn 15 cái ạ, có cả màu đen nữa ạ."
-    assert catalog_result([PRODUCT, black], text, "còn màu khác không em").reason == "knowledge_answer_review"
+    never_model_text(catalog_result([PRODUCT, black], text, "còn màu khác không em"), text)
 
 
 def test_catalog_category_question_picking_one_product_stays_review_only():
@@ -408,7 +422,7 @@ def test_catalog_category_question_picking_one_product_stays_review_only():
               "attributes": {"price": "250.000đ", "stock": "2"}}
     text = "Dạ có ạ, giày Sneaker Trắng Basic giá 450.000đ, còn 4 đôi ạ."
     result = catalog_result([sneaker, sandal], text, "shop có giày không ạ", cited="product:sneaker")
-    assert result.reason == "knowledge_answer_review"
+    assert result.reason == "knowledge_answer_review"  # The customer named no product.
 
 
 def test_catalog_document_answer_to_a_product_question_stays_review_only():
@@ -472,12 +486,62 @@ def test_unverifiable_catalog_answers_never_auto_send(items, message, history, t
     answer = good(text=text, cited_source_ids=[cited])
     result, _ = run(AnswerProvider(answer), request(message=message, history=history),
                     knowledge=MemoryKnowledge(items, full=True))
+    never_model_text(result, text)
+
+
+def test_price_and_stock_questions_get_the_template():
+    for message in ("Áo thun basic giá bao nhiêu shop?", "áo thun basic còn không", "ao thun basic con hang ko"):
+        result, _ = run(AnswerProvider(good(text="Dạ còn ạ.", cited_source_ids=["product:tee"])),
+                        request(message=message, history=[]), knowledge=MemoryKnowledge([TEE80, OXFORD, SHIP1], full=True))
+        assert result.reason == "knowledge_answer", message
+        assert result.text == "Dạ Áo Thun Basic giá 150.000đ, shop còn hàng (80 sản phẩm) ạ."
+
+
+@pytest.mark.parametrize("items,message,history,cited,expected", [
+    # Price written as Go stores it, out of stock, unknown stock.
+    ([product("tee", "Áo Thun Basic", "150000", "0"), OXFORD], "áo thun basic giá bao nhiêu", [], "product:tee",
+     "Dạ Áo Thun Basic giá 150.000đ, hiện shop tạm hết hàng ạ."),
+    ([product("tee", "Áo Thun Basic", "150000", ""), OXFORD], "áo thun basic giá bao nhiêu", [], "product:tee",
+     "Dạ Áo Thun Basic giá 150.000đ ạ."),
+    # A follow-up that names no product uses the product named in the latest customer messages.
+    ([TEE80, OXFORD], "giá bao nhiêu vậy shop", [{"role": "user", "text": "áo thun basic còn không"}], "product:tee",
+     "Dạ Áo Thun Basic giá 150.000đ, shop còn hàng (80 sản phẩm) ạ."),
+])
+def test_template_fills_from_product_data(items, message, history, cited, expected):
+    result, _ = run(AnswerProvider(good(text="Dạ vâng ạ.", cited_source_ids=[cited])),
+                    request(message=message, history=history), knowledge=MemoryKnowledge(items, full=True))
+    assert result.reason == "knowledge_answer" and result.text == expected
+
+
+@pytest.mark.parametrize("items,message,history,cited", [
+    # Stock question but unknown stock; several variants; a price that is not a whole VND amount.
+    ([product("tee", "Áo Thun Basic", "150000", ""), OXFORD], "áo thun basic còn hàng không", [], "product:tee"),
+    ([product("tee", "Áo Thun Basic", "150000", "5", price_2="160000", stock_2="3"), OXFORD],
+     "áo thun basic giá bao nhiêu", [], "product:tee"),
+    ([product("tee", "Áo Thun Basic", "150000.5", "5"), OXFORD], "áo thun basic giá bao nhiêu", [], "product:tee"),
+    # Not a price or stock question, or one that also asks about something else.
+    ([TEE80, OXFORD], "áo thun basic chất vải thế nào", [], "product:tee"),
+    ([TEE80, OXFORD], "áo thun basic còn size L không", [], "product:tee"),
+    ([TEE80, OXFORD], "áo thun basic giá bao nhiêu, ship hà nội mấy ngày", [], "product:tee"),
+    # The customer named another product, no product, or two products equally.
+    ([TEE80, OXFORD], "sơ mi oxford giá bao nhiêu", [], "product:tee"),
+    ([TEE80, OXFORD], "mẫu này giá bao nhiêu", [], "product:tee"),
+    ([TEE80, product("tee2", "Áo Thun Basic Đen", "160000", "4"), OXFORD], "áo thun basic giá bao nhiêu", [],
+     "product:tee"),
+    # The current message names another product than the earlier messages.
+    ([TEE80, OXFORD], "còn sơ mi oxford giá sao", [{"role": "user", "text": "áo thun basic giá bao nhiêu"}],
+     "product:tee"),
+    # A document or two records cited.
+    ([TEE80, SHIP1], "áo thun basic giá bao nhiêu", [], "document:ship1"),
+])
+def test_template_is_fail_closed(items, message, history, cited):
+    result, _ = run(AnswerProvider(good(text="Dạ vâng ạ.", cited_source_ids=[cited])),
+                    request(message=message, history=history), knowledge=MemoryKnowledge(items, full=True))
     assert result.reason != "knowledge_answer"
 
 
-def test_plain_correct_catalog_answers_still_auto_send():
-    for message, text in [("Áo thun basic giá bao nhiêu shop?", "Dạ Áo Thun Basic giá 150.000đ, còn 80 cái ạ."),
-                          ("áo thun basic còn không", "Dạ Áo Thun Basic còn 80 cái ạ, giá 150.000đ.")]:
-        result, _ = run(AnswerProvider(good(text=text, cited_source_ids=["product:tee"])),
-                        request(message=message, history=[]), knowledge=MemoryKnowledge([TEE80, OXFORD, SHIP1], full=True))
-        assert result.reason == "knowledge_answer", text
+def test_two_cited_records_never_get_the_template():
+    answer = good(text="Dạ vâng ạ.", cited_source_ids=["product:tee", "document:ship1"])
+    result, _ = run(AnswerProvider(answer), request(message="áo thun basic giá bao nhiêu", history=[]),
+                    knowledge=MemoryKnowledge([TEE80, SHIP1], full=True))
+    assert result.reason == "knowledge_answer_review"

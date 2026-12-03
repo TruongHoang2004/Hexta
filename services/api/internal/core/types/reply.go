@@ -32,7 +32,7 @@ const (
 type ReplySettings struct {
 	TenantID, Mode, UpdatedBy string
 	Configured                bool
-	// AutoSendAnswers is the owner's opt-in to automatic sending of fully grounded AI answers (auto_send mode only).
+	// AutoSendAnswers is the owner's opt-in to automatic sending of templated AI price/stock answers (auto_send mode only).
 	AutoSendAnswers bool
 	Version         int64
 	UpdatedAt       time.Time
