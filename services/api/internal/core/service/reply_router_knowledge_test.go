@@ -5,7 +5,6 @@ import (
 	"reflect"
 	"testing"
 
-	apperrors "github.com/TruongHoang2004/Hexta/packages/shared/pkg/errors"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/core/types"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/repository"
 	"github.com/google/uuid"
@@ -88,43 +87,5 @@ func TestRouterUsesOnlyKnownAIHandoffReasons(t *testing.T) {
 		if turn := b.turnOf(t, message.ThreadID); turn.HandlingState() != "WAITING_STAFF" || turn.NeedsHumanReason != want {
 			t.Fatalf("AI reason %q: want %q, got %+v", reason, want, turn)
 		}
-	}
-}
-
-// offAtRead reports the bot off to the router's first read (outside the decision transaction) while the stored
-// routing rule has it on: the owner turned the bot back on between route() and apply().
-type offAtRead struct{ repository.ReplyRouterStore }
-
-func (o offAtRead) ThreadRouting(ctx context.Context, tenant, thread string) (types.InboxRouting, *apperrors.Error) {
-	routing, err := o.ReplyRouterStore.ThreadRouting(ctx, tenant, thread)
-	routing.BotAgentID, routing.ReviewPolicy = "", ""
-	return routing, err
-}
-
-func TestRouterRequeuesJobWhenBotTurnsBackOnDuringRouting(t *testing.T) {
-	b := newBotFixture(t, types.ReplyModeSuggest)
-	b.ai.run = types.AIRun{Route: "clarify", Text: "Bạn cần gì ạ?"}
-	message := b.customer(t, "c1", "alo")
-	turn := b.turnOf(t, message.ThreadID)
-	before := b.proposals(t, turn.ID)[0]
-
-	racing := NewReplyRouterService(offAtRead{repository.NewMessagingRepository(b.db)}, b.scripts, b.instructions, b.ai)
-	_, decided, err := racing.RouteDue(context.Background())
-	if err != nil || decided != 0 {
-		t.Fatalf("a requeued job is not a decision: decided=%d err=%v", decided, err)
-	}
-	after := b.proposals(t, turn.ID)
-	if len(after) != 1 || after[0].Status != types.ProposalRouting || after[0].Version != before.Version+1 || after[0].AvailableAt.Before(before.AvailableAt) {
-		t.Fatalf("the job must stay routing and be due again: %+v", after)
-	}
-	if current := b.turnOf(t, message.ThreadID); current.HandlingState() != "BOT_ACTIVE" || len(b.ai.started) != 0 {
-		t.Fatalf("no handoff and no AI call may happen for the bot_off read: %+v", current)
-	}
-	// The next normal pass decides the job.
-	if b.route(t) != 1 {
-		t.Fatal("the requeued job must be routed on the next pass")
-	}
-	if rows := b.proposals(t, turn.ID); rows[0].Status != types.ProposalPending || deref(rows[0].Text) != "Bạn cần gì ạ?" {
-		t.Fatalf("unexpected proposal after requeue: %+v", rows[0])
 	}
 }

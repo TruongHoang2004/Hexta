@@ -122,9 +122,10 @@ func (s *IngressService) Consume(ctx context.Context, e messaging.MessageReceive
 			return err
 		}
 		stored = &message
-		// A live customer message on a bot-handled turn is routed after commit; history never is.
+		// A live customer message on a bot-handled turn supersedes the bot's pending answer; the bot worker answers it
+		// from its agent event (P9b). History never does.
 		if placement != types.InboundHistory {
-			if _, err = enqueueBotRouting(ctx, tx, *turn, message, "", time.Now().UTC()); err != nil {
+			if err = supersedeBotWork(ctx, tx, *turn, time.Now().UTC()); err != nil {
 				return err
 			}
 		}

@@ -9,48 +9,13 @@ import (
 	"github.com/TruongHoang2004/Hexta/packages/shared/events"
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/agent"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/core/types"
-	"github.com/TruongHoang2004/Hexta/services/api/internal/repository"
+	"github.com/google/uuid"
 )
-
-// inProcessActions calls the bot action service directly, as the HTTP endpoint would.
-type inProcessActions struct {
-	b     botFixture
-	sends []types.BotSendInput
-	fail  error
-}
-
-func (a *inProcessActions) Send(ctx context.Context, tenant, agentID, turn string, input types.BotSendInput) (string, error) {
-	a.sends = append(a.sends, input)
-	if a.fail != nil {
-		return "", a.fail
-	}
-	result, err := a.b.messaging.BotSend(ctx, tenant, agentID, turn, input)
-	switch {
-	case err == nil:
-		return result.Status, nil
-	case string(err.Code) == types.TurnVersionConflictCode:
-		return "", ErrBotActionStale
-	case err.GetHttpStatus() >= 400 && err.GetHttpStatus() < 500:
-		return "", ErrBotActionRefused
-	default:
-		return "", err
-	}
-}
-
-func (a *inProcessActions) Handoff(ctx context.Context, tenant, agentID, turn string, version int64, reason string) error {
-	if _, err := a.b.messaging.BotHandoff(ctx, tenant, agentID, turn, version, reason); err != nil {
-		return err
-	}
-	return nil
-}
 
 func botRuntimeFixture(t *testing.T, mode string) (botFixture, assignmentRefs, *BotRuntimeService, *inProcessActions) {
 	t.Helper()
 	b, refs := actionsFixture(t, mode)
-	actions := &inProcessActions{b: b}
-	repo := repository.NewMessagingRepository(b.db)
-	router := NewReplyRouterService(repo, b.scripts, b.instructions, b.ai)
-	return b, refs, NewBotRuntimeService(repo, router, actions), actions
+	return b, refs, b.runtime, b.actions
 }
 
 func messageEvent(b botFixture, refs assignmentRefs, message *types.MessagingMessage) agent.AgentEvent {
@@ -80,63 +45,16 @@ func botDecisions(t *testing.T, b botFixture, turn string) []types.BotDecision {
 	return result
 }
 
-func TestBotRuntimeShadowMatchesRouter(t *testing.T) {
-	ctx := context.Background()
-	b, refs, runtime, actions := botRuntimeFixture(t, types.ReplyModeSuggest)
-	version := b.activeScript(t, "giá áo", "Dạ áo giá 200k ạ")
-	b.ai.run = types.AIRun{Route: "clarify", Text: "Bạn cần gì ạ?"}
-
-	scripted := b.customer(t, "c1", "giá áo")
-	event := messageEvent(b, refs, scripted)
-	if err := runtime.HandleEvent(ctx, event); err != nil {
-		t.Fatal(err)
-	}
-	if err := runtime.HandleEvent(ctx, event); err != nil {
-		t.Fatal("a redelivered event is deduplicated", err)
-	}
-	turn := b.turnOf(t, scripted.ThreadID)
-	if d := botDecisions(t, b, turn.ID); len(d) != 1 || d[0].Mode != types.BotDecisionShadow || d[0].Route != types.RouteScript {
-		t.Fatalf("shadow script decision: %+v", d)
-	}
-	other := b.customer(t, "c2", "tư vấn giúp mình")
-	if err := runtime.HandleEvent(ctx, messageEvent(b, refs, other)); err != nil {
-		t.Fatal(err)
-	}
-	if len(actions.sends) != 0 || len(b.ai.started) != 0 {
-		t.Fatal("shadow mode never acts and never calls the AI")
-	}
-	b.route(t)
-	report, err := repository.NewBotShadowRepository(b.db).BotShadowReport(ctx, b.tenant, time.Now().Add(-time.Hour), 10)
-	if err != nil || report.Decisions != 2 || report.Compared != 2 || report.Matched != 2 || report.MatchRate != 1 {
-		t.Fatalf("shadow report: %+v %v (script %s)", report, err, version.ID)
-	}
-	// Events of turns the bot does not hold are ignored.
-	staff := b.customer(t, "c3", "alo")
-	held := b.turnOf(t, staff.ThreadID)
-	if _, err := b.messaging.TransferTurn(ctx, b.tenant, b.sale, held.ID, types.TurnTransferInput{ExpectedVersion: held.Version, ToAgentID: refs.agents[b.sale]}); err != nil {
-		t.Fatal(err)
-	}
-	foreign := messageEvent(b, refs, staff)
-	sale := refs.agents[b.sale]
-	foreign.AssigneeAgentID = &sale
-	if err := runtime.HandleEvent(ctx, foreign); err != nil || len(botDecisions(t, b, held.ID)) != 0 {
-		t.Fatalf("a staff-held turn is ignored: %v", err)
-	}
-}
-
-func TestBotRuntimeActsForV2Tenant(t *testing.T) {
+func TestBotRuntimeActs(t *testing.T) {
 	ctx := context.Background()
 	b, refs, runtime, actions := botRuntimeFixture(t, types.ReplyModeAutoSend)
 	b.activeScript(t, "giá áo", "Dạ áo giá 200k ạ")
-	if previous, err := repository.NewBotShadowRepository(b.db).SetBotRuntime(ctx, b.tenant, types.BotRuntimeV2); err != nil || previous != types.BotRuntimeV1 {
-		t.Fatalf("switch: %q %v", previous, err)
-	}
 
-	// The router creates no job for a v2 tenant; the bot worker answers through the bot action.
+	// Conversation records no job for a customer message; the bot worker answers through the bot action.
 	message := b.customer(t, "c1", "giá áo")
 	turn := b.turnOf(t, message.ThreadID)
-	if routingJobs(t, b, turn.ID) != 0 {
-		t.Fatal("no router job for a v2 tenant")
+	if len(b.proposals(t, turn.ID)) != 0 {
+		t.Fatal("no job is recorded for the customer message")
 	}
 	if err := runtime.HandleEvent(ctx, messageEvent(b, refs, message)); err != nil {
 		t.Fatal(err)
@@ -210,4 +128,37 @@ func TestBotRuntimeActsForV2Tenant(t *testing.T) {
 	if last := decisions[len(decisions)-1]; last.Status != types.BotDecisionWaiting || last.Attempts != 1 {
 		t.Fatalf("transient failure retried: %+v", last)
 	}
+}
+
+// Ask-bot (P9b): the member's request is recorded for the bot worker, which answers with a draft for that member on
+// the turn they hold; the request is shown as the bot preparing a reply meanwhile.
+func TestBotRuntimeAnswersAskBot(t *testing.T) {
+	ctx := context.Background()
+	b, refs, _, _ := botRuntimeFixture(t, types.ReplyModeAutoSend)
+	b.ai.run = types.AIRun{Route: "clarify", Text: "Bạn cần size nào ạ?"}
+	message := b.customer(t, "c1", "alo")
+	turn := b.turnOf(t, message.ThreadID)
+	claimed, err := b.messaging.TransferTurn(ctx, b.tenant, b.sale, turn.ID, types.TurnTransferInput{ExpectedVersion: turn.Version, ToAgentID: refs.agents[b.sale]})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.route(t)
+	job, err := b.messaging.AskBot(ctx, b.tenant, b.sale, turn.ID, claimed.Version)
+	if err != nil || job.Status != types.ProposalRouting || job.RequestedBy != b.sale {
+		t.Fatalf("ask-bot: %+v %v", job, err)
+	}
+	if d := b.detail(t, message.ThreadID); len(d.Proposals) != 1 || d.Proposals[0].Proposal.Status != types.ProposalRouting {
+		t.Fatalf("the desk shows the bot preparing a reply: %+v", d.Proposals)
+	}
+	if b.route(t) != 1 {
+		t.Fatal("the bot answers the request")
+	}
+	d := b.detail(t, message.ThreadID)
+	if len(d.Proposals) != 1 || d.Proposals[0].Proposal.Status != types.ProposalPending || d.Proposals[0].Proposal.RequestedBy != b.sale || len(outbound(d)) != 0 {
+		t.Fatalf("a draft for the member, never sent: %+v", d.Proposals)
+	}
+	// A forged request is refused: no such request for another member.
+	_, sendErr := b.messaging.BotSend(ctx, b.tenant, refs.bot, turn.ID, types.BotSendInput{ExpectedVersion: b.turnOf(t, message.ThreadID).Version,
+		RequestID: uuid.NewString(), RequestedBy: b.peer, Route: types.RouteClarify, Source: types.SourceAI, Text: "x"})
+	requirePlainStatus(t, "forged request", sendErr, 403)
 }

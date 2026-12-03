@@ -1,16 +1,20 @@
 package service
 
 import (
+	"encoding/json"
+
 	"context"
 	"errors"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/TruongHoang2004/Hexta/packages/shared/events/agent"
+	"github.com/TruongHoang2004/Hexta/services/api/internal/core/model"
+
 	"github.com/TruongHoang2004/Hexta/packages/shared/events"
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/messaging"
 	apperrors "github.com/TruongHoang2004/Hexta/packages/shared/pkg/errors"
-	"github.com/TruongHoang2004/Hexta/services/api/internal/core/model"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/core/types"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/repository"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/repository/messagingmodel"
@@ -89,6 +93,34 @@ type botFixture struct {
 	scripts      *ScriptService
 	instructions *AIInstructionsService
 	ai           *fakeAI
+	// runtime is the bot worker (P9b: the only bot runtime); route() feeds it the agent events.
+	runtime *BotRuntimeService
+	actions *inProcessActions
+	seen    map[string]bool
+}
+
+// withRuntime wires the bot worker to the fixture's services, acting in-process as the bot action endpoint would.
+func (b botFixture) withRuntime() botFixture {
+	repo := repository.NewMessagingRepository(b.db)
+	b.actions = &inProcessActions{b: b}
+	b.runtime = NewBotRuntimeService(repo, b.router, b.actions)
+	if b.seen == nil {
+		b.seen = map[string]bool{}
+	}
+	b.actions.b = b
+	return b
+}
+
+// routeWith runs one bot worker pass with another decision logic (router) and/or another bot action service
+// (commands, whose store may be decorated); nil keeps the fixture's.
+func (b botFixture) routeWith(t *testing.T, router *ReplyRouterService, commands *MessagingCommandService) int {
+	t.Helper()
+	if router == nil {
+		router = b.router
+	}
+	actions := &inProcessActions{b: b, commands: commands}
+	b.runtime = NewBotRuntimeService(repository.NewMessagingRepository(b.db), router, actions)
+	return b.route(t)
 }
 
 // newBotFixture configures the tenant's reply mode (so new turns start under bot handling) and the router.
@@ -100,6 +132,7 @@ func newBotFixture(t *testing.T, mode string) botFixture {
 		scripts:      NewScriptService(repository.NewScriptRepository(f.db), repository.NewTenantDBRepository(f.db)),
 		instructions: NewAIInstructionsService(repository.NewAIInstructionsRepository(f.db)), ai: &fakeAI{}}
 	b.router = NewReplyRouterService(repo, b.scripts, b.instructions, b.ai)
+	b = b.withRuntime()
 	if mode != "" {
 		if _, err := b.settings.Update(context.Background(), f.tenant, f.owner, types.ReplySettingsUpdate{Mode: mode}); err != nil {
 			t.Fatal(err)
@@ -130,13 +163,87 @@ func (b botFixture) customer(t *testing.T, key, body string) *types.MessagingMes
 	return message
 }
 
+// route runs the bot worker as production does (P9b): every new agent event of the tenant is handled in order, then
+// waiting AI runs that are due advance. It returns how many decisions were completed.
 func (b botFixture) route(t *testing.T) int {
 	t.Helper()
-	_, decided, err := b.router.RouteDue(context.Background())
-	if err != nil {
+	ctx := context.Background()
+	before := b.doneDecisions(t)
+	var rows []struct{ ID, Payload string }
+	if err := b.db.Raw(`SELECT id, payload FROM domain_events WHERE tenant_id = ? AND event_type = ? ORDER BY created_at, id`,
+		b.tenant, model.DomainEventAgentEvent).Scan(&rows).Error; err != nil {
 		t.Fatal(err)
 	}
-	return decided
+	for _, row := range rows {
+		if b.seen[row.ID] {
+			continue
+		}
+		b.seen[row.ID] = true
+		var e agent.AgentEvent
+		if err := json.Unmarshal([]byte(row.Payload), &e); err != nil {
+			t.Fatal(err)
+		}
+		if err := b.runtime.HandleEvent(ctx, e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for range 50 {
+		n, err := b.runtime.RunDue(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n == 0 {
+			break
+		}
+	}
+	return b.doneDecisions(t) - before
+}
+
+func (b botFixture) doneDecisions(t *testing.T) int {
+	t.Helper()
+	var count int64
+	if err := b.db.Raw(`SELECT count(*) FROM bot_runtime_decisions WHERE tenant_id = ? AND status = 'done' AND COALESCE(outcome, '') <> 'stale'`, b.tenant).Scan(&count).Error; err != nil {
+		t.Fatal(err)
+	}
+	return int(count)
+}
+
+// inProcessActions calls the bot action service directly, as the HTTP endpoint would, mapping its answers like the
+// botaction client.
+type inProcessActions struct {
+	b        botFixture
+	commands *MessagingCommandService
+	sends    []types.BotSendInput
+	fail     error
+}
+
+func (a *inProcessActions) Send(ctx context.Context, tenant, agentID, turn string, input types.BotSendInput) (string, error) {
+	a.sends = append(a.sends, input)
+	if a.fail != nil {
+		return "", a.fail
+	}
+	commands := a.commands
+	if commands == nil {
+		commands = a.b.messaging.MessagingCommandService
+	}
+	result, err := commands.BotSend(ctx, tenant, agentID, turn, input)
+	switch {
+	case err == nil:
+		return result.Status, nil
+	case string(err.Code) == types.TurnVersionConflictCode:
+		return "", ErrBotActionStale
+	case err.GetHttpStatus() >= 400 && err.GetHttpStatus() < 500:
+		return "", ErrBotActionRefused
+	default:
+		return "", err
+	}
+}
+
+func (a *inProcessActions) Handoff(ctx context.Context, tenant, agentID, turn string, version int64, reason string) error {
+	if _, err := a.b.messaging.BotHandoff(ctx, tenant, agentID, turn, version, reason); err != nil {
+		return err
+	}
+	return nil
 }
 
 func (b botFixture) detail(t *testing.T, thread string) types.MessagingDetail {
@@ -206,7 +313,7 @@ func TestReplySettingsOwnerOnlyWithOptimisticVersion(t *testing.T) {
 	}
 	// With suggest, a new conversation starts under bot handling and is routed.
 	message = b.customer(t, "after-bot", "xin chào")
-	if turn := b.detail(t, message.ThreadID).Conversation.Turn; turn.HandlingState() != "BOT_ACTIVE" || len(b.proposals(t, turn.ID)) != 1 {
+	if turn := b.detail(t, message.ThreadID).Conversation.Turn; turn.HandlingState() != "BOT_ACTIVE" || routingJobs(t, b, turn.ID) != 1 {
 		t.Fatal("an enabled bot must handle new turns", turn)
 	}
 	// The owner turns the bot off again: new conversations wait for staff, exactly as before the bot.
@@ -318,10 +425,10 @@ func TestRouterPollsAcceptedAIRunWithoutBlocking(t *testing.T) {
 		t.Fatal("a running AI run must not be decided")
 	}
 	turn := b.detail(t, message.ThreadID).Conversation.Turn
-	rows := b.proposals(t, turn.ID)
-	if rows[0].Status != types.ProposalRouting || rows[0].Attempts != 1 || !rows[0].AvailableAt.After(time.Now()) {
-		t.Fatal("the job must wait for the next poll", rows[0])
+	if d := botDecisions(t, b, turn.ID); len(d) != 1 || d[0].Status != types.BotDecisionWaiting || d[0].Attempts != 1 || routingJobs(t, b, turn.ID) != 1 {
+		t.Fatal("the work must wait for the next poll", d)
 	}
+	rows := b.proposals(t, turn.ID)
 	b.router.now = func() time.Time { return time.Now().UTC().Add(time.Minute) }
 	if b.route(t) != 1 || b.ai.polled != 1 || len(b.ai.started) != 1 {
 		t.Fatal("the second run must poll the same run, not start another")
@@ -341,8 +448,8 @@ func TestRouterRestartsAIRunThatNeverReachedTheService(t *testing.T) {
 		t.Fatal("a transient StartRun failure must wait for a retry, not decide")
 	}
 	turn := b.detail(t, message.ThreadID).Conversation.Turn
-	if rows := b.proposals(t, turn.ID); rows[0].Status != types.ProposalRouting || rows[0].Attempts != 1 {
-		t.Fatal("the job must stay routing for the next attempt", rows[0])
+	if d := botDecisions(t, b, turn.ID); len(d) != 1 || d[0].Status != types.BotDecisionWaiting || d[0].Attempts != 1 {
+		t.Fatal("the work must wait for the next attempt", d)
 	}
 	// The next attempt finds no run (NOT_FOUND) and starts it again with the same run ID.
 	b.router.now = func() time.Time { return time.Now().UTC().Add(time.Minute) }
@@ -403,7 +510,7 @@ func TestAutoSendSendsOnlyWhileEligible(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.route(t)
-	if len(outbound(b.detail(t, other.ThreadID))) != 0 || b.proposals(t, turn.ID)[0].Status != types.ProposalSuperseded {
+	if len(outbound(b.detail(t, other.ThreadID))) != 0 || len(b.proposals(t, turn.ID)) != 0 {
 		t.Fatal("a takeover must stop the pending automatic send")
 	}
 
@@ -493,6 +600,7 @@ func TestAutoSendChannelIntentIsCancelledByTakeoverUntilDispatched(t *testing.T)
 	b := botFixture{salesFixture: f, messaging: NewMessagingService(repo), scripts: scripts,
 		instructions: NewAIInstructionsService(repository.NewAIInstructionsRepository(f.db)), ai: &fakeAI{}}
 	b.router = NewReplyRouterService(repo, scripts, b.instructions, b.ai)
+	b = b.withRuntime()
 	b.activeScript(t, "giá áo", "Dạ áo giá 200k ạ")
 	connected, _ := connectPages(t, channels, f.tenant, f.owner, "page-a")
 	conn := connected[0]

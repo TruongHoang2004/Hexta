@@ -30,6 +30,29 @@ func authorizeBotAction(ctx context.Context, agent string, turn *types.Messaging
 // botCandidate turns a bot's untrusted candidate into a router candidate with the router's own sanitization: known
 // routes only, bounded visible text, validated citations and reasons, a script answer read from the active script
 // version (never the bot's text), and model-written answers always marked for review.
+// authorizeBotRequest lets the bot answer a member's ask-bot request (P9b): the request was recorded for this turn by
+// that member, the caller is still the inbox's active bot, and the turn is still bot-handled or held by that member.
+// The answer is drafted for review (decideJob's person rules) and never sent automatically.
+func authorizeBotRequest(ctx context.Context, r repository.MessagingStore, agent string, turn *types.MessagingTurn, routing types.InboxRouting, input types.BotSendInput) *apperrors.Error {
+	request, err := r.BotDecision(ctx, turn.TenantID, input.RequestID)
+	if err != nil {
+		return err
+	}
+	if request == nil || request.RequestedBy != input.RequestedBy || request.TurnID != turn.ID || request.BotAgentID != agent || routing.BotAgentID != agent {
+		return apperrors.ErrForbidden(ctx).SetDetail("no such bot request")
+	}
+	switch turn.HandlingState() {
+	case "BOT_ACTIVE":
+	case "STAFF_ACTIVE":
+		if turn.AssigneeID == nil || *turn.AssigneeID != input.RequestedBy {
+			return apperrors.ErrForbidden(ctx).SetDetail("the requester no longer holds the conversation")
+		}
+	default:
+		return apperrors.ErrForbidden(ctx).SetDetail("the conversation waits for staff")
+	}
+	return nil
+}
+
 func botCandidate(ctx context.Context, r repository.MessagingStore, tenant, requestID string, input types.BotSendInput) (*types.ReplyCandidate, *apperrors.Error) {
 	text := strings.TrimSpace(input.Text)
 	textOK := text != "" && utf8.ValidString(text) && utf8.RuneCountInString(text) <= replyTextLimit
@@ -131,7 +154,11 @@ func (s *MessagingCommandService) BotSend(ctx context.Context, tenant, agent, tu
 		if err != nil {
 			return err
 		}
-		if err := authorizeBotAction(ctx, agent, turn, routing); err != nil {
+		if input.RequestedBy != "" {
+			if err := authorizeBotRequest(ctx, r, agent, turn, routing, input); err != nil {
+				return err
+			}
+		} else if err := authorizeBotAction(ctx, agent, turn, routing); err != nil {
 			return err
 		}
 		candidate, err := botCandidate(ctx, r, tenant, input.RequestID, input)
@@ -153,7 +180,7 @@ func (s *MessagingCommandService) BotSend(ctx context.Context, tenant, agent, tu
 		job := types.ReplyProposal{
 			ID: input.RequestID, TenantID: tenant, ThreadID: turn.ThreadID, TurnID: turn.ID, TriggerMessageID: message.ID,
 			ControlGeneration: turn.ControlGeneration, ContextRevision: turn.ContextRevision, Status: types.ProposalRouting,
-			AvailableAt: now, Version: 1, CreatedAt: now, UpdatedAt: now,
+			RequestedBy: input.RequestedBy, AvailableAt: now, Version: 1, CreatedAt: now, UpdatedAt: now,
 		}
 		if err := r.InsertRouting(ctx, job); err != nil {
 			return err
@@ -176,7 +203,7 @@ func (s *MessagingCommandService) BotHandoff(ctx context.Context, tenant, agent,
 	if expectedVersion < 1 {
 		return nil, apperrors.ErrBadRequest(ctx).SetDetail("positive expected_turn_version required")
 	}
-	if !aiHandoffReasons[reason] {
+	if !aiHandoffReasons[reason] && reason != types.HandoffReasonBotOff {
 		return nil, apperrors.ErrBadRequest(ctx).SetDetail("reason must be a bot handoff reason")
 	}
 	if _, err := uuid.Parse(turnID); err != nil {
@@ -195,7 +222,13 @@ func (s *MessagingCommandService) BotHandoff(ctx context.Context, tenant, agent,
 		if err != nil {
 			return err
 		}
-		if err := authorizeBotAction(ctx, agent, turn, routing); err != nil {
+		if reason == types.HandoffReasonBotOff {
+			// A bot that is no longer the inbox's active bot gives up a turn it still holds (P9b): the customer's
+			// message would otherwise sit unanswered. Only that bot, only bot_off, only while it is no longer active.
+			if turn.HandlingState() != "BOT_ACTIVE" || turn.AssigneeAgentID == nil || *turn.AssigneeAgentID != agent || routing.BotAgentID == agent {
+				return apperrors.ErrForbidden(ctx).SetDetail("bot_off is only for a bot that no longer serves the inbox")
+			}
+		} else if err := authorizeBotAction(ctx, agent, turn, routing); err != nil {
 			return err
 		}
 		if err := botHandoff(ctx, r, turn, reason, map[string]any{"router_reason": "bot_action", "bot_agent_id": agent}, time.Now().UTC()); err != nil {

@@ -230,8 +230,8 @@ services:
       AI_RUN_ADDR: ai:50051
       # AI run completion callback listener (P8b); the ai service calls it back.
       MESSAGING_RUN_CALLBACK_ADDRESS: ":50061"
-      # Bot action endpoints (P8a); empty answers 503 (the bot worker cannot act then).
-      MESSAGING_BOT_TOKEN_SECRET: ${MESSAGING_BOT_TOKEN_SECRET:-}
+      # Bot action endpoints (P8a) for the bot worker.
+      MESSAGING_BOT_TOKEN_SECRET: ${MESSAGING_BOT_TOKEN_SECRET:?Set MESSAGING_BOT_TOKEN_SECRET (bot worker)}
       CONNECTOR_MANAGEMENT_TOKEN: ${CONNECTOR_MANAGEMENT_TOKEN:?Set CONNECTOR_MANAGEMENT_TOKEN}
       META_APP_ID: ${META_APP_ID:-}
     volumes:
@@ -296,22 +296,17 @@ services:
       # Knowledge sync calls the AI service over gRPC (ai.run_addr in prod/api.yaml).
       AI_RUN_ADDR: ai:50051
       AI_INTERNAL_TOKEN: ${AI_INTERNAL_TOKEN:?Set AI_INTERNAL_TOKEN}
-      # The reply router runs here since P10; the AI service calls back to messaging-command, so the router polls
-      # runs sparsely (the value only enables that mode here; nothing listens in this container).
-      MESSAGING_RUN_CALLBACK_ADDRESS: ":50061"
     volumes:
       - ./prod/api.yaml:/app/config/config.yaml:ro
     mem_limit: 320m
     logging: *logging
 
-  # Bot runtime worker (agent conversation P8c/P8d): consumes hexta.agent.events.v1; shadow decisions for tenants on
-  # bot runtime v1, acts through the messaging-command bot action endpoints for tenants on v2. Opt-in profile until
-  # MESSAGING_BOT_TOKEN_SECRET is provisioned privately: start with COMPOSE_PROFILES=bot-worker.
+  # Bot worker (agent conversation P8/P9b, the only bot runtime): consumes hexta.agent.events.v1 and answers
+  # bot-handled conversations through the messaging-command bot action endpoints. Needs MESSAGING_BOT_TOKEN_SECRET.
   bot-worker:
     image: ${HEXTA_IMAGE_REGISTRY:-ghcr.io/truonghoang2004/hexta}/api:${HEXTA_IMAGE_TAG:?Set HEXTA_IMAGE_TAG}
     restart: unless-stopped
     command: ["./bot-worker"]
-    profiles: ["bot-worker"]
     depends_on:
       messaging-command:
         condition: service_healthy
@@ -322,7 +317,7 @@ services:
       KAFKA_BROKERS: kafka:9092
       AI_RUN_ADDR: ai:50051
       AI_INTERNAL_TOKEN: ${AI_INTERNAL_TOKEN:?Set AI_INTERNAL_TOKEN}
-      MESSAGING_BOT_TOKEN_SECRET: ${MESSAGING_BOT_TOKEN_SECRET:-}
+      MESSAGING_BOT_TOKEN_SECRET: ${MESSAGING_BOT_TOKEN_SECRET:?Set MESSAGING_BOT_TOKEN_SECRET (bot worker)}
       # The AI service calls back to messaging-command, which also wakes the bot worker's runs.
       MESSAGING_RUN_CALLBACK_ADDRESS: ":50061"
     volumes:

@@ -239,7 +239,10 @@ func askBotLocked(ctx context.Context, r repository.MessagingStore, caller turnC
 		return nil, apperrors.ErrConflict(ctx, "turn", "has no customer message to answer")
 	}
 	now := time.Now().UTC()
-	// The new job supersedes the live proposal, so the turn no longer waits for its review.
+	// The request supersedes the live proposal, so the turn no longer waits for its review.
+	if err := r.SupersedeLiveProposals(ctx, tenant, turnID, now); err != nil {
+		return nil, err
+	}
 	if turn.ReviewPending {
 		turn.ReviewPending = false
 		turn.Version++
@@ -247,7 +250,7 @@ func askBotLocked(ctx context.Context, r repository.MessagingStore, caller turnC
 			return nil, err
 		}
 	}
-	result, err := enqueueBotRouting(ctx, r, *turn, *message, caller.member, now)
+	result, err := requestBot(ctx, r, *turn, routing, *message, caller.member, now)
 	if err != nil {
 		return nil, err
 	}

@@ -184,6 +184,9 @@ type BotSendInput struct {
 	RequiresReview, Simulated                                            bool
 	Router, RouterFallbackReason                                         string
 	RouteProbability, Confidence                                         float64
+	// RequestedBy is set when the bot answers a member's ask-bot request (P9b): the candidate is drafted for that
+	// member even on a turn they hold, and never sent automatically.
+	RequestedBy string
 }
 
 // BotSendResult is the outcome Go decided: Status is the proposal status (pending: a draft waits for review;

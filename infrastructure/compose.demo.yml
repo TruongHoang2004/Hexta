@@ -204,7 +204,25 @@ services:
       # Knowledge sync calls the AI service over gRPC (ai.run_addr in local/api.yaml).
       AI_RUN_ADDR: ai:50051
       AI_INTERNAL_TOKEN: ${DEMO_AI_INTERNAL_TOKEN:?Set DEMO_AI_INTERNAL_TOKEN to a random local service token}
-      # The reply router runs here since P10; the AI service calls back to messaging-command (sparse polling).
+    volumes:
+      - ./local/api.yaml:/app/config/config.yaml:ro
+  # Bot worker (agent conversation P8/P9b, the only bot runtime): answers bot-handled conversations from the agent
+  # events through the messaging-command bot action endpoints.
+  bot-worker:
+    build:
+      context: ..
+      dockerfile: services/api/Dockerfile
+    command: ["./bot-worker"]
+    depends_on:
+      messaging-command:
+        condition: service_healthy
+      kafka-topics:
+        condition: service_completed_successfully
+    environment:
+      KAFKA_BROKERS: kafka:9092
+      AI_RUN_ADDR: ai:50051
+      AI_INTERNAL_TOKEN: ${DEMO_AI_INTERNAL_TOKEN:?Set DEMO_AI_INTERNAL_TOKEN to a random local service token}
+      MESSAGING_BOT_TOKEN_SECRET: ${LOCAL_BOT_TOKEN_SECRET:?Set LOCAL_BOT_TOKEN_SECRET}
       MESSAGING_RUN_CALLBACK_ADDRESS: ":50061"
     volumes:
       - ./local/api.yaml:/app/config/config.yaml:ro
@@ -223,11 +241,12 @@ services:
       JWT_ACCESS_TOKEN_SECRET: ${LOCAL_JWT_ACCESS_SECRET:?Set LOCAL_JWT_ACCESS_SECRET}
       JWT_REFRESH_TOKEN_SECRET: ${LOCAL_JWT_REFRESH_SECRET:?Set LOCAL_JWT_REFRESH_SECRET}
       CONNECTOR_MANAGEMENT_TOKEN: ${LOCAL_CONNECTOR_MANAGEMENT_TOKEN:?Set LOCAL_CONNECTOR_MANAGEMENT_TOKEN}
-      # The reply router calls the AI service over gRPC (ai.run_addr in local/api.yaml).
       AI_RUN_ADDR: ai:50051
-      # AI run completion callback listener (P8b); the ai service calls it back.
+      # AI run completion callback listener (P8b); the ai service calls it back and it wakes the bot worker's runs.
       MESSAGING_RUN_CALLBACK_ADDRESS: ":50061"
       AI_INTERNAL_TOKEN: ${DEMO_AI_INTERNAL_TOKEN:?Set DEMO_AI_INTERNAL_TOKEN to a random local service token}
+      # Bot action endpoints (P8a) for the bot worker.
+      MESSAGING_BOT_TOKEN_SECRET: ${LOCAL_BOT_TOKEN_SECRET:?Set LOCAL_BOT_TOKEN_SECRET}
     volumes:
       - ./local/api.yaml:/app/config/config.yaml:ro
     healthcheck:

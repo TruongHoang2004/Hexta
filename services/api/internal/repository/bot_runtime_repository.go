@@ -13,9 +13,9 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-// Bot runtime persistence (agent conversation migration P8c/P8d). The bot worker reads conversation state through
-// the messaging store (read-only) and records its own decisions here; it never writes conversations directly: in act
-// mode it acts through the bot action endpoints.
+// Bot runtime persistence (agent conversation migration P8/P9). The bot worker reads conversation state through the
+// messaging store (read-only) and records its own decisions here; it never writes conversations directly: it acts
+// through the bot action endpoints. Staff ask-bot requests are recorded here by the conversation service.
 
 // BotRuntimeStore is the bot worker's persistence.
 type BotRuntimeStore interface {
@@ -71,85 +71,31 @@ func (r *MessagingRepository) WakeBotDecision(ctx context.Context, tenant, runID
 	return result.RowsAffected == 1, nil
 }
 
-// BotShadowRepository reads the shadow comparison for operator tooling (cmd/bot-shadow-report).
-type BotShadowRepository struct{ db *gorm.DB }
-
-func NewBotShadowRepository(db *gorm.DB) *BotShadowRepository { return &BotShadowRepository{db: db} }
-
-// botShadowPairs classifies each shadow decision and the reply router's proposal for the same customer message:
-// script:<version> when a script answered, handoff when the turn was handed to staff without a candidate, ai when the
-// AI was asked (any AI outcome; shadow mode never calls the AI). Parameters: tenant, tenant ("" = every tenant), since.
-const botShadowPairs = `WITH pairs AS (
-	SELECT d.tenant_id, d.trigger_message_id,
-		CASE WHEN d.route = 'script' THEN 'script:' || d.script_version_id WHEN d.route = 'handoff' THEN 'handoff' ELSE 'ai' END AS shadow,
-		CASE WHEN p.id IS NULL THEN NULL
-			WHEN p.source = 'script' AND p.ai_run_id IS NULL THEN 'script:' || p.script_version_id
-			WHEN p.route = 'handoff' AND p.ai_run_id IS NULL THEN 'handoff'
-			WHEN p.status = 'superseded' AND p.ai_run_id IS NULL THEN NULL
-			ELSE 'ai' END AS router
-	FROM bot_runtime_decisions d
-	LEFT JOIN LATERAL (SELECT * FROM messaging_reply_proposals p WHERE p.tenant_id = d.tenant_id AND p.trigger_message_id = d.trigger_message_id
-		AND p.requested_by IS NULL ORDER BY p.id LIMIT 1) p ON true
-	WHERE d.mode = 'shadow' AND (? = '' OR d.tenant_id = ?) AND d.created_at >= ?
-)`
-
-// BotShadowReport compares shadow decisions made since `since` with the router's decisions.
-func (r *BotShadowRepository) BotShadowReport(ctx context.Context, tenant string, since time.Time, sampleLimit int) (types.BotShadowReport, *apperrors.Error) {
-	report := types.BotShadowReport{Tenant: tenant, ByPair: map[string]int64{}, Samples: []types.BotShadowMismatchSample{}}
-	var rows []struct {
-		Shadow, Router string
-		Count          int64
-	}
-	db := r.db.WithContext(ctx)
-	if err := db.Raw(botShadowPairs+` SELECT split_part(shadow, ':', 1) AS shadow, COALESCE(split_part(router, ':', 1), 'none') AS router,
-		count(*) AS count FROM pairs GROUP BY 1, 2`, tenant, tenant, since).Scan(&rows).Error; err != nil {
-		return report, salesDBError(ctx, err)
-	}
-	for _, row := range rows {
-		report.ByPair[row.Shadow+"/"+row.Router] = row.Count
-		report.Decisions += row.Count
-	}
-	var totals struct{ Compared, Matched int64 }
-	if err := db.Raw(botShadowPairs+` SELECT count(*) FILTER (WHERE router IS NOT NULL) AS compared,
-		count(*) FILTER (WHERE router IS NOT NULL AND shadow = router) AS matched FROM pairs`, tenant, tenant, since).Scan(&totals).Error; err != nil {
-		return report, salesDBError(ctx, err)
-	}
-	report.Compared, report.Matched = totals.Compared, totals.Matched
-	report.Mismatched = totals.Compared - totals.Matched
-	if totals.Compared > 0 {
-		report.MatchRate = float64(totals.Matched) / float64(totals.Compared)
-	}
-	if sampleLimit > 0 {
-		if err := db.Raw(botShadowPairs+` SELECT tenant_id, trigger_message_id, shadow, router FROM pairs
-			WHERE router IS NOT NULL AND shadow <> router ORDER BY tenant_id, trigger_message_id LIMIT ?`, tenant, tenant, since, sampleLimit).Scan(&report.Samples).Error; err != nil {
-			return report, salesDBError(ctx, err)
-		}
-	}
-	return report, nil
-}
-
-// SetBotRuntime switches one tenant between bot runtimes (P8d cutover and rollback) and returns the previous value.
-// The switch applies to the next customer message: the router stops creating jobs for a v2 tenant (jobs already
-// queued are still decided by it) and the bot worker starts acting.
-func (r *BotShadowRepository) SetBotRuntime(ctx context.Context, tenant, runtime string) (string, *apperrors.Error) {
-	if runtime != types.BotRuntimeV1 && runtime != types.BotRuntimeV2 {
-		return "", apperrors.ErrBadRequest(ctx).SetDetail("runtime must be v1 or v2")
-	}
-	var previous []string
-	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Raw(`SELECT bot_runtime FROM tenants WHERE id = ? FOR UPDATE`, tenant).Scan(&previous).Error; err != nil {
-			return err
-		}
-		if len(previous) == 0 {
-			return gorm.ErrRecordNotFound
-		}
-		return tx.Exec(`UPDATE tenants SET bot_runtime = ? WHERE id = ?`, runtime, tenant).Error
-	})
+// WaitingBotDecision returns the turn's newest waiting decision (the bot is preparing a reply), nil when none.
+func (r *MessagingRepository) WaitingBotDecision(ctx context.Context, tenant, turn string) (*types.BotDecision, *apperrors.Error) {
+	var row botmodel.Decision
+	err := r.db.WithContext(ctx).Where("tenant_id = ? AND turn_id = ? AND status = ?", tenant, turn, types.BotDecisionWaiting).
+		Order("created_at DESC").First(&row).Error
 	if stderrors.Is(err, gorm.ErrRecordNotFound) {
-		return "", apperrors.ErrNotFound(ctx, "tenant", "not found")
+		return nil, nil
 	}
 	if err != nil {
-		return "", salesDBError(ctx, err)
+		return nil, salesDBError(ctx, err)
 	}
-	return previous[0], nil
+	value := botmap.Decision(row)
+	return &value, nil
+}
+
+// BotDecision reads one decision of the tenant; nil when none.
+func (r *MessagingRepository) BotDecision(ctx context.Context, tenant, id string) (*types.BotDecision, *apperrors.Error) {
+	var row botmodel.Decision
+	err := r.db.WithContext(ctx).Where("tenant_id = ? AND id = ?", tenant, id).First(&row).Error
+	if stderrors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, salesDBError(ctx, err)
+	}
+	value := botmap.Decision(row)
+	return &value, nil
 }

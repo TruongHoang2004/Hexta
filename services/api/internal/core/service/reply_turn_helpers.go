@@ -61,7 +61,7 @@ func botHandoff(ctx context.Context, r repository.MessagingStore, turn *types.Me
 // caller records the message, bumps the turn and saves it. On a BOT_ACTIVE turn whose inbox no longer routes to an
 // active bot (the routing rule changed: the bot was turned off) the turn is transferred to the fallback team queue
 // (reason bot_off) instead of being routed; otherwise the message will supersede the turn's live proposal
-// (enqueueBotRouting), so a proposal waiting for review no longer holds the turn in the waiting queue.
+// (supersedeBotWork), so a proposal waiting for review no longer holds the turn in the waiting queue.
 func botIntake(ctx context.Context, r repository.MessagingStore, turn *types.MessagingTurn, now time.Time) *apperrors.Error {
 	if turn.HandlingState() != "BOT_ACTIVE" {
 		return nil
@@ -82,30 +82,29 @@ func errBotOff(ctx context.Context, action string) *apperrors.Error {
 	return apperrors.ErrConflict(ctx, "bot", "is off: choose a reply mode in Settings before "+action)
 }
 
-// enqueueBotRouting records a durable router job for a customer message on a BOT_ACTIVE turn (or, with requestedBy,
-// a person's regenerate request). The router runs after commit, so no transaction is held across script lookup or
-// AI calls. Media-only messages are routed too: the router hands them to staff because the bot cannot read them.
-func enqueueBotRouting(ctx context.Context, r repository.MessagingStore, turn types.MessagingTurn, message types.MessagingMessage, requestedBy string, now time.Time) (*types.ReplyProposal, *apperrors.Error) {
-	if requestedBy == "" && turn.HandlingState() != "BOT_ACTIVE" {
-		return nil, nil
+// supersedeBotWork closes the bot's live work on a turn when a newer customer message arrives on it while the bot
+// handles it (P9b): a pending proposal is superseded and its draft rejected, so nothing answers the older message;
+// the bot worker answers the new message from its agent event.
+func supersedeBotWork(ctx context.Context, r repository.MessagingStore, turn types.MessagingTurn, now time.Time) *apperrors.Error {
+	if turn.HandlingState() != "BOT_ACTIVE" {
+		return nil
 	}
-	if requestedBy == "" {
-		// A tenant on bot runtime v2 is answered by the bot worker from the agent events (P8d): no router job.
-		routing, err := r.ThreadRouting(ctx, turn.TenantID, turn.ThreadID)
-		if err != nil {
-			return nil, err
-		}
-		if routing.BotWorkerActs() {
-			return nil, nil
-		}
-	}
-	job := types.ReplyProposal{
-		ID: messagingID(), TenantID: turn.TenantID, ThreadID: turn.ThreadID, TurnID: turn.ID, TriggerMessageID: message.ID,
-		ControlGeneration: turn.ControlGeneration, ContextRevision: turn.ContextRevision, Status: types.ProposalRouting,
-		RequestedBy: requestedBy, AvailableAt: now, Version: 1, CreatedAt: now, UpdatedAt: now,
-	}
-	if err := r.InsertRouting(ctx, job); err != nil {
+	return r.SupersedeLiveProposals(ctx, turn.TenantID, turn.ID, now)
+}
+
+// requestBot records a member's ask-bot request for the bot worker (P9b): a waiting decision of the inbox's bot for
+// the turn's newest customer message. The worker answers with a draft for that member (never an automatic send). It
+// is returned as a routing proposal so the desk shows the bot preparing a reply.
+func requestBot(ctx context.Context, r repository.MessagingStore, turn types.MessagingTurn, routing types.InboxRouting, message types.MessagingMessage, member string, now time.Time) (*types.ReplyProposal, *apperrors.Error) {
+	id := messagingID()
+	decision := types.BotDecision{ID: id, TenantID: turn.TenantID, EventID: id, TurnID: turn.ID, ThreadID: turn.ThreadID, TriggerMessageID: message.ID,
+		BotAgentID: routing.BotAgentID, RequestedBy: member, Mode: types.BotDecisionAct, Status: types.BotDecisionWaiting,
+		TurnVersion: turn.Version, ControlGeneration: turn.ControlGeneration, ContextRevision: turn.ContextRevision,
+		AvailableAt: now, CreatedAt: now, UpdatedAt: now}
+	if _, err := r.InsertBotDecision(ctx, decision); err != nil {
 		return nil, err
 	}
-	return &job, nil
+	return &types.ReplyProposal{ID: id, TenantID: turn.TenantID, ThreadID: turn.ThreadID, TurnID: turn.ID, TriggerMessageID: message.ID,
+		ControlGeneration: turn.ControlGeneration, ContextRevision: turn.ContextRevision, Status: types.ProposalRouting,
+		RequestedBy: member, AvailableAt: now, Version: 1, CreatedAt: now, UpdatedAt: now}, nil
 }

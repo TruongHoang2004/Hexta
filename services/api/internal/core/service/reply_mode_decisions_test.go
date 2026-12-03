@@ -24,7 +24,7 @@ func botFixtureFrom(t *testing.T, f salesFixture) botFixture {
 		scripts:      NewScriptService(repository.NewScriptRepository(f.db), repository.NewTenantDBRepository(f.db)),
 		instructions: NewAIInstructionsService(repository.NewAIInstructionsRepository(f.db)), ai: &fakeAI{}}
 	b.router = NewReplyRouterService(repo, b.scripts, b.instructions, b.ai)
-	return b
+	return b.withRuntime()
 }
 
 // receiveChannelText consumes one live inbound text from a connected page, as the connector would publish it.
@@ -156,8 +156,12 @@ func TestSwitchingBotOffDropsQueuedJobsAndHandsOffTheNextMessage(t *testing.T) {
 	if queuedTurn.HandlingState() != "WAITING_STAFF" || queuedTurn.NeedsHumanReason != types.HandoffReasonBotOff {
 		t.Fatalf("a dropped job must hand its turn to staff with reason bot_off: %+v", queuedTurn)
 	}
-	if rows := b.proposals(t, queuedTurn.ID); len(rows) != 1 || rows[0].Status != types.ProposalHandedOff || deref(rows[0].Reason) != types.HandoffReasonBotOff || deref(rows[0].Text) != "" {
-		t.Fatal("the dropped job must carry no candidate", rows)
+	// P9b: the bot worker gives the turn up (bot_off) without a proposal or candidate.
+	if rows := b.proposals(t, queuedTurn.ID); len(rows) != 0 {
+		t.Fatal("the dropped work must carry no candidate", rows)
+	}
+	if d := botDecisions(t, b, queuedTurn.ID); len(d) != 1 || d[0].Outcome != types.ProposalHandedOff || d[0].Route != types.RouteHandoff {
+		t.Fatalf("the bot_off handoff is recorded: %+v", d)
 	}
 	if auditCount(t, b.db, b.tenant, queuedTurn.ID, "messaging.handoff") != 1 {
 		t.Fatal("the bot_off handoff must be audited")
@@ -213,19 +217,19 @@ func TestBotOffHandsOffChannelMessageOnBotTurn(t *testing.T) {
 		return b.turnOf(t, row.ID)
 	}
 	turn := receive("m1")
-	if turn.HandlingState() != "BOT_ACTIVE" || len(b.proposals(t, turn.ID)) != 1 {
-		t.Fatal("with suggest, a channel message starts a bot turn and is routed", turn)
+	if turn.HandlingState() != "BOT_ACTIVE" || routingJobs(t, b, turn.ID) != 1 {
+		t.Fatal("with suggest, a channel message starts a bot turn and is bot work", turn)
 	}
 	b.setMode(t, types.ReplyModeOff)
 	// The queued job of m1 is still unapplied; m2 hands the turn off at ingress and supersedes nothing new.
 	turn = receive("m2")
-	if turn.HandlingState() != "WAITING_STAFF" || turn.NeedsHumanReason != types.HandoffReasonBotOff || len(b.proposals(t, turn.ID)) != 1 {
+	if turn.HandlingState() != "WAITING_STAFF" || turn.NeedsHumanReason != types.HandoffReasonBotOff || len(b.proposals(t, turn.ID)) != 0 {
 		t.Fatalf("ingress must hand a bot turn to staff while the bot is off: %+v", turn)
 	}
-	// The old job is now fenced by the handoff: applying it changes nothing.
+	// The old message's work is now fenced by the handoff: the bot worker changes nothing.
 	b.route(t)
-	if after := b.turnOf(t, turn.ThreadID); after.Version != turn.Version || b.proposals(t, turn.ID)[0].Status != types.ProposalSuperseded {
-		t.Fatal("a fenced job must be superseded without touching the turn", after)
+	if after := b.turnOf(t, turn.ThreadID); after.Version != turn.Version || len(b.proposals(t, turn.ID)) != 0 {
+		t.Fatal("fenced work must not touch the turn", after)
 	}
 }
 
