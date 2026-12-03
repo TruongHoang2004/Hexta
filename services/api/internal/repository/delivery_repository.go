@@ -13,7 +13,7 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-// DeliveryStore applies connector delivery results and connection health to API-owned state.
+// DeliveryStore applies connector delivery results (including credential expiry) to API-owned state.
 type DeliveryStore interface {
 	Within(context.Context, func(DeliveryStore) *apperrors.Error) *apperrors.Error
 	Intent(context.Context, string, string) (*types.OutboundIntent, *apperrors.Error)

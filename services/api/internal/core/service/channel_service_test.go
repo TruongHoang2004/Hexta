@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/TruongHoang2004/Hexta/packages/shared/events"
-	"github.com/TruongHoang2004/Hexta/packages/shared/events/connection"
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/delivery"
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/messaging"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/core/model"
@@ -308,18 +307,31 @@ func TestChannelSendAndDeliveryResults(t *testing.T) {
 	if reconnected[0].ID != conn.ID || reconnected[0].Status != types.ChannelStatusActive || reconnected[0].Version <= conn.Version {
 		t.Fatal("reconnect", reconnected)
 	}
-	health := connection.HealthChanged{Meta: events.Meta{EventID: uuid.NewString(), TenantID: f.tenant, OccurredAt: time.Now()}, ConnectionID: conn.ID, ConnectionVersion: conn.Version, Status: connection.StatusAuthExpired, ErrorCode: "190"}
-	if err := deliveries.ConsumeHealth(ctx, health); err != nil {
+	// A redelivered auth_expired result carrying the pre-reconnect version is fenced off.
+	stale := result
+	stale.ConnectionVersion = conn.Version
+	if err := deliveries.ConsumeResult(ctx, stale); err != nil {
 		t.Fatal(err)
 	}
 	list, _ = channels.ListFacebookConnections(ctx, f.tenant, f.owner)
 	if list[0].Status != types.ChannelStatusActive {
-		t.Fatal("stale health event expired a reconnected binding")
+		t.Fatal("stale auth_expired result expired a reconnected binding")
 	}
-	health.ConnectionVersion = reconnected[0].Version
-	_ = deliveries.ConsumeHealth(ctx, health)
+	// An old-format redelivery (no connection_version) is not re-applied, so it cannot expire the binding either.
+	if err := deliveries.ConsumeResult(ctx, result); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ = channels.ListFacebookConnections(ctx, f.tenant, f.owner); list[0].Status != types.ChannelStatusActive {
+		t.Fatal("old-format redelivery expired a reconnected binding")
+	}
+	// A result at the current version marks the connection even though its attempt is already recorded.
+	current := result
+	current.ConnectionVersion = reconnected[0].Version
+	if err := deliveries.ConsumeResult(ctx, current); err != nil {
+		t.Fatal(err)
+	}
 	list, _ = channels.ListFacebookConnections(ctx, f.tenant, f.owner)
 	if list[0].Status != types.ChannelStatusAuthExpired {
-		t.Fatal("current health event ignored")
+		t.Fatal("current auth_expired result ignored")
 	}
 }

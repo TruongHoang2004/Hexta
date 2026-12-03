@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/TruongHoang2004/Hexta/packages/shared/events"
-	"github.com/TruongHoang2004/Hexta/packages/shared/events/connection"
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/delivery"
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/messaging"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/core/model"
@@ -133,8 +132,9 @@ func TestTelegramRotatePauseDisconnect(t *testing.T) {
 
 	// auth_expired from a send result, then rotation with the same bot recovers it.
 	deliveries := NewDeliveryService(repository.NewDeliveryRepository(f.db))
-	health := connection.HealthChanged{Meta: events.Meta{EventID: uuid.NewString(), TenantID: f.tenant, OccurredAt: time.Now()}, ConnectionID: conn.ID, ConnectionVersion: conn.Version, Status: connection.StatusAuthExpired, ErrorCode: "401"}
-	if err := deliveries.ConsumeHealth(ctx, health); err != nil {
+	// The connector reports auth expiry on the send result; its intent need not be known to the API.
+	revoked := delivery.SendCompleted{Meta: events.Meta{EventID: uuid.NewString(), TenantID: f.tenant, OccurredAt: time.Now()}, IntentID: uuid.NewString(), AttemptID: uuid.NewString(), ConnectionID: conn.ID, ConnectionVersion: conn.Version, Status: delivery.StatusFailed, ErrorCategory: delivery.ErrorAuthExpired, ErrorCode: "401"}
+	if err := deliveries.ConsumeResult(ctx, revoked); err != nil {
 		t.Fatal(err)
 	}
 	list, _ := s.ListTelegramConnections(ctx, f.tenant, f.owner)

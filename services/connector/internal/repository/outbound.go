@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/TruongHoang2004/Hexta/packages/shared/events"
-	"github.com/TruongHoang2004/Hexta/packages/shared/events/connection"
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/delivery"
 	"github.com/TruongHoang2004/Hexta/services/connector/internal/service"
 	"github.com/google/uuid"
@@ -47,17 +46,7 @@ func enqueueOutcome(ctx context.Context, tx pgx.Tx, o service.AttemptOutcome, no
 	if err != nil {
 		return err
 	}
-	if _, err = tx.Exec(ctx, `INSERT INTO connector.outbound_events(id,topic,event_key,payload,state,available_at) VALUES($1,$2,$3,$4,'pending',$5)`, uuid.NewString(), delivery.SendCompletedTopic, o.Result.IntentID, payload, now); err != nil {
-		return err
-	}
-	if o.Health == nil {
-		return nil
-	}
-	payload, err = json.Marshal(o.Health)
-	if err != nil {
-		return err
-	}
-	_, err = tx.Exec(ctx, `INSERT INTO connector.outbound_events(id,topic,event_key,payload,state,available_at) VALUES($1,$2,$3,$4,'pending',$5)`, uuid.NewString(), connection.HealthChangedTopic, o.Health.ConnectionID, payload, now)
+	_, err = tx.Exec(ctx, `INSERT INTO connector.outbound_events(id,topic,event_key,payload,state,available_at) VALUES($1,$2,$3,$4,'pending',$5)`, uuid.NewString(), delivery.SendCompletedTopic, o.Result.IntentID, payload, now)
 	return err
 }
 
@@ -79,7 +68,7 @@ func (s *Store) BeginAttempt(ctx context.Context, intent delivery.SendRequested,
 			return nil, err
 		}
 		if tag.RowsAffected() == 1 {
-			o := service.AttemptOutcome{Result: delivery.SendCompleted{Meta: events.NewMeta(intent.TenantID, intent.CorrelationID, now), IntentID: intent.IntentID, AttemptID: intent.AttemptID, ConnectionID: intent.ConnectionID, Status: delivery.StatusUnknown, ErrorCategory: delivery.ErrorTransport, ErrorCode: "interrupted"}}
+			o := service.AttemptOutcome{Result: delivery.SendCompleted{Meta: events.NewMeta(intent.TenantID, intent.CorrelationID, now), IntentID: intent.IntentID, AttemptID: intent.AttemptID, ConnectionID: intent.ConnectionID, ConnectionVersion: intent.ConnectionVersion, Status: delivery.StatusUnknown, ErrorCategory: delivery.ErrorTransport, ErrorCode: "interrupted"}}
 			if err = enqueueOutcome(ctx, tx, o, now); err != nil {
 				return nil, err
 			}

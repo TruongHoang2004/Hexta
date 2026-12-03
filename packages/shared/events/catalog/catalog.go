@@ -5,7 +5,6 @@ package catalog
 import (
 	"encoding/json"
 
-	"github.com/TruongHoang2004/Hexta/packages/shared/events/connection"
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/delivery"
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/messaging"
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/order"
@@ -43,7 +42,6 @@ var Entries = []Entry{
 	{Topic: messaging.ConversationChangedTopic, EventType: messaging.ConversationChangedEventType, Enveloped: true, Decode: decoder[messaging.ConversationChanged]()},
 	{Topic: delivery.SendRequestedTopic, EventType: delivery.SendRequestedEventType, Decode: decoder[delivery.SendRequested]()},
 	{Topic: delivery.SendCompletedTopic, Decode: decoder[delivery.SendCompleted]()},
-	{Topic: connection.HealthChangedTopic, Decode: decoder[connection.HealthChanged]()},
 	{Topic: order.OrderConfirmedTopic, EventType: order.OrderConfirmedEventType, Enveloped: true, Decode: decoder[order.OrderConfirmed]()},
 }
 

@@ -38,7 +38,7 @@ RUN apk add --no-cache ca-certificates tzdata
 
 COPY --from=builder /app/bin/api .
 COPY --from=builder /app/bin/platform-operator .
-# Kafka consumer for ingress, outbound results and connector health; run with command ./ingress.
+# Kafka consumer for ingress, outbound results and conversation changes; run with command ./ingress.
 COPY --from=builder /app/bin/ingress .
 # Conversation write side; the public API forwards claim/assign/handoff/reply routes here. Run with ./messaging-command.
 COPY --from=builder /app/bin/messaging-command .
