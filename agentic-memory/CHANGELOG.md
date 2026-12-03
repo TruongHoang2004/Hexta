@@ -1,5 +1,11 @@
 # Consolidated Project Changelog
 
+## 2026-12-03 — Agent conversation migration P0 safety net (in review, EPIC-009)
+
+- Characterization tests (`TestCharacterization*`, `services/api/internal/core/service`) pin current new-turn handling per reply mode on both ingress paths, router handoff reasons, control-generation fencing of in-flight AI runs, the auto_send gate, turn command conflicts, a staff-requested proposal surviving a new customer message, and 24 h expiry by handling state. No behavior change.
+- Read-only `reply-baseline` command (`services/api/cmd/reply-baseline`) prints JSON `hexta.reply_baseline.v1`: latency, handoff rate and reasons, auto-sent counts, proposal outcomes. Not run against production.
+- New epic EPIC-009. Details: [session](epics/EPIC-009-agent-conversation/sessions/2026-12-03_p0-safety-net.md).
+
 ## 2026-12-03 — Jev reads the whole conversation (local, branch `feat/ai-jev-session-context`)
 
 - Owner decision: Jev routes on the conversation itself, not on a model-written summary (an LLM/Claude Haiku summary as Jev input was rejected). Jev gets the newest messages verbatim (`AI_JEV_HISTORY_MESSAGES` 30, `AI_JEV_CONTEXT_CHARS` 4000; shop replies clipped to `AI_JEV_SHOP_MESSAGE_CHARS` 300) plus an extractive digest of older customer messages (`AI_JEV_EARLIER_CHARS` 1500), all typed-redacted, no model call. Previously it saw only the last 6 messages. Intent and `wants_human` instructions now consider earlier unresolved complaints.

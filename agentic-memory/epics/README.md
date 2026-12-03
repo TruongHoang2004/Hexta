@@ -1,6 +1,6 @@
 # Epic index
 
-Updated 2026-11-03. Navigation/status only: read the relevant epic and latest relevant session, not all epic history. Rules are selected through [root rules](../../rules/README.md); contracts through the [system index](../designs/2026-10-18_system-design_design.md).
+Updated 2026-12-03. Navigation/status only: read the relevant epic and latest relevant session, not all epic history. Rules are selected through [root rules](../../rules/README.md); contracts through the [system index](../designs/2026-10-18_system-design_design.md).
 
 | Epic | Scope | Status | Completed |
 | --- | --- | --- | --- |
@@ -12,5 +12,6 @@ Updated 2026-11-03. Navigation/status only: read the relevant epic and latest re
 | [EPIC-006](EPIC-006-provider-observability/README.md) | Real providers, checkpoints and self-host traces | in-progress | false |
 | [EPIC-007](EPIC-007-orders-workflows/README.md) | Sales, configurable work and owner overview | in-progress | false |
 | [EPIC-008](EPIC-008-integrations-deployment/README.md) | Direct Facebook/Telegram connector and eventual VPS deployment | in-progress | false |
+| [EPIC-009](EPIC-009-agent-conversation/README.md) | Agent-based conversation migration (P0–P10); [P0 safety net](EPIC-009-agent-conversation/sessions/2026-12-03_p0-safety-net.md) in review | in-progress | false |
 
 Dated delivery/PR status and active slices: [status log](STATUS.md) — read only when continuing that work. State/completion semantics and session protocol live in [project memory](../README.md); new sessions use [the template](_SESSION_TEMPLATE.md). Removed-file lookup: [archive ledger](../ARCHIVE_INDEX.md).
