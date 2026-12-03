@@ -24,12 +24,11 @@ replaces the reply router; deployables become HTTP-only or worker-only. Strangle
 
 - DECIDED (owner, 2026-12-03): start executing the plan, with P0, P1 and P2 in parallel sessions.
 - DECIDED (owner, 2026-12-03): no Langfuse or other tracing service; baselines are JSON reports.
-- OPEN — design questions Q1–Q7 (design section "Open questions"). Working defaults until the owner answers, not
-  decisions: Q1 phased; Q2 bot uses the same HTTP action contract as the UI with a bot credential; Q4 one bot agent per
-  tenant; Q5 an inbox without a bot routes straight to its team queue; Q6 Bot Runtime calls `StartRun` and Python
-  calls back; Q7 the 24 h window stays a Conversation rule.
-- OPEN — Q3 / plan P0 step 2: restating "Go owns business authorization and sending" in `AGENTS.md` (plus
-  `rules/api-service/authorization.md` and 06-kafka-events) needs an owner decision; not changed.
+- DECIDED (owner, 2026-12-03) — design questions Q1–Q7 (design section 8): Q1 phased; Q2 bots call the same HTTP
+  action contract as the UI with a bot credential; Q3 `AGENTS.md` restated ("Conversation authorizes every agent
+  action; bots have no special authority", SEC-007, 06-kafka-events); Q4 many bots per tenant, each inbox names the
+  bot that replies on its channels; Q5 an inbox without a bot routes straight to its team queue; Q6 `StartRun` plus a
+  completion callback; Q7 the turn inactivity window is per inbox. Q4 and Q7 add phase P7b before P8.
 - Safety invariants that must never regress (plan section 5): AI-written text is never auto-sent without review; a
   bot never acts on a turn a human holds; tenant isolation on every event and credential.
 
@@ -37,9 +36,9 @@ replaces the reply router; deployables become HTTP-only or worker-only. Strangle
 
 Mirrors the plan's phases and exit checks. A phase is checked only after its PR is merged into `main`.
 
-- [ ] P0 — Decisions and safety net: owner answers Q1–Q7 and the `AGENTS.md` wording; characterization suite
-  (`TestCharacterization*` in `services/api/internal/core/service`) and the `reply-baseline` report exist and pass on
-  `main`. Tests and tooling in review; decisions open.
+- [ ] P0 — Decisions and safety net: owner answered Q1–Q7 and the `AGENTS.md` wording (2026-12-03); characterization
+  suite and `reply-baseline` merged (#137). Open: a pre-migration baseline report (where it may run is an owner
+  decision).
 - [ ] P1 — Quick wins: `hexta.connector.health.v1` folded into `hexta.outbound.result.v1`; background workers out of
   HTTP processes; no behavior change.
 - [ ] P2 — Agents, teams, inboxes, bots: additive schema + backfill; DB consistency test proves every tenant is
@@ -55,6 +54,8 @@ Mirrors the plan's phases and exit checks. A phase is checked only after its PR 
   release without use. Proposal rows remain the router's job record until P8 (see the P6 session).
 - [x] P7 — `hexta.agent.events.v1`: merged in #142 (2026-12-03); producer-only from the API outbox. Exit check still
   open: events flowing on prod and a consumer lag metric (no consumer yet).
+- [ ] P7b — Multiple bots and per-inbox settings (Q4, Q7): bot per inbox via `first_agent_id` in every write path,
+  bot management and inbox settings screen, per-inbox inactivity window.
 - [ ] P8 — Bot Runtime shadow then per-tenant cutover: all tenants on v2 for a release cycle; handoff and latency
   metrics no worse than the P0 baseline.
 - [ ] P9 — Decommission the legacy path.
@@ -85,5 +86,5 @@ One session per phase (other parallel sessions add their own files here).
 
 ## Remaining work and next handoff
 
-Owner answers Q1–Q7 and the `AGENTS.md` wording (P0 exit). Record a pre-migration baseline report once the owner
+Q1–Q7 and the `AGENTS.md` wording are decided (2026-12-03). Next: P7b (multiple bots, per-inbox settings), then P8. Record a pre-migration baseline report once the owner
 decides where it may run. P1 and P2 proceed in parallel; P3 starts after P2 merges.

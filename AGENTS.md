@@ -12,7 +12,7 @@ Canonical repository-wide instructions. Use English for repository artifacts and
 ## Engineering boundaries
 
 - Reuse existing implementations and public package APIs before creating alternatives. Preserve service/package ownership and cross-service compatibility; trace actual consumers when contracts change.
-- Go owns business authorization and sending; Python returns untrusted AI candidates. PostgreSQL owns durable business truth; Redis is cache. Configured infrastructure does not prove implemented integration.
+- Go (Conversation) authorizes every agent action and owns sending; bots are agents with no special authority and act through the same action contract as people. Python returns untrusted AI candidates. PostgreSQL owns durable business truth; Redis is cache. Configured infrastructure does not prove implemented integration.
 - Keep approved requirements and explicit owner decisions distinct from proposals. Existing rule IDs and E/D/O/P provenance remain authoritative: relocating instructions does not approve draft mechanisms. Keep IMPLEMENTED, VERIFIED, DECIDED, TARGET and OPEN distinct.
 - Keep secrets and private payloads out of source, public errors, logs, artifacts and tool output. Preserve tenant isolation and current-state authorization.
 - Use existing workspace manifests, lockfiles and tooling. Justify new dependencies; do not introduce a framework or independent lockfile as a shortcut. Generated artifacts must come from their owning sources and documented generators, never manual edits.
