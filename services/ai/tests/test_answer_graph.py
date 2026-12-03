@@ -416,3 +416,68 @@ def test_catalog_document_answer_to_a_product_question_stays_review_only():
     result = catalog_result([PRODUCT, policy], "Dạ áo polo còn hàng, phí ship 30.000đ ạ.", "áo polo còn không",
                             cited="document:ship")
     assert result.reason == "knowledge_answer_review"
+
+
+def product(pid, title, price, stock, text="", **attributes):
+    return {"id": f"product:{pid}", "title": title, "text": f"{title}\n{text}".strip(),
+            "attributes": {"price": price, "stock": stock, **attributes}}
+
+
+TEE80 = product("tee", "Áo Thun Basic", "150000", "80", "Danh mục: Áo phông", sku="AT-01")
+OXFORD = product("oxford", "Sơ Mi Oxford", "350000", "12", "Danh mục: Áo sơ mi")
+SHIP1 = {"id": "document:ship1", "title": "Phí ship", "text": "Phí ship toàn quốc 30.000đ.", "attributes": {}}
+POLO_C = product("polo", "Áo Polo Dry-Fit", "299.000đ", "15", "Danh mục: Áo", sku="PDF")
+
+
+@pytest.mark.parametrize("items,message,history,text,cited", [
+    # A stock count reused as a price or a discount, or a price magnitude made up from stock digits.
+    ([TEE80, OXFORD, SHIP1], "Áo thun basic giá bao nhiêu shop?", [], "Dạ Áo Thun Basic giá 80k ạ, chị đặt luôn nhé.",
+     "product:tee"),
+    ([TEE80, OXFORD], "Áo thun basic giá bao nhiêu shop?", [], "Dạ Áo Thun Basic giá 80 nghìn ạ.", "product:tee"),
+    ([product("jk", "Áo Khoác Gió", "1200000", "12", "Danh mục: Áo khoác"), TEE80], "Áo khoác gió giá bao nhiêu?", [],
+     "Dạ Áo Khoác Gió giá 12 triệu ạ.", "product:jk"),
+    ([product("tee", "Áo Thun Basic", "150000", "50"), OXFORD], "Áo thun basic giá sao shop?", [],
+     "Dạ Áo Thun Basic đang giảm 50%, chỉ còn 150.000đ ạ.", "product:tee"),
+    # Negative availability for an in-stock product.
+    ([TEE80, OXFORD, SHIP1], "Áo thun basic còn hàng không shop?", [], "Dạ Áo Thun Basic hiện bên em hết hàng rồi ạ.",
+     "product:tee"),
+    # The customer asked about another product, which the answer only refers to ("mẫu chị hỏi", "mẫu đó").
+    ([TEE80, OXFORD, SHIP1], "Sơ mi Oxford giá sao shop?", [],
+     "Dạ mẫu chị hỏi giá 150.000đ, còn hàng ạ. Chị tham khảo thêm Áo Thun Basic nhé.", "product:tee"),
+    ([TEE80, OXFORD, SHIP1], "Sơ mi Oxford còn không shop?", [],
+     "Dạ mẫu chị hỏi bên em tạm hết hàng ạ, chị xem Áo Thun Basic giá 150.000đ nhé.", "product:tee"),
+    ([TEE80, OXFORD, SHIP1], "Giá bao nhiêu vậy shop?", [{"role": "user", "text": "Shop ơi sơ mi oxford còn không?"}],
+     "Dạ mẫu đó giá 150.000đ ạ, giống Áo Thun Basic luôn ạ.", "product:tee"),
+    # Availability or size claims cited to a document.
+    ([TEE80, OXFORD, SHIP1], "Mẫu này còn không shop?", [], "Dạ mẫu này còn hàng ạ, phí ship toàn quốc 30.000đ.",
+     "document:ship1"),
+    ([TEE80, OXFORD, SHIP1], "Còn size L không shop?", [], "Dạ mẫu này còn đủ size ạ, chị chốt đơn em gửi liền nhé.",
+     "document:ship1"),
+    ([TEE80, SHIP1], "tshirt còn ko shop, ship bao nhiêu", [], "Dạ còn hàng ạ, phí ship 30.000đ ạ.", "document:ship1"),
+    # Another product named only by category, SKU, a punctuated or legacy-encoded title, or as a sibling.
+    ([POLO_C, product("maxi", "Đầm Maxi", "590.000", "0", "Danh mục: Váy", sku="DM-1")], "áo polo giá bao nhiêu", [],
+     "Dạ áo Polo Dry-Fit giá 299.000đ, shop còn 15 cái ạ. Váy bên em vẫn có ạ.", "product:polo"),
+    ([POLO_C, product("jean", "Quần Jean Slim", "450.000", "0", "Danh mục: Quần", sku="JEANSLIM")],
+     "áo polo giá bao nhiêu", [], "Dạ áo Polo Dry-Fit giá 299.000đ, còn 15 cái ạ; mẫu JEANSLIM vẫn có ạ.", "product:polo"),
+    ([POLO_C, product("levis", "Quần Levi's", "890.000", "0", "Danh mục: Quần jean", sku="LV")],
+     "polo với levis còn hàng không shop", [], "Dạ áo Polo Dry-Fit giá 299.000đ, còn 15 cái ạ. Levis bên em vẫn có ạ.",
+     "product:polo"),
+    ([POLO_C, product("damdo", "Ðầm Ðỏ", "500.000", "0", "Danh mục: Ðầm", sku="X")], "áo polo với đầm đỏ còn không", [],
+     "Dạ áo Polo Dry-Fit giá 299.000đ, còn 15 cái ạ. Đầm đỏ bên em vẫn có ạ.", "product:polo"),
+    ([product("trang", "Áo Sơ Mi Trắng Nam", "350.000", "15", "Danh mục: Áo", sku="SM-T"),
+      product("nam", "Áo Sơ Mi Nam", "320.000", "0", "Danh mục: Áo", sku="SM-N")], "shop còn hàng không", [],
+     "Dạ Áo Sơ Mi Trắng Nam giá 350.000đ, còn 15 cái ạ, sơ mi nam màu khác cũng còn hàng ạ.", "product:trang"),
+])
+def test_unverifiable_catalog_answers_never_auto_send(items, message, history, text, cited):
+    answer = good(text=text, cited_source_ids=[cited])
+    result, _ = run(AnswerProvider(answer), request(message=message, history=history),
+                    knowledge=MemoryKnowledge(items, full=True))
+    assert result.reason != "knowledge_answer"
+
+
+def test_plain_correct_catalog_answers_still_auto_send():
+    for message, text in [("Áo thun basic giá bao nhiêu shop?", "Dạ Áo Thun Basic giá 150.000đ, còn 80 cái ạ."),
+                          ("áo thun basic còn không", "Dạ Áo Thun Basic còn 80 cái ạ, giá 150.000đ.")]:
+        result, _ = run(AnswerProvider(good(text=text, cited_source_ids=["product:tee"])),
+                        request(message=message, history=[]), knowledge=MemoryKnowledge([TEE80, OXFORD, SHIP1], full=True))
+        assert result.reason == "knowledge_answer", text

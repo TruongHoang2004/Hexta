@@ -45,6 +45,14 @@ On 2026-12-03 the owner reviewed whether Hexta needs RAG and decided: "Tôi cầ
     - a category question answered with one product;
     - a document-only citation answering a product question.
   - Replaced by `catalog_competitors()`. It keeps the products whose identity words (category and SKU included) appear in the question or the latest turns, plus every product the answer itself names, plus cited and non-product records. Tests now cover all four cases.
+- **Third adversarial review (20 agents):** it confirmed 15 ways a wrong answer could still auto-send. Most also affected the search path, so they were not new to this PR. `attributed()` now holds an answer for review when it has:
+  - a magnitude shorthand or a percentage ("80k", "12 triệu", "50%");
+  - a stock number not written as "còn N" or "tồn kho N", including a stock count reused as a price;
+  - negative availability or another item ("hết", "khác", "cũng", "không còn");
+  - a question, including the latest customer turns, about another product;
+  - an availability or size claim cited only to a document.
+
+  `catalog_competitors()` now matches the answer against identity words, so category and SKU words count. `fold()` treats `ð` as `d` and drops apostrophes. Every case has a regression test.
 - **Cache breakpoint on searched knowledge:** this paid for cache writes that were never read.
   - Fix: knowledge leads, as a cached block, only when the graph put a catalog first. Searched knowledge keeps the session-first layout.
 - **Offline fake provider and demo:** they answered from the first catalog record.
@@ -55,8 +63,8 @@ On 2026-12-03 the owner reviewed whether Hexta needs RAG and decided: "Tôi cầ
 
 ## Verification
 
-- `uv run pytest -q` (offline), after the review fixes: 398 passed, 13 skipped.
-- `./scripts/local.sh --profile test run --build --rm ai-tests` (isolated pgvector database), after the review fixes: 411 passed. This includes the new store test for catalog order, workspace isolation, script filtering, deleted sources, the size limit and the 0 setting.
+- `uv run pytest -q` (offline), after all review fixes: 419 passed, 13 skipped.
+- `./scripts/local.sh --profile test run --build --rm ai-tests` (isolated pgvector database), after all review fixes: 432 passed. This includes the new store test for catalog order, workspace isolation, script filtering, deleted sources, the size limit and the 0 setting.
 - Live Claude calls: NOT_RUN. The cache hit rate is unmeasured until AI is enabled in production; check `cached_input_tokens` in the `AI provider call completed` log lines.
 
 ## Open
