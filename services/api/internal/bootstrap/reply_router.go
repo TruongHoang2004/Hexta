@@ -2,7 +2,14 @@ package bootstrap
 
 import (
 	"context"
+	"net"
+	"strings"
 	"time"
+
+	"github.com/TruongHoang2004/Hexta/services/api/config"
+	aiv1 "github.com/TruongHoang2004/Hexta/services/api/internal/infrastructure/ai/rpc"
+	apigrpc "github.com/TruongHoang2004/Hexta/services/api/internal/present/grpc"
+	"google.golang.org/grpc"
 
 	"github.com/TruongHoang2004/Hexta/services/api/internal/core/service"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/infrastructure/ai"
@@ -27,8 +34,46 @@ func BuildReplyRouter() fx.Option {
 			func(c *ai.RunClient) service.IReplyAIClient { return c },
 			service.NewReplyRouterService,
 		),
+		fx.Invoke(registerRunCallback),
 		fx.Invoke(registerReplyRouter),
 	)
+}
+
+// registerRunCallback serves the AI run completion callback (P8b) when messaging.run_callback_address is set and the
+// internal AI token is configured; the router then polls only as a sparse fallback. It runs before the router starts.
+func registerRunCallback(lc fx.Lifecycle, cfg *config.Config, router *service.ReplyRouterService, logger *zap.SugaredLogger) error {
+	address, token := cfg.Messaging.RunCallbackAddress, cfg.AI.InternalToken
+	if address == "" || strings.Contains(address, "${") {
+		return nil
+	}
+	if len(token) < 24 {
+		logger.Warnw("AI run callback disabled: ai.internal_token is not configured")
+		return nil
+	}
+	server := grpc.NewServer(grpc.MaxRecvMsgSize(16 * 1024))
+	aiv1.RegisterAIRunCallbackServiceServer(server, apigrpc.NewRunCallbackServer(token, router))
+	router.UseRunCallback()
+	lc.Append(fx.Hook{
+		OnStart: func(context.Context) error {
+			listener, err := net.Listen("tcp", address)
+			if err != nil {
+				return err
+			}
+			go func() { _ = server.Serve(listener) }()
+			return nil
+		},
+		OnStop: func(ctx context.Context) error {
+			stopped := make(chan struct{})
+			go func() { server.GracefulStop(); close(stopped) }()
+			select {
+			case <-stopped:
+			case <-ctx.Done():
+				server.Stop()
+			}
+			return nil
+		},
+	})
+	return nil
 }
 
 func registerReplyRouter(lc fx.Lifecycle, router *service.ReplyRouterService, client *ai.RunClient, logger *zap.SugaredLogger) {
@@ -72,6 +117,7 @@ func runReplyRouter(ctx context.Context, router *service.ReplyRouterService, log
 		select {
 		case <-ctx.Done():
 			return
+		case <-router.Wakeups():
 		case <-time.After(replyRouterInterval):
 		}
 	}

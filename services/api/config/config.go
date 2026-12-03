@@ -69,6 +69,10 @@ type Config struct {
 		// bot action endpoints (agent conversation P8a). Empty disables those endpoints; otherwise at least 32 bytes,
 		// and never one of the user JWT keys.
 		BotTokenSecret string `yaml:"bot_token_secret" mapstructure:"bot_token_secret"`
+		// RunCallbackAddress is the listen address (host:port) of the AI run completion callback gRPC server in the
+		// messaging command process (P8b). Empty disables it: the reply router polls GetRun as before. The AI service
+		// authenticates with ai.internal_token and is configured with AI_RUN_CALLBACK_ADDRESS pointing here.
+		RunCallbackAddress string `yaml:"run_callback_address" mapstructure:"run_callback_address"`
 	} `yaml:"messaging" mapstructure:"messaging"`
 	// Media is the internal media service (attachments and avatars); an empty address disables media reads, so
 	// attachments read as unavailable and conversations show no avatar.

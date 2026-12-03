@@ -228,6 +228,8 @@ services:
       AI_INTERNAL_TOKEN: ${AI_INTERNAL_TOKEN:?Set AI_INTERNAL_TOKEN}
       # The reply router calls the AI service over gRPC (ai.run_addr in prod/api.yaml).
       AI_RUN_ADDR: ai:50051
+      # AI run completion callback listener (P8b); the ai service calls it back.
+      MESSAGING_RUN_CALLBACK_ADDRESS: ":50061"
       CONNECTOR_MANAGEMENT_TOKEN: ${CONNECTOR_MANAGEMENT_TOKEN:?Set CONNECTOR_MANAGEMENT_TOKEN}
       META_APP_ID: ${META_APP_ID:-}
     volumes:
@@ -306,6 +308,8 @@ services:
     environment:
       AI_DATABASE_URL: postgresql://hexta_ai:${AI_DB_PASSWORD}@postgres:5432/hexta?sslmode=disable
       AI_INTERNAL_TOKEN: ${AI_INTERNAL_TOKEN}
+      # Run completion callback to the reply router (P8b); empty keeps Go polling GetRun.
+      AI_RUN_CALLBACK_ADDRESS: messaging-command:50061
       # Owner decision 2026-11-26: AI is OFF until fully configured. Default: exact scripts only, everything else to
       # staff, no paid call. Enabling sets Claude + Jev together; Gemini embeddings are optional (README.deploy.md,
       # "AI settings"). Missing or partial settings keep AI disabled with a logged reason; the service still starts.

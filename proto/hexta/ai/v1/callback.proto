@@ -1,0 +1,23 @@
+syntax = "proto3";
+
+package hexta.ai.v1;
+option go_package = "github.com/TruongHoang2004/Hexta/services/api/internal/infrastructure/ai/rpc;aiv1";
+
+import "hexta/ai/v1/service.proto";
+
+// Internal callback from the AI service to Go (agent conversation migration P8b, owner decision Q6: durable runs with
+// a completion callback). Go serves it; Python calls it once a run reaches a terminal state. It carries identifiers
+// only: Go reads the authenticated result with GetRun and rechecks everything before acting. A lost callback is
+// covered by Go's sparse fallback poll.
+service AIRunCallbackService {
+  rpc NotifyRunCompleted(NotifyRunCompletedRequest) returns (NotifyRunCompletedResponse);
+}
+
+message NotifyRunCompletedRequest {
+  string tenant_id = 1;
+  string run_id = 2;
+  // Terminal status (succeeded, failed or cancelled); informational, never trusted for decisions.
+  RunStatus status = 3;
+}
+
+message NotifyRunCompletedResponse {}

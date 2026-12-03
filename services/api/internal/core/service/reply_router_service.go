@@ -43,6 +43,11 @@ const (
 	replyAIPollDelay = 2 * time.Second
 	// replyAIMaxAttempts bounds polling (~80 s: 0.25+0.5+1 s, then 2 s) beyond the AI service's 65 s execution budget.
 	replyAIMaxAttempts = 43
+	// With the AI run completion callback (P8b) the AI service wakes the job when the run ends; the router only
+	// polls sparsely as a fallback for a lost callback: every replyAICallbackFallback, at most replyAICallbackAttempts
+	// times (90 s, beyond the 65 s execution budget).
+	replyAICallbackFallback = 15 * time.Second
+	replyAICallbackAttempts = 7
 	// replySessionLimit and replySessionChars cap the session history sent to the AI service (the AI contract's
 	// limits). Whole sessions normally fit; the newest messages are kept when one does not. The AI service keeps the
 	// prompt bounded with a recent window and a cached rolling summary of the older messages.
@@ -79,10 +84,66 @@ type ReplyRouterService struct {
 	instructions AIInstructionsSource
 	ai           IReplyAIClient
 	now          func() time.Time
+	// callback is set when the AI service calls back on run completion (P8b): polling becomes a sparse fallback.
+	callback bool
+	// wake is signalled when a job became due early (a run completion callback), so the loop runs now.
+	wake chan struct{}
 }
 
 func NewReplyRouterService(store repository.ReplyRouterStore, scripts ReplyScriptSource, instructions AIInstructionsSource, ai IReplyAIClient) *ReplyRouterService {
-	return &ReplyRouterService{store: store, scripts: scripts, instructions: instructions, ai: ai, now: func() time.Time { return time.Now().UTC() }}
+	return &ReplyRouterService{store: store, scripts: scripts, instructions: instructions, ai: ai, now: func() time.Time { return time.Now().UTC() },
+		wake: make(chan struct{}, 1)}
+}
+
+// UseRunCallback switches AI polling to the sparse fallback used when the AI service calls back on completion.
+func (s *ReplyRouterService) UseRunCallback() { s.callback = true }
+
+// Wakeups is signalled when a routing job became due early; the router loop should run at once.
+func (s *ReplyRouterService) Wakeups() <-chan struct{} { return s.wake }
+
+// Wake makes the routing job of an AI run due now (the run ID is the job ID), after the AI service reported that the
+// run ended. The report carries no result and is not trusted: the router reads the run with GetRun and rechecks
+// everything as on any poll. An unknown run, another tenant's run or a job no longer waiting is ignored.
+func (s *ReplyRouterService) Wake(ctx context.Context, tenant, runID string) *apperrors.Error {
+	woke := false
+	err := s.store.Within(ctx, func(r repository.MessagingStore) *apperrors.Error {
+		job, err := r.Proposal(ctx, tenant, runID, true)
+		if err != nil {
+			if err.GetHttpStatus() == 404 {
+				return nil
+			}
+			return err
+		}
+		now := s.now()
+		if job.Status != types.ProposalRouting || !job.AvailableAt.After(now) {
+			return nil
+		}
+		job.AvailableAt, job.UpdatedAt = now, now
+		job.Version++
+		woke = true
+		return r.SaveProposal(ctx, *job)
+	})
+	if err == nil && woke {
+		select {
+		case s.wake <- struct{}{}:
+		default:
+		}
+	}
+	return err
+}
+
+func (s *ReplyRouterService) maxAttempts() int {
+	if s.callback {
+		return replyAICallbackAttempts
+	}
+	return replyAIMaxAttempts
+}
+
+func (s *ReplyRouterService) pollDelay(attempts int) time.Duration {
+	if s.callback {
+		return replyAICallbackFallback
+	}
+	return aiPollDelay(attempts)
 }
 
 // RouteDue processes one batch of due routing jobs and reports how many were seen and how many reached a decision.
@@ -165,7 +226,7 @@ func (s *ReplyRouterService) decide(ctx context.Context, job types.ReplyProposal
 }
 
 func (s *ReplyRouterService) askAI(ctx context.Context, job types.ReplyProposal, message types.MessagingMessage, versions []types.ActiveScriptVersion) (*types.ReplyCandidate, bool, *apperrors.Error) {
-	last := job.Attempts+1 >= replyAIMaxAttempts
+	last := job.Attempts+1 >= s.maxAttempts()
 	var run types.AIRun
 	var callErr error
 	if job.Attempts > 0 {
@@ -441,7 +502,7 @@ func (s *ReplyRouterService) scheduleNextPoll(ctx context.Context, job types.Rep
 		}
 		now := s.now()
 		current.Attempts++
-		current.AvailableAt, current.UpdatedAt = now.Add(aiPollDelay(current.Attempts)), now
+		current.AvailableAt, current.UpdatedAt = now.Add(s.pollDelay(current.Attempts)), now
 		current.Version++
 		return r.SaveProposal(ctx, *current)
 	})
