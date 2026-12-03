@@ -211,7 +211,8 @@ def test_factory_builds_langchain_models_with_bounded_calls_and_no_retry(name):
     asyncio.run(scenario())
 
 
-def test_anthropic_answer_caches_knowledge_then_session_and_reports_cached_tokens():
+@pytest.mark.parametrize("catalog", [False, True])
+def test_anthropic_answer_caches_stable_leading_parts_and_reports_cached_tokens(catalog):
     requests = []
     answer = {"kind": "answer", "text": "Dạ giá 250.000đ ạ.", "cited_source_ids": ["product:polo"],
               "confidence": 0.9, "needs_human": False}
@@ -222,10 +223,13 @@ def test_anthropic_answer_caches_knowledge_then_session_and_reports_cached_token
         body["usage"].update(cache_read_input_tokens=640, cache_creation_input_tokens=0)
         return httpx.Response(200, json=body)
 
-    context = {"conversation_summary": "Khách: hỏi áo polo xanh size L",
-               "conversation": [{"role": "user", "text": "còn màu đen không"}],
-               "knowledge": [{"id": "product:polo", "title": "Áo polo", "text": "Giá 250.000đ", "attributes": {}}],
-               "customer_message": "giá bao nhiêu", "constraints": []}
+    knowledge = [{"id": "product:polo", "title": "Áo polo", "text": "Giá 250.000đ", "attributes": {}}]
+    session = {"conversation_summary": "Khách: hỏi áo polo xanh size L",
+               "conversation": [{"role": "user", "text": "còn màu đen không"}]}
+    question = {"customer_message": "giá bao nhiêu", "constraints": []}
+    # The graph puts a whole catalog first; searched knowledge follows the session.
+    context = ({"knowledge": knowledge, **session, **question} if catalog
+               else {**session, "knowledge": knowledge, **question})
 
     async def scenario():
         provider = make_provider("anthropic", handler)
@@ -238,12 +242,12 @@ def test_anthropic_answer_caches_knowledge_then_session_and_reports_cached_token
     result, usage = asyncio.run(scenario())
     assert result.cited_source_ids == ["product:polo"] and usage.cached_input_tokens == 640
     blocks = requests[0]["messages"][0]["content"]
-    assert len(blocks) == 3 and "cache_control" not in blocks[2]
-    assert all(b["cache_control"] == {"type": "ephemeral"} for b in blocks[:2])
-    knowledge, session, rest = (json.loads(b["text"]) for b in blocks)
-    assert list(knowledge) == ["knowledge"] and knowledge["knowledge"] == context["knowledge"]
-    assert list(session) == ["conversation_summary", "conversation"]
-    assert list(rest) == ["customer_message", "constraints"]
+    parts = [json.loads(b["text"]) for b in blocks]
+    assert all(b["cache_control"] == {"type": "ephemeral"} for b in blocks[:-1]) and "cache_control" not in blocks[-1]
+    if catalog:
+        assert parts == [{"knowledge": knowledge}, session, question]
+    else:
+        assert parts == [session, {"knowledge": knowledge, **question}]
     assert requests[0]["system"][0]["cache_control"] == {"type": "ephemeral"}
 
 
@@ -255,7 +259,7 @@ def test_session_split_applies_only_to_anthropic_and_only_with_a_session():
     empty = json.dumps({"conversation_summary": "", "conversation": [], "knowledge": []})
     assert anthropic.user_message(empty).content == empty
     # Knowledge alone (first question of a chat) is still its own cached block.
-    first = json.dumps({"conversation_summary": "", "conversation": [], "knowledge": [{"id": "product:a"}],
+    first = json.dumps({"knowledge": [{"id": "product:a"}], "conversation_summary": "", "conversation": [],
                         "customer_message": "giá?"})
     blocks = anthropic.user_message(first).content
     assert [json.loads(b["text"]) for b in blocks] == [

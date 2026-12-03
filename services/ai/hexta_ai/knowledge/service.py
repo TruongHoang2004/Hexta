@@ -1,5 +1,6 @@
 """Idempotent knowledge ingest and tenant-isolated retrieval for grounded answers."""
 
+import json
 import logging
 import os
 
@@ -98,8 +99,9 @@ class KnowledgeService:
         raise Retry()
 
     async def catalog(self, tenant: str, *, active_script_ids: set[str]) -> list[KnowledgeItem] | None:
-        """All of the tenant's knowledge in a stable order (so the answer prompt prefix can be cached), or None when it
-        exceeds full_catalog_max_tokens and the caller should search instead. Same script eligibility as retrieve."""
+        """All of the tenant's knowledge in a stable order (so the answer prompt prefix can be cached), or None when its
+        rendered size exceeds full_catalog_max_tokens and the caller should search instead. Same script eligibility as
+        retrieve."""
         limit = self.config.full_catalog_max_tokens
         rows = await self.store.catalog(tenant, max_tokens=limit) if limit > 0 else None
         if rows is None:
@@ -114,6 +116,11 @@ class KnowledgeService:
                 items[key].text += "\n" + row["content"]
             else:
                 items[key] = KnowledgeItem(id=key, title=row["title"], text=row["content"], attributes=attributes)
+        # The chunk sum above is only a lower bound: measure what the answer prompt will carry (ids, titles,
+        # attributes and JSON escaping included), in the provider budget's units.
+        rendered = json.dumps([i.model_dump(exclude={"similarity"}) for i in items.values()], ensure_ascii=False)
+        if estimate_tokens(rendered) > limit:
+            return None
         return list(items.values())
 
     async def retrieve(self, tenant: str, query: str, *, active_script_ids: set[str],

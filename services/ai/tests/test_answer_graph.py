@@ -6,6 +6,7 @@ import json
 import pytest
 
 from hexta_ai.graph import PreviewRequest, build_graph
+from hexta_ai.knowledge.models import KnowledgeItem
 from hexta_ai.providers.base import BaseAIProvider, Candidate, Classification, GroundedAnswer, ProviderError, Usage
 from hexta_ai.providers.fake import FakeProvider
 from hexta_ai.routing.jev import JevUnavailable
@@ -303,20 +304,74 @@ def test_fake_provider_answers_offline_from_knowledge():
     assert result.requires_review and result.candidate_kind == "generated" and result.reason == "knowledge_answer"
 
 
-def test_small_catalog_is_sent_whole_without_search():
-    other = {"id": "product:jean", "title": "Quần Jean", "text": "Quần Jean slim fit.", "attributes": {"price": "450.000đ"}}
+def test_small_catalog_is_sent_whole_first_without_search_and_can_auto_send():
+    other = {"id": "product:jean", "title": "Quần Jean", "text": "Quần Jean slim fit.\nDanh mục: Thời trang nam",
+             "attributes": {"price": "450.000đ", "stock": "3"}}
     knowledge = MemoryKnowledge([PRODUCT, other], full=True)
     provider = AnswerProvider(good())
     result, _ = run(provider, knowledge=knowledge)
-    assert result.route == "generate" and result.cited_source_ids == ["product:polo"]
+    # Products the question is not about do not block strict attribution.
+    assert result.route == "generate" and result.reason == "knowledge_answer"
     assert knowledge.queries == [] and knowledge.catalogs == [("tenant1", {"v1"})]
-    assert [k["id"] for k in provider.contexts[0]["knowledge"]] == ["product:polo", "product:jean"]
+    context = provider.contexts[0]
+    assert next(iter(context)) == "knowledge"
+    assert [k["id"] for k in context["knowledge"]] == ["product:polo", "product:jean"]
 
 
-def test_large_catalog_falls_back_to_search():
+def test_catalog_answer_naming_a_product_the_question_is_about_stays_review_only():
+    other = {"id": "product:thun", "title": "Áo Thun Polo", "text": "Áo Thun Polo cotton.",
+             "attributes": {"price": "199.000đ", "stock": "4"}}
+    text = "Dạ áo Polo Dry-Fit giá 299.000đ, shop còn 15 cái ạ, mẫu áo thun thì khác ạ."
+    result, _ = run(AnswerProvider(good(text=text)), knowledge=MemoryKnowledge([PRODUCT, other], full=True))
+    assert result.route == "generate" and result.reason == "knowledge_answer_review"
+
+
+def test_catalog_policy_answer_with_products_present_can_auto_send():
+    policy = {"id": "document:ship", "title": "Phí ship", "text": "Phí ship toàn quốc 30.000đ.", "attributes": {}}
+    answer = good(text="Dạ phí ship toàn quốc là 30.000đ ạ.", cited_source_ids=["document:ship"])
+    result, _ = run(AnswerProvider(answer), request(message="phí ship bao nhiêu"),
+                    knowledge=MemoryKnowledge([PRODUCT, policy], full=True))
+    assert result.route == "generate" and result.reason == "knowledge_answer"
+
+
+def test_search_keeps_the_session_first():
     knowledge = MemoryKnowledge([PRODUCT])
-    result, _ = run(AnswerProvider(good()), knowledge=knowledge)
+    provider = AnswerProvider(good())
+    result, _ = run(provider, knowledge=knowledge)
     assert result.route == "generate" and len(knowledge.catalogs) == 1 and len(knowledge.queries) == 1
+    assert next(iter(provider.contexts[0])) == "conversation_summary"
+
+
+class BudgetProvider(AnswerProvider):
+    """Rejects contexts holding more than one product, as the input budget would for a large catalog."""
+
+    async def answer(self, context):
+        self.contexts.append(context)
+        if len(context["knowledge"]) > 1:
+            raise ProviderError("INPUT_BUDGET_EXCEEDED")
+        return self.result, Usage(input_tokens=100, output_tokens=20)
+
+
+def test_catalog_over_the_input_budget_falls_back_to_search():
+    other = {"id": "product:jean", "title": "Quần Jean", "text": "Quần Jean.", "attributes": {"price": "450.000đ"}}
+
+    class Both(MemoryKnowledge):
+        async def retrieve(self, tenant, query, *, active_script_ids, context_query=None):
+            self.queries.append(query)
+            return [KnowledgeItem(**PRODUCT)]
+
+    knowledge = Both([PRODUCT, other], full=True)
+    provider = BudgetProvider(good())
+    result, _ = run(provider, knowledge=knowledge)
+    assert result.route == "generate" and result.cited_source_ids == ["product:polo"]
+    assert len(provider.contexts) == 2 and len(knowledge.queries) == 1
+    assert next(iter(provider.contexts[1])) == "conversation_summary"
+
+
+def test_simulated_provider_never_uses_the_catalog():
+    knowledge = MemoryKnowledge([PRODUCT], full=True)
+    run(FakeProvider(), knowledge=knowledge)
+    assert knowledge.catalogs == []
 
 
 def test_empty_catalog_hands_off_without_a_model_call():

@@ -67,6 +67,10 @@ def create_app(internal_token: str | None = None, provider: BaseAIProvider | Non
     router = router_from_env(ai_enabled=enabled, paid_allowed=real) if router is _FROM_ENV else router
     knowledge = knowledge_from_env(paid_embeddings=real) if knowledge is _FROM_ENV else knowledge
     profile = RuntimeProfile(selected, router, knowledge)
+    full = getattr(getattr(knowledge, "config", None), "full_catalog_max_tokens", 0)
+    if full and full + 40000 > selected.max_input_tokens:
+        log.error("AI_KNOWLEDGE_FULL_MAX_TOKENS leaves less than 40000 of AI_MAX_INPUT_TOKENS for instructions and the "
+                  "conversation; catalogs near the limit fall back to search")
     sessions, summaries_pool = sessions_from_env(selected)
     graph = build_graph(selected, router=router, knowledge=knowledge, simulated=profile.simulated, sessions=sessions)
     consultant = consultant_graph if enabled else create_consultant_graph(provider="disabled")

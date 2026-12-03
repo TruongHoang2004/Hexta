@@ -122,6 +122,12 @@ def test_full_catalog_is_ordered_tenant_isolated_script_filtered_and_bounded():
         assert await service.catalog("kt-" + uuid4().hex, active_script_ids=set()) == []
         small = KnowledgeService(service.store, service.embeddings, RagConfig(full_catalog_max_tokens=50))
         assert await small.catalog(tenant, active_script_ids=set()) is None
+        # The limit applies to what the prompt carries: many long attributes count, not only the chunk text.
+        wide = "kt-" + uuid4().hex
+        await service.upsert(wide, doc("wide", body="Áo.", attributes={f"note_{i}": "x" * 400 for i in range(20)}))
+        sized = KnowledgeService(service.store, service.embeddings, RagConfig(full_catalog_max_tokens=2000))
+        assert await sized.catalog(wide, active_script_ids=set()) is None
+        assert len(await service.catalog(wide, active_script_ids=set())) == 1
         off = KnowledgeService(service.store, service.embeddings, RagConfig(full_catalog_max_tokens=0))
         assert await off.catalog(tenant, active_script_ids=set()) is None
     scenario(body)

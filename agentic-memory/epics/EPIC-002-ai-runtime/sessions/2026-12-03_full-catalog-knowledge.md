@@ -32,13 +32,28 @@ On 2026-12-03 the owner reviewed whether Hexta needs RAG and decided: "Tôi cầ
 - **Input budget:** the default `AI_MAX_INPUT_TOKENS` rises from 16000 to 200000 (the cap rises from 64000 to 600000) so that a full catalog fits.
 - **Embeddings:** Gemini embeddings are optional for workspaces under the limit. Deploy docs and env examples are updated.
 
+## Review fixes (adversarial review, 32 agents, 5 confirmed defects)
+
+- **Size gate:** the gate measured only chunk text. A catalog under the limit could render 2–3x larger (ids, titles, attributes, JSON) and fail every answer with INPUT_BUDGET_EXCEEDED.
+  - Fix: `catalog()` now measures the rendered JSON.
+  - Fix: `answer_candidate` falls back to search when the catalog still exceeds the budget. This check runs before any paid call.
+  - Fix: startup logs an error when `AI_KNOWLEDGE_FULL_MAX_TOKENS` + 40000 > `AI_MAX_INPUT_TOKENS`.
+- **Auto-send attribution:** the check compared the cited product against every catalog product, so most answers became review-only.
+  - Fix: `in_question()` limits the competing products to those sharing a title word with the question (and with the latest customer turns), like the set a search would return.
+- **Cache breakpoint on searched knowledge:** this paid for cache writes that were never read.
+  - Fix: knowledge leads, as a cached block, only when the graph put a catalog first. Searched knowledge keeps the session-first layout.
+- **Offline fake provider and demo:** they answered from the first catalog record.
+  - Fix: simulated providers always search.
+- **Bench knowledge stub:** it had no `catalog()`. Fix: added it.
+- **Refuted:** "a whole catalog costs more than RAG".
+- **Not changed:** OpenAI and Gemini also receive the catalog first, which helps their automatic prefix caching; no explicit breakpoints are set for them.
+
 ## Verification
 
-- `uv run pytest -q` (offline): 393 passed, 13 skipped.
-- `./scripts/local.sh --profile test run --build --rm ai-tests` (isolated pgvector database): 406 passed. This includes the new store test for catalog order, workspace isolation, script filtering, deleted sources, the size limit and the 0 setting.
+- `uv run pytest -q` (offline), after the review fixes: 398 passed, 13 skipped.
+- `./scripts/local.sh --profile test run --build --rm ai-tests` (isolated pgvector database), after the review fixes: 411 passed. This includes the new store test for catalog order, workspace isolation, script filtering, deleted sources, the size limit and the 0 setting.
 - Live Claude calls: NOT_RUN. The cache hit rate is unmeasured until AI is enabled in production; check `cached_input_tokens` in the `AI provider call completed` log lines.
 
 ## Open
 
-- Auto-send attribution checks (`attributed`) see every product as retrieved, so answers that name a short product name shared by several products stay review-only more often.
 - The answer-quality eval (`knowledge/evaluate.py`) still measures the search path only.

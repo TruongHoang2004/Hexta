@@ -48,13 +48,15 @@ class LangChainProvider(StructuredProvider):
         return SystemMessage(content=instructions)
 
     def user_message(self, payload):
-        """The JSON payload. For Anthropic, knowledge and then the session part (summary and recent conversation) are
-        separate leading blocks, each a cache breakpoint: a tenant's full catalog is identical across its questions and
-        a session's history across its turns, so both are read from the prompt cache; the question follows uncached."""
+        """The JSON payload. For Anthropic, its stable leading parts become separate blocks, each a cache breakpoint:
+        knowledge when the graph put it first (a tenant's whole catalog, identical across its questions), then the
+        session part (summary and recent conversation, identical across a chat's turns). The rest follows uncached;
+        searched knowledge, which changes with every question, stays there."""
         if self.name == "anthropic":
             context = json.loads(payload)
+            leading = (("knowledge",), SESSION_KEYS) if next(iter(context), None) == "knowledge" else (SESSION_KEYS,)
             blocks = []
-            for keys in (("knowledge",), SESSION_KEYS):
+            for keys in leading:
                 part = {k: context[k] for k in keys if k in context}
                 if any(part.values()):
                     blocks.append({"type": "text", "text": json.dumps(part, ensure_ascii=False),

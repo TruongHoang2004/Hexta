@@ -125,13 +125,19 @@ AI_JEV_ENABLED=true
 TYPESAFE_API_KEY=<key>
 ```
 
-Knowledge reaches Claude in one of two ways. A workspace whose whole knowledge (products, documents, active scripts)
-fits `AI_KNOWLEDGE_FULL_MAX_TOKENS` (default 120000 estimated, as UTF-8 bytes; roughly 300 products with short descriptions) sends all of
-it, in a stable order, as a prompt-cached block: no embeddings are used, so `GEMINI_API_KEY` is not needed. A larger
-workspace falls back to vector search (top `AI_RAG_TOP_K` chunks), which only finds the right records with real
-embeddings; add `AI_EMBEDDING_PROVIDER=gemini` and `GEMINI_API_KEY=<key>` once a workspace gets that large, or set
-`AI_KNOWLEDGE_FULL_MAX_TOKENS=0` to always search. `AI_MAX_INPUT_TOKENS` (default 200000, same units) caps every
-model input and must stay above the full-catalog limit.
+Knowledge reaches Claude in one of two ways:
+
+- **Whole catalog.** A workspace whose whole knowledge (products, documents, active scripts) fits
+  `AI_KNOWLEDGE_FULL_MAX_TOKENS` sends all of it, in a stable order, as the first, prompt-cached part of the
+  question. The default is 120000, estimated as the UTF-8 bytes of the JSON sent, ids, titles and attributes
+  included; that is roughly 250–400 products. No embeddings are used, so `GEMINI_API_KEY` is not needed.
+- **Search.** A larger workspace falls back to vector search (the top `AI_RAG_TOP_K` chunks), which finds the right
+  records only with real embeddings. Add `AI_EMBEDDING_PROVIDER=gemini` and `GEMINI_API_KEY=<key>` once a workspace
+  gets that large, or set `AI_KNOWLEDGE_FULL_MAX_TOKENS=0` to always search.
+
+`AI_MAX_INPUT_TOKENS` (default 200000, same units) caps every model input and should stay at least 40000 above the
+full-catalog limit; the service logs an error at startup otherwise. A question whose catalog plus conversation still
+exceeds it is answered from a search instead, before any paid call.
 
 Apply and check, then re-embed the knowledge with the new model:
 

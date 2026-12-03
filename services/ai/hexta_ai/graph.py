@@ -84,6 +84,15 @@ def identity_words(record: dict) -> set[str]:
     return set(fold(f"{record['title']} {category} {skus}").split())
 
 
+def in_question(items: list[dict], cited: list[str], question: str) -> list[dict]:
+    """With a whole catalog, the products that compete with the cited one are those the customer's question is about
+    (sharing a title word with it), as a search would have returned, not every product of the shop. Cited records and
+    non-product records always stay."""
+    words = set(fold(question).split())
+    return [r for r in items if not r["id"].startswith("product:") or r["id"] in cited
+            or set(fold(r["title"]).split()) & words]
+
+
 def attributed(text: str, cited: list[dict], retrieved: list[dict]) -> bool:
     """Auto-send attribution, stricter than grounding and fail-closed: an answer is auto-send eligible only when no
     number or availability claim in it can belong to another record. Citations and wording are model output, so:
@@ -231,6 +240,7 @@ class State(TypedDict, total=False):
     decision: RouteDecision
     knowledge: list
     knowledge_error: str
+    knowledge_source: str  # "catalog" (the tenant's whole knowledge) or "search" (top-k retrieval)
     session: SessionContext
     usage: Usage
     result: PreviewResult
@@ -387,22 +397,33 @@ def build_graph(provider: BaseAIProvider, *, router=None, knowledge=None, simula
         if knowledge is None or not request.tenant_id:
             return {"knowledge": items, "knowledge_error": "" if items else "knowledge_unavailable", "steps": steps}
         active = {s.id for s in request.scripts if s.active}
-        # Follow-ups ("giá bao nhiêu?") name the product earlier: a second query adds the latest customer messages.
-        earlier = [h["text"] for h in state["session"].recent if h["role"] == "user"][-history_queries:] \
-            if history_queries else []
-        context_query = redact_pii(" ".join([*earlier, request.message])) if earlier else None
         try:
-            # Small tenants: the whole catalog (cacheable, sees every product); larger ones fall back to search.
-            found = await knowledge.catalog(request.tenant_id, active_script_ids=active)
+            # Small tenants: the whole catalog (cacheable, sees every product); larger ones fall back to search. The
+            # offline fake answers from the first record, so it always searches.
+            found = None if provider.simulated else await knowledge.catalog(request.tenant_id, active_script_ids=active)
+            source = "catalog" if found is not None else "search"
             if found is None:
-                found = await knowledge.retrieve(request.tenant_id, redact_pii(request.message),
-                                                 active_script_ids=active, context_query=context_query)
+                found = await search(state)
         except Exception:
             # Storage/embedding failure: no answer without grounding; bodies never leave this process.
             log.warning("Knowledge retrieval failed; handing off without logging payloads")
             return {"knowledge": [], "knowledge_error": "knowledge_retrieval_failed", "steps": steps}
         items = [{"id": i.id, "title": i.title, "text": i.text, "attributes": i.attributes} for i in found] + items
-        return {"knowledge": items, "knowledge_error": "", "steps": steps}
+        return {"knowledge": items, "knowledge_error": "", "knowledge_source": source, "steps": steps}
+
+    def customer_turns(state) -> list[str]:
+        """The latest earlier customer messages (AI_RAG_HISTORY_MESSAGES), for follow-ups that name nothing."""
+        return [h["text"] for h in state["session"].recent if h["role"] == "user"][-history_queries:] \
+            if history_queries else []
+
+    async def search(state):
+        request = state["request"]
+        # Follow-ups ("giá bao nhiêu?") name the product earlier: a second query adds the latest customer messages.
+        earlier = customer_turns(state)
+        context_query = redact_pii(" ".join([*earlier, request.message])) if earlier else None
+        return await knowledge.retrieve(request.tenant_id, redact_pii(request.message),
+                                        active_script_ids={s.id for s in request.scripts if s.active},
+                                        context_query=context_query)
 
     async def answer_candidate(state):
         steps = [*state["steps"], "answer_candidate"]
@@ -414,16 +435,43 @@ def build_graph(provider: BaseAIProvider, *, router=None, knowledge=None, simula
         request = state["request"]
         # Claude needs the question (addresses kept for shipping questions) but not customer phones/emails.
         session = state["session"]
-        # Session first (stable across consecutive turns, so the provider can cache it), then the per-question part.
-        context = {
-            "conversation_summary": session.summary,
-            "conversation": [{"role": h["role"], "text": redact_pii(h["text"], addresses=False)} for h in session.recent],
-            "knowledge": items,
-            "customer_message": redact_pii(request.message, addresses=False),
-            "constraints": list(request.constraints),
-        }
+        catalog = state.get("knowledge_source") == "catalog"
+
+        def answer_context(items):
+            # Stable parts first, so providers can cache the prefix: a whole catalog is identical across the tenant's
+            # questions and leads; otherwise the session (stable across a chat's turns) leads and searched knowledge,
+            # which changes with every question, follows it.
+            session_part = {
+                "conversation_summary": session.summary,
+                "conversation": [{"role": h["role"], "text": redact_pii(h["text"], addresses=False)}
+                                 for h in session.recent]}
+            question = {"customer_message": redact_pii(request.message, addresses=False),
+                        "constraints": list(request.constraints)}
+            if catalog:
+                return {"knowledge": items, **session_part, **question}
+            return {**session_part, "knowledge": items, **question}
+
         try:
-            answer, usage = await provider.answer(context)
+            try:
+                answer, usage = await provider.answer(answer_context(items))
+            except ProviderError as error:
+                if not (catalog and error.code == "INPUT_BUDGET_EXCEEDED"):
+                    raise
+                # The catalog plus this session does not fit the input budget (checked before any paid call): answer
+                # from a search instead.
+                facts = [i for i in items if i["id"].startswith("fact:")]
+                try:
+                    found = await search(state)
+                except Exception:
+                    log.warning("Knowledge retrieval failed; handing off without logging payloads")
+                    return {"result": handoff(state, "ai_error", "knowledge_retrieval_failed"), "steps": steps}
+                catalog = False
+                items = [{"id": i.id, "title": i.title, "text": i.text, "attributes": i.attributes}
+                         for i in found] + facts
+                if not items:
+                    return {"result": handoff(state, "insufficient_information", "knowledge_insufficient"),
+                            "steps": steps}
+                answer, usage = await provider.answer(answer_context(items))
         except ProviderError as error:
             return {"result": handoff(state, "ai_error", f"answer_{error.code.lower()}"), "steps": steps}
         total = add_usage(state["usage"], usage)
@@ -451,7 +499,9 @@ def build_graph(provider: BaseAIProvider, *, router=None, knowledge=None, simula
                 # Every price, stock count or other number must come from the cited records.
                 output = handoff(state, "insufficient_information", "ungrounded_number")
             else:
-                strict = attributed(text, [known[i] for i in cited], items)
+                competing = in_question(items, cited, " ".join([*customer_turns(state), request.message])) \
+                    if catalog else items
+                strict = attributed(text, [known[i] for i in cited], competing)
                 output = result(state, "generate", "knowledge_answer" if strict else REVIEW_ONLY_REASON, text,
                                 cited_source_ids=cited, confidence=answer.confidence)
         return {"result": output.model_copy(update={"usage": total}), "usage": total, "steps": steps}
