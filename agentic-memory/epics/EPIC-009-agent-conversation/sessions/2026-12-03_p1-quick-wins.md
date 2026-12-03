@@ -53,6 +53,9 @@ It shipped as two PRs because they deploy separately:
 - It owns its AI run client and closes it after knowledge sync stops.
 - A consumer failure calls `fx.Shutdowner` with exit code 1, which keeps the old "consumer failure stops the process"
   behavior.
+- The worker decorates the shared `database.NewDatabase` connection with a silent gorm logger. The old consumer
+  process was silent because its SQL carries customer message text. The default gorm logger used by the HTTP processes
+  would log slow and failed SQL with its values. `TestIngressWorkerLogsNoSQL` covers this.
 - The reply router stays in `messaging-command` until P8.
 - The worker loads the shared configuration with the new `config.LoadWorkerConfig`, which skips JWT validation. The
   worker serves no HTTP and is not given the signing keys.
