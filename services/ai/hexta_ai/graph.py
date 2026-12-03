@@ -84,13 +84,23 @@ def identity_words(record: dict) -> set[str]:
     return set(fold(f"{record['title']} {category} {skus}").split())
 
 
-def in_question(items: list[dict], cited: list[str], question: str) -> list[dict]:
-    """With a whole catalog, the products that compete with the cited one are those the customer's question is about
-    (sharing a title word with it), as a search would have returned, not every product of the shop. Cited records and
-    non-product records always stay."""
-    words = set(fold(question).split())
-    return [r for r in items if not r["id"].startswith("product:") or r["id"] in cited
-            or set(fold(r["title"]).split()) & words]
+def catalog_competitors(text: str, cited: list[dict], items: list[dict], question: str) -> list[dict]:
+    """The records attribution checks an answer against when the model saw the tenant's whole catalog. Not every
+    product (generic category words of unrelated products would hold almost every answer), but fail-closed:
+
+    - every product the question is about (any identity word, category and SKU included, in the question or the
+      latest customer turns), as a search would have returned;
+    - every product the answer itself names (its full title, or a title word the cited products' titles lack), since
+      the model may describe any product it was shown;
+    - cited and non-product records."""
+    products = [r for r in items if r["id"].startswith("product:")]
+    asked, said = set(fold(question).split()), set(fold(text).split())
+    own = set().union(*(set(fold(r["title"]).split()) for r in cited if r["id"].startswith("product:")))
+    cited_ids = {r["id"] for r in cited}
+    keep = {r["id"] for r in products
+            if r["id"] in cited_ids or identity_words(r) & asked
+            or mentions(text, r["title"]) or (set(fold(r["title"]).split()) - own) & said}
+    return [r for r in items if not r["id"].startswith("product:") or r["id"] in keep]
 
 
 def attributed(text: str, cited: list[dict], retrieved: list[dict]) -> bool:
@@ -499,9 +509,11 @@ def build_graph(provider: BaseAIProvider, *, router=None, knowledge=None, simula
                 # Every price, stock count or other number must come from the cited records.
                 output = handoff(state, "insufficient_information", "ungrounded_number")
             else:
-                competing = in_question(items, cited, " ".join([*customer_turns(state), request.message])) \
+                cited_records = [known[i] for i in cited]
+                competing = catalog_competitors(text, cited_records, items,
+                                                " ".join([*customer_turns(state), request.message])) \
                     if catalog else items
-                strict = attributed(text, [known[i] for i in cited], competing)
+                strict = attributed(text, cited_records, competing)
                 output = result(state, "generate", "knowledge_answer" if strict else REVIEW_ONLY_REASON, text,
                                 cited_source_ids=cited, confidence=answer.confidence)
         return {"result": output.model_copy(update={"usage": total}), "usage": total, "steps": steps}

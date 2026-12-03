@@ -27,7 +27,7 @@ On 2026-12-03 the owner reviewed whether Hexta needs RAG and decided: "Tôi cầ
   - Scripts are filtered by active version, as in search.
   - Workspaces are isolated by `tenant_id`.
 - **Graph:** `retrieve_knowledge` tries the catalog first and falls back to `retrieve`.
-- **Prompt cache:** the Anthropic user message now carries three blocks, in this order: `knowledge` (cache breakpoint), the session (cache breakpoint), then the question. Together with the system prompt this uses 3 of the 4 breakpoints.
+- **Prompt cache:** for a catalog, the Anthropic user message carries three blocks, in this order: `knowledge` (cache breakpoint), the session (cache breakpoint), then the question. Together with the system prompt this uses 3 of the 4 breakpoints.
   - The `ANSWER_INSTRUCTIONS` wording changed from "two objects" to "several objects".
 - **Input budget:** the default `AI_MAX_INPUT_TOKENS` rises from 16000 to 200000 (the cap rises from 64000 to 600000) so that a full catalog fits.
 - **Embeddings:** Gemini embeddings are optional for workspaces under the limit. Deploy docs and env examples are updated.
@@ -37,9 +37,14 @@ On 2026-12-03 the owner reviewed whether Hexta needs RAG and decided: "Tôi cầ
 - **Size gate:** the gate measured only chunk text. A catalog under the limit could render 2–3x larger (ids, titles, attributes, JSON) and fail every answer with INPUT_BUDGET_EXCEEDED.
   - Fix: `catalog()` now measures the rendered JSON.
   - Fix: `answer_candidate` falls back to search when the catalog still exceeds the budget. This check runs before any paid call.
-  - Fix: startup logs an error when `AI_KNOWLEDGE_FULL_MAX_TOKENS` + 40000 > `AI_MAX_INPUT_TOKENS`.
+  - Fix (only when AI is real): startup logs an error when `AI_KNOWLEDGE_FULL_MAX_TOKENS` + 40000 > `AI_MAX_INPUT_TOKENS`.
 - **Auto-send attribution:** the check compared the cited product against every catalog product, so most answers became review-only.
-  - Fix: `in_question()` limits the competing products to those sharing a title word with the question (and with the latest customer turns), like the set a search would return.
+  - First fix, `in_question()`, scoped competitors to the question's title words. A second adversarial review (13 agents) confirmed it let wrong answers auto-send:
+    - an answer offering an unasked, out-of-stock product (váy/đầm);
+    - a colour variant on a vague follow-up;
+    - a category question answered with one product;
+    - a document-only citation answering a product question.
+  - Replaced by `catalog_competitors()`. It keeps the products whose identity words (category and SKU included) appear in the question or the latest turns, plus every product the answer itself names, plus cited and non-product records. Tests now cover all four cases.
 - **Cache breakpoint on searched knowledge:** this paid for cache writes that were never read.
   - Fix: knowledge leads, as a cached block, only when the graph put a catalog first. Searched knowledge keeps the session-first layout.
 - **Offline fake provider and demo:** they answered from the first catalog record.

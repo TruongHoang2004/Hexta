@@ -378,3 +378,41 @@ def test_empty_catalog_hands_off_without_a_model_call():
     provider = AnswerProvider(good())
     result, _ = run(provider, knowledge=MemoryKnowledge([], full=True))
     assert result.route == "human" and provider.contexts == []
+
+
+def catalog_result(items, text, message, cited="product:polo"):
+    answer = good(text=text, cited_source_ids=[cited])
+    return run(AnswerProvider(answer), request(message=message, history=[]),
+               knowledge=MemoryKnowledge(items, full=True))[0]
+
+
+def test_catalog_answer_naming_an_unasked_product_stays_review_only():
+    maxi = {"id": "product:maxi", "title": "Đầm Maxi Đi Biển", "text": "Đầm Maxi Đi Biển.",
+            "attributes": {"price": "590.000đ", "stock": "0"}}
+    text = "Dạ áo Polo Dry-Fit giá 299.000đ, shop còn 15 cái ạ. Đầm maxi bên em cũng còn hàng ạ."
+    result = catalog_result([PRODUCT, maxi], text, "áo polo giá bao nhiêu")
+    assert result.reason == "knowledge_answer_review"
+
+
+def test_catalog_answer_suggesting_a_colour_variant_on_a_vague_follow_up_stays_review_only():
+    black = {"id": "product:den", "title": "Áo Polo Dry-Fit Đen", "text": "Áo Polo Dry-Fit Đen.",
+             "attributes": {"price": "299.000đ", "stock": "0"}}
+    text = "Dạ áo Polo Dry-Fit giá 299.000đ, shop còn 15 cái ạ, có cả màu đen nữa ạ."
+    assert catalog_result([PRODUCT, black], text, "còn màu khác không em").reason == "knowledge_answer_review"
+
+
+def test_catalog_category_question_picking_one_product_stays_review_only():
+    sneaker = {"id": "product:sneaker", "title": "Sneaker Trắng Basic", "text": "Sneaker Trắng Basic\nDanh mục: Giày",
+               "attributes": {"price": "450.000đ", "stock": "4"}}
+    sandal = {"id": "product:sandal", "title": "Sandal Quai Hậu", "text": "Sandal Quai Hậu\nDanh mục: Giày",
+              "attributes": {"price": "250.000đ", "stock": "2"}}
+    text = "Dạ có ạ, giày Sneaker Trắng Basic giá 450.000đ, còn 4 đôi ạ."
+    result = catalog_result([sneaker, sandal], text, "shop có giày không ạ", cited="product:sneaker")
+    assert result.reason == "knowledge_answer_review"
+
+
+def test_catalog_document_answer_to_a_product_question_stays_review_only():
+    policy = {"id": "document:ship", "title": "Phí ship", "text": "Phí ship toàn quốc 30.000đ.", "attributes": {}}
+    result = catalog_result([PRODUCT, policy], "Dạ áo polo còn hàng, phí ship 30.000đ ạ.", "áo polo còn không",
+                            cited="document:ship")
+    assert result.reason == "knowledge_answer_review"
