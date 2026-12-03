@@ -30,6 +30,7 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
+from hexta_ai.routing.jev import JevConfig, JevUnavailable
 from hexta_ai.graph import REVIEW_ONLY_REASON, PreviewRequest, answer_min_confidence_from_env, build_graph, numbers
 from hexta_ai.knowledge.models import KnowledgeItem
 from hexta_ai.providers.base import BaseAIProvider, GroundedAnswer, ProviderError, Usage
@@ -103,6 +104,16 @@ class CaseRouter:
 
     def __init__(self):
         self.case = None
+
+    async def price_only(self, message, history, product):
+        """The case's labelled Jev price confirmation (probability); none labelled means Jev gave no answer."""
+        if "price_only" not in self.case:
+            raise JevUnavailable("jev_invalid_output")
+        return float(self.case["price_only"])
+
+    @property
+    def config(self):
+        return JevConfig()
 
     async def route(self, message, scripts, history):
         route = self.case.get("route", "answer")

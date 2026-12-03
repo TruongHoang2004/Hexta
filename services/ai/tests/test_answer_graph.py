@@ -593,3 +593,33 @@ def test_variant_name_is_kept_unless_default(variant, expected):
 def test_stock_is_never_stated():
     result, _ = price_run([product("tee", "Áo Thun Basic", "150000", "0"), OXFORD], ["product:tee"])
     assert result.text == "Dạ Áo Thun Basic giá 150.000đ ạ." and "hàng" not in result.text
+
+
+def test_flagged_product_cited_with_another_record_waits_for_staff():
+    # Citing anything besides the flagged product shows ambiguity or a second question.
+    result, _ = price_run([TEE80, OXFORD, SHIP1], ["product:tee", "document:ship1"], flagged="product:tee",
+                          message="áo thun basic giá bao nhiêu, ship hà nội mấy ngày")
+    assert result.reason == "knowledge_answer_review"
+    result, _ = price_run([TEE80, OXFORD], ["product:tee", "product:oxford"], flagged="product:tee")
+    assert result.reason == "knowledge_answer_review"
+
+
+def test_slow_price_confirmation_degrades_to_staff_review(monkeypatch):
+    import hexta_ai.graph as graph_module
+
+    monkeypatch.setattr(graph_module, "PRICE_CONFIRM_TIMEOUT", 0.05)
+    answer = good(text="Dạ áo thun basic bên em ạ.", cited_source_ids=["product:tee"],
+                  price_question_product_id="product:tee")
+    router, client = fake_router(jev_response("answer", 0.9, price_only=0.99))
+    original = client.system_one
+
+    async def slow(state, questions, *, model=None):
+        if "price_only" in questions:
+            await asyncio.sleep(1)
+        return await original(state, questions, model=model)
+
+    client.system_one = slow
+    graph = build_graph(AnswerProvider(answer), router=router, knowledge=MemoryKnowledge([TEE80], full=True),
+                        simulated=False)
+    result = asyncio.run(graph.ainvoke({"request": request(message="áo thun basic giá bao nhiêu", history=[])}))["result"]
+    assert result.route == "generate" and result.reason == "knowledge_answer_review"

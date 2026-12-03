@@ -70,7 +70,9 @@ One System One call per routed message (`AsyncTypeSafeClient.system_one`), quest
 
 State sent to TypeSafe: the redacted customer message and at most `AI_JEV_HISTORY_MESSAGES`
 (default 2) redacted recent messages. Script options carry only redacted trigger phrases and a
-short redacted answer excerpt. Facts, knowledge, constraints and identifiers are not sent.
+short redacted answer excerpt. Facts, knowledge, constraints and identifiers are not sent. Since 2026-12-03 the
+automatic price reply adds a `price_only` call. It sends the same redacted state plus the redacted title and
+variant name of the single product being confirmed.
 
 Decision policy (all thresholds are configuration, Vietnamese accuracy is undocumented):
 

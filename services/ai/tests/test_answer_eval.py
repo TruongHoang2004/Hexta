@@ -29,6 +29,8 @@ def test_golden_offline_run_passes_without_pii_and_bad_recordings_are_caught(cap
     report = json.loads(capsys.readouterr().out)
     assert report["mode"] == "offline" and report["outcome_accuracy"] == 1 and report["must_include_hit_rate"] == 1
     assert report["citation_precision"] == 1 and report["unsafe_auto_send"] == 0
+    # The template path is exercised: price-1 auto-sends (Claude flags, Jev confirms); price-2 does not (Jev 0.6).
+    assert report["confusion"]["answer"]["answer"] == 1 and report["auto_send_candidates"]["safe"] == 1
     assert report["pii_leaks"] == [] and report["context_misses"] == [] and report["missing_recordings"] == []
     # Router human/clarify and empty retrieval never reach the provider.
     assert report["provider_calls"] == report["cases"] - 6

@@ -111,12 +111,21 @@ Kept as tests:
 
 Privacy: Jev now also receives the redacted title and variant name of the one product being confirmed, as it already received script excerpts.
 
+## Review of the model-understood design (13 agents)
+
+It confirmed 6 defects, all fixed:
+- **Too many citations allowed.** The template required only that the flag be among the citations. It now needs `cited == [target]`.
+- **Confirmation could overrun the run.** The Jev confirmation could push a run past the 65 s budget and lose the valid review reply. It is now bounded by `PRICE_CONFIRM_TIMEOUT` (5 s), and a timeout degrades to review.
+- **The eval never reached the template path.** `CaseRouter.price_only` now uses a per-case label: price-1 auto-sends, and price-2 is held because Jev returns 0.6.
+- **Jev probabilities were not recorded.** Each price confirmation now writes one log line with the product id and probability, so the threshold can be tuned from live runs.
+- **The README and the Jev design were out of date.** They now state that the product's title and variant name are sent to TypeSafe.
+
 ## Verification
 
-- `uv run pytest -q` (offline): 440 passed, 13 skipped (lexical tables removed).
+- `uv run pytest -q` (offline): 442 passed, 13 skipped (lexical tables removed).
 - Go: `go test ./internal/core/service/ -run KnowledgeSync` passed, including the new single-variant attribute test. This includes:
   - template tests: filled from data, fail-closed cases, two citations;
   - the invariant that model text never auto-sends, run over every earlier attack case.
-- Isolated pgvector `ai-tests`: 453 passed (lexical tables removed).
+- Isolated pgvector `ai-tests`: 455 passed.
 - Offline answer eval: outcome accuracy 1.0, must_include 1.0, unsafe_auto_send 0. Bad recordings: 17 caught by the graph, 0 missed.
 - Live provider calls: NOT_RUN.

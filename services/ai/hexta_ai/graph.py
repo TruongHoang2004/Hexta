@@ -1,5 +1,6 @@
 """Bounded candidate routing. Only Go can authorize business actions or sending."""
 
+import asyncio
 import json
 import logging
 import os
@@ -74,6 +75,8 @@ REVIEW_ONLY_REASON = "knowledge_answer_review"
 # next to the real price.
 TITLE_STATUS = re.compile(r"(?<!\w)(giá|sỉ|sale|giảm|khuyến|mãi|hết|còn|sẵn|giao|order|freeship|free|tặng|kèm|quà|mua|"
                           r"xả|thanh lý|deal|flash|hot)(?!\w)|\d\s*(k|đ|%|nghìn|ngàn|tr)(?!\w)")
+# Seconds for Jev's price confirmation: summary, routing, answer and this call stay under the 65 s run budget.
+PRICE_CONFIRM_TIMEOUT = 5
 # Variant names that only mean "the one default variant" (the web form's default is "Tiêu chuẩn" / "Standard").
 DEFAULT_VARIANTS = {"mặc định", "default", "tiêu chuẩn", "standard"}
 
@@ -476,17 +479,29 @@ def build_graph(provider: BaseAIProvider, *, router=None, knowledge=None, simula
         data can back a template, and Jev independently agrees with enough probability; None otherwise (fail-closed:
         no router able to confirm, a Jev error or a low probability)."""
         target = answer.price_question_product_id
-        filled = price_template(known.get(target)) if target and target in cited else None
+        # A reply citing anything else besides the flagged product shows ambiguity or another question: staff.
+        filled = price_template(known.get(target)) if target and cited == [target] else None
         confirm = getattr(router, "price_only", None)
         if filled is None or confirm is None:
+            if target:
+                log.info("AI price template not used: product=%s reason=%s", target,
+                         "not_eligible" if filled is None else "no_confirming_router")
             return None
         history = [{"role": h["role"], "text": h["text"]} for h in state["session"].recent]
         try:
-            probability = await confirm(state["request"].message, history, filled[1])
-        except JevUnavailable as error:
-            log.warning("Jev price confirmation unavailable (%s); the reply waits for staff", error.code)
+            # Bounded well inside the durable run budget, so a slow confirmation degrades to staff review instead of
+            # failing a run whose paid answer is already valid.
+            async with asyncio.timeout(PRICE_CONFIRM_TIMEOUT):
+                probability = await confirm(state["request"].message, history, filled[1])
+        except (JevUnavailable, TimeoutError) as error:
+            log.warning("AI price template not used: product=%s reason=%s", target,
+                        getattr(error, "code", "jev_timeout"))
             return None
-        return filled[0] if probability >= router.config.price_min_probability else None
+        threshold = router.config.price_min_probability
+        # Identifiers and probabilities only (no text), so the threshold can be tuned from live runs.
+        log.info("AI price confirmation: product=%s probability=%.3f threshold=%.2f sent=%s", target, probability,
+                 threshold, probability >= threshold)
+        return filled[0] if probability >= threshold else None
 
     def ask_clarification(state):
         return {"result": result(state, "clarify", state["decision"].reason or "needs_clarification", clarification),

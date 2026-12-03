@@ -95,7 +95,9 @@ Design: [agentic-memory/designs/2026-11-26_ai-jev-rag_design.md](../../agentic-m
 - **Router.** With `AI_JEV_ENABLED=true` and `TYPESAFE_API_KEY`, one TypeSafe System One call (model
   `AI_JEV_MODEL`, default pinned `jev-1.14.0`) chooses `script` / `answer` / `clarify` / `human`. Only
   typed-redacted text (`[PHONE]`, `[EMAIL]`, `[ADDRESS]`, see `hexta_ai/redaction.py`) and redacted script
-  excerpts are sent; script IDs become local labels. Thresholds (`AI_JEV_MIN_PROBABILITY`,
+  excerpts are sent; script IDs become local labels. For the automatic price reply, a second call (`price_only`)
+  also sends the redacted title and variant name of the one product being confirmed
+  (`AI_JEV_PRICE_MIN_PROBABILITY`, default 0.85, at most 5 s). Thresholds (`AI_JEV_MIN_PROBABILITY`,
   `AI_JEV_SCRIPT_MIN_PROBABILITY`, `AI_JEV_NOUL_YES`, `AI_JEV_NOUL_NO`) are configuration because Vietnamese
   accuracy is not documented by the vendor. Jev errors, low probability or invalid output fall back to the
   deterministic exact matcher and then `human`, never to a paid LLM routing call. Jev disabled (default)
@@ -112,11 +114,13 @@ Design: [agentic-memory/designs/2026-11-26_ai-jev-rag_design.md](../../agentic-m
   `knowledge-resync` command (`make knowledge-resync all=1`, production: README.deploy.md "AI settings").
 - **Answers.** The answer route needs the caller's `allow_knowledge_answer`. Claude (default
   `claude-sonnet-5-5`; any configured provider works) returns structured `kind/text/cited_source_ids/
-  confidence/needs_human`, with a stable cache-marked system prompt followed by knowledge, conversation and
+  confidence/needs_human/price_question_product_id`, with a stable cache-marked system prompt followed by knowledge, conversation and
   message. Answers must cite retrieved sources, meet `AI_ANSWER_MIN_CONFIDENCE` (0.7) and contain only
   numbers present in the cited records or the question. Refusals and provider errors become `human`
-  candidates. Generated text is labelled `candidate_kind=generated`, `requires_review=true`: Go must never
-  auto-send it.
+  candidates. Generated text is labelled `candidate_kind=generated`, `requires_review=true` and reason
+  `knowledge_answer_review`: Go never auto-sends it. The only AI reply that can get `knowledge_answer` (auto-send,
+  owner opt-in) is the price template filled from one product's data, when Claude flags the product and Jev confirms
+  (owner decisions 2026-12-03, `agentic-memory/designs/system/01-product-decisions.md`).
 - **Offline demo router.** `AI_FAKE_ROUTER=keyword` (default unset) routes with a deterministic,
   diacritics-insensitive Vietnamese keyword router (`hexta_ai/routing/keyword.py`, router `deterministic`,
   model `keyword-v1`): unique exact trigger → `script`; staff/complaint/refund/order-problem words → `human`
