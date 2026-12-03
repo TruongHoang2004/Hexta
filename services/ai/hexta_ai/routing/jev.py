@@ -1,8 +1,10 @@
 """Jev (TypeSafe System One) message router. Output is untrusted; Go keeps all business authority.
 
-One System One call per routed message. Only typed-redacted customer text, a few redacted recent
-messages and redacted script trigger/answer excerpts are sent; facts, knowledge, constraints and
-identifiers are not. Script IDs are replaced by local option labels.
+One System One call per routed message. Jev reads the conversation itself, never a model-written summary: the
+newest messages verbatim within a character budget (shop replies clipped, customer messages whole) and, for longer
+sessions, an extractive digest of the older customer messages. Everything is typed-redacted, script trigger/answer
+excerpts included. Facts, knowledge, constraints and identifiers are not sent. Script IDs are replaced by local
+option labels.
 """
 
 import asyncio
@@ -28,10 +30,14 @@ INTENT_CRITERIA = {
     "human": ("Needs a staff member: asks for a person, complains, reports a problem with an order, payment, "
               "delivery or refund, negotiates a price, or raises anything sensitive."),
 }
+CONVERSATION_NOTE = ("Read the latest message in the context of the conversation: recent_messages (oldest first) "
+                     "and, for longer chats, earlier_customer_messages (older customer messages, oldest first).")
 INTENT_INSTRUCTIONS = ("Decide how an online shop's chat assistant should handle the customer's latest message. "
-                       "Messages are usually Vietnamese, sometimes without diacritics or with abbreviations.")
+                       "Messages are usually Vietnamese, sometimes without diacritics or with abbreviations. "
+                       + CONVERSATION_NOTE)
 HUMAN_INSTRUCTIONS = ("The customer explicitly asks to talk to a human staff member, complains, or reports a "
-                      "problem with an existing order, payment, delivery or refund.")
+                      "problem with an existing order, payment, delivery or refund, in the latest message or earlier "
+                      "in the conversation and still unresolved. " + CONVERSATION_NOTE)
 SCRIPT_INSTRUCTIONS = "Which prepared reply best answers the customer's latest message?"
 SCRIPT_FITS_INSTRUCTIONS = "One of these prepared replies fully answers the customer's latest message: "
 
@@ -48,8 +54,12 @@ class JevConfig(BaseModel):
     script_min_probability: float = Field(default=0.6, ge=0, le=1)
     noul_yes: float = Field(default=0.7, ge=0, le=1)
     noul_no: float = Field(default=0.3, ge=0, le=1)
-    # Jev's validated maximum; the whole session reaches the answer model through the summary (context.py).
-    history_messages: int = Field(default=6, ge=0, le=6)
+    # Conversation sent to Jev: at most history_messages verbatim within context_chars (measured after redaction,
+    # shop replies clipped to shop_message_chars); older customer messages as an extractive digest in earlier_chars.
+    history_messages: int = Field(default=30, ge=0, le=400)
+    context_chars: int = Field(default=4000, ge=500, le=20000)
+    shop_message_chars: int = Field(default=300, ge=50, le=2000)
+    earlier_chars: int = Field(default=1500, ge=0, le=4000)
     script_excerpt_chars: int = Field(default=300, ge=0, le=1000)
 
     @model_validator(mode="after")
@@ -69,7 +79,9 @@ ENV = {"enabled": "AI_JEV_ENABLED", "api_key": "TYPESAFE_API_KEY", "model": "AI_
        "base_url": "AI_JEV_BASE_URL", "timeout": "AI_JEV_TIMEOUT", "total_timeout": "AI_JEV_TOTAL_TIMEOUT",
        "max_retries": "AI_JEV_MAX_RETRIES", "min_probability": "AI_JEV_MIN_PROBABILITY",
        "script_min_probability": "AI_JEV_SCRIPT_MIN_PROBABILITY", "noul_yes": "AI_JEV_NOUL_YES",
-       "noul_no": "AI_JEV_NOUL_NO", "history_messages": "AI_JEV_HISTORY_MESSAGES"}
+       "noul_no": "AI_JEV_NOUL_NO", "history_messages": "AI_JEV_HISTORY_MESSAGES",
+       "context_chars": "AI_JEV_CONTEXT_CHARS", "shop_message_chars": "AI_JEV_SHOP_MESSAGE_CHARS",
+       "earlier_chars": "AI_JEV_EARLIER_CHARS"}
 
 
 def jev_config_from_env() -> JevConfig:
@@ -181,12 +193,41 @@ class JevRouter:
         self.model = config.model
         self.client = client if client is not None else _SdkClient(config)
 
+    def conversation(self, history: list[dict]) -> tuple[list[dict], list[str]]:
+        """The session as Jev reads it, oldest first: the newest messages verbatim, then a digest of older customer
+        messages. Deterministic, no model call; each message is redacted before it is measured or clipped."""
+        c = self.config
+        recent, chars, start = [], 0, len(history)
+        while start > 0 and len(recent) < c.history_messages:
+            item = history[start - 1]
+            customer = item["role"] == "user"
+            text = " ".join(redact_pii(item["text"]).split())
+            if not customer and len(text) > c.shop_message_chars:
+                text = text[:c.shop_message_chars] + "…"
+            if chars + len(text) > c.context_chars:
+                break
+            recent.append({"from": "customer" if customer else "shop", "text": text})
+            chars += len(text)
+            start -= 1
+        earlier, size = [], 0
+        for item in reversed(history[:start]):
+            if item["role"] != "user":
+                continue
+            text = " ".join(redact_pii(item["text"]).split())
+            line = text[:160] + ("…" if len(text) > 160 else "")
+            if size + len(line) + 1 > c.earlier_chars:
+                break
+            earlier.append(line)
+            size += len(line) + 1
+        return recent[::-1], earlier[::-1]
+
     def request(self, message: str, scripts: list[dict], history: list[dict]):
         """Build the redacted System One state and questions plus the local script label mapping."""
-        recent = history[-self.config.history_messages:] if self.config.history_messages else []
-        state = {"customer_message": redact_pii(message),
-                 "recent_messages": [{"from": "customer" if h["role"] == "user" else "shop",
-                                      "text": redact_pii(h["text"])} for h in recent]}
+        recent, earlier = self.conversation(history)
+        state = {"customer_message": redact_pii(message), "recent_messages": recent}
+        if earlier:
+            state["earlier_customer_messages"] = earlier
+        log.info("Jev context history=%d verbatim=%d earlier=%d", len(history), len(recent), len(earlier))
         labels = {f"s{i + 1}": s["id"] for i, s in enumerate(scripts)}
         options = {}
         for label, script in zip(labels, scripts):

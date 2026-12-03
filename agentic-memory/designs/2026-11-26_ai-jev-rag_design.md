@@ -68,8 +68,23 @@ One System One call per routed message (`AsyncTypeSafeClient.system_one`), quest
 | `script_fits` | Noul | Companion yes/no instead of a weak "none of the above" option |
 | `wants_human` | Noul | Explicit staff request / complaint / order or payment problem |
 
-State sent to TypeSafe: the redacted customer message and at most `AI_JEV_HISTORY_MESSAGES`
-(default 2) redacted recent messages. Script options carry only redacted trigger phrases and a
+State sent to TypeSafe (updated 2026-12-03, owner decision: Jev must see the conversation, not a
+model-written summary): the redacted customer message plus the session read directly, with no model call:
+
+- `recent_messages`, oldest first: the newest messages verbatim, at most `AI_JEV_HISTORY_MESSAGES`
+  (default 30) within `AI_JEV_CONTEXT_CHARS` (default 4000, measured after redaction). Customer
+  messages are kept whole; shop replies are clipped to `AI_JEV_SHOP_MESSAGE_CHARS` (default 300).
+- `earlier_customer_messages`, oldest first, only for longer sessions: an extractive digest of the
+  older customer messages (each cut to 160 characters) within `AI_JEV_EARLIER_CHARS` (default 1500).
+  When it overflows the newest are kept, so in a very long chat the earliest customer messages are
+  dropped. Shop replies outside the verbatim window are not sent.
+
+The `intent` and `wants_human` instructions tell Jev to read the latest message in that context; an
+earlier, still unresolved complaint or order problem counts for `wants_human`. Rejected alternative:
+an LLM (Claude Haiku) summary as Jev input, because routing would then depend on what a generative
+model chose to keep, adding a paid call and a second vendor on the routing path. TypeSafe's server-side
+state size limit is undocumented (HTTP 413 maps to `jev_bad_request`), so the budgets are conservative
+and need measuring in the first live evaluation. Script options carry only redacted trigger phrases and a
 short redacted answer excerpt. Facts, knowledge, constraints and identifiers are not sent.
 
 Decision policy (all thresholds are configuration, Vietnamese accuracy is undocumented):

@@ -295,6 +295,17 @@ def test_any_real_component_makes_runs_paid_for_recovery(monkeypatch):
     assert client.closed
 
 
+def test_jev_reads_the_whole_session_not_the_model_summary():
+    # 20 earlier messages: the answer prompt keeps 12 verbatim and summarizes the rest; Jev gets all 20 itself.
+    history = [{"role": "user", "text": "đơn hôm qua giao sai màu"},
+               *[{"role": "assistant" if i % 2 else "user", "text": f"tin {i}"} for i in range(19)]]
+    _, client = run(AnswerProvider(good()), request(history=history))
+    state = client.calls[0]["state"]
+    assert len(state["recent_messages"]) == 20 and "earlier_customer_messages" not in state
+    assert state["recent_messages"][0] == {"from": "customer", "text": "đơn hôm qua giao sai màu"}
+    assert "summary" not in json.dumps(state)
+
+
 def test_fake_provider_answers_offline_from_knowledge():
     result, _ = run(FakeProvider())
     assert result.route == "generate" and result.cited_source_ids == ["product:polo"]
