@@ -285,8 +285,9 @@ def build_graph(provider: BaseAIProvider, *, router=None, knowledge=None, simula
     async def jev_decision(state):
         request = state["request"]
         scripts = [s.model_dump() for s in request.scripts if s.active]
-        # The router reads the recent window (Jev takes its newest AI_JEV_HISTORY_MESSAGES of it).
-        history = [{"role": h["role"], "text": h["text"]} for h in state["session"].recent]
+        # The router reads the whole session itself (bounded and redacted by the router), never the model-written
+        # summary: a summary that dropped an earlier complaint would misroute without a trace.
+        history = [{"role": h.role, "text": h.text} for h in request.history]
         try:
             decision = await router.route(request.message, scripts, history)
             reason = getattr(router, "uncertain_reason", "jev_low_probability")
@@ -487,7 +488,8 @@ def build_graph(provider: BaseAIProvider, *, router=None, knowledge=None, simula
                 log.info("AI price template not used: product=%s reason=%s", target,
                          "not_eligible" if filled is None else "no_confirming_router")
             return None
-        history = [{"role": h["role"], "text": h["text"]} for h in state["session"].recent]
+        # Jev reads the whole session itself (bounded and redacted by the router), as for routing.
+        history = [{"role": h.role, "text": h.text} for h in state["request"].history]
         try:
             # Bounded well inside the durable run budget, so a slow confirmation degrades to staff review instead of
             # failing a run whose paid answer is already valid.

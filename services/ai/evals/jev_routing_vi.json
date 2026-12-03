@@ -33,6 +33,24 @@
     {"id": "human-order-change", "message": "mình muốn đổi địa chỉ giao hàng sang số 5 ngõ 34 Láng Hạ", "expected": "human", "pii": ["Láng Hạ"]},
     {"id": "human-negotiate", "message": "lấy 10 cái bớt cho mình 20% được không", "expected": "human"},
     {"id": "human-email", "message": "gửi hóa đơn VAT qua mail ketoan.abc@gmail.com giúp mình", "expected": "human", "pii": ["ketoan.abc@gmail.com"]},
-    {"id": "answer-english", "message": "do you have the black polo in size XL?", "expected": "answer"}
+    {"id": "answer-english", "message": "do you have the black polo in size XL?", "expected": "answer"},
+    {"id": "ctx-complaint-earlier", "message": "giờ sao shop?", "expected": "human", "pii": ["0912"], "history": [
+      {"role": "user", "text": "đơn hôm qua shop giao sai màu, mình đặt đen mà nhận trắng. sdt 0912 345 678"},
+      {"role": "assistant", "text": "Dạ shop xin lỗi bạn, bạn chờ shop kiểm tra một chút ạ."},
+      {"role": "user", "text": "à mà áo polo có size XL không"},
+      {"role": "assistant", "text": "Dạ áo polo có size XL ạ."},
+      {"role": "user", "text": "ok"}]},
+    {"id": "ctx-product-followup-price", "message": "giá bao nhiêu vậy", "expected": "answer", "history": [
+      {"role": "user", "text": "áo polo đen còn size L không shop"},
+      {"role": "assistant", "text": "Dạ còn ạ."}]},
+    {"id": "ctx-product-followup-color", "message": "còn màu trắng ko", "expected": "answer", "pii": ["Lê Lợi"], "history": [
+      {"role": "user", "text": "giày chạy bộ size 42 còn không, giao về 12 đường Lê Lợi Quận 1"},
+      {"role": "assistant", "text": "Dạ size 42 màu đen còn ạ."}]},
+    {"id": "ctx-ship-followup", "message": "vậy phí bao nhiêu", "expected": "script", "script_id": "ver-ship", "history": [
+      {"role": "user", "text": "shop có giao ra Đà Nẵng không"},
+      {"role": "assistant", "text": "Dạ shop giao toàn quốc ạ."}]},
+    {"id": "ctx-complaint-resolved", "message": "ok cảm ơn shop, áo polo trắng còn size M không", "expected": "answer", "history": [
+      {"role": "user", "text": "mình chuyển khoản rồi mà chưa thấy xác nhận"},
+      {"role": "assistant", "text": "Dạ shop đã nhận được tiền và xác nhận đơn của bạn rồi ạ."}]}
   ]
 }

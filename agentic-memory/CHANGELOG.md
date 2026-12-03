@@ -1,5 +1,10 @@
 # Consolidated Project Changelog
 
+## 2026-12-03 — Jev reads the whole conversation (local, branch `feat/ai-jev-session-context`)
+
+- Owner decision: Jev routes on the conversation itself, not on a model-written summary (an LLM/Claude Haiku summary as Jev input was rejected). Jev gets the newest messages verbatim (`AI_JEV_HISTORY_MESSAGES` 30, `AI_JEV_CONTEXT_CHARS` 4000; shop replies clipped to `AI_JEV_SHOP_MESSAGE_CHARS` 300) plus an extractive digest of older customer messages (`AI_JEV_EARLIER_CHARS` 1500), all typed-redacted, no model call. Previously it saw only the last 6 messages. Intent and `wants_human` instructions now consider earlier unresolved complaints.
+- Five multi-turn cases added to `services/ai/evals/jev_routing_vi.json`. Offline tests: 425 passed, 13 skipped (DB-backed, NOT_RUN). Live Jev accuracy with longer context and TypeSafe's state size limit: NOT_RUN.
+
 ## 2026-11-26 — Knowledge answers wired end to end (in review)
 
 - Go maps the AI Run grounded-answer fields: AI answers stay pending for staff review with cited sources stored on the proposal and labelled on the Desk; `requires_review` candidates are never auto-sent; AI handoff reasons accepted only from the AI vocabulary. Router requeues a job when the bot is turned back on during routing.

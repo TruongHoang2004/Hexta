@@ -95,9 +95,13 @@ Design: [agentic-memory/designs/2026-11-26_ai-jev-rag_design.md](../../agentic-m
 - **Router.** With `AI_JEV_ENABLED=true` and `TYPESAFE_API_KEY`, one TypeSafe System One call (model
   `AI_JEV_MODEL`, default pinned `jev-1.14.0`) chooses `script` / `answer` / `clarify` / `human`. Only
   typed-redacted text (`[PHONE]`, `[EMAIL]`, `[ADDRESS]`, see `hexta_ai/redaction.py`) and redacted script
-  excerpts are sent; script IDs become local labels. For the automatic price reply, a second call (`price_only`)
-  also sends the redacted title and variant name of the one product being confirmed
-  (`AI_JEV_PRICE_MIN_PROBABILITY`, default 0.85, at most 5 s). Thresholds (`AI_JEV_MIN_PROBABILITY`,
+  excerpts are sent; script IDs become local labels. Jev reads the conversation itself, never the model-written
+  session summary: the newest messages verbatim (`AI_JEV_HISTORY_MESSAGES`, default 30, within
+  `AI_JEV_CONTEXT_CHARS`, default 4000; shop replies clipped to `AI_JEV_SHOP_MESSAGE_CHARS`, default 300) and an
+  extractive digest of older customer messages (`AI_JEV_EARLIER_CHARS`, default 1500; newest kept first).
+  For the automatic price reply, a second call (`price_only`) sends the same state plus the redacted title and
+  variant name of the one product being confirmed (`AI_JEV_PRICE_MIN_PROBABILITY`, default 0.85, at most 5 s).
+  Thresholds (`AI_JEV_MIN_PROBABILITY`,
   `AI_JEV_SCRIPT_MIN_PROBABILITY`, `AI_JEV_NOUL_YES`, `AI_JEV_NOUL_NO`) are configuration because Vietnamese
   accuracy is not documented by the vendor. Jev errors, low probability or invalid output fall back to the
   deterministic exact matcher and then `human`, never to a paid LLM routing call. Jev disabled (default)
