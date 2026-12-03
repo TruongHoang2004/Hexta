@@ -56,6 +56,13 @@ services:
     <<: *data
   connector:
     <<: *data
+  # Split workers (P10) and the bot worker (P8) use the same data services.
+  ai-worker:
+    <<: *data
+  connector-worker:
+    <<: *data
+  bot-worker:
+    <<: *data
 
 networks:
   data:

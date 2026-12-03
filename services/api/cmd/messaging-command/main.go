@@ -49,9 +49,9 @@ func main() {
 		bootstrap.BuildMiddleware(),
 		bootstrap.ServerModule,
 		bootstrap.MessagingCommandRouterModule,
-		// The bot reply router turns customer messages on bot-handled turns into proposals or bot sends. It moves to
-		// a bot worker in EPIC-009 P8.
-		bootstrap.BuildReplyRouter(),
+		// HTTP plus the internal AI run completion callback (gRPC); the reply router loop runs in the ingress worker
+		// since EPIC-009 P10.
+		bootstrap.BuildRunCallback(),
 	)
 
 	startCtx, cancel := context.WithTimeout(context.Background(), gracefulTimeout)

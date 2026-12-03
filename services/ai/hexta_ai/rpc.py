@@ -183,8 +183,16 @@ class AIService(rpc.AIServiceServicer):
         self.tasks.clear()
 
 
+def ai_role_from_env() -> str:
+    """AI_ROLE (P10): all (default: gRPC/HTTP and run workers), api (no run workers) or worker (workers only)."""
+    role = os.getenv("AI_ROLE", "all").strip() or "all"
+    if role not in ("all", "api", "worker"):
+        raise RuntimeError("AI_ROLE must be all, api or worker")
+    return role
+
+
 async def start_server(token: str, address: str, service: AIService | None = None, *,
-                       runner=run_graph, provider=None, knowledge=None):
+                       runner=run_graph, provider=None, knowledge=None, workers: bool = True):
     if service is None:
         dsn = os.getenv("AI_DATABASE_URL")
         if not dsn:
@@ -194,7 +202,7 @@ async def start_server(token: str, address: str, service: AIService | None = Non
         from hexta_ai.durable import worker_concurrency_from_env
         from hexta_ai.callback import run_callback_from_env
 
-        concurrency = worker_concurrency_from_env()
+        concurrency = worker_concurrency_from_env() if workers else 0
         # Each worker holds at most one pooled connection at a time; keep spare connections for RPCs.
         service = DurableAIService(token, RunStore(dsn, max_size=max(10, concurrency + 6)), runner=runner,
                                    provider=provider, knowledge=knowledge, concurrency=concurrency,

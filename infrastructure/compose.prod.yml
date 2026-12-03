@@ -296,9 +296,12 @@ services:
       # Knowledge sync calls the AI service over gRPC (ai.run_addr in prod/api.yaml).
       AI_RUN_ADDR: ai:50051
       AI_INTERNAL_TOKEN: ${AI_INTERNAL_TOKEN:?Set AI_INTERNAL_TOKEN}
+      # The reply router runs here since P10; the AI service calls back to messaging-command, so the router polls
+      # runs sparsely (the value only enables that mode here; nothing listens in this container).
+      MESSAGING_RUN_CALLBACK_ADDRESS: ":50061"
     volumes:
       - ./prod/api.yaml:/app/config/config.yaml:ro
-    mem_limit: 256m
+    mem_limit: 320m
     logging: *logging
 
   # Bot runtime worker (agent conversation P8c/P8d): consumes hexta.agent.events.v1; shadow decisions for tenants on
@@ -333,9 +336,11 @@ services:
     depends_on:
       migrate-ai:
         condition: service_completed_successfully
-    environment:
+    environment: &ai-environment
       AI_DATABASE_URL: postgresql://hexta_ai:${AI_DB_PASSWORD}@postgres:5432/hexta?sslmode=disable
       AI_INTERNAL_TOKEN: ${AI_INTERNAL_TOKEN}
+      # P10: gRPC/HTTP only; runs execute in ai-worker (which overrides AI_ROLE).
+      AI_ROLE: api
       # Run completion callback to the reply router (P8b); empty keeps Go polling GetRun.
       AI_RUN_CALLBACK_ADDRESS: messaging-command:50061
       # Owner decision 2026-11-26: AI is OFF until fully configured. Default: exact scripts only, everything else to
@@ -368,7 +373,28 @@ services:
       - /tmp
     security_opt:
       - no-new-privileges:true
-    mem_limit: 1g
+    mem_limit: 512m
+    logging: *logging
+
+  # AI run worker (agent conversation P10): executes durable runs (python -m hexta_ai.worker); the ai container above
+  # serves gRPC/HTTP only (AI_ROLE=api). Same environment; no ports.
+  ai-worker:
+    image: ${HEXTA_IMAGE_REGISTRY:-ghcr.io/truonghoang2004/hexta}/ai:${HEXTA_IMAGE_TAG:?Set HEXTA_IMAGE_TAG}
+    restart: unless-stopped
+    command: ["/app/.venv/bin/python", "-m", "hexta_ai.worker"]
+    depends_on:
+      migrate-ai:
+        condition: service_completed_successfully
+    environment:
+      <<: *ai-environment
+      AI_ROLE: worker
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 768m
     logging: *logging
 
   connector:
@@ -379,10 +405,12 @@ services:
         condition: service_completed_successfully
       kafka-topics:
         condition: service_completed_successfully
-    environment:
+    environment: &connector-environment
       CONNECTOR_DATABASE_URL: postgres://hexta_connector:${CONNECTOR_DB_PASSWORD}@postgres:5432/hexta_connector?sslmode=disable
       KAFKA_BROKERS: kafka:9092
       CONNECTOR_LISTEN_ADDR: 0.0.0.0:8091
+      # P10: this container serves the webhooks and /internal/*; connector-worker runs the relays and the consumer.
+      CONNECTOR_ROLE: http
       # Secrets come from prod/.env (owner decision 2026-12-01: one place for now; a secret manager comes with a
       # later environment). scripts/prod.sh falls back to the older prod/secrets/ files when a value is absent.
       CONNECTOR_MANAGEMENT_TOKEN: ${CONNECTOR_MANAGEMENT_TOKEN:?Set CONNECTOR_MANAGEMENT_TOKEN}
@@ -395,6 +423,25 @@ services:
     security_opt:
       - no-new-privileges:true
     mem_limit: 256m
+    logging: *logging
+
+  # Connector worker (agent conversation P10): inbound relay, outbound result relay and outbound intent consumer
+  # (CONNECTOR_ROLE=worker); the connector container above serves only the webhooks and /internal/* (role http).
+  connector-worker:
+    image: ${HEXTA_IMAGE_REGISTRY:-ghcr.io/truonghoang2004/hexta}/connector:${HEXTA_IMAGE_TAG:?Set HEXTA_IMAGE_TAG}
+    restart: unless-stopped
+    depends_on:
+      migrate-connector:
+        condition: service_completed_successfully
+      kafka-topics:
+        condition: service_completed_successfully
+    environment:
+      <<: *connector-environment
+      CONNECTOR_ROLE: worker
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 192m
     logging: *logging
 
   # The image calls the API on its own origin (Caddy routes /api/*), so auth cookies stay first-party.
