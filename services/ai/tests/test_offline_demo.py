@@ -15,7 +15,7 @@ SCRIPTS = [{"id": "v1", "trigger": "phí ship, ship bao nhiêu", "text": "Phí s
            {"id": "v2", "trigger": "giờ mở cửa", "text": "Shop mở cửa 8h-22h.", "active": True}]
 PRODUCT = {"id": "product:polo", "title": "Áo Polo Dry-Fit",
            "text": "Áo Polo Dry-Fit\nChất liệu co giãn, thoáng mát. Hotline 0912 345 678.",
-           "attributes": {"price": "299000", "stock": "15", "sku": "POLO-M"}}
+           "attributes": {"price": "299000", "stock": "15", "sku": "POLO-M", "variant": "Size M"}}
 
 
 def route(message, scripts=SCRIPTS):
@@ -95,7 +95,8 @@ def run(message, *, allow=True, knowledge=None):
 def test_offline_demo_answer_is_grounded_cited_and_pending_review():
     result = run("áo polo giá bao nhiêu")
     assert result.route == "generate" and result.candidate_kind == "generated" and result.requires_review
-    assert result.cited_source_ids == ["product:polo"] and result.reason == "knowledge_answer"
+    # Model-written text (here the offline extractive reply) always waits for staff review.
+    assert result.cited_source_ids == ["product:polo"] and result.reason == "knowledge_answer_review"
     assert result.router == "deterministic" and result.router_model == "keyword-v1" and result.simulated
     assert "299000đ" in result.text and "15" in result.text and "0912 345 678" in result.text
     assert "{" not in result.text and result.text.startswith("Dạ, về Áo Polo Dry-Fit ạ: Chất liệu co giãn")

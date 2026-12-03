@@ -2,10 +2,11 @@
 
 import asyncio
 import json
+import re
 
 import pytest
 
-from hexta_ai.graph import PreviewRequest, build_graph
+from hexta_ai.graph import PreviewRequest, build_graph, price_template
 from hexta_ai.knowledge.models import KnowledgeItem
 from hexta_ai.providers.base import BaseAIProvider, Candidate, Classification, GroundedAnswer, ProviderError, Usage
 from hexta_ai.providers.fake import FakeProvider
@@ -14,7 +15,7 @@ from tests.fakes import MemoryKnowledge, fake_router, jev_response
 
 PRODUCT = {"id": "product:polo", "title": "Áo Polo Dry-Fit",
            "text": "Áo Polo Dry-Fit, chất liệu co giãn. Hotline 0912 345 678.",
-           "attributes": {"price": "299.000đ", "stock": "15"}}
+           "attributes": {"price": "299.000đ", "stock": "15", "variant": "Mặc định"}}
 
 
 class AnswerProvider(BaseAIProvider):
@@ -40,6 +41,15 @@ class AnswerProvider(BaseAIProvider):
         if self.error:
             raise self.error
         return self.result, Usage(input_tokens=100, output_tokens=20)
+
+
+TEMPLATE = re.compile(r"^Dạ .+ giá \d{1,3}(?:\.\d{3})*đ ạ\.$")
+POLO_TEMPLATE = "Dạ Áo Polo Dry-Fit giá 299.000đ ạ."
+
+
+def never_model_text(result, text):
+    """Owner decision 2026-12-03: only the service-filled template auto-sends, never the model's own reply."""
+    assert result.reason != "knowledge_answer" or (result.text != text and TEMPLATE.match(result.text)), result.text
 
 
 def good(**changes):
@@ -181,9 +191,12 @@ OLD_PRICE = {"id": "product:sale", "title": "Áo Khoác Gió", "text": "Giá cũ
     ("Dạ áo Polo Dry-Fit giá 159.000đ ạ.", ["product:polo", "document:prices"], [PRODUCT, PRICES],
      "knowledge_answer_review"),
 ])
-def test_auto_send_attribution(text, cited, retrieved, reason):
+def test_model_text_never_auto_sends(text, cited, retrieved, reason):
+    # The old lexical attribution expectations (reason) no longer decide anything: whatever the model wrote, only the
+    # template can auto-send, and it is filled from the cited product's own data.
     result, _ = run(AnswerProvider(good(text=text, cited_source_ids=cited)), knowledge=MemoryKnowledge(retrieved))
-    assert result.route == "generate" and result.requires_review and result.reason == reason
+    assert result.route == "generate" and result.requires_review
+    never_model_text(result, text)
 
 
 def test_numbers_only_from_the_message_and_masked_contacts_are_review_only():
@@ -192,15 +205,16 @@ def test_numbers_only_from_the_message_and_masked_contacts_are_review_only():
     assert result.route == "generate" and result.reason == "knowledge_answer_review"
     # A contact not in the knowledge is masked, and masked text is never auto-sent.
     result, _ = run(AnswerProvider(good(text="Dạ áo Polo giá 299.000đ, liên hệ a.b@gmail.com ạ.")))
-    assert result.route == "generate" and "a.b@gmail.com" not in result.text and result.reason == "knowledge_answer_review"
+    assert result.route == "generate" and "a.b@gmail.com" not in result.text
+    never_model_text(result, "Dạ áo Polo giá 299.000đ, liên hệ a.b@gmail.com ạ.")
     # Decomposed (NFD) text that masks nothing is not mistaken for a masked answer.
     import unicodedata
     nfd = unicodedata.normalize("NFD", "Dạ áo Polo Dry-Fit giá 299.000đ ạ.")
-    result, _ = run(AnswerProvider(good(text=nfd)))
-    assert result.reason == "knowledge_answer"
-    # The tenant hotline from the knowledge is kept and does not block auto-send.
+    result, _ = run(AnswerProvider(good(text=nfd)), request(message="áo polo dry-fit giá bao nhiêu"))
+    assert result.reason == "knowledge_answer_review" and result.text == unicodedata.normalize("NFC", nfd)
+    # The tenant hotline from the knowledge is kept in the reply staff review.
     result, _ = run(AnswerProvider(good(text="Dạ áo Polo Dry-Fit giá 299.000đ, hotline 0912 345 678 ạ.")))
-    assert result.reason == "knowledge_answer"
+    assert result.reason == "knowledge_answer_review" and "0912 345 678" in result.text
 
 
 def test_clarify_from_model_requires_review():
@@ -307,22 +321,19 @@ def test_jev_reads_the_whole_session_not_the_model_summary():
 
 
 def test_fake_provider_answers_offline_from_knowledge():
-    result, _ = run(FakeProvider())
+    result, _ = run(FakeProvider(), request(message="áo polo dry-fit giá bao nhiêu"))
     assert result.route == "generate" and result.cited_source_ids == ["product:polo"]
-    # The fake answer quotes the record, so the tenant hotline stays and nothing is invented.
-    assert result.text == ("Dạ, về Áo Polo Dry-Fit ạ: Áo Polo Dry-Fit, chất liệu co giãn. Hotline 0912 345 678. "
-                           "Giá: 299.000đ. Tồn kho: 15 sản phẩm. Anh/chị cần shop hỗ trợ thêm gì không ạ?")
-    assert result.requires_review and result.candidate_kind == "generated" and result.reason == "knowledge_answer"
+    # The offline fake never flags a price question, so its extractive reply waits for staff.
+    assert result.requires_review and result.candidate_kind == "generated" and result.reason == "knowledge_answer_review"
 
 
-def test_small_catalog_is_sent_whole_first_without_search_and_can_auto_send():
+def test_small_catalog_is_sent_whole_first_without_search():
     other = {"id": "product:jean", "title": "Quần Jean", "text": "Quần Jean slim fit.\nDanh mục: Thời trang nam",
              "attributes": {"price": "450.000đ", "stock": "3"}}
     knowledge = MemoryKnowledge([PRODUCT, other], full=True)
     provider = AnswerProvider(good())
-    result, _ = run(provider, knowledge=knowledge)
-    # Products the question is not about do not block strict attribution.
-    assert result.route == "generate" and result.reason == "knowledge_answer"
+    result, _ = run(provider, request(message="áo polo dry-fit giá bao nhiêu"), knowledge=knowledge)
+    assert result.route == "generate" and result.reason == "knowledge_answer_review"
     assert knowledge.queries == [] and knowledge.catalogs == [("tenant1", {"v1"})]
     context = provider.contexts[0]
     assert next(iter(context)) == "knowledge"
@@ -337,12 +348,13 @@ def test_catalog_answer_naming_a_product_the_question_is_about_stays_review_only
     assert result.route == "generate" and result.reason == "knowledge_answer_review"
 
 
-def test_catalog_policy_answer_with_products_present_can_auto_send():
+def test_document_answers_wait_for_staff():
     policy = {"id": "document:ship", "title": "Phí ship", "text": "Phí ship toàn quốc 30.000đ.", "attributes": {}}
     answer = good(text="Dạ phí ship toàn quốc là 30.000đ ạ.", cited_source_ids=["document:ship"])
     result, _ = run(AnswerProvider(answer), request(message="phí ship bao nhiêu"),
                     knowledge=MemoryKnowledge([PRODUCT, policy], full=True))
-    assert result.route == "generate" and result.reason == "knowledge_answer"
+    assert result.route == "generate" and result.reason == "knowledge_answer_review"
+    assert result.text == "Dạ phí ship toàn quốc là 30.000đ ạ."
 
 
 def test_search_keeps_the_session_first():
@@ -401,7 +413,7 @@ def test_catalog_answer_naming_an_unasked_product_stays_review_only():
     maxi = {"id": "product:maxi", "title": "Đầm Maxi Đi Biển", "text": "Đầm Maxi Đi Biển.",
             "attributes": {"price": "590.000đ", "stock": "0"}}
     text = "Dạ áo Polo Dry-Fit giá 299.000đ, shop còn 15 cái ạ. Đầm maxi bên em cũng còn hàng ạ."
-    result = catalog_result([PRODUCT, maxi], text, "áo polo giá bao nhiêu")
+    result = catalog_result([PRODUCT, maxi], text, "áo polo dry-fit giá bao nhiêu")
     assert result.reason == "knowledge_answer_review"
 
 
@@ -409,7 +421,7 @@ def test_catalog_answer_suggesting_a_colour_variant_on_a_vague_follow_up_stays_r
     black = {"id": "product:den", "title": "Áo Polo Dry-Fit Đen", "text": "Áo Polo Dry-Fit Đen.",
              "attributes": {"price": "299.000đ", "stock": "0"}}
     text = "Dạ áo Polo Dry-Fit giá 299.000đ, shop còn 15 cái ạ, có cả màu đen nữa ạ."
-    assert catalog_result([PRODUCT, black], text, "còn màu khác không em").reason == "knowledge_answer_review"
+    never_model_text(catalog_result([PRODUCT, black], text, "còn màu khác không em"), text)
 
 
 def test_catalog_category_question_picking_one_product_stays_review_only():
@@ -419,7 +431,7 @@ def test_catalog_category_question_picking_one_product_stays_review_only():
               "attributes": {"price": "250.000đ", "stock": "2"}}
     text = "Dạ có ạ, giày Sneaker Trắng Basic giá 450.000đ, còn 4 đôi ạ."
     result = catalog_result([sneaker, sandal], text, "shop có giày không ạ", cited="product:sneaker")
-    assert result.reason == "knowledge_answer_review"
+    assert result.reason == "knowledge_answer_review"  # The customer named no product.
 
 
 def test_catalog_document_answer_to_a_product_question_stays_review_only():
@@ -430,6 +442,9 @@ def test_catalog_document_answer_to_a_product_question_stays_review_only():
 
 
 def product(pid, title, price, stock, text="", **attributes):
+    # Go sends a single variant's name as the "variant" attribute.
+    if not any(k.endswith("_2") for k in attributes):
+        attributes.setdefault("variant", "Mặc định")
     return {"id": f"product:{pid}", "title": title, "text": f"{title}\n{text}".strip(),
             "attributes": {"price": price, "stock": stock, **attributes}}
 
@@ -480,15 +495,142 @@ POLO_C = product("polo", "Áo Polo Dry-Fit", "299.000đ", "15", "Danh mục: Áo
      "Dạ Áo Sơ Mi Trắng Nam giá 350.000đ, còn 15 cái ạ, sơ mi nam màu khác cũng còn hàng ạ.", "product:trang"),
 ])
 def test_unverifiable_catalog_answers_never_auto_send(items, message, history, text, cited):
-    answer = good(text=text, cited_source_ids=[cited])
-    result, _ = run(AnswerProvider(answer), request(message=message, history=history),
-                    knowledge=MemoryKnowledge(items, full=True))
-    assert result.reason != "knowledge_answer"
+    # Even when both models agree it is a price question, what is sent is the cited product's own data, never the
+    # model's reply (which here states wrong prices, stock or promotions).
+    answer = good(text=text, cited_source_ids=[cited], price_question_product_id=cited)
+    router, _ = fake_router(jev_response("answer", 0.9, price_only=0.99))
+    graph = build_graph(AnswerProvider(answer), router=router, knowledge=MemoryKnowledge(items, full=True), simulated=False)
+    result = asyncio.run(graph.ainvoke({"request": request(message=message, history=history)}))["result"]
+    never_model_text(result, text)
+    if result.reason == "knowledge_answer":
+        assert result.text == price_template(next(i for i in items if i["id"] == cited))[0]
 
 
-def test_plain_correct_catalog_answers_still_auto_send():
-    for message, text in [("Áo thun basic giá bao nhiêu shop?", "Dạ Áo Thun Basic giá 150.000đ, còn 80 cái ạ."),
-                          ("áo thun basic còn không", "Dạ Áo Thun Basic còn 80 cái ạ, giá 150.000đ.")]:
-        result, _ = run(AnswerProvider(good(text=text, cited_source_ids=["product:tee"])),
-                        request(message=message, history=[]), knowledge=MemoryKnowledge([TEE80, OXFORD, SHIP1], full=True))
-        assert result.reason == "knowledge_answer", text
+BASIC = product("basic", "Áo Thun Basic", "150000", "80", "Phân loại: Đen / Size M")
+POLO_NAM = product("polonam", "Áo Polo Nam", "250000", "12")
+JEAN_NAM = product("jean", "Quần Jean Nam", "350000", "8")
+
+
+def price_run(items, cited, *, jev=0.95, flagged=None, message="áo thun basic giá bao nhiêu shop", history=None,
+              text="Dạ áo thun basic bên em ạ."):
+    """Claude flags a price question (flagged, default the cited product) and Jev answers price_only with jev."""
+    flagged = cited[0] if flagged is None else flagged
+    answer = good(text=text, cited_source_ids=cited, price_question_product_id=flagged or None)
+    router, client = fake_router(jev_response("answer", 0.9, price_only=jev))
+    graph = build_graph(AnswerProvider(answer), router=router, knowledge=MemoryKnowledge(items, full=True), simulated=False)
+    value = request(message=message, history=history or [])
+    state = asyncio.run(graph.ainvoke({"request": value}))
+    return state["result"], client
+
+
+def test_claude_and_jev_agreeing_send_the_price_template_filled_from_data():
+    result, client = price_run([TEE80, OXFORD], ["product:tee"], message="ao thun basic gia bn shop")
+    assert result.reason == "knowledge_answer" and result.text == "Dạ Áo Thun Basic giá 150.000đ ạ."
+    assert result.cited_source_ids == ["product:tee"]
+    # Routing, then the independent price confirmation with the redacted message and the product label only.
+    confirm = client.calls[1]
+    assert list(confirm["questions"]) == ["price_only"]
+    assert confirm["questions"]["price_only"]["instructions"].endswith("Áo Thun Basic")
+    assert confirm["state"]["customer_message"] == "ao thun basic gia bn shop"
+
+
+def test_short_names_and_follow_ups_are_understood_by_the_models():
+    # No lexical rule: the models resolve "mẫu đó" from the conversation; the template still names the product.
+    history = [{"role": "user", "text": "shop có áo thun basic không"}, {"role": "assistant", "text": "Dạ có ạ."}]
+    result, client = price_run([TEE80, OXFORD], ["product:tee"], message="mẫu đó bao nhiêu vậy", history=history)
+    assert result.reason == "knowledge_answer" and result.text == "Dạ Áo Thun Basic giá 150.000đ ạ."
+    assert client.calls[1]["state"]["recent_messages"][0]["text"] == "shop có áo thun basic không"
+
+
+@pytest.mark.parametrize("jev,flagged,cited", [
+    (0.84, None, ["product:tee"]),                   # Jev not confident enough.
+    (None, None, ["product:tee"]),                   # Jev returned no price answer (invalid output).
+    (0.99, "", ["product:tee"]),                     # Claude did not flag a price question.
+    (0.99, "product:oxford", ["product:tee"]),       # Claude flagged a product it did not cite.
+    (0.99, "document:ship1", ["document:ship1"]),    # Not a product.
+])
+def test_template_needs_both_models_to_agree(jev, flagged, cited):
+    result, _ = price_run([TEE80, OXFORD, SHIP1], cited, jev=jev, flagged=flagged)
+    assert result.reason == "knowledge_answer_review" and result.text == "Dạ áo thun basic bên em ạ."
+
+
+def test_jev_failure_on_confirmation_keeps_the_reply_for_staff():
+    answer = good(text="Dạ áo thun basic giá 150.000đ ạ.", cited_source_ids=["product:tee"],
+                  price_question_product_id="product:tee")
+
+    router, client = fake_router(jev_response("answer", 0.9, price_only=0.99))
+    calls = {"n": 0}
+    original = client.system_one
+
+    async def flaky(state, questions, *, model=None):
+        calls["n"] += 1
+        if "price_only" in questions:
+            raise JevUnavailable("jev_timeout")
+        return await original(state, questions, model=model)
+
+    client.system_one = flaky
+    graph = build_graph(AnswerProvider(answer), router=router, knowledge=MemoryKnowledge([TEE80], full=True),
+                        simulated=False)
+    result = asyncio.run(graph.ainvoke({"request": request(message="áo thun basic giá bao nhiêu", history=[])}))["result"]
+    assert result.reason == "knowledge_answer_review" and calls["n"] == 2
+
+
+@pytest.mark.parametrize("item", [
+    product("tee", "Áo Thun Basic", "150000", "5", price_2="160000", stock_2="3"),           # several variants
+    {**product("tee", "Áo Thun Basic", "150000", "5"), "attributes": {"price": "150000", "stock": "5"}},  # no name
+    product("tee", "Áo Thun Basic", "0", "5"),                                                # no real price
+    product("tee", "Áo Thun Basic", "150000.5", "5"),                                         # not whole VND
+    product("tee", "[Có Sẵn] Áo Thun Basic", "150000", "0"),                                  # availability in title
+    product("tee", "Áo Thun Basic Mua 1 Tặng 1", "150000", "5"),                              # promotion in title
+    product("tee", "Áo Thun Basic", "150000", "5", variant="Sale 50% còn 99k"),               # price in variant
+    product("tee", "Áo Thun {x}", "150000", "5"),                                             # template braces
+])
+def test_product_data_that_cannot_back_a_template(item):
+    result, _ = price_run([item, OXFORD], ["product:tee"])
+    assert result.reason == "knowledge_answer_review"
+
+
+@pytest.mark.parametrize("variant,expected", [
+    ("Tiêu chuẩn", "Dạ Áo Thun Basic giá 150.000đ ạ."),
+    ("Standard", "Dạ Áo Thun Basic giá 150.000đ ạ."),
+    ("Mặc định", "Dạ Áo Thun Basic giá 150.000đ ạ."),
+    ("Combo 5 cái", "Dạ Áo Thun Basic (Combo 5 cái) giá 150.000đ ạ."),
+])
+def test_variant_name_is_kept_unless_default(variant, expected):
+    result, _ = price_run([product("tee", "Áo Thun Basic", "150000", "5", variant=variant), OXFORD], ["product:tee"])
+    assert result.reason == "knowledge_answer" and result.text == expected
+
+
+def test_stock_is_never_stated():
+    result, _ = price_run([product("tee", "Áo Thun Basic", "150000", "0"), OXFORD], ["product:tee"])
+    assert result.text == "Dạ Áo Thun Basic giá 150.000đ ạ." and "hàng" not in result.text
+
+
+def test_flagged_product_cited_with_another_record_waits_for_staff():
+    # Citing anything besides the flagged product shows ambiguity or a second question.
+    result, _ = price_run([TEE80, OXFORD, SHIP1], ["product:tee", "document:ship1"], flagged="product:tee",
+                          message="áo thun basic giá bao nhiêu, ship hà nội mấy ngày")
+    assert result.reason == "knowledge_answer_review"
+    result, _ = price_run([TEE80, OXFORD], ["product:tee", "product:oxford"], flagged="product:tee")
+    assert result.reason == "knowledge_answer_review"
+
+
+def test_slow_price_confirmation_degrades_to_staff_review(monkeypatch):
+    import hexta_ai.graph as graph_module
+
+    monkeypatch.setattr(graph_module, "PRICE_CONFIRM_TIMEOUT", 0.05)
+    answer = good(text="Dạ áo thun basic bên em ạ.", cited_source_ids=["product:tee"],
+                  price_question_product_id="product:tee")
+    router, client = fake_router(jev_response("answer", 0.9, price_only=0.99))
+    original = client.system_one
+
+    async def slow(state, questions, *, model=None):
+        if "price_only" in questions:
+            await asyncio.sleep(1)
+        return await original(state, questions, model=model)
+
+    client.system_one = slow
+    graph = build_graph(AnswerProvider(answer), router=router, knowledge=MemoryKnowledge([TEE80], full=True),
+                        simulated=False)
+    result = asyncio.run(graph.ainvoke({"request": request(message="áo thun basic giá bao nhiêu", history=[])}))["result"]
+    assert result.route == "generate" and result.reason == "knowledge_answer_review"

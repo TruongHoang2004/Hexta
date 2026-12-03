@@ -1,5 +1,6 @@
 """Bounded candidate routing. Only Go can authorize business actions or sending."""
 
+import asyncio
 import json
 import logging
 import os
@@ -61,124 +62,51 @@ def redact(text: str) -> str:
     return re.sub(r"(?<!\w)\+?\d[\d ().-]{6,}\d(?!\w)", "[REDACTED_NUMBER]", text)
 
 
-# Reason of a knowledge answer that passed every grounding check but not the stricter auto-send checks: it stays a
-# candidate for staff review and Go never sends it automatically (Go auto-sends only reason knowledge_answer).
+# Reason of a grounded model-written answer: it stays a candidate for staff review and Go never sends it automatically
+# (Go auto-sends only reason knowledge_answer, which only the service-filled template gets).
 REVIEW_ONLY_REASON = "knowledge_answer_review"
 
 
-def fold(text: str) -> str:
-    """Lowercase without Vietnamese diacritics and punctuation, for finding product names inside an answer."""
-    text = unicodedata.normalize("NFC", text).lower().replace("đ", "d").replace("ð", "d")
-    text = unicodedata.normalize("NFD", re.sub(r"['’`]", "", text))  # "Levi's" and "Levis" fold alike.
-    return " ".join(re.findall(r"\w+", "".join(c for c in text if unicodedata.category(c) != "Mn")))
+# Owner 2026-12-03 ("Làm theo mẫu", then "tôi cần bạn phải tự hiểu được khách đang nhắc đến gì"): model-written text
+# never auto-sends; the only automatic AI reply is a price template filled from one product's data. Which product the
+# customer means is understood by the answer model (price_question_product_id, so short names, missing accents and
+# context work) and must be confirmed independently by Jev; the price itself never comes from a model.
+# A title or variant name that itself carries a price, a promotion, a gift or an availability claim would be copied
+# next to the real price.
+TITLE_STATUS = re.compile(r"(?<!\w)(giá|sỉ|sale|giảm|khuyến|mãi|hết|còn|sẵn|giao|order|freeship|free|tặng|kèm|quà|mua|"
+                          r"xả|thanh lý|deal|flash|hot)(?!\w)|\d\s*(k|đ|%|nghìn|ngàn|tr)(?!\w)")
+# Seconds for Jev's price confirmation: summary, routing, answer and this call stay under the 65 s run budget.
+PRICE_CONFIRM_TIMEOUT = 5
+# Variant names that only mean "the one default variant" (the web form's default is "Tiêu chuẩn" / "Standard").
+DEFAULT_VARIANTS = {"mặc định", "default", "tiêu chuẩn", "standard"}
 
 
-# Auto-send cues a lexical check cannot verify, so they hold an answer for staff review: availability or size claims
-# about something other than a cited product's positive stock, negative availability, and other items ("cũng",
-# "khác"); magnitude shorthand or percentages ("80k", "1tr2", "50%") whose digits could match another value.
-NEGATIVE_OR_OTHER = re.compile(r"\b(het|khac|cung|khong con|ko con|k con|chua co|chua ve)\b")
-AVAILABILITY = re.compile(r"\b(con hang|het|size|san hang|co san|con mau|con size|con khong|con ko)\b")
-MAGNITUDE = re.compile(r"\d\s*(?:%|k\b|tr\b|tr\d|triệu|trieu|nghìn|nghin|ngàn|ngan|củ\b|cu\b)", re.IGNORECASE)
+def vnd(value) -> str | None:
+    """A whole VND amount as Go stores it ("150000") or as written ("150.000đ"), formatted "150.000đ"; else None."""
+    text = str(value or "").strip().removesuffix("đ").strip()
+    if re.fullmatch(r"\d{1,3}(?:\.\d{3})+", text):
+        text = text.replace(".", "")
+    elif not re.fullmatch(r"\d+", text):
+        return None
+    return f"{int(text):,}".replace(",", ".") + "đ"
 
 
-def mentions(text: str, title: str) -> bool:
-    folded, name = f" {fold(text)} ", fold(title)
-    return bool(name) and f" {name} " in folded
-
-
-def identity_words(record: dict) -> set[str]:
-    """Words that name a product: its title, category line ("Danh mục: ...") and SKUs."""
-    category = " ".join(line.split(":", 1)[1] for line in record["text"].splitlines() if line.startswith("Danh mục:"))
-    skus = " ".join(str(v) for k, v in record["attributes"].items() if re.fullmatch(r"sku(_\d+)?", k))
-    return set(fold(f"{record['title']} {category} {skus}").split())
-
-
-def catalog_competitors(text: str, cited: list[dict], items: list[dict], question: str) -> list[dict]:
-    """The records attribution checks an answer against when the model saw the tenant's whole catalog. Not every
-    product (generic category words of unrelated products would hold almost every answer), but fail-closed:
-
-    - every product the question is about (any identity word, category and SKU included, in the question or the
-      latest customer turns), as a search would have returned;
-    - every product the answer itself names (its full title, or any identity word, category and SKU included, that
-      the cited products lack), since the model may describe any product it was shown;
-    - cited and non-product records."""
-    products = [r for r in items if r["id"].startswith("product:")]
-    asked, said = set(fold(question).split()), set(fold(text).split())
-    own = set().union(*(identity_words(r) for r in cited if r["id"].startswith("product:")))
-    cited_ids = {r["id"] for r in cited}
-    keep = {r["id"] for r in products
-            if r["id"] in cited_ids or identity_words(r) & asked
-            or mentions(text, r["title"]) or (identity_words(r) - own) & said}
-    return [r for r in items if not r["id"].startswith("product:") or r["id"] in keep]
-
-
-def attributed(text: str, cited: list[dict], retrieved: list[dict], question: str = "") -> bool:
-    """Auto-send attribution, stricter than grounding and fail-closed: an answer is auto-send eligible only when no
-    number or availability claim in it can belong to another record. Citations and wording are model output, so:
-
-    - if any product was retrieved, exactly one product must be cited, and the answer must name it and no other
-      retrieved product (an answer could cite one product and describe another, or cite a document to dodge the
-      stock rule);
-    - that product has a single variant (no price_2/stock_2 attributes) and a known positive stock (an availability
-      claim carries no number to check), and every number is its own price or stock or a contact from the tenant
-      knowledge (a description or a cited document could hold another price);
-    - with no product retrieved, any number must be the only number across the cited records (a price list or policy
-      with several numbers could be swapped), and the answer makes no availability or size claim;
-    - a product answer's price numbers must be its price, a stock number must read "còn N" or "tồn kho N", the question (with the
-      latest customer turns) must not be about another retrieved product, and the answer must not talk about other
-      items or negative availability;
-    - no magnitude shorthand or percentage anywhere.
-
-    Anything else stays a staff proposal (knowledge_answer_review)."""
-    if MAGNITUDE.search(text):
-        return False
-    folded = fold(text)
-    found = numbers(text)
-    contacts = {v for v in contact_values("\n".join(r["text"] for r in retrieved)) if v.isdigit()}
-    products = [r for r in retrieved if r["id"].startswith("product:")]
-    cited_products = [r for r in cited if r["id"].startswith("product:")]
-    if products or cited_products:
-        if len(cited_products) != 1:
-            return False
-        product = cited_products[0]
-        if not mentions(text, product["title"]):
-            return False
-        # Another retrieved product named even by a short name ("áo thun" for "Áo Thun Basic"): hold the answer if it
-        # uses any word of another product's title that the cited product's title lacks.
-        words, own_words = set(fold(text).split()), set(fold(product["title"]).split())
-        if any(r["id"] != product["id"] and (identity_words(r) - own_words) & words for r in products):
-            return False
-        if any(r["id"] != product["id"] and mentions(text, r["title"]) for r in products):
-            return False
-        # "Mẫu chị hỏi giá 150.000đ" when the customer asked about another product names it only by reference.
-        asked, own_identity = set(fold(question).split()), identity_words(product)
-        if any(r["id"] != product["id"] and (identity_words(r) - own_identity) & asked for r in products):
-            return False
-        if NEGATIVE_OR_OTHER.search(folded):
-            return False
-        attributes = product["attributes"]
-        if any(re.search(r"_\d+$", key) for key in attributes):
-            return False
-        try:
-            if int(str(attributes.get("stock", "")).strip()) <= 0:
-                return False
-        except ValueError:
-            return False
-        price, stock = numbers(str(attributes.get("price", ""))), numbers(str(attributes.get("stock", "")))
-        # A stock count reused as a price ("giá 80 nghìn" with 80 in stock) must not pass: stock only as "còn N" or
-        # "tồn kho N".
-        return all(n in price or n in contacts
-                   or (n in stock and re.search(rf"\b(?:con|con lai|ton kho) {n}\b", folded))
-                   for n in found)
-    if AVAILABILITY.search(folded):
-        return False
-    found -= contacts
-    if not found:
-        return True
-    available = set().union(*(numbers(f"{r['title']}\n{r['text']}\n{json.dumps(r['attributes'], ensure_ascii=False)}")
-                              for r in cited))
-    return len(available) == 1 and found <= available
-
+def price_template(product: dict | None) -> tuple[str, str] | None:
+    """(reply, product label) for a price reply filled from the product's own data, or None when the data cannot back
+    one: a product with a single variant whose name Go sends (so a pack such as "Combo 5 đôi" is never read as a unit
+    price), a whole positive VND price, and a title and variant name with no price, promotion, gift or availability of
+    their own. The template never states availability (owner 2026-12-03: synced stock may not match the shop's)."""
+    if not product or not product["id"].startswith("product:"):
+        return None
+    title, attributes = product["title"].strip(), product["attributes"]
+    variant = str(attributes.get("variant", "")).strip()
+    price = vnd(attributes.get("price"))
+    if (not title or not variant or price is None or price == "0đ"
+            or any(re.search(r"_\d+$", key) for key in attributes)
+            or any(TITLE_STATUS.search(v.lower()) or "{" in v or "}" in v for v in (title, variant))):
+        return None
+    name = title if variant.lower() in {title.lower(), *DEFAULT_VARIANTS} else f"{title} ({variant})"
+    return f"Dạ {name} giá {price} ạ.", name
 
 def numbers(text: str) -> set[str]:
     """Digit sequences with thousand/decimal separators removed ("1.250.000" -> "1250000")."""
@@ -538,15 +466,44 @@ def build_graph(provider: BaseAIProvider, *, router=None, knowledge=None, simula
                 # Every price, stock count or other number must come from the cited records.
                 output = handoff(state, "insufficient_information", "ungrounded_number")
             else:
-                cited_records = [known[i] for i in cited]
-                competing = catalog_competitors(text, cited_records, items,
-                                                " ".join([*customer_turns(state), request.message])) \
-                    if catalog else items
-                strict = attributed(text, cited_records, competing,
-                                    " ".join([*customer_turns(state), request.message]))
-                output = result(state, "generate", "knowledge_answer" if strict else REVIEW_ONLY_REASON, text,
-                                cited_source_ids=cited, confidence=answer.confidence)
+                template = await confirmed_price_template(state, answer, cited, known) \
+                    if "{" not in text and "}" not in text else None  # A malformed reply is handed off below.
+                # Only the service-filled template may auto-send; the model's own reply waits for staff review.
+                output = (result(state, "generate", "knowledge_answer", template, cited_source_ids=cited,
+                                 confidence=answer.confidence) if template else
+                          result(state, "generate", REVIEW_ONLY_REASON, text, cited_source_ids=cited,
+                                 confidence=answer.confidence))
         return {"result": output.model_copy(update={"usage": total}), "usage": total, "steps": steps}
+
+    async def confirmed_price_template(state, answer, cited, known) -> str | None:
+        """The price template when the answer model says the customer asks only this product's price, the product's
+        data can back a template, and Jev independently agrees with enough probability; None otherwise (fail-closed:
+        no router able to confirm, a Jev error or a low probability)."""
+        target = answer.price_question_product_id
+        # A reply citing anything else besides the flagged product shows ambiguity or another question: staff.
+        filled = price_template(known.get(target)) if target and cited == [target] else None
+        confirm = getattr(router, "price_only", None)
+        if filled is None or confirm is None:
+            if target:
+                log.info("AI price template not used: product=%s reason=%s", target,
+                         "not_eligible" if filled is None else "no_confirming_router")
+            return None
+        # Jev reads the whole session itself (bounded and redacted by the router), as for routing.
+        history = [{"role": h.role, "text": h.text} for h in state["request"].history]
+        try:
+            # Bounded well inside the durable run budget, so a slow confirmation degrades to staff review instead of
+            # failing a run whose paid answer is already valid.
+            async with asyncio.timeout(PRICE_CONFIRM_TIMEOUT):
+                probability = await confirm(state["request"].message, history, filled[1])
+        except (JevUnavailable, TimeoutError) as error:
+            log.warning("AI price template not used: product=%s reason=%s", target,
+                        getattr(error, "code", "jev_timeout"))
+            return None
+        threshold = router.config.price_min_probability
+        # Identifiers and probabilities only (no text), so the threshold can be tuned from live runs.
+        log.info("AI price confirmation: product=%s probability=%.3f threshold=%.2f sent=%s", target, probability,
+                 threshold, probability >= threshold)
+        return filled[0] if probability >= threshold else None
 
     def ask_clarification(state):
         return {"result": result(state, "clarify", state["decision"].reason or "needs_clarification", clarification),

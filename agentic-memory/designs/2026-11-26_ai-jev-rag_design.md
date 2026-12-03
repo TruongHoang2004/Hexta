@@ -86,6 +86,8 @@ model chose to keep, adding a paid call and a second vendor on the routing path.
 state size limit is undocumented (HTTP 413 maps to `jev_bad_request`), so the budgets are conservative
 and need measuring in the first live evaluation. Script options carry only redacted trigger phrases and a
 short redacted answer excerpt. Facts, knowledge, constraints and identifiers are not sent.
+Since 2026-12-03 the automatic price reply adds a `price_only` call. It sends the same redacted state plus the
+redacted title and variant name of the single product being confirmed.
 
 Decision policy (all thresholds are configuration, Vietnamese accuracy is undocumented):
 

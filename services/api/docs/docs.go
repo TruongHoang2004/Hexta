@@ -8143,7 +8143,7 @@ const docTemplate = `{
                     ]
                 },
                 "auto_send_answers": {
-                    "description": "AutoSendAnswers: in auto_send mode the bot also sends fully grounded AI answers itself (owner opt-in).",
+                    "description": "AutoSendAnswers: in auto_send mode the bot also sends templated AI price answers itself (owner opt-in).",
                     "type": "boolean"
                 },
                 "configured": {

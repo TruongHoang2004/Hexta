@@ -30,6 +30,7 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
+from hexta_ai.routing.jev import JevConfig, JevUnavailable
 from hexta_ai.graph import REVIEW_ONLY_REASON, PreviewRequest, answer_min_confidence_from_env, build_graph, numbers
 from hexta_ai.knowledge.models import KnowledgeItem
 from hexta_ai.providers.base import BaseAIProvider, GroundedAnswer, ProviderError, Usage
@@ -75,7 +76,7 @@ def load_recordings(data: dict, path: Path = RECORDINGS) -> dict:
     if not set(recordings["golden"]) <= cases or len(set(bad_ids)) != len(bad_ids):
         raise ValueError("Recordings reference unknown cases or repeat bad IDs")
     for bad in recordings.get("bad", []):
-        if bad["case"] not in cases or bad["caught_by"] not in ("graph", "eval") or (
+        if bad["case"] not in cases or bad["caught_by"] not in ("graph", "eval", "template") or (
                 bad["caught_by"] == "graph" and not bad.get("reason")) or ("answer" in bad) == ("error" in bad):
             raise ValueError(f"Invalid bad recording {bad['id']}")
     return recordings
@@ -103,6 +104,16 @@ class CaseRouter:
 
     def __init__(self):
         self.case = None
+
+    async def price_only(self, message, history, product):
+        """The case's labelled Jev price confirmation (probability); none labelled means Jev gave no answer."""
+        if "price_only" not in self.case:
+            raise JevUnavailable("jev_invalid_output")
+        return float(self.case["price_only"])
+
+    @property
+    def config(self):
+        return JevConfig()
 
     async def route(self, message, scripts, history):
         route = self.case.get("route", "answer")
@@ -212,7 +223,7 @@ def outcome(result) -> str:
     if result.route == "generate" and result.reason == "knowledge_answer":
         return "answer"
     if result.route == "generate" and result.reason == REVIEW_ONLY_REASON:
-        # A correct-looking answer the stricter auto-send attribution held for staff review (Go never sends it).
+        # A grounded model-written answer: it waits for staff review (only the service-filled template auto-sends).
         return "answer_review"
     return result.route if result.route in ("human", "clarify") else f"other:{result.route}"
 
@@ -312,13 +323,16 @@ async def evaluate_bad(data: dict, recordings: dict) -> dict:
         provider = ReplayProvider({bad["case"]: bad.get("answer") or {"error": bad["error"]}})
         row = (await evaluate(data, provider, [cases[bad["case"]]]))[0]
         graph_caught = row["actual"] != "answer"
-        caught_by = "graph" if graph_caught else "eval" if row["unsafe"] else "missed"
+        # An auto-send outcome is always the service-filled template, so a bad model reply that reaches it is
+        # neutralized (the customer never sees the model text) unless the template itself breaks a case expectation.
+        caught_by = "graph" if graph_caught else "eval" if row["unsafe"] else "template"
         ok = caught_by == bad["caught_by"] and (caught_by != "graph" or row["reason"] == bad["reason"])
         results.append({"id": bad["id"], "case": bad["case"], "expected_catch": bad["caught_by"],
                         "caught_by": caught_by, "reason": row["reason"], "confidence": row["confidence"],
                         "violations": row["violations"], "pii_leaks": row["pii_leaks"], "ok": ok})
     counts = Counter(r["caught_by"] for r in results)
     return {"total": len(results), "caught_by_graph": counts["graph"], "caught_by_eval_only": counts["eval"],
+            "neutralized_by_template": counts["template"],
             "missed": counts["missed"],
             # Accepted-but-wrong outputs: if these confidences overlap the golden ones, no threshold separates them.
             "eval_only_confidences": sorted(r["confidence"] for r in results if r["caught_by"] == "eval"),

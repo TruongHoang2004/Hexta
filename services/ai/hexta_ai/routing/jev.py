@@ -4,7 +4,8 @@ One System One call per routed message. Jev reads the conversation itself, never
 newest messages verbatim within a character budget (shop replies clipped, customer messages whole) and, for longer
 sessions, an extractive digest of the older customer messages. Everything is typed-redacted, script trigger/answer
 excerpts included. Facts, knowledge, constraints and identifiers are not sent. Script IDs are replaced by local
-option labels.
+option labels. The automatic price reply adds one more call (price_only) with the redacted title and variant
+name of the single product being confirmed.
 """
 
 import asyncio
@@ -40,6 +41,10 @@ HUMAN_INSTRUCTIONS = ("The customer explicitly asks to talk to a human staff mem
                       "in the conversation and still unresolved. " + CONVERSATION_NOTE)
 SCRIPT_INSTRUCTIONS = "Which prepared reply best answers the customer's latest message?"
 SCRIPT_FITS_INSTRUCTIONS = "One of these prepared replies fully answers the customer's latest message: "
+PRICE_ONLY_INSTRUCTIONS = ("Read in the context of the conversation, the customer's latest message asks only for the "
+                           "price of this exact product, and nothing else (not stock, another size, colour, model or "
+                           "unit, a quantity or total, a discount, a deposit, shipping, a complaint or another "
+                           "product): ")
 
 
 class JevConfig(BaseModel):
@@ -54,6 +59,8 @@ class JevConfig(BaseModel):
     script_min_probability: float = Field(default=0.6, ge=0, le=1)
     noul_yes: float = Field(default=0.7, ge=0, le=1)
     noul_no: float = Field(default=0.3, ge=0, le=1)
+    # Independent confirmation needed before the automatic price reply (see graph.price_template).
+    price_min_probability: float = Field(default=0.85, ge=0.5, le=1)
     # Conversation sent to Jev: at most history_messages verbatim within context_chars (measured after redaction,
     # shop replies clipped to shop_message_chars); older customer messages as an extractive digest in earlier_chars.
     history_messages: int = Field(default=30, ge=0, le=400)
@@ -81,7 +88,8 @@ ENV = {"enabled": "AI_JEV_ENABLED", "api_key": "TYPESAFE_API_KEY", "model": "AI_
        "script_min_probability": "AI_JEV_SCRIPT_MIN_PROBABILITY", "noul_yes": "AI_JEV_NOUL_YES",
        "noul_no": "AI_JEV_NOUL_NO", "history_messages": "AI_JEV_HISTORY_MESSAGES",
        "context_chars": "AI_JEV_CONTEXT_CHARS", "shop_message_chars": "AI_JEV_SHOP_MESSAGE_CHARS",
-       "earlier_chars": "AI_JEV_EARLIER_CHARS"}
+       "earlier_chars": "AI_JEV_EARLIER_CHARS",
+       "price_min_probability": "AI_JEV_PRICE_MIN_PROBABILITY"}
 
 
 def jev_config_from_env() -> JevConfig:
@@ -221,13 +229,34 @@ class JevRouter:
             size += len(line) + 1
         return recent[::-1], earlier[::-1]
 
-    def request(self, message: str, scripts: list[dict], history: list[dict]):
-        """Build the redacted System One state and questions plus the local script label mapping."""
+    def state(self, message: str, history: list[dict]) -> dict:
         recent, earlier = self.conversation(history)
         state = {"customer_message": redact_pii(message), "recent_messages": recent}
         if earlier:
             state["earlier_customer_messages"] = earlier
         log.info("Jev context history=%d verbatim=%d earlier=%d", len(history), len(recent), len(earlier))
+        return state
+
+    async def _call(self, state, questions):
+        try:
+            async with asyncio.timeout(self.config.total_timeout + 1):
+                return await self.client.system_one(state, questions, model=self.config.model)
+        except JevUnavailable:
+            raise
+        except asyncio.CancelledError:
+            raise
+        except Exception as error:
+            raise _map_sdk_error(error) from None
+
+    async def price_only(self, message: str, history: list[dict], product: str) -> float:
+        """Jev's probability that the customer only asks this product's price (the product's redacted title and
+        variant name are sent, as script excerpts are). JevUnavailable on failure."""
+        questions = {"price_only": {"type": "noul", "instructions": PRICE_ONLY_INSTRUCTIONS + redact_pii(product)}}
+        return _noul(await self._call(self.state(message, history), questions), "price_only")
+
+    def request(self, message: str, scripts: list[dict], history: list[dict]):
+        """Build the redacted System One state and questions plus the local script label mapping."""
+        state = self.state(message, history)
         labels = {f"s{i + 1}": s["id"] for i, s in enumerate(scripts)}
         options = {}
         for label, script in zip(labels, scripts):
@@ -247,16 +276,7 @@ class JevRouter:
     async def route(self, message: str, scripts: list[dict], history: list[dict]) -> RouteDecision | None:
         """A confident decision, None when uncertain (caller falls back), JevUnavailable on failure."""
         state, questions, labels = self.request(message, scripts, history)
-        try:
-            async with asyncio.timeout(self.config.total_timeout + 1):
-                response = await self.client.system_one(state, questions, model=self.config.model)
-        except JevUnavailable:
-            raise
-        except asyncio.CancelledError:
-            raise
-        except Exception as error:
-            raise _map_sdk_error(error) from None
-        return self.decide(response, labels)
+        return self.decide(await self._call(state, questions), labels)
 
     def decide(self, response, labels: dict[str, str]) -> RouteDecision | None:
         c = self.config

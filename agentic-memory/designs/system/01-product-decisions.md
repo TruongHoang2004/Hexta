@@ -117,25 +117,24 @@ DECIDED: the owner chose "opt-in + gates + review data" to replace D2 for tenant
   - Jev route probability ≥ 0.8;
   - answer confidence ≥ 0.85;
   - fewer than 100 AI answers auto-sent by the tenant in the last 24 hours (a soft cap).
-- **Per-answer gate (Python).** `knowledge_answer` is given only to answers that pass the existing grounding checks plus a stricter, fail-closed attribution check:
-  - no number may come only from the customer's message;
-  - if any product was retrieved or cited: exactly one product is cited, and the answer names it and uses no title, category or SKU word of another retrieved product that the cited title lacks (citations are model output, so a model could cite one product while describing another, or cite a document to dodge the stock rule);
-  - that product has a single variant and a known stock above zero, and every number in the answer is its own price or stock, or a contact taken from the tenant knowledge (descriptions and documents are not number sources);
-  - with no product retrieved: any number must be the only number across the cited records, so prices in a price list cannot be swapped;
-  - no contact was masked.
+- **Per-answer gate (Python), owner 2026-12-03 ("Làm theo mẫu").** Model-written text never auto-sends. Three adversarial reviews showed that the earlier lexical attribution check could not verify free text: prices in words, teencode negations ("hong còn"), invented promotions and policies all passed it.
 
-  Wording cannot reliably bind a number to a name, so these rules ignore wording and fail closed.
+  `knowledge_answer` now goes only to a fixed price template that the AI service fills from one product's own data: "Dạ {title} giá {price} ạ." The owner later decided, the same day, that the template never claims availability: synced stock may not match a shop's real inventory, so any stock question goes to staff, and the count is never shown.
 
-  Other grounded answers get `knowledge_answer_review` and stay staff proposals.
+  Owner, same day: "yêu cầu khách phải gõ tên đầy đủ sản phẩm thì hơi tai hại… tôi cần bạn phải tự hiểu được khách đang nhắc đến gì". Lexical matching of the question was therefore replaced by model understanding with an independent second opinion. The template is used only when all of these hold:
+  - the answer model's reply passed grounding, and it sets `price_question_product_id` to a product it cites. The model does this only when the customer's latest message, read with the conversation, asks only that product's price and it is sure which product is meant; short names, missing accents and earlier messages count;
+  - Jev, independently, answers the `price_only` question for that product (redacted message, recent messages, and the product's title and variant name) with probability ≥ `AI_JEV_PRICE_MIN_PROBABILITY` (default 0.85). A Jev error, a missing answer or no Jev router means no template;
+  - the product's data can back the template: a single variant whose name Go sends as the `variant` attribute (kept in the reply, so packs are never read as unit prices; default names such as "Tiêu chuẩn" are left out), a whole positive VND price, and no price, promotion, gift or availability wording in the title or variant name.
 
-PROPOSAL (to tune from live data): every threshold above (constants `types.AutoAnswer*`, Python `AI_ANSWER_MIN_CONFIDENCE`). The offline answer eval (`services/ai/hexta_ai/knowledge/evaluate.py`) shows the residual risks the gates cannot catch:
-- wrong routing: answering a question that should go to staff or get a clarifying question;
-- wrong claims without digits: prices written in words, policy yes/no, sizes and colours (availability is covered by the stock rule);
-- products that retrieval did not return: the gate only knows retrieved titles, so it cannot catch a product the model invents or one the customer names that retrieval missed;
-- a retrieved product mentioned without any of its title, category or SKU words, such as a synonym or "mẫu còn lại" ("the other one");
-- synced stock that is out of date at the moment of sending, and Unicode look-alike letters hiding a product name.
+  The reply always names the product, so a wrong identification is visible to the customer and never comes with an invented price.
 
-Only Jev's routing accuracy and live answer quality, measured live, bound these risks.
+  Every other grounded reply, including documents, comparisons and policies, gets `knowledge_answer_review` with the model's own text and stays a staff proposal. Superseded: the 2026-11-30 lexical attribution check (`attributed()`), removed.
+
+  Residual risks:
+  - both models can agree on the wrong product, for example a short name that matches a model the shop does not carry. The reply then states that product's true price under its own name;
+  - a price synced before the moment of sending can be out of date.
+
+PROPOSAL (to tune from live data): every threshold above (constants `types.AutoAnswer*`, Python `AI_ANSWER_MIN_CONFIDENCE`, `AI_JEV_PRICE_MIN_PROBABILITY`). How well the two models identify the asked product is only measurable live: record a sample before relying on it.
 
 OPEN (owner): what measures the quality of answers that were auto-sent. Readiness counts only staff-reviewed answers, so after opt-in the bar is fed by held answers. It can lapse when too few are reviewed in 30 days, and auto-sending then pauses: fail-safe, but it can switch on and off. Options: route a sample of eligible answers to staff review, or measure the eligible population. Discards made before the edit flag existed count as rejections, so the accept rate reads low for up to 30 days after deploy.
 
