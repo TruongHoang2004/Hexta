@@ -1,5 +1,6 @@
 """Idempotent knowledge ingest and tenant-isolated retrieval for grounded answers."""
 
+import json
 import logging
 import os
 
@@ -20,16 +21,20 @@ class RagConfig(BaseModel):
     top_k: int = Field(default=6, ge=1, le=20)
     min_similarity: float = Field(default=0.55, ge=-1, le=1)
     max_context_tokens: int = Field(default=6000, ge=200, le=32000)
+    # Tenants whose whole knowledge fits this estimated budget send all of it (stable order, prompt-cached) instead of
+    # vector search; 0 always uses search. Estimated units are UTF-8 bytes, like the provider input budget.
+    full_catalog_max_tokens: int = Field(default=120000, ge=0, le=400000)
 
 
 def rag_config_from_env() -> RagConfig:
     """Strict: raises RuntimeError naming the settings (never their values) when any AI_RAG_* value is invalid."""
     try:
         return RagConfig(top_k=os.getenv("AI_RAG_TOP_K", "6"), min_similarity=os.getenv("AI_RAG_MIN_SIMILARITY", "0.55"),
-                         max_context_tokens=os.getenv("AI_RAG_MAX_CONTEXT_TOKENS", "6000"))
+                         max_context_tokens=os.getenv("AI_RAG_MAX_CONTEXT_TOKENS", "6000"),
+                         full_catalog_max_tokens=os.getenv("AI_KNOWLEDGE_FULL_MAX_TOKENS", "120000"))
     except ValidationError:
-        raise RuntimeError("Invalid retrieval configuration (AI_RAG_TOP_K, AI_RAG_MIN_SIMILARITY or "
-                           "AI_RAG_MAX_CONTEXT_TOKENS)") from None
+        raise RuntimeError("Invalid retrieval configuration (AI_RAG_TOP_K, AI_RAG_MIN_SIMILARITY, "
+                           "AI_RAG_MAX_CONTEXT_TOKENS or AI_KNOWLEDGE_FULL_MAX_TOKENS)") from None
 
 
 def decide(row: dict | None, document: KnowledgeInput, model: str) -> str:
@@ -92,6 +97,31 @@ class KnowledgeService:
             except Retry:
                 continue
         raise Retry()
+
+    async def catalog(self, tenant: str, *, active_script_ids: set[str]) -> list[KnowledgeItem] | None:
+        """All of the tenant's knowledge in a stable order (so the answer prompt prefix can be cached), or None when its
+        rendered size exceeds full_catalog_max_tokens and the caller should search instead. Same script eligibility as
+        retrieve."""
+        limit = self.config.full_catalog_max_tokens
+        rows = await self.store.catalog(tenant, max_tokens=limit) if limit > 0 else None
+        if rows is None:
+            return None
+        items: dict[str, KnowledgeItem] = {}
+        for row in rows:
+            attributes = row["attributes"] or {}
+            if row["source_type"] == "script" and attributes.get("version_id") not in active_script_ids:
+                continue
+            key = f"{row['source_type']}:{row['source_id']}"
+            if key in items:
+                items[key].text += "\n" + row["content"]
+            else:
+                items[key] = KnowledgeItem(id=key, title=row["title"], text=row["content"], attributes=attributes)
+        # The chunk sum above is only a lower bound: measure what the answer prompt will carry (ids, titles,
+        # attributes and JSON escaping included), in the provider budget's units.
+        rendered = json.dumps([i.model_dump(exclude={"similarity"}) for i in items.values()], ensure_ascii=False)
+        if estimate_tokens(rendered) > limit:
+            return None
+        return list(items.values())
 
     async def retrieve(self, tenant: str, query: str, *, active_script_ids: set[str],
                        context_query: str | None = None) -> list[KnowledgeItem]:

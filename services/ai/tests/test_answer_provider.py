@@ -36,7 +36,7 @@ def test_anthropic_answer_uses_cached_stable_system_prompt_then_context():
     assert body["system"][0]["text"] == ANSWER_INSTRUCTIONS
     assert body["system"][0]["cache_control"] == {"type": "ephemeral"}
     content = body["messages"][0]["content"]
-    text = content if isinstance(content, str) else content[0]["text"]
+    text = content if isinstance(content, str) else "".join(block["text"] for block in content)
     assert text.index('"knowledge"') < text.index('"conversation"') < text.index('"customer_message"')
     assert body["output_config"]["format"]["type"] == "json_schema"
 

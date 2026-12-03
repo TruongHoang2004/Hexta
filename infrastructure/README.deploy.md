@@ -114,8 +114,8 @@ Owner decision 2026-11-26: production AI is **off** until it is fully configured
 to staff. No paid model, Jev or embedding call is made; knowledge sync keeps running with the offline hashing
 embeddings (free). The `ai` service logs one startup line, `AI runtime DISABLED … provider=disabled`.
 
-To enable AI, set **all** of these in `prod/.env` together (Claude answers, Jev routing and Gemini embeddings are
-one feature: without Jev the Claude classifier never routes to knowledge answers):
+To enable AI, set **all** of these in `prod/.env` together (Claude answers and Jev routing are one feature: without
+Jev the Claude classifier never routes to knowledge answers):
 
 ```sh
 AI_PROVIDER=anthropic
@@ -123,15 +123,27 @@ AI_MODEL=claude-sonnet-5-5
 ANTHROPIC_API_KEY=<key>
 AI_JEV_ENABLED=true
 TYPESAFE_API_KEY=<key>
-AI_EMBEDDING_PROVIDER=gemini
-GEMINI_API_KEY=<key>
 ```
+
+Knowledge reaches Claude in one of two ways:
+
+- **Whole catalog.** A workspace whose whole knowledge (products, documents, active scripts) fits
+  `AI_KNOWLEDGE_FULL_MAX_TOKENS` sends all of it, in a stable order, as the first, prompt-cached part of the
+  question. The default is 120000, estimated as the UTF-8 bytes of the JSON sent, ids, titles and attributes
+  included; that is roughly 250–400 products. No embeddings are used, so `GEMINI_API_KEY` is not needed.
+- **Search.** A larger workspace falls back to vector search (the top `AI_RAG_TOP_K` chunks), which finds the right
+  records only with real embeddings. Add `AI_EMBEDDING_PROVIDER=gemini` and `GEMINI_API_KEY=<key>` once a workspace
+  gets that large, or set `AI_KNOWLEDGE_FULL_MAX_TOKENS=0` to always search.
+
+`AI_MAX_INPUT_TOKENS` (default 200000, same units) caps every model input and should stay at least 40000 above the
+full-catalog limit; the service logs an error at startup otherwise. A question whose catalog plus conversation still
+exceeds it is answered from a search instead, before any paid call.
 
 Apply and check, then re-embed the knowledge with the new model:
 
 ```sh
 ./scripts/prod.sh up -d --wait ai
-./scripts/prod.sh logs ai | grep "AI runtime"   # AI runtime enabled: provider=anthropic model=claude-sonnet-5-5 router=jev embeddings=gemini-embedding-001
+./scripts/prod.sh logs ai | grep "AI runtime"   # AI runtime enabled: provider=anthropic model=claude-sonnet-5-5 router=jev embeddings=…
 ./scripts/prod.sh exec ingress ./knowledge-resync -all-tenants
 ```
 
@@ -143,7 +155,7 @@ Configuration problems never stop the service (so they never fail a deploy); the
 | `AI_JEV_ENABLED=true` without `TYPESAFE_API_KEY`, or invalid `AI_JEV_*` values | Error `Jev router off: …`; Jev stays off |
 | `AI_EMBEDDING_PROVIDER=gemini` without `GEMINI_API_KEY` | Error; offline hashing embeddings |
 | AI disabled, or `AI_PROVIDER=fake` (offline simulation, demo/tests only), while Jev or Gemini embeddings are configured | Warning; both stay off (no paid call); `fake` runs are labelled simulated (`AI runtime SIMULATED …`) |
-| Invalid `AI_RAG_*` values | Error `Knowledge retrieval disabled: …`; no knowledge answers (handed to staff) |
+| Invalid `AI_RAG_*` or `AI_KNOWLEDGE_FULL_MAX_TOKENS` values | Error `Knowledge retrieval disabled: …`; no knowledge answers (handed to staff) |
 
 Turn AI off again with `AI_PROVIDER=disabled` and `./scripts/prod.sh up -d --wait ai`. Retrieval only uses chunks
 embedded with the current embedding model, so after any change of `AI_EMBEDDING_PROVIDER`/`AI_EMBEDDING_MODEL` run

@@ -47,11 +47,21 @@ class MemoryKnowledge:
 
     simulated = True
 
-    def __init__(self, items=None, tenant="tenant1", error=None):
+    def __init__(self, items=None, tenant="tenant1", error=None, full=False):
         self.items = items or []
         self.tenant = tenant
         self.error = error
+        self.full = full  # True: the whole catalog fits, so catalog() answers and retrieve() is never called.
         self.queries = []
+        self.catalogs = []
+
+    async def catalog(self, tenant, *, active_script_ids):
+        self.catalogs.append((tenant, set(active_script_ids)))
+        if self.error:
+            raise self.error
+        if not self.full:
+            return None
+        return [KnowledgeItem(**i) for i in self.items] if tenant == self.tenant else []
 
     async def retrieve(self, tenant, query, *, active_script_ids, context_query=None):
         self.queries.append((tenant, query, set(active_script_ids)))

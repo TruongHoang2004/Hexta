@@ -68,8 +68,17 @@ REVIEW_ONLY_REASON = "knowledge_answer_review"
 
 def fold(text: str) -> str:
     """Lowercase without Vietnamese diacritics and punctuation, for finding product names inside an answer."""
-    text = unicodedata.normalize("NFD", unicodedata.normalize("NFC", text).lower().replace("đ", "d"))
+    text = unicodedata.normalize("NFC", text).lower().replace("đ", "d").replace("ð", "d")
+    text = unicodedata.normalize("NFD", re.sub(r"['’`]", "", text))  # "Levi's" and "Levis" fold alike.
     return " ".join(re.findall(r"\w+", "".join(c for c in text if unicodedata.category(c) != "Mn")))
+
+
+# Auto-send cues a lexical check cannot verify, so they hold an answer for staff review: availability or size claims
+# about something other than a cited product's positive stock, negative availability, and other items ("cũng",
+# "khác"); magnitude shorthand or percentages ("80k", "1tr2", "50%") whose digits could match another value.
+NEGATIVE_OR_OTHER = re.compile(r"\b(het|khac|cung|khong con|ko con|k con|chua co|chua ve)\b")
+AVAILABILITY = re.compile(r"\b(con hang|het|size|san hang|co san|con mau|con size|con khong|con ko)\b")
+MAGNITUDE = re.compile(r"\d\s*(?:%|k\b|tr\b|tr\d|triệu|trieu|nghìn|nghin|ngàn|ngan|củ\b|cu\b)", re.IGNORECASE)
 
 
 def mentions(text: str, title: str) -> bool:
@@ -84,7 +93,26 @@ def identity_words(record: dict) -> set[str]:
     return set(fold(f"{record['title']} {category} {skus}").split())
 
 
-def attributed(text: str, cited: list[dict], retrieved: list[dict]) -> bool:
+def catalog_competitors(text: str, cited: list[dict], items: list[dict], question: str) -> list[dict]:
+    """The records attribution checks an answer against when the model saw the tenant's whole catalog. Not every
+    product (generic category words of unrelated products would hold almost every answer), but fail-closed:
+
+    - every product the question is about (any identity word, category and SKU included, in the question or the
+      latest customer turns), as a search would have returned;
+    - every product the answer itself names (its full title, or any identity word, category and SKU included, that
+      the cited products lack), since the model may describe any product it was shown;
+    - cited and non-product records."""
+    products = [r for r in items if r["id"].startswith("product:")]
+    asked, said = set(fold(question).split()), set(fold(text).split())
+    own = set().union(*(identity_words(r) for r in cited if r["id"].startswith("product:")))
+    cited_ids = {r["id"] for r in cited}
+    keep = {r["id"] for r in products
+            if r["id"] in cited_ids or identity_words(r) & asked
+            or mentions(text, r["title"]) or (identity_words(r) - own) & said}
+    return [r for r in items if not r["id"].startswith("product:") or r["id"] in keep]
+
+
+def attributed(text: str, cited: list[dict], retrieved: list[dict], question: str = "") -> bool:
     """Auto-send attribution, stricter than grounding and fail-closed: an answer is auto-send eligible only when no
     number or availability claim in it can belong to another record. Citations and wording are model output, so:
 
@@ -95,9 +123,16 @@ def attributed(text: str, cited: list[dict], retrieved: list[dict]) -> bool:
       claim carries no number to check), and every number is its own price or stock or a contact from the tenant
       knowledge (a description or a cited document could hold another price);
     - with no product retrieved, any number must be the only number across the cited records (a price list or policy
-      with several numbers could be swapped).
+      with several numbers could be swapped), and the answer makes no availability or size claim;
+    - a product answer's price numbers must be its price, a stock number must read "còn N" or "tồn kho N", the question (with the
+      latest customer turns) must not be about another retrieved product, and the answer must not talk about other
+      items or negative availability;
+    - no magnitude shorthand or percentage anywhere.
 
     Anything else stays a staff proposal (knowledge_answer_review)."""
+    if MAGNITUDE.search(text):
+        return False
+    folded = fold(text)
     found = numbers(text)
     contacts = {v for v in contact_values("\n".join(r["text"] for r in retrieved)) if v.isdigit()}
     products = [r for r in retrieved if r["id"].startswith("product:")]
@@ -115,6 +150,12 @@ def attributed(text: str, cited: list[dict], retrieved: list[dict]) -> bool:
             return False
         if any(r["id"] != product["id"] and mentions(text, r["title"]) for r in products):
             return False
+        # "Mẫu chị hỏi giá 150.000đ" when the customer asked about another product names it only by reference.
+        asked, own_identity = set(fold(question).split()), identity_words(product)
+        if any(r["id"] != product["id"] and (identity_words(r) - own_identity) & asked for r in products):
+            return False
+        if NEGATIVE_OR_OTHER.search(folded):
+            return False
         attributes = product["attributes"]
         if any(re.search(r"_\d+$", key) for key in attributes):
             return False
@@ -123,8 +164,14 @@ def attributed(text: str, cited: list[dict], retrieved: list[dict]) -> bool:
                 return False
         except ValueError:
             return False
-        own = numbers(str(attributes.get("price", ""))) | numbers(str(attributes.get("stock", "")))
-        return found <= own | contacts
+        price, stock = numbers(str(attributes.get("price", ""))), numbers(str(attributes.get("stock", "")))
+        # A stock count reused as a price ("giá 80 nghìn" with 80 in stock) must not pass: stock only as "còn N" or
+        # "tồn kho N".
+        return all(n in price or n in contacts
+                   or (n in stock and re.search(rf"\b(?:con|con lai|ton kho) {n}\b", folded))
+                   for n in found)
+    if AVAILABILITY.search(folded):
+        return False
     found -= contacts
     if not found:
         return True
@@ -231,6 +278,7 @@ class State(TypedDict, total=False):
     decision: RouteDecision
     knowledge: list
     knowledge_error: str
+    knowledge_source: str  # "catalog" (the tenant's whole knowledge) or "search" (top-k retrieval)
     session: SessionContext
     usage: Usage
     result: PreviewResult
@@ -387,19 +435,33 @@ def build_graph(provider: BaseAIProvider, *, router=None, knowledge=None, simula
         if knowledge is None or not request.tenant_id:
             return {"knowledge": items, "knowledge_error": "" if items else "knowledge_unavailable", "steps": steps}
         active = {s.id for s in request.scripts if s.active}
-        # Follow-ups ("giá bao nhiêu?") name the product earlier: a second query adds the latest customer messages.
-        earlier = [h["text"] for h in state["session"].recent if h["role"] == "user"][-history_queries:] \
-            if history_queries else []
-        context_query = redact_pii(" ".join([*earlier, request.message])) if earlier else None
         try:
-            found = await knowledge.retrieve(request.tenant_id, redact_pii(request.message), active_script_ids=active,
-                                             context_query=context_query)
+            # Small tenants: the whole catalog (cacheable, sees every product); larger ones fall back to search. The
+            # offline fake answers from the first record, so it always searches.
+            found = None if provider.simulated else await knowledge.catalog(request.tenant_id, active_script_ids=active)
+            source = "catalog" if found is not None else "search"
+            if found is None:
+                found = await search(state)
         except Exception:
             # Storage/embedding failure: no answer without grounding; bodies never leave this process.
             log.warning("Knowledge retrieval failed; handing off without logging payloads")
             return {"knowledge": [], "knowledge_error": "knowledge_retrieval_failed", "steps": steps}
         items = [{"id": i.id, "title": i.title, "text": i.text, "attributes": i.attributes} for i in found] + items
-        return {"knowledge": items, "knowledge_error": "", "steps": steps}
+        return {"knowledge": items, "knowledge_error": "", "knowledge_source": source, "steps": steps}
+
+    def customer_turns(state) -> list[str]:
+        """The latest earlier customer messages (AI_RAG_HISTORY_MESSAGES), for follow-ups that name nothing."""
+        return [h["text"] for h in state["session"].recent if h["role"] == "user"][-history_queries:] \
+            if history_queries else []
+
+    async def search(state):
+        request = state["request"]
+        # Follow-ups ("giá bao nhiêu?") name the product earlier: a second query adds the latest customer messages.
+        earlier = customer_turns(state)
+        context_query = redact_pii(" ".join([*earlier, request.message])) if earlier else None
+        return await knowledge.retrieve(request.tenant_id, redact_pii(request.message),
+                                        active_script_ids={s.id for s in request.scripts if s.active},
+                                        context_query=context_query)
 
     async def answer_candidate(state):
         steps = [*state["steps"], "answer_candidate"]
@@ -411,16 +473,43 @@ def build_graph(provider: BaseAIProvider, *, router=None, knowledge=None, simula
         request = state["request"]
         # Claude needs the question (addresses kept for shipping questions) but not customer phones/emails.
         session = state["session"]
-        # Session first (stable across consecutive turns, so the provider can cache it), then the per-question part.
-        context = {
-            "conversation_summary": session.summary,
-            "conversation": [{"role": h["role"], "text": redact_pii(h["text"], addresses=False)} for h in session.recent],
-            "knowledge": items,
-            "customer_message": redact_pii(request.message, addresses=False),
-            "constraints": list(request.constraints),
-        }
+        catalog = state.get("knowledge_source") == "catalog"
+
+        def answer_context(items):
+            # Stable parts first, so providers can cache the prefix: a whole catalog is identical across the tenant's
+            # questions and leads; otherwise the session (stable across a chat's turns) leads and searched knowledge,
+            # which changes with every question, follows it.
+            session_part = {
+                "conversation_summary": session.summary,
+                "conversation": [{"role": h["role"], "text": redact_pii(h["text"], addresses=False)}
+                                 for h in session.recent]}
+            question = {"customer_message": redact_pii(request.message, addresses=False),
+                        "constraints": list(request.constraints)}
+            if catalog:
+                return {"knowledge": items, **session_part, **question}
+            return {**session_part, "knowledge": items, **question}
+
         try:
-            answer, usage = await provider.answer(context)
+            try:
+                answer, usage = await provider.answer(answer_context(items))
+            except ProviderError as error:
+                if not (catalog and error.code == "INPUT_BUDGET_EXCEEDED"):
+                    raise
+                # The catalog plus this session does not fit the input budget (checked before any paid call): answer
+                # from a search instead.
+                facts = [i for i in items if i["id"].startswith("fact:")]
+                try:
+                    found = await search(state)
+                except Exception:
+                    log.warning("Knowledge retrieval failed; handing off without logging payloads")
+                    return {"result": handoff(state, "ai_error", "knowledge_retrieval_failed"), "steps": steps}
+                catalog = False
+                items = [{"id": i.id, "title": i.title, "text": i.text, "attributes": i.attributes}
+                         for i in found] + facts
+                if not items:
+                    return {"result": handoff(state, "insufficient_information", "knowledge_insufficient"),
+                            "steps": steps}
+                answer, usage = await provider.answer(answer_context(items))
         except ProviderError as error:
             return {"result": handoff(state, "ai_error", f"answer_{error.code.lower()}"), "steps": steps}
         total = add_usage(state["usage"], usage)
@@ -448,7 +537,12 @@ def build_graph(provider: BaseAIProvider, *, router=None, knowledge=None, simula
                 # Every price, stock count or other number must come from the cited records.
                 output = handoff(state, "insufficient_information", "ungrounded_number")
             else:
-                strict = attributed(text, [known[i] for i in cited], items)
+                cited_records = [known[i] for i in cited]
+                competing = catalog_competitors(text, cited_records, items,
+                                                " ".join([*customer_turns(state), request.message])) \
+                    if catalog else items
+                strict = attributed(text, cited_records, competing,
+                                    " ".join([*customer_turns(state), request.message]))
                 output = result(state, "generate", "knowledge_answer" if strict else REVIEW_ONLY_REASON, text,
                                 cited_source_ids=cited, confidence=answer.confidence)
         return {"result": output.model_copy(update={"usage": total}), "usage": total, "steps": steps}

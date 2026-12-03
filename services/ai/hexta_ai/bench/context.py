@@ -23,7 +23,7 @@ from hexta_ai.providers.base import Usage
 from hexta_ai.providers.fake import FakeProvider
 from hexta_ai.routing.decision import RouteDecision
 
-BUDGET_BYTES = 16000  # AI_MAX_INPUT_TOKENS default: the provider input budget (UTF-8 bytes)
+BUDGET_BYTES = 200000  # AI_MAX_INPUT_TOKENS default: the provider input budget (UTF-8 bytes)
 
 CUSTOMER = ["Shop ơi áo polo xanh size L còn không ạ?", "Mình cao 1m70 nặng 65kg thì mặc size nào vừa?",
             "Phí ship về Quận 7 bao nhiêu vậy shop?", "Có màu đen không ạ, mình thích màu tối hơn.",
@@ -179,6 +179,9 @@ async def throughput(dsn: str, runs: int, concurrencies, base: float, per_kb: fl
 
     class Knowledge:
         simulated = True
+
+        async def catalog(self, tenant, *, active_script_ids):
+            return None  # The bench measures the search-sized context.
 
         async def retrieve(self, tenant, query, *, active_script_ids, context_query=None):
             return [KnowledgeItem(id="product:polo", title="Áo polo", text="Áo polo xanh giá 250.000đ.", attributes={})]

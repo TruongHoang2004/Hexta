@@ -21,7 +21,7 @@ class ProviderConfig(BaseModel):
     model: str = Field(default="gemini-2.5-flash", pattern=r"^[A-Za-z0-9._:/-]{1,150}$")
     timeout: float = Field(default=20, ge=1, le=30)
     max_output_tokens: int = Field(default=2048, ge=64, le=8192)
-    max_input_tokens: int = Field(default=16000, ge=256, le=64000)
+    max_input_tokens: int = Field(default=200000, ge=256, le=600000)
     temperature: float = Field(default=0.7, ge=0, le=1)
     confidence_threshold: float = Field(default=0.8, ge=0.5, le=1)
 
@@ -73,7 +73,7 @@ def configured_provider() -> BaseAIProvider:
             api_key=key, model=model,
             timeout=os.getenv("AI_TIMEOUT", "20"),
             max_output_tokens=os.getenv("AI_MAX_TOKENS", "2048"),
-            max_input_tokens=os.getenv("AI_MAX_INPUT_TOKENS", "16000"),
+            max_input_tokens=os.getenv("AI_MAX_INPUT_TOKENS", "200000"),
             temperature=os.getenv("AI_TEMPERATURE", "0.7"),
             confidence_threshold=os.getenv("AI_CONFIDENCE_THRESHOLD", "0.8"),
         )

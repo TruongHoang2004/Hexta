@@ -48,16 +48,23 @@ class LangChainProvider(StructuredProvider):
         return SystemMessage(content=instructions)
 
     def user_message(self, payload):
-        """The JSON payload. For Anthropic, the session part (summary and recent conversation) is a separate first
-        block with its own cache breakpoint, so consecutive turns of one session reuse it (L3 prompt cache)."""
+        """The JSON payload. For Anthropic, its stable leading parts become separate blocks, each a cache breakpoint:
+        knowledge when the graph put it first (a tenant's whole catalog, identical across its questions), then the
+        session part (summary and recent conversation, identical across a chat's turns). The rest follows uncached;
+        searched knowledge, which changes with every question, stays there."""
         if self.name == "anthropic":
             context = json.loads(payload)
-            session = {k: context.pop(k) for k in SESSION_KEYS if k in context}
-            if session.get("conversation") or session.get("conversation_summary"):
-                return HumanMessage(content=[
-                    {"type": "text", "text": json.dumps(session, ensure_ascii=False),
-                     "cache_control": {"type": "ephemeral"}},
-                    {"type": "text", "text": json.dumps(context, ensure_ascii=False)}])
+            leading = (("knowledge",), SESSION_KEYS) if next(iter(context), None) == "knowledge" else (SESSION_KEYS,)
+            blocks = []
+            for keys in leading:
+                part = {k: context[k] for k in keys if k in context}
+                if any(part.values()):
+                    blocks.append({"type": "text", "text": json.dumps(part, ensure_ascii=False),
+                                   "cache_control": {"type": "ephemeral"}})
+                    for k in part:
+                        del context[k]
+            if blocks:
+                return HumanMessage(content=[*blocks, {"type": "text", "text": json.dumps(context, ensure_ascii=False)}])
         return HumanMessage(content=payload)
 
     async def _request(self, schema, payload, instructions=INSTRUCTIONS):

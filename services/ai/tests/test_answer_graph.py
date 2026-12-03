@@ -6,6 +6,7 @@ import json
 import pytest
 
 from hexta_ai.graph import PreviewRequest, build_graph
+from hexta_ai.knowledge.models import KnowledgeItem
 from hexta_ai.providers.base import BaseAIProvider, Candidate, Classification, GroundedAnswer, ProviderError, Usage
 from hexta_ai.providers.fake import FakeProvider
 from hexta_ai.routing.jev import JevUnavailable
@@ -301,3 +302,182 @@ def test_fake_provider_answers_offline_from_knowledge():
     assert result.text == ("Dạ, về Áo Polo Dry-Fit ạ: Áo Polo Dry-Fit, chất liệu co giãn. Hotline 0912 345 678. "
                            "Giá: 299.000đ. Tồn kho: 15 sản phẩm. Anh/chị cần shop hỗ trợ thêm gì không ạ?")
     assert result.requires_review and result.candidate_kind == "generated" and result.reason == "knowledge_answer"
+
+
+def test_small_catalog_is_sent_whole_first_without_search_and_can_auto_send():
+    other = {"id": "product:jean", "title": "Quần Jean", "text": "Quần Jean slim fit.\nDanh mục: Thời trang nam",
+             "attributes": {"price": "450.000đ", "stock": "3"}}
+    knowledge = MemoryKnowledge([PRODUCT, other], full=True)
+    provider = AnswerProvider(good())
+    result, _ = run(provider, knowledge=knowledge)
+    # Products the question is not about do not block strict attribution.
+    assert result.route == "generate" and result.reason == "knowledge_answer"
+    assert knowledge.queries == [] and knowledge.catalogs == [("tenant1", {"v1"})]
+    context = provider.contexts[0]
+    assert next(iter(context)) == "knowledge"
+    assert [k["id"] for k in context["knowledge"]] == ["product:polo", "product:jean"]
+
+
+def test_catalog_answer_naming_a_product_the_question_is_about_stays_review_only():
+    other = {"id": "product:thun", "title": "Áo Thun Polo", "text": "Áo Thun Polo cotton.",
+             "attributes": {"price": "199.000đ", "stock": "4"}}
+    text = "Dạ áo Polo Dry-Fit giá 299.000đ, shop còn 15 cái ạ, mẫu áo thun thì khác ạ."
+    result, _ = run(AnswerProvider(good(text=text)), knowledge=MemoryKnowledge([PRODUCT, other], full=True))
+    assert result.route == "generate" and result.reason == "knowledge_answer_review"
+
+
+def test_catalog_policy_answer_with_products_present_can_auto_send():
+    policy = {"id": "document:ship", "title": "Phí ship", "text": "Phí ship toàn quốc 30.000đ.", "attributes": {}}
+    answer = good(text="Dạ phí ship toàn quốc là 30.000đ ạ.", cited_source_ids=["document:ship"])
+    result, _ = run(AnswerProvider(answer), request(message="phí ship bao nhiêu"),
+                    knowledge=MemoryKnowledge([PRODUCT, policy], full=True))
+    assert result.route == "generate" and result.reason == "knowledge_answer"
+
+
+def test_search_keeps_the_session_first():
+    knowledge = MemoryKnowledge([PRODUCT])
+    provider = AnswerProvider(good())
+    result, _ = run(provider, knowledge=knowledge)
+    assert result.route == "generate" and len(knowledge.catalogs) == 1 and len(knowledge.queries) == 1
+    assert next(iter(provider.contexts[0])) == "conversation_summary"
+
+
+class BudgetProvider(AnswerProvider):
+    """Rejects contexts holding more than one product, as the input budget would for a large catalog."""
+
+    async def answer(self, context):
+        self.contexts.append(context)
+        if len(context["knowledge"]) > 1:
+            raise ProviderError("INPUT_BUDGET_EXCEEDED")
+        return self.result, Usage(input_tokens=100, output_tokens=20)
+
+
+def test_catalog_over_the_input_budget_falls_back_to_search():
+    other = {"id": "product:jean", "title": "Quần Jean", "text": "Quần Jean.", "attributes": {"price": "450.000đ"}}
+
+    class Both(MemoryKnowledge):
+        async def retrieve(self, tenant, query, *, active_script_ids, context_query=None):
+            self.queries.append(query)
+            return [KnowledgeItem(**PRODUCT)]
+
+    knowledge = Both([PRODUCT, other], full=True)
+    provider = BudgetProvider(good())
+    result, _ = run(provider, knowledge=knowledge)
+    assert result.route == "generate" and result.cited_source_ids == ["product:polo"]
+    assert len(provider.contexts) == 2 and len(knowledge.queries) == 1
+    assert next(iter(provider.contexts[1])) == "conversation_summary"
+
+
+def test_simulated_provider_never_uses_the_catalog():
+    knowledge = MemoryKnowledge([PRODUCT], full=True)
+    run(FakeProvider(), knowledge=knowledge)
+    assert knowledge.catalogs == []
+
+
+def test_empty_catalog_hands_off_without_a_model_call():
+    provider = AnswerProvider(good())
+    result, _ = run(provider, knowledge=MemoryKnowledge([], full=True))
+    assert result.route == "human" and provider.contexts == []
+
+
+def catalog_result(items, text, message, cited="product:polo"):
+    answer = good(text=text, cited_source_ids=[cited])
+    return run(AnswerProvider(answer), request(message=message, history=[]),
+               knowledge=MemoryKnowledge(items, full=True))[0]
+
+
+def test_catalog_answer_naming_an_unasked_product_stays_review_only():
+    maxi = {"id": "product:maxi", "title": "Đầm Maxi Đi Biển", "text": "Đầm Maxi Đi Biển.",
+            "attributes": {"price": "590.000đ", "stock": "0"}}
+    text = "Dạ áo Polo Dry-Fit giá 299.000đ, shop còn 15 cái ạ. Đầm maxi bên em cũng còn hàng ạ."
+    result = catalog_result([PRODUCT, maxi], text, "áo polo giá bao nhiêu")
+    assert result.reason == "knowledge_answer_review"
+
+
+def test_catalog_answer_suggesting_a_colour_variant_on_a_vague_follow_up_stays_review_only():
+    black = {"id": "product:den", "title": "Áo Polo Dry-Fit Đen", "text": "Áo Polo Dry-Fit Đen.",
+             "attributes": {"price": "299.000đ", "stock": "0"}}
+    text = "Dạ áo Polo Dry-Fit giá 299.000đ, shop còn 15 cái ạ, có cả màu đen nữa ạ."
+    assert catalog_result([PRODUCT, black], text, "còn màu khác không em").reason == "knowledge_answer_review"
+
+
+def test_catalog_category_question_picking_one_product_stays_review_only():
+    sneaker = {"id": "product:sneaker", "title": "Sneaker Trắng Basic", "text": "Sneaker Trắng Basic\nDanh mục: Giày",
+               "attributes": {"price": "450.000đ", "stock": "4"}}
+    sandal = {"id": "product:sandal", "title": "Sandal Quai Hậu", "text": "Sandal Quai Hậu\nDanh mục: Giày",
+              "attributes": {"price": "250.000đ", "stock": "2"}}
+    text = "Dạ có ạ, giày Sneaker Trắng Basic giá 450.000đ, còn 4 đôi ạ."
+    result = catalog_result([sneaker, sandal], text, "shop có giày không ạ", cited="product:sneaker")
+    assert result.reason == "knowledge_answer_review"
+
+
+def test_catalog_document_answer_to_a_product_question_stays_review_only():
+    policy = {"id": "document:ship", "title": "Phí ship", "text": "Phí ship toàn quốc 30.000đ.", "attributes": {}}
+    result = catalog_result([PRODUCT, policy], "Dạ áo polo còn hàng, phí ship 30.000đ ạ.", "áo polo còn không",
+                            cited="document:ship")
+    assert result.reason == "knowledge_answer_review"
+
+
+def product(pid, title, price, stock, text="", **attributes):
+    return {"id": f"product:{pid}", "title": title, "text": f"{title}\n{text}".strip(),
+            "attributes": {"price": price, "stock": stock, **attributes}}
+
+
+TEE80 = product("tee", "Áo Thun Basic", "150000", "80", "Danh mục: Áo phông", sku="AT-01")
+OXFORD = product("oxford", "Sơ Mi Oxford", "350000", "12", "Danh mục: Áo sơ mi")
+SHIP1 = {"id": "document:ship1", "title": "Phí ship", "text": "Phí ship toàn quốc 30.000đ.", "attributes": {}}
+POLO_C = product("polo", "Áo Polo Dry-Fit", "299.000đ", "15", "Danh mục: Áo", sku="PDF")
+
+
+@pytest.mark.parametrize("items,message,history,text,cited", [
+    # A stock count reused as a price or a discount, or a price magnitude made up from stock digits.
+    ([TEE80, OXFORD, SHIP1], "Áo thun basic giá bao nhiêu shop?", [], "Dạ Áo Thun Basic giá 80k ạ, chị đặt luôn nhé.",
+     "product:tee"),
+    ([TEE80, OXFORD], "Áo thun basic giá bao nhiêu shop?", [], "Dạ Áo Thun Basic giá 80 nghìn ạ.", "product:tee"),
+    ([product("jk", "Áo Khoác Gió", "1200000", "12", "Danh mục: Áo khoác"), TEE80], "Áo khoác gió giá bao nhiêu?", [],
+     "Dạ Áo Khoác Gió giá 12 triệu ạ.", "product:jk"),
+    ([product("tee", "Áo Thun Basic", "150000", "50"), OXFORD], "Áo thun basic giá sao shop?", [],
+     "Dạ Áo Thun Basic đang giảm 50%, chỉ còn 150.000đ ạ.", "product:tee"),
+    # Negative availability for an in-stock product.
+    ([TEE80, OXFORD, SHIP1], "Áo thun basic còn hàng không shop?", [], "Dạ Áo Thun Basic hiện bên em hết hàng rồi ạ.",
+     "product:tee"),
+    # The customer asked about another product, which the answer only refers to ("mẫu chị hỏi", "mẫu đó").
+    ([TEE80, OXFORD, SHIP1], "Sơ mi Oxford giá sao shop?", [],
+     "Dạ mẫu chị hỏi giá 150.000đ, còn hàng ạ. Chị tham khảo thêm Áo Thun Basic nhé.", "product:tee"),
+    ([TEE80, OXFORD, SHIP1], "Sơ mi Oxford còn không shop?", [],
+     "Dạ mẫu chị hỏi bên em tạm hết hàng ạ, chị xem Áo Thun Basic giá 150.000đ nhé.", "product:tee"),
+    ([TEE80, OXFORD, SHIP1], "Giá bao nhiêu vậy shop?", [{"role": "user", "text": "Shop ơi sơ mi oxford còn không?"}],
+     "Dạ mẫu đó giá 150.000đ ạ, giống Áo Thun Basic luôn ạ.", "product:tee"),
+    # Availability or size claims cited to a document.
+    ([TEE80, OXFORD, SHIP1], "Mẫu này còn không shop?", [], "Dạ mẫu này còn hàng ạ, phí ship toàn quốc 30.000đ.",
+     "document:ship1"),
+    ([TEE80, OXFORD, SHIP1], "Còn size L không shop?", [], "Dạ mẫu này còn đủ size ạ, chị chốt đơn em gửi liền nhé.",
+     "document:ship1"),
+    ([TEE80, SHIP1], "tshirt còn ko shop, ship bao nhiêu", [], "Dạ còn hàng ạ, phí ship 30.000đ ạ.", "document:ship1"),
+    # Another product named only by category, SKU, a punctuated or legacy-encoded title, or as a sibling.
+    ([POLO_C, product("maxi", "Đầm Maxi", "590.000", "0", "Danh mục: Váy", sku="DM-1")], "áo polo giá bao nhiêu", [],
+     "Dạ áo Polo Dry-Fit giá 299.000đ, shop còn 15 cái ạ. Váy bên em vẫn có ạ.", "product:polo"),
+    ([POLO_C, product("jean", "Quần Jean Slim", "450.000", "0", "Danh mục: Quần", sku="JEANSLIM")],
+     "áo polo giá bao nhiêu", [], "Dạ áo Polo Dry-Fit giá 299.000đ, còn 15 cái ạ; mẫu JEANSLIM vẫn có ạ.", "product:polo"),
+    ([POLO_C, product("levis", "Quần Levi's", "890.000", "0", "Danh mục: Quần jean", sku="LV")],
+     "polo với levis còn hàng không shop", [], "Dạ áo Polo Dry-Fit giá 299.000đ, còn 15 cái ạ. Levis bên em vẫn có ạ.",
+     "product:polo"),
+    ([POLO_C, product("damdo", "Ðầm Ðỏ", "500.000", "0", "Danh mục: Ðầm", sku="X")], "áo polo với đầm đỏ còn không", [],
+     "Dạ áo Polo Dry-Fit giá 299.000đ, còn 15 cái ạ. Đầm đỏ bên em vẫn có ạ.", "product:polo"),
+    ([product("trang", "Áo Sơ Mi Trắng Nam", "350.000", "15", "Danh mục: Áo", sku="SM-T"),
+      product("nam", "Áo Sơ Mi Nam", "320.000", "0", "Danh mục: Áo", sku="SM-N")], "shop còn hàng không", [],
+     "Dạ Áo Sơ Mi Trắng Nam giá 350.000đ, còn 15 cái ạ, sơ mi nam màu khác cũng còn hàng ạ.", "product:trang"),
+])
+def test_unverifiable_catalog_answers_never_auto_send(items, message, history, text, cited):
+    answer = good(text=text, cited_source_ids=[cited])
+    result, _ = run(AnswerProvider(answer), request(message=message, history=history),
+                    knowledge=MemoryKnowledge(items, full=True))
+    assert result.reason != "knowledge_answer"
+
+
+def test_plain_correct_catalog_answers_still_auto_send():
+    for message, text in [("Áo thun basic giá bao nhiêu shop?", "Dạ Áo Thun Basic giá 150.000đ, còn 80 cái ạ."),
+                          ("áo thun basic còn không", "Dạ Áo Thun Basic còn 80 cái ạ, giá 150.000đ.")]:
+        result, _ = run(AnswerProvider(good(text=text, cited_source_ids=["product:tee"])),
+                        request(message=message, history=[]), knowledge=MemoryKnowledge([TEE80, OXFORD, SHIP1], full=True))
+        assert result.reason == "knowledge_answer", text

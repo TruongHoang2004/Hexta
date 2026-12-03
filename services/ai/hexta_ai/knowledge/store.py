@@ -107,6 +107,23 @@ class KnowledgeStore(PostgresPool):
                 WHERE tenant_id=%s AND source_type=%s AND source_id=%s""", (revision, *key))
             return "not_found" if row["deleted"] else "deleted"
 
+    async def catalog(self, tenant: str, *, max_tokens: int) -> list[dict] | None:
+        """Every live chunk of the tenant ordered by source and chunk, or None when their estimate exceeds max_tokens.
+        Ignores the embedding model: each source holds chunks of exactly one model."""
+        live = """FROM ai_runtime.knowledge_chunks c
+            JOIN ai_runtime.knowledge_sources s ON s.tenant_id=c.tenant_id
+                 AND s.source_type=c.source_type AND s.source_id=c.source_id
+            WHERE c.tenant_id=%(t)s AND s.tenant_id=%(t)s AND NOT s.deleted"""
+        async with self.connect() as db:
+            total = await (await db.execute(f"SELECT coalesce(sum(c.token_estimate), 0) AS total {live}",
+                                            {"t": tenant})).fetchone()
+            if total["total"] > max_tokens:
+                return None
+            cursor = await db.execute(
+                f"""SELECT c.source_type, c.source_id, c.chunk_index, c.content, s.title, s.attributes {live}
+                ORDER BY c.source_type, c.source_id, c.chunk_index""", {"t": tenant})
+            return await cursor.fetchall()
+
     async def search(self, tenant: str, embedding: list[float], *, model: str, limit: int) -> list[dict]:
         query = vector_literal(embedding)
         async with self.connect() as db:
