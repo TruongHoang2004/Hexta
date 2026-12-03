@@ -121,22 +121,20 @@ DECIDED: the owner chose "opt-in + gates + review data" to replace D2 for tenant
 
   `knowledge_answer` now goes only to a fixed price template that the AI service fills from one product's own data: "Dạ {title} giá {price} ạ." The owner later decided, the same day, that the template never claims availability: synced stock may not match a shop's real inventory, so any stock question goes to staff, and the count is never shown.
 
-  The template is used only when all of these hold:
-  - the model's reply passed grounding and cites exactly one product;
-  - that product has a single variant whose name Go sends as the `variant` attribute. The name is kept in the reply, so "Combo 5 đôi" or "Túi 5kg" is never read as a unit price, and the template is skipped when the name is missing;
-  - the product has a whole positive VND price;
-  - neither the title nor the variant name carries its own price, promotion, gift or availability ("có sẵn", "tặng kèm", "xả kho");
-  - the current message asks the price, and every word in it is the product's own title word or an allowed price or courtesy word (`ALLOWED_WORDS`). Words are compared with their diacritics, because folding merged "hồng" with "hong", "vậy" with "váy" and "năm" with "Nam". Unaccented or teencode text goes to staff;
-  - the message holds the product's whole title, and no other product's title contains that title. A shortened name such as "iphone 15 pro" or "s24" may mean a model the shop does not carry;
-  - earlier messages are never used, because a photo, a staff suggestion or another turn may have changed which product "it" is.
+  Owner, same day: "yêu cầu khách phải gõ tên đầy đủ sản phẩm thì hơi tai hại… tôi cần bạn phải tự hiểu được khách đang nhắc đến gì". Lexical matching of the question was therefore replaced by model understanding with an independent second opinion. The template is used only when all of these hold:
+  - the answer model's reply passed grounding, and it sets `price_question_product_id` to a product it cites. The model does this only when the customer's latest message, read with the conversation, asks only that product's price and it is sure which product is meant; short names, missing accents and earlier messages count;
+  - Jev, independently, answers the `price_only` question for that product (redacted message, recent messages, and the product's title and variant name) with probability ≥ `AI_JEV_PRICE_MIN_PROBABILITY` (default 0.85). A Jev error, a missing answer or no Jev router means no template;
+  - the product's data can back the template: a single variant whose name Go sends as the `variant` attribute (kept in the reply, so packs are never read as unit prices; default names such as "Tiêu chuẩn" are left out), a whole positive VND price, and no price, promotion, gift or availability wording in the title or variant name.
+
+  The reply always names the product, so a wrong identification is visible to the customer and never comes with an invented price.
 
   Every other grounded reply, including documents, comparisons and policies, gets `knowledge_answer_review` with the model's own text and stays a staff proposal. Superseded: the 2026-11-30 lexical attribution check (`attributed()`), removed.
 
   Residual risks:
-  - wrong routing by Jev, or a wrong citation by the model, cannot change which product the template describes, because the customer's own words must name it;
+  - both models can agree on the wrong product, for example a short name that matches a model the shop does not carry. The reply then states that product's true price under its own name;
   - a price synced before the moment of sending can be out of date.
 
-PROPOSAL (to tune from live data): every threshold above (constants `types.AutoAnswer*`, Python `AI_ANSWER_MIN_CONFIDENCE`), and the allowed word list (`ALLOWED_WORDS`, `PRICE_WORDS`, `STOCK_WORDS` in `services/ai/hexta_ai/graph.py`). Widening the list makes more plain questions auto-send. Every added word must be one that cannot change what the customer asks.
+PROPOSAL (to tune from live data): every threshold above (constants `types.AutoAnswer*`, Python `AI_ANSWER_MIN_CONFIDENCE`, `AI_JEV_PRICE_MIN_PROBABILITY`). How well the two models identify the asked product is only measurable live: record a sample before relying on it.
 
 OPEN (owner): what measures the quality of answers that were auto-sent. Readiness counts only staff-reviewed answers, so after opt-in the bar is fed by held answers. It can lapse when too few are reviewed in 30 days, and auto-sending then pauses: fail-safe, but it can switch on and off. Options: route a sample of eligible answers to staff review, or measure the eligible population. Discards made before the edit flag existed count as rejections, so the accept rate reads low for up to 30 days after deploy.
 

@@ -93,12 +93,30 @@ It confirmed 5 cases. Each is fixed and covered by `test_round_eight_cases_go_to
 
 Also removed the now-unused `fold()` and `mentions()` from `graph.py`.
 
+## Owner: understand the customer, do not require the full name (2026-12-03)
+
+Requiring the whole title made the template almost unusable. The lexical machinery is removed: `ALLOWED_WORDS`, `customer_asks_about` and `words()`. The rounds 4–8 lexical test tables are removed with it, because they tested lexical rules that no longer exist.
+
+Now:
+- Claude sets `GroundedAnswer.price_question_product_id`.
+- Jev confirms with a `price_only` noul (`JevRouter.price_only`, `AI_JEV_PRICE_MIN_PROBABILITY` 0.85).
+- `price_template()` checks only the data.
+
+Kept as tests:
+- both models must agree (with fail-closed cases: Jev low, missing or erroring, an uncited or non-product flag);
+- data that cannot back a template;
+- default and named variants;
+- stock never stated;
+- model text never sent, over the earlier attack catalog with both models agreeing.
+
+Privacy: Jev now also receives the redacted title and variant name of the one product being confirmed, as it already received script excerpts.
+
 ## Verification
 
-- `uv run pytest -q` (offline): 499 passed, 13 skipped.
+- `uv run pytest -q` (offline): 440 passed, 13 skipped (lexical tables removed).
 - Go: `go test ./internal/core/service/ -run KnowledgeSync` passed, including the new single-variant attribute test. This includes:
   - template tests: filled from data, fail-closed cases, two citations;
   - the invariant that model text never auto-sends, run over every earlier attack case.
-- Isolated pgvector `ai-tests`: 512 passed.
+- Isolated pgvector `ai-tests`: 453 passed (lexical tables removed).
 - Offline answer eval: outcome accuracy 1.0, must_include 1.0, unsafe_auto_send 0. Bad recordings: 17 caught by the graph, 0 missed.
 - Live provider calls: NOT_RUN.

@@ -66,29 +66,16 @@ def redact(text: str) -> str:
 REVIEW_ONLY_REASON = "knowledge_answer_review"
 
 
-# The question must be closed-world: every word is the product's own title word, a price cue or a courtesy word.
-# Words are compared with their diacritics: folding them merged "hồng" (pink) with teencode "hong", "vậy" with "váy",
-# "năm" (five) with "Nam". Any other word (a colour, a size, a model number, a quantity, a unit, a deposit, a complaint,
-# another product, unaccented or foreign text) means the customer asks something the template does not answer.
-PRICE_WORDS = {"giá"}
-# "bao" alone is a bag or cover ("bao đàn"): price words only count inside these phrases, which are removed before the
-# closed-world check.
-PRICE_PHRASES = re.compile(r"(?<!\w)(bao nhiêu tiền|bao nhiêu|nhiêu tiền|bao tiền)(?!\w)")
-ALLOWED_WORDS = PRICE_WORDS | {
-    "thế", "nào", "sao", "là", "hiện", "shop", "ad", "admin", "ơi", "ạ", "à", "nhé", "nha", "vậy", "hả", "em", "chị",
-    "anh", "bạn", "mình", "cho", "hỏi", "xin"}
-# Variant names that only mean "the one default variant" (the web form's default is "Tiêu chuẩn" / "Standard").
-DEFAULT_VARIANTS = {"mặc định", "default", "tiêu chuẩn", "standard"}
-# A title or variant name that itself carries a price, a promotion, a gift or an availability claim would be copied next
-# to the real price.
+# Owner 2026-12-03 ("Làm theo mẫu", then "tôi cần bạn phải tự hiểu được khách đang nhắc đến gì"): model-written text
+# never auto-sends; the only automatic AI reply is a price template filled from one product's data. Which product the
+# customer means is understood by the answer model (price_question_product_id, so short names, missing accents and
+# context work) and must be confirmed independently by Jev; the price itself never comes from a model.
+# A title or variant name that itself carries a price, a promotion, a gift or an availability claim would be copied
+# next to the real price.
 TITLE_STATUS = re.compile(r"(?<!\w)(giá|sỉ|sale|giảm|khuyến|mãi|hết|còn|sẵn|giao|order|freeship|free|tặng|kèm|quà|mua|"
                           r"xả|thanh lý|deal|flash|hot)(?!\w)|\d\s*(k|đ|%|nghìn|ngàn|tr)(?!\w)")
-
-
-def words(text: str) -> list[str]:
-    """Lowercase NFC words with their diacritics ("Levi's" keeps "levis")."""
-    text = re.sub(r"['’`]", "", unicodedata.normalize("NFC", text).lower().replace("ð", "đ"))
-    return re.findall(r"\w+", text)
+# Variant names that only mean "the one default variant" (the web form's default is "Tiêu chuẩn" / "Standard").
+DEFAULT_VARIANTS = {"mặc định", "default", "tiêu chuẩn", "standard"}
 
 
 def vnd(value) -> str | None:
@@ -101,54 +88,22 @@ def vnd(value) -> str | None:
     return f"{int(text):,}".replace(",", ".") + "đ"
 
 
-def customer_asks_about(product: dict, products: list[dict], text: str) -> bool:
-    """True when every word of the text is this product's title word or an allowed word, the text holds the product's
-    whole title (a shortened name such as "iphone 15 pro" can mean a model the shop does not carry), and no other
-    product's title also holds that whole title."""
-    joined = f" {' '.join(words(text))} "
-    title_words = words(product["title"])
-    phrase = f" {' '.join(title_words)} "
-    rest = PRICE_PHRASES.sub(" ", joined)
-    if not title_words or phrase not in rest or any(w not in ALLOWED_WORDS and w not in title_words for w in rest.split()):
-        return False
-    others = [f" {' '.join(words(r['title']))} " for r in products if r["id"] != product["id"]]
-    # Another title holding this one ("… Dài"), or another product also named in the message ("áo sơ mi nam, áo sơ mi
-    # trắng nam"), means the price of one product would not answer the question.
-    without = rest.replace(phrase, " | ")
-    return not any(phrase in other or other.strip() and other in without for other in others)
-
-
-def templated_answer(cited: list[dict], items: list[dict], message: str) -> str | None:
-    """The auto-send text for a price question about one product, filled from that product's data, or None.
-
-    Owner 2026-12-03: the template states the price only, never availability (stock synced into Hexta may not match the
-    shop's inventory), so questions about stock go to staff.
-
-    Fail-closed: exactly one cited record, a product with a single variant, a whole positive VND price and a title with
-    no price or status of its own; the current message asks the price, holds only that product's title words and
-    allowed words, and holds that product's whole title, which no other title contains (customer_asks_about). Earlier
-    messages are never used: a photo, a staff suggestion or another turn may have changed which product "it" is. The
-    variant name (a Go attribute) is required and kept, so a pack ("Combo 5 đôi", "Túi 5kg") is never read as a unit
-    price; a title or variant name carrying its own price, promotion, gift or availability is never copied."""
-    if len(cited) != 1 or not cited[0]["id"].startswith("product:"):
+def price_template(product: dict | None) -> tuple[str, str] | None:
+    """(reply, product label) for a price reply filled from the product's own data, or None when the data cannot back
+    one: a product with a single variant whose name Go sends (so a pack such as "Combo 5 đôi" is never read as a unit
+    price), a whole positive VND price, and a title and variant name with no price, promotion, gift or availability of
+    their own. The template never states availability (owner 2026-12-03: synced stock may not match the shop's)."""
+    if not product or not product["id"].startswith("product:"):
         return None
-    product, attributes = cited[0], cited[0]["attributes"]
-    if any(re.search(r"_\d+$", key) for key in attributes) or TITLE_STATUS.search(product["title"].lower()):
-        return None
-    # The single variant's name comes from Go as an attribute (never parsed from chunked text): without it the reply
-    # could state a pack's price ("Combo 5 đôi") as a unit price.
+    title, attributes = product["title"].strip(), product["attributes"]
     variant = str(attributes.get("variant", "")).strip()
-    if not variant or TITLE_STATUS.search(variant.lower()) or "{" in variant or "}" in variant:
-        return None
     price = vnd(attributes.get("price"))
-    text = " ".join(words(message))
-    if price is None or price == "0đ" or not (set(text.split()) & PRICE_WORDS or PRICE_PHRASES.search(text)):
+    if (not title or not variant or price is None or price == "0đ"
+            or any(re.search(r"_\d+$", key) for key in attributes)
+            or any(TITLE_STATUS.search(v.lower()) or "{" in v or "}" in v for v in (title, variant))):
         return None
-    if not customer_asks_about(product, [r for r in items if r["id"].startswith("product:")], message):
-        return None
-    name = product["title"] if variant.lower() in {product["title"].lower(), *DEFAULT_VARIANTS} \
-        else f"{product['title']} ({variant})"
-    return f"Dạ {name} giá {price} ạ."
+    name = title if variant.lower() in {title.lower(), *DEFAULT_VARIANTS} else f"{title} ({variant})"
+    return f"Dạ {name} giá {price} ạ.", name
 
 def numbers(text: str) -> set[str]:
     """Digit sequences with thousand/decimal separators removed ("1.250.000" -> "1250000")."""
@@ -507,15 +462,31 @@ def build_graph(provider: BaseAIProvider, *, router=None, knowledge=None, simula
                 # Every price, stock count or other number must come from the cited records.
                 output = handoff(state, "insufficient_information", "ungrounded_number")
             else:
-                # A malformed reply (template braces) is not rescued by the template: it is handed off below.
-                template = None if "{" in text or "}" in text else \
-                    templated_answer([known[i] for i in cited], items, request.message)
+                template = await confirmed_price_template(state, answer, cited, known) \
+                    if "{" not in text and "}" not in text else None  # A malformed reply is handed off below.
                 # Only the service-filled template may auto-send; the model's own reply waits for staff review.
                 output = (result(state, "generate", "knowledge_answer", template, cited_source_ids=cited,
                                  confidence=answer.confidence) if template else
                           result(state, "generate", REVIEW_ONLY_REASON, text, cited_source_ids=cited,
                                  confidence=answer.confidence))
         return {"result": output.model_copy(update={"usage": total}), "usage": total, "steps": steps}
+
+    async def confirmed_price_template(state, answer, cited, known) -> str | None:
+        """The price template when the answer model says the customer asks only this product's price, the product's
+        data can back a template, and Jev independently agrees with enough probability; None otherwise (fail-closed:
+        no router able to confirm, a Jev error or a low probability)."""
+        target = answer.price_question_product_id
+        filled = price_template(known.get(target)) if target and target in cited else None
+        confirm = getattr(router, "price_only", None)
+        if filled is None or confirm is None:
+            return None
+        history = [{"role": h["role"], "text": h["text"]} for h in state["session"].recent]
+        try:
+            probability = await confirm(state["request"].message, history, filled[1])
+        except JevUnavailable as error:
+            log.warning("Jev price confirmation unavailable (%s); the reply waits for staff", error.code)
+            return None
+        return filled[0] if probability >= router.config.price_min_probability else None
 
     def ask_clarification(state):
         return {"result": result(state, "clarify", state["decision"].reason or "needs_clarification", clarification),

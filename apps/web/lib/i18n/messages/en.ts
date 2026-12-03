@@ -1083,7 +1083,7 @@ export const en: Messages = {
       title: "Auto-send AI-written answers",
       on: "On",
       off: "Off",
-      body: "When on, the bot answers a customer's price question about one product they named itself, with a fixed reply filled from that product's data: \"Dạ <product> giá <price> ạ.\" The bot never says by itself whether something is in stock. Replies the AI writes freely (stock, policies, comparisons, advice) still wait for staff review.",
+      body: "When on, the bot answers by itself when a customer only asks one product's price (the AI works out which product, Jev confirms it), with a fixed reply filled from that product's data: \"Dạ <product> giá <price> ạ.\" The bot never says by itself whether something is in stock. Replies the AI writes freely (stock, policies, comparisons, advice) still wait for staff review.",
       reviewed: "AI answers reviewed ({days} days)",
       acceptRate: "Sent unedited",
       sentToday: "Sent by the bot in 24 hours",

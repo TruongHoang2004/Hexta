@@ -51,6 +51,8 @@ class GroundedAnswer(BaseModel):
     cited_source_ids: list[str] = Field(max_length=20)
     confidence: float = Field(ge=0, le=1)
     needs_human: bool
+    # The product id when the customer's latest message only asks one product's price and the model is sure which.
+    price_question_product_id: str | None = Field(default=None, max_length=120)
 
 
 class ConversationSummary(BaseModel):
@@ -128,6 +130,11 @@ Rules:
   short question when the customer's request is ambiguous). Never promise orders, refunds or payments.
 - Set needs_human to true for complaints, order/payment/refund problems, requests for a person, or anything
   sensitive. confidence is your probability (0 to 1) that the reply is fully supported by the knowledge.
+- price_question_product_id: when the customer's latest message, read with the conversation, asks only for the
+  price of one specific product in knowledge and you are sure which product they mean (short names, missing accents
+  and earlier messages count), set it to that product's id and cite it. Otherwise set it to null: several products
+  could fit, the shop does not have the exact model, variant, size, colour or unit asked, or the message also asks
+  anything else (stock, quantity or total, discount, deposit, shipping, a complaint, another product).
 Return only the requested structured object."""
 
 
