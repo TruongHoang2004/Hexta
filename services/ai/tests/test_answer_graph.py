@@ -43,8 +43,8 @@ class AnswerProvider(BaseAIProvider):
         return self.result, Usage(input_tokens=100, output_tokens=20)
 
 
-TEMPLATE = re.compile(r"^Dạ .+ giá \d{1,3}(?:\.\d{3})*đ(?:, shop còn hàng \(\d+ sản phẩm\)|, hiện shop tạm hết hàng)? ạ\.$")
-POLO_TEMPLATE = "Dạ Áo Polo Dry-Fit giá 299.000đ, shop còn hàng (15 sản phẩm) ạ."
+TEMPLATE = re.compile(r"^Dạ .+ giá \d{1,3}(?:\.\d{3})*đ(?:, shop còn hàng|, hiện shop tạm hết hàng)? ạ\.$")
+POLO_TEMPLATE = "Dạ Áo Polo Dry-Fit giá 299.000đ, shop còn hàng ạ."
 
 
 def never_model_text(result, text):
@@ -498,7 +498,7 @@ def test_price_and_stock_questions_get_the_template():
         result, _ = run(AnswerProvider(good(text="Dạ còn ạ.", cited_source_ids=["product:tee"])),
                         request(message=message, history=[]), knowledge=MemoryKnowledge([TEE80, OXFORD, SHIP1], full=True))
         assert result.reason == "knowledge_answer", message
-        assert result.text == "Dạ Áo Thun Basic giá 150.000đ, shop còn hàng (80 sản phẩm) ạ."
+        assert result.text == "Dạ Áo Thun Basic giá 150.000đ, shop còn hàng ạ."
 
 
 @pytest.mark.parametrize("items,message,history,cited,expected", [
@@ -509,7 +509,7 @@ def test_price_and_stock_questions_get_the_template():
      "Dạ Áo Thun Basic giá 150.000đ ạ."),
     # A follow-up that names no product uses the product named in the latest customer messages.
     ([TEE80, OXFORD], "giá bao nhiêu vậy shop", [{"role": "user", "text": "áo thun basic còn không"}], "product:tee",
-     "Dạ Áo Thun Basic giá 150.000đ, shop còn hàng (80 sản phẩm) ạ."),
+     "Dạ Áo Thun Basic giá 150.000đ, shop còn hàng ạ."),
 ])
 def test_template_fills_from_product_data(items, message, history, cited, expected):
     result, _ = run(AnswerProvider(good(text="Dạ vâng ạ.", cited_source_ids=[cited])),
@@ -610,4 +610,4 @@ def test_template_only_answers_plain_price_or_stock_questions(items, message, hi
 def test_plain_questions_still_get_the_template(message, history):
     result, _ = run(AnswerProvider(good(text="Dạ vâng ạ.", cited_source_ids=["product:basic"])),
                     request(message=message, history=history), knowledge=MemoryKnowledge([BASIC, POLO_NAM, OXFORD], full=True))
-    assert result.reason == "knowledge_answer" and result.text == "Dạ Áo Thun Basic giá 150.000đ, shop còn hàng (80 sản phẩm) ạ."
+    assert result.reason == "knowledge_answer" and result.text == "Dạ Áo Thun Basic giá 150.000đ, shop còn hàng ạ."

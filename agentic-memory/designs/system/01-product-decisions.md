@@ -120,7 +120,7 @@ DECIDED: the owner chose "opt-in + gates + review data" to replace D2 for tenant
 - **Per-answer gate (Python), owner 2026-12-03 ("Làm theo mẫu").** Model-written text never auto-sends. Three adversarial reviews showed that the earlier lexical attribution check could not verify free text: prices in words, teencode negations ("hong còn"), invented promotions and policies all passed it.
 
   `knowledge_answer` now goes only to a fixed template that the AI service fills from one product's own data:
-  - "Dạ {title} giá {price}, shop còn hàng ({stock} sản phẩm) ạ.";
+  - "Dạ {title} giá {price}, shop còn hàng ạ.";
   - "…, hiện shop tạm hết hàng ạ." when stock is 0 or less;
   - "Dạ {title} giá {price} ạ." when stock is unknown and only the price was asked.
 

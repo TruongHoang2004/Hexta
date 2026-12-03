@@ -98,7 +98,7 @@ def test_offline_demo_answer_is_grounded_cited_and_pending_review():
     assert result.cited_source_ids == ["product:polo"] and result.reason == "knowledge_answer"
     assert result.router == "deterministic" and result.router_model == "keyword-v1" and result.simulated
     # The auto-send text is the template filled from the product (Go stores the price as "299000").
-    assert result.text == "Dạ Áo Polo Dry-Fit giá 299.000đ, shop còn hàng (15 sản phẩm) ạ."
+    assert result.text == "Dạ Áo Polo Dry-Fit giá 299.000đ, shop còn hàng ạ."
 
 
 def test_offline_demo_other_routes():

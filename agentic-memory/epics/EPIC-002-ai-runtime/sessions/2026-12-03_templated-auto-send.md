@@ -39,6 +39,10 @@ The first version found price and stock questions with cue regexes plus an "othe
 
 Matching is now closed-world: every word of the question must be the product's own title word, a cue or a courtesy word (`customer_asks_about`). All 24 cases are regression tests, and plain questions still get the template. With the stricter matching, the two bad recordings that the template used to neutralize are now held by the graph.
 
+## Owner follow-up 2026-12-03
+
+The template no longer tells the customer the stock count ("…, shop còn hàng ạ."). The owner said the number is not needed.
+
 ## Verification
 
 - `uv run pytest -q` (offline): 463 passed, 13 skipped. This includes:

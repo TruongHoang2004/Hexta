@@ -153,7 +153,7 @@ def templated_answer(cited: list[dict], items: list[dict], message: str, earlier
     if not re.fullmatch(r"-?\d+", stock):
         return None if asks_stock else f"Dạ {product['title']} giá {price} ạ."
     if int(stock) > 0:
-        return f"Dạ {product['title']} giá {price}, shop còn hàng ({int(stock)} sản phẩm) ạ."
+        return f"Dạ {product['title']} giá {price}, shop còn hàng ạ."
     return f"Dạ {product['title']} giá {price}, hiện shop tạm hết hàng ạ."
 
 def numbers(text: str) -> set[str]:
