@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/TruongHoang2004/Hexta/packages/shared/events"
-	"github.com/TruongHoang2004/Hexta/packages/shared/events/connection"
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/delivery"
 	"github.com/TruongHoang2004/Hexta/services/connector/internal/plugin"
 	"github.com/TruongHoang2004/Hexta/services/connector/internal/secret"
@@ -188,13 +187,14 @@ func TestOutboundSingleAttemptAndClassification(t *testing.T) {
 	if err := sender.Handle(ctx, payload); err != nil {
 		t.Fatal(err)
 	}
-	if got := results(t, s, revoked.IntentID); len(got) != 1 || got[0].Status != delivery.StatusFailed || got[0].ErrorCategory != delivery.ErrorAuthExpired {
+	// The result alone reports auth expiry, fenced by the intent's connection version; no separate health event.
+	if got := results(t, s, revoked.IntentID); len(got) != 1 || got[0].Status != delivery.StatusFailed || got[0].ErrorCategory != delivery.ErrorAuthExpired || got[0].ConnectionVersion != revoked.ConnectionVersion {
 		t.Fatal("auth classification", got)
 	}
-	var health int
-	s.Pool.QueryRow(ctx, "SELECT count(*) FROM connector.outbound_events WHERE topic=$1 AND event_key=$2", connection.HealthChangedTopic, c.ID).Scan(&health)
-	if health != 1 {
-		t.Fatal("auth expiry health event missing", health)
+	var other int
+	s.Pool.QueryRow(ctx, "SELECT count(*) FROM connector.outbound_events WHERE topic<>$1", delivery.SendCompletedTopic).Scan(&other)
+	if other != 0 {
+		t.Fatal("only result events are written", other)
 	}
 
 	provider.sendErr = nil

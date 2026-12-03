@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/TruongHoang2004/Hexta/packages/shared/events"
-	"github.com/TruongHoang2004/Hexta/packages/shared/events/connection"
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/delivery"
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/messaging"
 	"github.com/TruongHoang2004/Hexta/packages/shared/kafkatransport"
@@ -24,7 +23,8 @@ import (
 )
 
 // RunIngress is a dedicated API-owned consumer process, sharing only the API database. It consumes inbound
-// messages plus connector delivery results and connection health; any consumer failure stops the process.
+// messages, connector delivery results (which also report credential expiry) and conversation changes; any consumer
+// failure stops the process.
 func RunIngress(ctx context.Context, db *gorm.DB) error {
 	if os.Getenv("KAFKA_BROKERS") == "" {
 		return errors.New("KAFKA_BROKERS required")
@@ -81,13 +81,6 @@ func RunIngress(ctx context.Context, db *gorm.DB) error {
 				return true, func() *apperrors.Error { return nil }
 			}
 			return true, func() *apperrors.Error { return projector.Project(ctx, tenant, *change) }
-		}},
-		{"hexta-api-connector-health-v1", connection.HealthChangedTopic, deliveryStore.Quarantine, func(value []byte) (bool, func() *apperrors.Error) {
-			var e connection.HealthChanged
-			if json.Unmarshal(value, &e) != nil || e.Validate() != nil {
-				return false, nil
-			}
-			return true, func() *apperrors.Error { return deliveries.ConsumeHealth(ctx, e) }
 		}},
 	}
 	ctx, cancel := context.WithCancel(ctx)

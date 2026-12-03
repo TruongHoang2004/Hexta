@@ -33,12 +33,15 @@ const (
 	ErrorMediaRejected    = "media_rejected"
 )
 
-// SendCompleted is the outcome of one SendRequested attempt.
+// SendCompleted is the outcome of one SendRequested attempt. An auth_expired outcome also reports that the
+// connection's stored credential was rejected; the consumer marks the connection, fenced by ConnectionVersion.
 type SendCompleted struct {
 	events.Meta
-	IntentID          string `json:"intent_id"`
-	AttemptID         string `json:"attempt_id"`
-	ConnectionID      string `json:"connection_id"`
+	IntentID     string `json:"intent_id"`
+	AttemptID    string `json:"attempt_id"`
+	ConnectionID string `json:"connection_id"`
+	// ConnectionVersion is the intent's connection version (additive; 0 when absent from older events).
+	ConnectionVersion int64  `json:"connection_version,omitempty"`
 	Status            string `json:"status"`
 	ErrorCategory     string `json:"error_category,omitempty"`
 	ErrorCode         string `json:"error_code,omitempty"`
@@ -67,7 +70,7 @@ func (e SendCompleted) Validate() error {
 	default:
 		return errors.New("invalid send outcome")
 	}
-	if len(e.ErrorCode) > 64 || len(e.ProviderMessageID) > 255 {
+	if e.ConnectionVersion < 0 || len(e.ErrorCode) > 64 || len(e.ProviderMessageID) > 255 {
 		return errors.New("invalid send outcome")
 	}
 	return nil
