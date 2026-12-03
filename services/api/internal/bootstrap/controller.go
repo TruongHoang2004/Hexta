@@ -23,6 +23,7 @@ func BuildController() fx.Option {
 		fx.Provide(controller.NewKnowledgeController),
 		fx.Provide(controller.NewQuickReplyController),
 		fx.Provide(controller.NewAIInstructionsController),
+		fx.Provide(controller.NewAgentController),
 		fx.Provide(controller.NewHealthController),
 		fx.Provide(controller.NewAuthController),
 		fx.Provide(controller.NewTenantController),

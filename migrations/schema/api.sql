@@ -1013,3 +1013,108 @@ CREATE TABLE "tenant_ai_instructions" (
   CONSTRAINT "tenant_ai_instructions_instructions_check" CHECK (char_length(instructions) <= 2000),
   CONSTRAINT "tenant_ai_instructions_version_check" CHECK (version > 0)
 );
+-- Agent model foundation (agent-based conversation migration P2, 2026-12-03; design
+-- agentic-memory/designs/2026-12-03_agent-based-conversation_design.md). Additive: no behavior reads these tables
+-- yet. Every tenant has exactly one default bot, bot agent, team ("Sales") and inbox; each current tenant member is
+-- an active human agent in the default team, and every non-disconnected channel connection belongs to the default
+-- inbox. The API write paths keep this in sync in the same transaction as the change they mirror.
+--
+-- A bot is the configuration behind a bot agent: brain script|ai and free-form settings. One bot per tenant is the
+-- assumed default (owner question Q4); is_default marks the bot the tenant reply mode controls.
+CREATE TABLE "bots" (
+  "id" uuid NOT NULL,
+  "tenant_id" character varying(36) NOT NULL,
+  "brain" character varying(16) NOT NULL,
+  "is_default" boolean NOT NULL DEFAULT false,
+  "settings" jsonb NOT NULL DEFAULT '{}',
+  "created_at" timestamptz NOT NULL,
+  "updated_at" timestamptz NOT NULL,
+  PRIMARY KEY ("id"),
+  CONSTRAINT "bots_tenant_id_id_key" UNIQUE ("tenant_id", "id"),
+  CONSTRAINT "bots_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
+  CONSTRAINT "bots_brain_check" CHECK ((brain)::text = ANY ((ARRAY['script'::character varying, 'ai'::character varying])::text[])),
+  CONSTRAINT "bots_settings_check" CHECK (jsonb_typeof(settings) = 'object'::text)
+);
+CREATE UNIQUE INDEX "uq_bots_tenant_default" ON "bots" ("tenant_id") WHERE is_default;
+-- An agent is a tenant-scoped actor that can be assigned conversations. A human agent mirrors a tenant member:
+-- member_id is the member's user ID (tenant_members.user_id). It has no foreign key on purpose: a removed member's
+-- agent stays (disabled) so later assignment history keeps its author. A bot agent points at its bot.
+-- review_policy required means the agent's replies wait for staff review (the current suggest mode).
+CREATE TABLE "agents" (
+  "id" uuid NOT NULL,
+  "tenant_id" character varying(36) NOT NULL,
+  "type" character varying(16) NOT NULL,
+  "member_id" character varying(255) NULL,
+  "bot_id" uuid NULL,
+  "status" character varying(16) NOT NULL,
+  "review_policy" character varying(16) NOT NULL,
+  "created_at" timestamptz NOT NULL,
+  "updated_at" timestamptz NOT NULL,
+  PRIMARY KEY ("id"),
+  CONSTRAINT "agents_tenant_id_id_key" UNIQUE ("tenant_id", "id"),
+  CONSTRAINT "agents_tenant_member_key" UNIQUE ("tenant_id", "member_id"),
+  CONSTRAINT "agents_tenant_bot_key" UNIQUE ("tenant_id", "bot_id"),
+  CONSTRAINT "agents_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
+  CONSTRAINT "agents_bot_fkey" FOREIGN KEY ("tenant_id", "bot_id") REFERENCES "bots" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION,
+  CONSTRAINT "agents_type_check" CHECK ((type)::text = ANY ((ARRAY['human'::character varying, 'bot'::character varying])::text[])),
+  CONSTRAINT "agents_link_check" CHECK ((((type)::text = 'human'::text) = (member_id IS NOT NULL)) AND (((type)::text = 'bot'::text) = (bot_id IS NOT NULL))),
+  CONSTRAINT "agents_member_id_check" CHECK (char_length((member_id)::text) >= 1),
+  CONSTRAINT "agents_status_check" CHECK ((status)::text = ANY ((ARRAY['active'::character varying, 'disabled'::character varying])::text[])),
+  CONSTRAINT "agents_review_policy_check" CHECK ((review_policy)::text = ANY ((ARRAY['none'::character varying, 'required'::character varying])::text[]))
+);
+-- A team is a named group of agents with a shared queue. is_default marks the tenant's "Sales" team that every
+-- member joins.
+CREATE TABLE "teams" (
+  "id" uuid NOT NULL,
+  "tenant_id" character varying(36) NOT NULL,
+  "name" character varying(80) NOT NULL,
+  "is_default" boolean NOT NULL DEFAULT false,
+  "created_at" timestamptz NOT NULL,
+  "updated_at" timestamptz NOT NULL,
+  PRIMARY KEY ("id"),
+  CONSTRAINT "teams_tenant_id_id_key" UNIQUE ("tenant_id", "id"),
+  CONSTRAINT "teams_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
+  CONSTRAINT "teams_name_check" CHECK ((char_length((name)::text) >= 1) AND (char_length((name)::text) <= 80))
+);
+CREATE UNIQUE INDEX "uq_teams_tenant_default" ON "teams" ("tenant_id") WHERE is_default;
+CREATE TABLE "team_agents" (
+  "tenant_id" character varying(36) NOT NULL,
+  "team_id" uuid NOT NULL,
+  "agent_id" uuid NOT NULL,
+  "created_at" timestamptz NOT NULL,
+  PRIMARY KEY ("tenant_id", "team_id", "agent_id"),
+  CONSTRAINT "team_agents_team_fkey" FOREIGN KEY ("tenant_id", "team_id") REFERENCES "teams" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE CASCADE,
+  CONSTRAINT "team_agents_agent_fkey" FOREIGN KEY ("tenant_id", "agent_id") REFERENCES "agents" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE CASCADE
+);
+CREATE INDEX "idx_team_agents_agent" ON "team_agents" ("tenant_id", "agent_id");
+-- An inbox groups channel connections under one routing rule: a new conversation goes to first_agent_id (the bot
+-- agent while the tenant reply mode is not off), otherwise straight to fallback_team_id's queue (assumed answer to
+-- owner question Q5). is_default marks the inbox that receives every new connection of the tenant.
+CREATE TABLE "inboxes" (
+  "id" uuid NOT NULL,
+  "tenant_id" character varying(36) NOT NULL,
+  "name" character varying(80) NOT NULL,
+  "is_default" boolean NOT NULL DEFAULT false,
+  "first_agent_id" uuid NULL,
+  "fallback_team_id" uuid NOT NULL,
+  "created_at" timestamptz NOT NULL,
+  "updated_at" timestamptz NOT NULL,
+  PRIMARY KEY ("id"),
+  CONSTRAINT "inboxes_tenant_id_id_key" UNIQUE ("tenant_id", "id"),
+  CONSTRAINT "inboxes_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
+  CONSTRAINT "inboxes_first_agent_fkey" FOREIGN KEY ("tenant_id", "first_agent_id") REFERENCES "agents" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION,
+  CONSTRAINT "inboxes_fallback_team_fkey" FOREIGN KEY ("tenant_id", "fallback_team_id") REFERENCES "teams" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION,
+  CONSTRAINT "inboxes_name_check" CHECK ((char_length((name)::text) >= 1) AND (char_length((name)::text) <= 80))
+);
+CREATE UNIQUE INDEX "uq_inboxes_tenant_default" ON "inboxes" ("tenant_id") WHERE is_default;
+-- A channel connection belongs to at most one inbox (primary key on connection_id). Disconnecting removes it.
+CREATE TABLE "inbox_connections" (
+  "tenant_id" character varying(36) NOT NULL,
+  "inbox_id" uuid NOT NULL,
+  "connection_id" uuid NOT NULL,
+  "created_at" timestamptz NOT NULL,
+  PRIMARY KEY ("connection_id"),
+  CONSTRAINT "inbox_connections_inbox_fkey" FOREIGN KEY ("tenant_id", "inbox_id") REFERENCES "inboxes" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE CASCADE,
+  CONSTRAINT "inbox_connections_connection_fkey" FOREIGN KEY ("tenant_id", "connection_id") REFERENCES "messaging_connections" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE CASCADE
+);
+CREATE INDEX "idx_inbox_connections_inbox" ON "inbox_connections" ("tenant_id", "inbox_id");

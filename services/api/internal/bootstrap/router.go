@@ -26,6 +26,7 @@ var RouterModule = fx.Options(
 	fx.Invoke(router.RegisterOrderCaseRoutes),
 	fx.Invoke(router.RegisterQuickReplyRoutes),
 	fx.Invoke(router.RegisterAIInstructionsRoutes),
+	fx.Invoke(router.RegisterAgentRoutes),
 )
 
 // MessagingCommandRouterModule serves only conversation writes; used by cmd/messaging-command.

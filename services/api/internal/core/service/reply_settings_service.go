@@ -116,6 +116,10 @@ func (s *ReplySettingsService) Update(ctx context.Context, tenant, actor string,
 		}
 		result = types.ReplySettingsView{ReplySettings: next, Stats: stats}
 		if current.Mode != next.Mode {
+			// Mirror the mode on the agent model (not read by any behavior yet) in the same transaction.
+			if err := r.SyncBotAgent(ctx, tenant, types.BotAgentStateFor(next.Mode)); err != nil {
+				return err
+			}
 			if err := r.Audit(ctx, tenant, actor, "messaging.reply_mode_changed", "tenant_reply_settings", tenant, map[string]any{
 				"before": current.Mode, "before_configured": current.Configured, "after": next.Mode, "version": next.Version,
 			}); err != nil {
