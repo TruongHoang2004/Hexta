@@ -15,6 +15,7 @@ import (
 	"github.com/TruongHoang2004/Hexta/services/api/internal/repository"
 	"go.uber.org/fx"
 	"go.uber.org/zap"
+	"gorm.io/gorm"
 )
 
 // BuildRunCallback serves the AI run completion callback (P8b) in the messaging command process (P10: that process
@@ -37,9 +38,9 @@ func BuildRunCallback() fx.Option {
 	)
 }
 
-// registerRunCallback serves the AI run completion callback (P8b) when messaging.run_callback_address is set and the
+// registerRunCallback serves the AI run completion callback (P8b) and the bot's live tools when messaging.run_callback_address is set and the
 // internal AI token is configured; the router then polls only as a sparse fallback. It runs before the router starts.
-func registerRunCallback(lc fx.Lifecycle, cfg *config.Config, router *service.ReplyRouterService, logger *zap.SugaredLogger) error {
+func registerRunCallback(lc fx.Lifecycle, cfg *config.Config, router *service.ReplyRouterService, messaging *repository.MessagingRepository, db *gorm.DB, logger *zap.SugaredLogger) error {
 	address, token := cfg.Messaging.RunCallbackAddress, cfg.AI.InternalToken
 	if address == "" || strings.Contains(address, "${") {
 		return nil
@@ -51,6 +52,8 @@ func registerRunCallback(lc fx.Lifecycle, cfg *config.Config, router *service.Re
 	server := grpc.NewServer(grpc.MaxRecvMsgSize(16 * 1024))
 	aiv1.RegisterAIRunCallbackServiceServer(server, apigrpc.NewRunCallbackServer(token, router))
 	router.UseRunCallback()
+	// The bot answer model's live read-only tools share this internal endpoint and token (plan 2026-12-04).
+	aiv1.RegisterAIToolServiceServer(server, apigrpc.NewToolServer(token, service.NewBotToolService(messaging, repository.NewSalesRepository(db))))
 	lc.Append(fx.Hook{
 		OnStart: func(context.Context) error {
 			listener, err := net.Listen("tcp", address)

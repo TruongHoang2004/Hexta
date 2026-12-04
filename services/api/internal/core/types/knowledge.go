@@ -11,6 +11,11 @@ const (
 	KnowledgeSourceDocument = "document"
 	KnowledgeSourceScript   = "script"
 
+	// Live tool citations (BotToolService): tool:product:<product id> and tool:order:<order id>. A cited tool product
+	// is labelled like a synced product; an order is labelled with its number.
+	CitationKindTool  = "tool"
+	CitationKindOrder = "order"
+
 	// Knowledge sync job states. pending and leased jobs are due work; done and failed wait for the next change.
 	KnowledgeSyncPending = "pending"
 	KnowledgeSyncLeased  = "leased"

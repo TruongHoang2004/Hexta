@@ -2,7 +2,8 @@
 
 import re
 
-from hexta_ai.providers.base import BaseAIProvider, Candidate, Classification, GroundedAnswer, ProviderError, Usage
+from hexta_ai.providers.base import (BaseAIProvider, Candidate, Classification, GroundedAnswer, ProviderError,
+                                     ToolCallError, Usage)
 from hexta_ai.routing.decision import exact_script_match
 
 # Upper bound for the quoted part of the best record; whole sentences only, so no number is ever cut in half.
@@ -55,6 +56,20 @@ def compose_answer(item: dict) -> str:
 
 
 class FakeProvider(BaseAIProvider):
+    async def gather(self, context, tools, call_tool, max_rounds):
+        # Deterministic stand-in for the model's tool use: one product search with the customer's message.
+        if max_rounds < 1 or not any(t["name"] == "search_products" for t in tools):
+            return [], Usage()
+        query = " ".join(context.get("customer_message", "").split())[:200]
+        if not query:
+            return [], Usage()
+        try:
+            return await call_tool("search_products", {"query": query}), Usage()
+        except ToolCallError as error:
+            if error.code != "invalid":
+                raise
+            return [], Usage()
+
     async def classify(self, context):
         script_id = exact_script_match(context["message"], context["scripts"])
         return Classification(route="script" if script_id else "human", script_id=script_id,

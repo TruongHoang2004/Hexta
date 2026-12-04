@@ -381,7 +381,7 @@ func (r *MessagingRepository) labelCitations(ctx context.Context, tenant string,
 	ids := map[string][]string{}
 	for _, view := range views {
 		for _, cited := range view.Proposal.CitedSourceIDs {
-			if kind, id, ok := strings.Cut(cited, ":"); ok {
+			if kind, id, ok := citationTarget(cited); ok {
 				ids[kind] = append(ids[kind], id)
 			}
 		}
@@ -390,6 +390,7 @@ func (r *MessagingRepository) labelCitations(ctx context.Context, tenant string,
 		types.KnowledgeSourceProduct:  "SELECT id, name AS label FROM products WHERE tenant_id = ? AND id IN ?",
 		types.KnowledgeSourceDocument: "SELECT id, title AS label FROM knowledge_documents WHERE tenant_id = ? AND id IN ? AND deleted_at IS NULL",
 		types.KnowledgeSourceScript:   "SELECT id, name AS label FROM scripts WHERE tenant_id = ? AND id IN ?",
+		types.CitationKindOrder:       "SELECT id, order_number AS label FROM orders WHERE tenant_id = ? AND id IN ? AND deleted_at IS NULL",
 	}
 	labels := map[string]string{}
 	for kind, query := range queries {
@@ -406,11 +407,21 @@ func (r *MessagingRepository) labelCitations(ctx context.Context, tenant string,
 	}
 	for i := range views {
 		for _, cited := range views[i].Proposal.CitedSourceIDs {
-			kind, _, _ := strings.Cut(cited, ":")
-			views[i].Citations = append(views[i].Citations, types.ProposalCitation{SourceID: cited, Kind: kind, Label: labels[cited]})
+			kind, id, _ := citationTarget(cited)
+			views[i].Citations = append(views[i].Citations, types.ProposalCitation{SourceID: cited, Kind: kind, Label: labels[kind+":"+id]})
 		}
 	}
 	return nil
+}
+
+// citationTarget is the record a cited source names: kind:id, or for a live tool record tool:kind:id the same kind
+// and id (a tool product is the synced product).
+func citationTarget(cited string) (kind, id string, ok bool) {
+	kind, id, ok = strings.Cut(cited, ":")
+	if kind == types.CitationKindTool {
+		kind, id, ok = strings.Cut(id, ":")
+	}
+	return kind, id, ok
 }
 
 var (

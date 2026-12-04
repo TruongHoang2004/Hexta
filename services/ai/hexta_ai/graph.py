@@ -12,7 +12,7 @@ from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from hexta_ai.context import SessionContext, SessionContextBuilder
-from hexta_ai.providers.base import BaseAIProvider, Classification, ProviderError, Usage
+from hexta_ai.providers.base import BaseAIProvider, Classification, ProviderError, ToolCallError, Usage
 from hexta_ai.providers.fake import FakeProvider
 from hexta_ai.redaction import contact_values, redact_pii
 from hexta_ai.routing.decision import HANDOFF_REASONS, RouteDecision, deterministic_decision
@@ -75,7 +75,8 @@ REVIEW_ONLY_REASON = "knowledge_answer_review"
 # next to the real price.
 TITLE_STATUS = re.compile(r"(?<!\w)(giá|sỉ|sale|giảm|khuyến|mãi|hết|còn|sẵn|giao|order|freeship|free|tặng|kèm|quà|mua|"
                           r"xả|thanh lý|deal|flash|hot)(?!\w)|\d\s*(k|đ|%|nghìn|ngàn|tr)(?!\w)")
-# Seconds for Jev's price confirmation: summary, routing, answer and this call stay under the 65 s run budget.
+# Seconds for Jev's price confirmation: summary, routing, the live tool phase (tools.ToolConfig.budget_seconds), the
+# answer and this call stay under the 65 s run budget.
 PRICE_CONFIRM_TIMEOUT = 5
 # Variant names that only mean "the one default variant" (the web form's default is "Tiêu chuẩn" / "Standard").
 DEFAULT_VARIANTS = {"mặc định", "default", "tiêu chuẩn", "standard"}
@@ -153,6 +154,8 @@ class PreviewRequest(InputModel):
     tenant_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,100}$")
     # The session (Go turn id); with tenant_id it keys the session summary cache.
     session_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,100}$")
+    # The durable run (Go's bot decision id); with tenant_id it authorizes live tool calls in Go. Preview has none.
+    run_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,100}$")
     context_revision: int = Field(default=0, ge=0)
     control_generation: int = Field(default=0, ge=0)
 
@@ -233,9 +236,10 @@ def retrieval_history_from_env() -> int:
 
 def build_graph(provider: BaseAIProvider, *, router=None, knowledge=None, simulated: bool | None = None,
                 answer_min_confidence: float | None = None, clarify_text: str | None = None, sessions=None,
-                retrieval_history: int | None = None):
+                retrieval_history: int | None = None, tools=None):
     """router: optional primary router (JevRouter or the offline KeywordRouter; None = provider classifier).
-    knowledge: optional KnowledgeService. sessions: SessionContextBuilder (default: no L1 cache)."""
+    knowledge: optional KnowledgeService. sessions: SessionContextBuilder (default: no L1 cache).
+    tools: optional ToolClient (live read-only tools in Go, used by durable runs on the answer route)."""
     sessions = sessions if sessions is not None else SessionContextBuilder(provider)
     history_queries = retrieval_history_from_env() if retrieval_history is None else retrieval_history
     run_simulated = provider.simulated if simulated is None else simulated
@@ -253,7 +257,8 @@ def build_graph(provider: BaseAIProvider, *, router=None, knowledge=None, simula
                                        [h.model_dump() for h in request.history])
         # The shop's own AI instructions (constraints) only shape the wording of knowledge answers: the routing classifier
         # and the verbatim candidate generator never see them.
-        context = request.model_dump(exclude={"tenant_id", "session_id", "allow_knowledge_answer", "constraints"})
+        context = request.model_dump(exclude={"tenant_id", "session_id", "run_id", "allow_knowledge_answer",
+                                              "constraints"})
         # The prompt gets the recent window verbatim and the rest of the session as a summary (bounded size).
         context["history"] = [{"role": h["role"], "text": h["text"]} for h in session.recent]
         context["conversation_summary"] = redact(session.summary)
@@ -298,7 +303,8 @@ def build_graph(provider: BaseAIProvider, *, router=None, knowledge=None, simula
             # Never fall back to a paid model call: unique exact match or human.
             decision = deterministic_decision(request.message, scripts, reason)
             decision = decision.model_copy(update={"router_model": router.model})
-        elif decision.route == "answer" and not (request.allow_knowledge_answer and knowledge is not None):
+        elif decision.route == "answer" and not (request.allow_knowledge_answer
+                                                 and (knowledge is not None or tools is not None)):
             decision = decision.model_copy(update={
                 "route": "human", "handoff_reason": "business_review",
                 "reason": "knowledge_answer_not_enabled" if not request.allow_knowledge_answer else "knowledge_unavailable"})
@@ -393,10 +399,46 @@ def build_graph(provider: BaseAIProvider, *, router=None, knowledge=None, simula
                                         active_script_ids={s.id for s in request.scripts if s.active},
                                         context_query=context_query)
 
+    async def live_tools(state):
+        """Records from Go's live tools (search_products, get_stock, get_order_status) for this run; ([], Usage())
+        without tools or outside a durable run. The tool phase sees the conversation and the question only, never the
+        knowledge, so it stays cheap; the answer step then sees knowledge and tool records together."""
+        request = state["request"]
+        if tools is None or not (request.tenant_id and request.run_id):
+            return [], Usage()
+        session = state["session"]
+        # Owner rule 2026-12-04: no customer personal data in the tool phase (phones, emails and addresses masked).
+        context = {"conversation_summary": redact_pii(session.summary),
+                   "conversation": [{"role": h["role"], "text": redact_pii(h["text"])} for h in session.recent],
+                   "customer_message": redact_pii(request.message)}
+
+        async def call_tool(name, arguments):
+            found = await tools.call(request.tenant_id, request.run_id, name, arguments)
+            # Only Go's tool namespace may be cited from a tool result.
+            return [r for r in found if r["id"].startswith("tool:")]
+
+        async with asyncio.timeout(tools.config.budget_seconds):
+            return await provider.gather(context, tools.specs, call_tool, tools.config.max_rounds)
+
     async def answer_candidate(state):
         steps = [*state["steps"], "answer_candidate"]
         items = state.get("knowledge") or []
-        if state.get("knowledge_error") in ("knowledge_retrieval_failed", "knowledge_unavailable") and not items:
+        try:
+            found, tool_usage = await live_tools(state)
+        except ToolCallError:
+            return {"result": handoff(state, "ai_error", "tool_unavailable"), "steps": steps}
+        except TimeoutError:
+            return {"result": handoff(state, "ai_error", "tool_timeout"), "steps": steps}
+        except ProviderError as error:
+            return {"result": handoff(state, "ai_error", f"tools_{error.code.lower()}"), "steps": steps}
+        if found:
+            known_ids = {i["id"] for i in items}
+            items = [*items, *[r for r in found if r["id"] not in known_ids]]
+        state = {**state, "usage": add_usage(state["usage"], tool_usage)}
+        # Without a knowledge service, live tools that found nothing mean missing information, not an AI error.
+        unavailable = ("knowledge_retrieval_failed",) if tools is not None else (
+            "knowledge_retrieval_failed", "knowledge_unavailable")
+        if state.get("knowledge_error") in unavailable and not items:
             return {"result": handoff(state, "ai_error", state["knowledge_error"]), "steps": steps}
         if not items:
             return {"result": handoff(state, "insufficient_information", "knowledge_insufficient"), "steps": steps}
@@ -429,7 +471,7 @@ def build_graph(provider: BaseAIProvider, *, router=None, knowledge=None, simula
                     raise
                 # The catalog plus this session does not fit the input budget (checked before any paid call): answer
                 # from a search instead.
-                facts = [i for i in items if i["id"].startswith("fact:")]
+                facts = [i for i in items if i["id"].startswith(("fact:", "tool:"))]
                 try:
                     found = await search(state)
                 except Exception:
