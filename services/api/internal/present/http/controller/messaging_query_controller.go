@@ -32,7 +32,7 @@ func (ctrl *MessagingQueryController) query(c *gin.Context) (types.MessagingQuer
 		ctrl.ErrorData(c, err)
 		return types.MessagingQuery{}, false
 	}
-	return types.MessagingQuery{Cursor: input.Cursor, Filter: input.Filter, Limit: input.Limit}, true
+	return types.MessagingQuery{Cursor: input.Cursor, Filter: input.Filter, Sort: input.Sort, Limit: input.Limit}, true
 }
 
 // List
@@ -43,9 +43,10 @@ func (ctrl *MessagingQueryController) query(c *gin.Context) (types.MessagingQuer
 // @Produce json
 // @Security BearerAuth
 // @Param tenantID path string true "Tenant ID"
-// @Param cursor query string false "UUID cursor"
+// @Param cursor query string false "next_cursor of the previous page"
 // @Param limit query int false "Page size (1-100, default 20)"
-// @Param filter query string false "all (includes closed turns), mine, unassigned, needs_human, waiting or bot (open turns only)"
+// @Param filter query string false "all (includes closed turns), mine, unassigned, needs_human, waiting, bot, review (a bot answer waits for staff review) or handoff (handed to staff, unassigned) (open turns only)"
+// @Param sort query string false "newest (default) or priority: review waiting, handed off, mine, bot, other open, closed; newest first within each"
 // @Success 200 {object} response.Response[dto.MessagingPage]
 // @Failure 400,401,403,404,409 {object} apperrors.ErrorResponse
 // @Router /api/v1/tenants/{tenantID}/conversations [get]

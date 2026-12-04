@@ -97,6 +97,9 @@ func (s *ReplySettingsService) Update(ctx context.Context, tenant, actor string,
 	if input.AutoSendAnswers != nil && *input.AutoSendAnswers && input.Mode != types.ReplyModeAutoSend {
 		return types.ReplySettingsView{}, apperrors.ErrBadRequest(ctx).SetDetail("auto_send_answers requires reply_mode auto_send")
 	}
+	if input.AutoSendWrittenAnswers != nil && *input.AutoSendWrittenAnswers && input.Mode != types.ReplyModeAutoSend {
+		return types.ReplySettingsView{}, apperrors.ErrBadRequest(ctx).SetDetail("auto_send_written_answers requires reply_mode auto_send")
+	}
 	var result types.ReplySettingsView
 	err := s.within(ctx, tenant, actor, func(r repository.ReplySettingsStore, scope types.MessagingScope) *apperrors.Error {
 		if !scope.Owner {
@@ -117,10 +120,15 @@ func (s *ReplySettingsService) Update(ctx context.Context, tenant, actor string,
 		if input.AutoSendAnswers != nil {
 			answers = *input.AutoSendAnswers
 		}
-		if answers && !current.AutoSendAnswers && input.Mode == types.ReplyModeAutoSend && !stats.Ready() {
+		written := current.AutoSendWrittenAnswers
+		if input.AutoSendWrittenAnswers != nil {
+			written = *input.AutoSendWrittenAnswers
+		}
+		enabling := (answers && !current.AutoSendAnswers) || (written && !current.AutoSendWrittenAnswers)
+		if enabling && input.Mode == types.ReplyModeAutoSend && !stats.Ready() {
 			return apperrors.ErrConflict(ctx, "automatic AI answers", "are not ready: staff must first review enough AI answers in suggest or auto_send mode and send most of them unedited")
 		}
-		next, err := s.applyMode(ctx, r, tenant, actor, current, input.Mode, answers, stats, "reply_mode")
+		next, err := s.applyMode(ctx, r, tenant, actor, current, input.Mode, types.ReplySettings{AutoSendAnswers: answers, AutoSendWrittenAnswers: written}, stats, "reply_mode")
 		result = types.ReplySettingsView{ReplySettings: next, Stats: stats}
 		return err
 	})
@@ -131,15 +139,16 @@ func (s *ReplySettingsService) Update(ctx context.Context, tenant, actor string,
 // opt-in, version), applies the mode to the default bot agent and default inbox (types.BotAgentStateFor) and audits.
 // The caller holds the settings row lock and passes current with its mode derived from the default inbox. answers is
 // cleared outside auto_send. Unchanged values are a no-op that keeps the version. source names the endpoint in the
-// audit.
-func (s *ReplySettingsService) applyMode(ctx context.Context, r repository.ReplySettingsStore, tenant, actor string, current types.ReplySettings, mode string, answers bool, stats types.AIAnswerStats, source string) (types.ReplySettings, *apperrors.Error) {
+// audit. optIns carries the requested AutoSendAnswers and AutoSendWrittenAnswers; both are cleared outside auto_send.
+func (s *ReplySettingsService) applyMode(ctx context.Context, r repository.ReplySettingsStore, tenant, actor string, current types.ReplySettings, mode string, optIns types.ReplySettings, stats types.AIAnswerStats, source string) (types.ReplySettings, *apperrors.Error) {
+	answers, written := optIns.AutoSendAnswers, optIns.AutoSendWrittenAnswers
 	if mode != types.ReplyModeAutoSend {
-		answers = false
+		answers, written = false, false
 	}
-	if current.Mode == mode && current.AutoSendAnswers == answers {
+	if current.Mode == mode && current.AutoSendAnswers == answers && current.AutoSendWrittenAnswers == written {
 		return current, nil
 	}
-	next := types.ReplySettings{TenantID: tenant, Mode: mode, AutoSendAnswers: answers, Configured: true, Version: current.Version + 1, UpdatedBy: actor, UpdatedAt: s.now()}
+	next := types.ReplySettings{TenantID: tenant, Mode: mode, AutoSendAnswers: answers, AutoSendWrittenAnswers: written, Configured: true, Version: current.Version + 1, UpdatedBy: actor, UpdatedAt: s.now()}
 	if err := r.SaveReplySettings(ctx, next, !current.Configured); err != nil {
 		return current, err
 	}
@@ -167,6 +176,14 @@ func (s *ReplySettingsService) applyMode(ctx context.Context, r repository.Reply
 	if current.AutoSendAnswers != next.AutoSendAnswers {
 		if err := r.Audit(ctx, tenant, actor, "messaging.auto_send_answers_changed", "tenant_reply_settings", tenant, map[string]any{
 			"before": current.AutoSendAnswers, "after": next.AutoSendAnswers, "version": next.Version,
+			"reviewed": stats.Reviewed, "accepted": stats.Accepted,
+		}); err != nil {
+			return current, err
+		}
+	}
+	if current.AutoSendWrittenAnswers != next.AutoSendWrittenAnswers {
+		if err := r.Audit(ctx, tenant, actor, "messaging.auto_send_written_answers_changed", "tenant_reply_settings", tenant, map[string]any{
+			"before": current.AutoSendWrittenAnswers, "after": next.AutoSendWrittenAnswers, "version": next.Version,
 			"reviewed": stats.Reviewed, "accepted": stats.Accepted,
 		}); err != nil {
 			return current, err

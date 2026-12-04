@@ -223,6 +223,7 @@ services:
       AI_RUN_ADDR: ai:50051
       AI_INTERNAL_TOKEN: ${DEMO_AI_INTERNAL_TOKEN:?Set DEMO_AI_INTERNAL_TOKEN to a random local service token}
       MESSAGING_BOT_TOKEN_SECRET: ${LOCAL_BOT_TOKEN_SECRET:?Set LOCAL_BOT_TOKEN_SECRET}
+      REPLY_AUTO_ANSWER_MIN_REVIEWED: ${REPLY_AUTO_ANSWER_MIN_REVIEWED:-}
       MESSAGING_RUN_CALLBACK_ADDRESS: ":50061"
     volumes:
       - ./local/api.yaml:/app/config/config.yaml:ro
@@ -247,6 +248,7 @@ services:
       AI_INTERNAL_TOKEN: ${DEMO_AI_INTERNAL_TOKEN:?Set DEMO_AI_INTERNAL_TOKEN to a random local service token}
       # Bot action endpoints (P8a) for the bot worker.
       MESSAGING_BOT_TOKEN_SECRET: ${LOCAL_BOT_TOKEN_SECRET:?Set LOCAL_BOT_TOKEN_SECRET}
+      REPLY_AUTO_ANSWER_MIN_REVIEWED: ${REPLY_AUTO_ANSWER_MIN_REVIEWED:-}
     volumes:
       - ./local/api.yaml:/app/config/config.yaml:ro
     healthcheck:
@@ -266,6 +268,7 @@ services:
       messaging-command:
         condition: service_healthy
     environment:
+      REPLY_AUTO_ANSWER_MIN_REVIEWED: ${REPLY_AUTO_ANSWER_MIN_REVIEWED:-}
       # Overridden by compose.mock.yml; the placeholder keeps Facebook connect inert.
       META_APP_ID: facebook-disabled
       META_OAUTH_DIALOG_URL: ""

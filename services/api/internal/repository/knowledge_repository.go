@@ -33,6 +33,10 @@ type KnowledgeDocumentStore interface {
 	SaveDocument(context.Context, types.KnowledgeDocument) *apperrors.Error
 	EnqueueKnowledgeSync(ctx context.Context, tenant, sourceType, sourceID string, at time.Time) *apperrors.Error
 	Audit(context.Context, string, string, string, string, string, any) *apperrors.Error
+	// Review examples (staff reviews of AI answers). See review_example_repository.go.
+	ReviewExamples(ctx context.Context, tenant string, query types.ReviewExampleQuery, limit, offset int) ([]types.ReviewExample, int64, *apperrors.Error)
+	ReviewExample(ctx context.Context, tenant, id string, lock bool) (*types.ReviewExample, *apperrors.Error)
+	SaveReviewExample(context.Context, types.ReviewExample) *apperrors.Error
 }
 
 // KnowledgeSyncStore is the durable knowledge sync job queue and the current-state source reads it needs. A lease
@@ -49,6 +53,7 @@ type KnowledgeSyncStore interface {
 	KnowledgeProduct(ctx context.Context, tenant, id string) (*types.KnowledgeProduct, *apperrors.Error)
 	KnowledgeScript(ctx context.Context, tenant, id string) (*types.KnowledgeScript, *apperrors.Error)
 	KnowledgeDocument(ctx context.Context, tenant, id string) (*types.KnowledgeDocument, *apperrors.Error)
+	KnowledgeReviewExample(ctx context.Context, tenant, id string) (*types.ReviewExample, *apperrors.Error)
 	// KnowledgeSyncStatus counts jobs by outcome across tenants, for operator logs (no identifiers).
 	KnowledgeSyncStatus(ctx context.Context) (types.KnowledgeSyncStatus, *apperrors.Error)
 }

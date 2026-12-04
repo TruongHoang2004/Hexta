@@ -156,7 +156,12 @@ export interface MessagingPage {
   items: Conversation[];
   next_cursor: string;
 }
-export type InboxFilter = "all" | "unassigned" | "mine" | "needs_human" | "waiting" | "bot";
+export type InboxFilter = "all" | "unassigned" | "mine" | "needs_human" | "waiting" | "bot" | "review" | "handoff";
+/**
+ * newest: newest first. priority: a bot answer waiting for review, then handed off to staff, mine, the bot's, other
+ * open, closed; newest first within each.
+ */
+export type InboxSort = "newest" | "priority";
 /** Tenant-wide Desk notification state. */
 export interface MessagingSummary {
   waiting_staff_count: number;
@@ -192,10 +197,11 @@ export const messaging = {
     filter: InboxFilter,
     cursor = "",
     signal?: AbortSignal,
+    sort: InboxSort = "newest",
   ): Promise<MessagingPage> {
     const result = await sdk.client.get<{ data: MessagingPage }>(
       `${base(tenant)}/conversations`,
-      { params: { filter, cursor, limit: 20 }, signal },
+      { params: { filter, cursor, limit: 20, sort }, signal },
     );
     return result.data.data;
   },

@@ -97,7 +97,7 @@ func TestAutoAnswerOptInNeedsAutoSendOwnerAndReadiness(t *testing.T) {
 		t.Fatalf("the opt-in requires the readiness bar: %v", err)
 	}
 	// 30 reviewed, 5 edited: 83% accepted is below the 85% bar.
-	b.reviewAnswers(t, types.AutoAnswerMinReviewed, 5)
+	b.reviewAnswers(t, int(types.AutoAnswerMinReviewed), 5)
 	view, err := b.settings.Get(ctx, b.tenant, b.owner)
 	if err != nil || view.Stats.Reviewed != types.AutoAnswerMinReviewed || view.Stats.Accepted != types.AutoAnswerMinReviewed-5 || view.Stats.Ready() {
 		t.Fatalf("unexpected stats %+v (%v)", view.Stats, err)
@@ -128,7 +128,7 @@ func TestAutoAnswerOptInNeedsAutoSendOwnerAndReadiness(t *testing.T) {
 
 func TestAutoAnswerSendsOnlyGroundedAnswersOfOptedInTenant(t *testing.T) {
 	b := newBotFixture(t, types.ReplyModeAutoSend)
-	b.reviewAnswers(t, types.AutoAnswerMinReviewed, 0)
+	b.reviewAnswers(t, int(types.AutoAnswerMinReviewed), 0)
 	if _, err := b.optIn(t, true); err != nil {
 		t.Fatal(err)
 	}

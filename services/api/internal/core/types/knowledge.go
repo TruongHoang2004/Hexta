@@ -10,6 +10,8 @@ const (
 	KnowledgeSourceProduct  = "product"
 	KnowledgeSourceDocument = "document"
 	KnowledgeSourceScript   = "script"
+	// KnowledgeSourceReview is a staff review example (ReviewExample): guidance for the answer model, never citable.
+	KnowledgeSourceReview = "review"
 
 	// Live tool citations (BotToolService): tool:product:<product id> and tool:order:<order id>. A cited tool product
 	// is labelled like a synced product; an order is labelled with its number.

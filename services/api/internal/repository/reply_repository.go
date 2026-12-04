@@ -95,7 +95,7 @@ func (r *MessagingRepository) SaveReplySettings(ctx context.Context, value types
 		return nil
 	}
 	result := r.db.WithContext(ctx).Model(&replymodel.Settings{}).Where("tenant_id = ? AND version = ?", value.TenantID, value.Version-1).
-		Select("auto_send_answers", "version", "updated_by", "updated_at").Updates(&row)
+		Select("auto_send_answers", "auto_send_written_answers", "version", "updated_by", "updated_at").Updates(&row)
 	if result.Error != nil {
 		return salesDBError(ctx, result.Error)
 	}

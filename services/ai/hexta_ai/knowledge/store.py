@@ -113,7 +113,7 @@ class KnowledgeStore(PostgresPool):
         live = """FROM ai_runtime.knowledge_chunks c
             JOIN ai_runtime.knowledge_sources s ON s.tenant_id=c.tenant_id
                  AND s.source_type=c.source_type AND s.source_id=c.source_id
-            WHERE c.tenant_id=%(t)s AND s.tenant_id=%(t)s AND NOT s.deleted"""
+            WHERE c.tenant_id=%(t)s AND s.tenant_id=%(t)s AND NOT s.deleted AND s.source_type <> 'review'"""
         async with self.connect() as db:
             total = await (await db.execute(f"SELECT coalesce(sum(c.token_estimate), 0) AS total {live}",
                                             {"t": tenant})).fetchone()
@@ -124,7 +124,9 @@ class KnowledgeStore(PostgresPool):
                 ORDER BY c.source_type, c.source_id, c.chunk_index""", {"t": tenant})
             return await cursor.fetchall()
 
-    async def search(self, tenant: str, embedding: list[float], *, model: str, limit: int) -> list[dict]:
+    async def search(self, tenant: str, embedding: list[float], *, model: str, limit: int,
+                     reviews: bool = False) -> list[dict]:
+        """Nearest chunks of the tenant: knowledge sources, or only review examples when reviews is true."""
         query = vector_literal(embedding)
         async with self.connect() as db:
             # Filtered HNSW scans keep searching until enough tenant rows qualify (pgvector >= 0.8).
@@ -137,6 +139,7 @@ class KnowledgeStore(PostgresPool):
                 JOIN ai_runtime.knowledge_sources s ON s.tenant_id=c.tenant_id
                      AND s.source_type=c.source_type AND s.source_id=c.source_id
                 WHERE c.tenant_id=%(t)s AND s.tenant_id=%(t)s AND c.embedding_model=%(m)s AND NOT s.deleted
+                  AND (s.source_type = 'review') = %(r)s
                 ORDER BY c.embedding OPERATOR(public.<=>) %(q)s::public.vector
-                LIMIT %(k)s""", {"q": query, "t": tenant, "m": model, "k": limit})
+                LIMIT %(k)s""", {"q": query, "t": tenant, "m": model, "k": limit, "r": reviews})
             return await cursor.fetchall()

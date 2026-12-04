@@ -8,7 +8,7 @@ import (
 
 func Settings(view types.ReplySettingsView) dto.ReplySettingsResponse {
 	value, stats := view.ReplySettings, view.Stats
-	result := dto.ReplySettingsResponse{ReplyMode: value.Mode, Configured: value.Configured, AutoSendAnswers: value.AutoSendAnswers, Version: value.Version,
+	result := dto.ReplySettingsResponse{ReplyMode: value.Mode, Configured: value.Configured, AutoSendAnswers: value.AutoSendAnswers, AutoSendWrittenAnswers: value.AutoSendWrittenAnswers, Version: value.Version,
 		AIAnswers: dto.AIAnswerReadiness{Ready: stats.Ready(), Reviewed: stats.Reviewed, Accepted: stats.Accepted, AcceptRate: stats.AcceptRate(),
 			MinReviewed: types.AutoAnswerMinReviewed, MinAcceptRate: types.AutoAnswerMinAcceptRate, WindowDays: int(types.AutoAnswerWindow.Hours() / 24),
 			AutoSent24h: stats.AutoSent, DailyLimit: types.AutoAnswerDailyLimit, MinConfidence: types.AutoAnswerMinConfidence,

@@ -73,3 +73,29 @@ type Script struct {
 	Triggers        *string
 	Answer          *string
 }
+
+// ReviewExample is a staff review of an AI answer kept as guidance for the answer model.
+type ReviewExample struct {
+	ID         string
+	TenantID   string
+	ProposalID string
+	Outcome    string
+	Question   string
+	AIText     string `gorm:"column:ai_text"`
+	FinalText  string
+	Priority   int
+	ReviewedBy string
+	Revision   int64
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+	DeletedAt  *time.Time
+}
+
+func (ReviewExample) TableName() string { return "reply_review_examples" }
+
+// ReviewExampleSync is a review example with its knowledge sync job state (NULL when no job exists).
+type ReviewExampleSync struct {
+	ReviewExample
+	SyncState *string
+	SyncError *string
+}

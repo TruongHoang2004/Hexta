@@ -6,9 +6,12 @@ import re
 import unicodedata
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-SOURCE_TYPES = ("product", "document", "script")
+SOURCE_TYPES = ("product", "document", "script", "review")
+# Review sources are staff-reviewed AI replies (Go masks customer data first): guidance for the answer model only,
+# never citable knowledge, never in the catalog or knowledge search.
+REVIEW_SOURCE = "review"
 IDENTIFIER = r"^[A-Za-z0-9_-]{1,100}$"
 CHUNK_CHARS = 1200
 CHUNK_OVERLAP = 150
@@ -22,7 +25,7 @@ def _clean(value: str) -> str:
 
 class KnowledgeInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    source_type: Literal["product", "document", "script"]
+    source_type: Literal["product", "document", "script", "review"]
     source_id: str = Field(pattern=IDENTIFIER)
     source_revision: int = Field(ge=0)
     title: str = Field(max_length=300)
@@ -44,6 +47,17 @@ class KnowledgeInput(BaseModel):
                 raise ValueError("Invalid knowledge attribute")
             cleaned[key] = value
         return cleaned
+
+    @model_validator(mode="after")
+    def mask_review(self):
+        # Owner rule 2026-12-04: customer personal data never reaches the AI. Go masks names, order numbers, phones
+        # and emails; phones, emails and addresses are masked again here before anything is embedded or stored.
+        if self.source_type == REVIEW_SOURCE:
+            from hexta_ai.redaction import redact_pii
+
+            self.body = redact_pii(self.body)
+            self.attributes = {k: redact_pii(v) for k, v in self.attributes.items()}
+        return self
 
     @property
     def key(self) -> str:

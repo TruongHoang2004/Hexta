@@ -1,6 +1,10 @@
 package types
 
-import "time"
+import (
+	"strconv"
+	"strings"
+	"time"
+)
 
 type MessagingScope struct{ Active, Member, Owner bool }
 type MessagingThread struct {
@@ -197,9 +201,34 @@ type MessagingPage struct {
 	NextCursor string
 }
 type MessagingQuery struct {
-	Cursor, Filter string
-	Limit          int
+	Cursor, Filter, Sort string
+	Limit                int
 }
+
+// Conversation priority ranks (sort=priority), most urgent first: a bot answer waiting for staff review, a
+// conversation handed to staff and unassigned, the caller's own, the bot's, other open ones, closed ones.
+const (
+	ConversationRankReview = iota
+	ConversationRankHandoff
+	ConversationRankMine
+	ConversationRankBot
+	ConversationRankOpen
+	ConversationRankClosed
+)
+
+// RankCursor is the sort=priority keyset cursor: the last item's rank and thread ID.
+func RankCursor(rank int, thread string) string { return strconv.Itoa(rank) + "_" + thread }
+
+// ParseRankCursor reads a RankCursor; ok is false when it is malformed.
+func ParseRankCursor(value string) (int, string, bool) {
+	head, thread, found := strings.Cut(value, "_")
+	rank, err := strconv.Atoi(head)
+	if !found || err != nil || rank < ConversationRankReview || rank > ConversationRankClosed || len(head) != 1 {
+		return 0, "", false
+	}
+	return rank, thread, true
+}
+
 type MessagingInbound struct{ ExternalKey, DisplayName, Body, RequestKey string }
 type MessagingCommand struct {
 	ExpectedVersion, ContextRevision int64

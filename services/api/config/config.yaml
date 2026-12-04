@@ -40,6 +40,8 @@ messaging:
   command_port: "8082"
   bot_token_secret: ${MESSAGING_BOT_TOKEN_SECRET}
   run_callback_address: ${MESSAGING_RUN_CALLBACK_ADDRESS}
+  # Minimum staff-reviewed AI answers before automatic AI answers (5–1000); empty keeps 30.
+  auto_answer_min_reviewed: ${REPLY_AUTO_ANSWER_MIN_REVIEWED}
 
 kafka:
   brokers: ${KAFKA_BROKERS}

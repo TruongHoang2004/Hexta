@@ -25,11 +25,11 @@ func text(value *string) string {
 // Settings maps a stored row; an unknown mode fails instead of being read as a send permission.
 // Settings maps the settings row; Mode is not stored (P9c): the service derives it from the default inbox.
 func Settings(row replymodel.Settings) (types.ReplySettings, error) {
-	return types.ReplySettings{TenantID: row.TenantID, Configured: true, AutoSendAnswers: row.AutoSendAnswers, Version: row.Version, UpdatedBy: row.UpdatedBy, UpdatedAt: row.UpdatedAt}, nil
+	return types.ReplySettings{TenantID: row.TenantID, Configured: true, AutoSendAnswers: row.AutoSendAnswers, AutoSendWrittenAnswers: row.AutoSendWrittenAnswers, Version: row.Version, UpdatedBy: row.UpdatedBy, UpdatedAt: row.UpdatedAt}, nil
 }
 
 func SettingsRow(value types.ReplySettings) replymodel.Settings {
-	return replymodel.Settings{TenantID: value.TenantID, AutoSendAnswers: value.AutoSendAnswers, Version: value.Version, UpdatedBy: value.UpdatedBy, UpdatedAt: value.UpdatedAt}
+	return replymodel.Settings{TenantID: value.TenantID, AutoSendAnswers: value.AutoSendAnswers, AutoSendWrittenAnswers: value.AutoSendWrittenAnswers, Version: value.Version, UpdatedBy: value.UpdatedBy, UpdatedAt: value.UpdatedAt}
 }
 
 // citations decodes the stored cited source list. Citations only label a proposal for review (they grant

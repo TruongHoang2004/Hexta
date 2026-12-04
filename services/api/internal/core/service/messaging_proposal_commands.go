@@ -130,6 +130,13 @@ func sendLockedProposal(ctx context.Context, r repository.MessagingStore, caller
 	if err := r.SaveProposal(ctx, *p); err != nil {
 		return nil, err
 	}
+	outcome := types.ReviewOutcomeSent
+	if edited {
+		outcome = types.ReviewOutcomeEdited
+	}
+	if err := recordReviewExample(ctx, r, *turn, *p, outcome, text, actor, now); err != nil {
+		return nil, err
+	}
 	return message, r.Audit(ctx, turn.TenantID, actor, "messaging.proposal_sent", "messaging_turn", turnID, map[string]any{
 		"proposal_id": p.ID, "message_id": message.ID, "intent_id": intentID, "edited": edited,
 		"route": p.Route, "source": p.Source, "script_version_id": p.ScriptVersionID, "ai_run_id": p.AIRunID,
@@ -175,6 +182,12 @@ func discardLockedProposal(ctx context.Context, r repository.MessagingStore, cal
 	p.UpdatedAt = now
 	if err := r.SaveProposal(ctx, *p); err != nil {
 		return err
+	}
+	if !stale {
+		// A stale proposal is dropped because control changed, not judged by staff: no example.
+		if err := recordReviewExample(ctx, r, *turn, *p, types.ReviewOutcomeDiscarded, "", caller.member, now); err != nil {
+			return err
+		}
 	}
 	// The turn holds at most one live proposal, so a current one is the proposal waiting for review: the turn
 	// leaves the waiting queue and normal expiry resumes. Control does not change.

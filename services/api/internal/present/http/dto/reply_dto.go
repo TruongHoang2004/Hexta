@@ -9,6 +9,8 @@ type ReplySettingsResponse struct {
 	Configured bool   `json:"configured"`
 	// AutoSendAnswers: in auto_send mode the bot also sends templated AI price answers itself (owner opt-in).
 	AutoSendAnswers bool `json:"auto_send_answers"`
+	// AutoSendWrittenAnswers: in auto_send mode the bot also sends its own written answers (grounded, cited, confident).
+	AutoSendWrittenAnswers bool `json:"auto_send_written_answers"`
 	// AIAnswers is the readiness bar the opt-in requires and the current staff review results.
 	AIAnswers AIAnswerReadiness `json:"ai_answers"`
 	Version   int64             `json:"version"`
@@ -40,6 +42,8 @@ type UpdateReplySettingsRequest struct {
 	// AutoSendAnswers changes the AI answer opt-in (omit to keep it). true requires reply_mode auto_send and a ready
 	// review bar (409 otherwise); any other mode clears it.
 	AutoSendAnswers *bool `json:"auto_send_answers,omitempty"`
+	// AutoSendWrittenAnswers changes the written answer opt-in (omit to keep it); same rules as auto_send_answers.
+	AutoSendWrittenAnswers *bool `json:"auto_send_written_answers,omitempty"`
 }
 
 // ReplyProposal is a bot reply proposal shown on the Desk. stale=true means conversation control changed after it

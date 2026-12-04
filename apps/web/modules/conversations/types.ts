@@ -50,7 +50,7 @@ export const mediaKinds = ["image", "video", "audio", "file", "sticker"] as cons
 export type MediaKind = (typeof mediaKinds)[number];
 
 /** Inbox list filters shown on the desk. */
-export type DeskFilter = Extract<InboxFilter, "bot" | "waiting" | "mine" | "all">;
+export type DeskFilter = Extract<InboxFilter, "bot" | "review" | "handoff" | "waiting" | "mine" | "all">;
 
 export type ThreadCommand = "claim" | "assign" | "handoff" | "return-to-bot" | "resolve";
 

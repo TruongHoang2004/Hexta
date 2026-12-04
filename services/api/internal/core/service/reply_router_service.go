@@ -430,13 +430,27 @@ func autoAnswerEligible(candidate types.ReplyCandidate) bool {
 		candidate.Confidence >= types.AutoAnswerMinConfidence && candidate.Confidence <= 1
 }
 
+// autoWrittenEligible is the per-answer gate for sending a model-written AI answer automatically (owner decision
+// 2026-12-04, opted-in tenants only): a real knowledge answer with reason knowledge_answer_review (the AI service marks
+// an answer in which it masked a contact knowledge_answer_masked, which never qualifies), at least one citation, routed
+// by Jev itself with enough probability and with enough answer confidence. Every number in it was already checked
+// against the cited records by the AI service; Go rechecks the citations (safeCitations) before this gate.
+func autoWrittenEligible(candidate types.ReplyCandidate) bool {
+	return candidate.Route == types.RouteAnswer && candidate.Source == types.SourceAI && !candidate.Simulated &&
+		candidate.Reason == "knowledge_answer_review" && len(candidate.CitedSourceIDs) > 0 &&
+		candidate.Router == "jev" && candidate.RouterFallbackReason == "" &&
+		candidate.RouteProbability >= types.AutoAnswerMinRouteProbability && candidate.RouteProbability <= 1 &&
+		candidate.Confidence >= types.AutoAnswerMinConfidence && candidate.Confidence <= 1
+}
+
 // autoAnswerAllowed applies the tenant-level conditions for an eligible AI answer: the owner opted in, staff review
 // results still meet the readiness bar, and the bot has not reached its daily AI answer cap. The settings row is read
 // again under a row lock, so an owner opt-out (or routing rule change, which takes the same lock first) waits for an
 // in-flight automatic answer and every later one sees it; it also serializes a tenant's automatic AI answers, which
 // keeps the daily cap exact. The opt-in (auto_send_answers) still lives in tenant_reply_settings; the bot's review
 // policy is read again under that lock.
-func autoAnswerAllowed(ctx context.Context, r repository.MessagingStore, tenant, thread string, now time.Time) (bool, string, *apperrors.Error) {
+// written selects the model-written answer opt-in instead of the price template opt-in.
+func autoAnswerAllowed(ctx context.Context, r repository.MessagingStore, tenant, thread string, written bool, now time.Time) (bool, string, *apperrors.Error) {
 	settings, err := r.ReplySettings(ctx, tenant, true)
 	if err != nil {
 		return false, "", err
@@ -445,7 +459,11 @@ func autoAnswerAllowed(ctx context.Context, r repository.MessagingStore, tenant,
 	if err != nil {
 		return false, "", err
 	}
-	if !routing.AutoSend() || !settings.AutoSendAnswers {
+	optedIn := settings.AutoSendAnswers
+	if written {
+		optedIn = settings.AutoSendWrittenAnswers
+	}
+	if !routing.AutoSend() || !optedIn {
 		return false, "", nil
 	}
 	stats, err := r.AIAnswerStats(ctx, settings.TenantID, now.Add(-types.AutoAnswerWindow), now.Add(-24*time.Hour))
@@ -526,8 +544,9 @@ func decideJob(ctx context.Context, r repository.MessagingStore, thread types.Me
 	case state == "BOT_ACTIVE" || (state == "STAFF_ACTIVE" && person):
 		p.Status = types.ProposalPending
 		eligible := autoSendEligible(*candidate)
-		if !eligible && state == "BOT_ACTIVE" && !person && routing.AutoSend() && autoAnswerEligible(*candidate) {
-			allowed, reason, err := autoAnswerAllowed(ctx, r, p.TenantID, p.ThreadID, now)
+		template, written := autoAnswerEligible(*candidate), autoWrittenEligible(*candidate)
+		if !eligible && state == "BOT_ACTIVE" && !person && routing.AutoSend() && (template || written) {
+			allowed, reason, err := autoAnswerAllowed(ctx, r, p.TenantID, p.ThreadID, written, now)
 			if err != nil {
 				return false, err
 			}

@@ -17,6 +17,12 @@ def estimate_tokens(text: str) -> int:
     return max(1, len(text.encode("utf-8")))
 
 
+# Review examples (staff-reviewed replies): at most EXAMPLE_LIMIT per answer; staff priority shifts the ranking.
+EXAMPLE_LIMIT = 3
+PRIORITY_BOOST = {"high": 0.1, "normal": 0.0, "low": -0.1}
+EXAMPLE_QUESTION_PREFIX = "Khách hỏi:"
+
+
 class RagConfig(BaseModel):
     top_k: int = Field(default=6, ge=1, le=20)
     min_similarity: float = Field(default=0.55, ge=-1, le=1)
@@ -165,6 +171,28 @@ class KnowledgeService:
                                            attributes=attributes, similarity=float(row["similarity"]))
                 order.append(key)
         return [items[key] for key in order]
+
+    async def examples(self, tenant: str, query: str, *, limit: int = EXAMPLE_LIMIT) -> list[dict]:
+        """Staff-reviewed replies to questions like this one (owner decision 2026-12-04), for the answer model's style
+        and decisions only: never knowledge, never citable. Ranked by similarity plus the staff-set priority boost;
+        only examples whose own similarity reaches the floor are used."""
+        vector = await self.embeddings.embed_query(query)
+        rows = await self.store.search(tenant, vector, model=self.embeddings.model, limit=limit * 4, reviews=True)
+        best: dict[str, tuple[float, dict]] = {}
+        for row in rows:
+            if row["similarity"] < self.config.min_similarity:
+                continue
+            attributes = row["attributes"] or {}
+            score = float(row["similarity"]) + PRIORITY_BOOST.get(attributes.get("priority", "normal"), 0.0)
+            if row["source_id"] not in best or score > best[row["source_id"]][0]:
+                question = row["content"].removeprefix(EXAMPLE_QUESTION_PREFIX).strip()
+                example = {"question": question, "outcome": attributes.get("outcome", ""),
+                           "ai_reply": attributes.get("ai_reply", "")}
+                if attributes.get("staff_reply"):
+                    example["staff_reply"] = attributes["staff_reply"]
+                best[row["source_id"]] = (score, example)
+        ranked = sorted(best.values(), key=lambda pair: pair[0], reverse=True)
+        return [example for _, example in ranked[:limit]]
 
     async def close(self):
         await self.store.close()
