@@ -59,7 +59,8 @@ func (s *ReplySettingsService) syncReplyMirror(ctx context.Context, r repository
 		return nil
 	}
 	answers := before.AutoSendAnswers && mode == types.ReplyModeAutoSend
-	next := types.ReplySettings{TenantID: tenant, Mode: mode, AutoSendAnswers: answers, Configured: true, Version: before.Version + 1, UpdatedBy: actor, UpdatedAt: s.now()}
+	written := before.AutoSendWrittenAnswers && mode == types.ReplyModeAutoSend
+	next := types.ReplySettings{TenantID: tenant, Mode: mode, AutoSendAnswers: answers, AutoSendWrittenAnswers: written, Configured: true, Version: before.Version + 1, UpdatedBy: actor, UpdatedAt: s.now()}
 	if err := r.SaveReplySettings(ctx, next, !before.Configured); err != nil {
 		return err
 	}
@@ -69,8 +70,15 @@ func (s *ReplySettingsService) syncReplyMirror(ctx context.Context, r repository
 		return err
 	}
 	if before.AutoSendAnswers != answers {
-		return r.Audit(ctx, tenant, actor, "messaging.auto_send_answers_changed", "tenant_reply_settings", tenant, map[string]any{
+		if err := r.Audit(ctx, tenant, actor, "messaging.auto_send_answers_changed", "tenant_reply_settings", tenant, map[string]any{
 			"before": before.AutoSendAnswers, "after": answers, "version": next.Version,
+		}); err != nil {
+			return err
+		}
+	}
+	if before.AutoSendWrittenAnswers != written {
+		return r.Audit(ctx, tenant, actor, "messaging.auto_send_written_answers_changed", "tenant_reply_settings", tenant, map[string]any{
+			"before": before.AutoSendWrittenAnswers, "after": written, "version": next.Version,
 		})
 	}
 	return nil

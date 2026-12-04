@@ -6,9 +6,12 @@ import (
 )
 
 type MessagingQuery struct {
-	Cursor string `form:"cursor" validate:"omitempty,uuid"`
-	Filter string `form:"filter" validate:"omitempty,oneof=all mine unassigned needs_human waiting bot"`
-	Limit  int    `form:"limit" validate:"min=1,max=100"`
+	// Cursor is the next_cursor of the previous page (a UUID, or rank_UUID when sort=priority).
+	Cursor string `form:"cursor" validate:"omitempty,max=40"`
+	Filter string `form:"filter" validate:"omitempty,oneof=all mine unassigned needs_human waiting bot review handoff"`
+	// Sort orders conversations newest first (default) or by priority (conversation list only).
+	Sort  string `form:"sort" validate:"omitempty,oneof=newest priority"`
+	Limit int    `form:"limit" validate:"min=1,max=100"`
 }
 type MessagingInboundRequest struct {
 	ExternalKey string `json:"external_key" validate:"required,max=120"`

@@ -40,7 +40,7 @@ CREATE TABLE ai_runtime.knowledge_sources (
     created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
     updated_at timestamptz NOT NULL DEFAULT clock_timestamp(),
     PRIMARY KEY (tenant_id, source_type, source_id),
-    CONSTRAINT knowledge_sources_type_check CHECK (source_type IN ('product', 'document', 'script')),
+    CONSTRAINT knowledge_sources_type_check CHECK (source_type IN ('product', 'document', 'script', 'review')),
     CONSTRAINT knowledge_sources_revision_check CHECK (source_revision >= 0),
     CONSTRAINT knowledge_sources_attributes_check CHECK (jsonb_typeof(attributes) = 'object'),
     CONSTRAINT knowledge_sources_chunks_check CHECK (chunk_count >= 0 AND (NOT deleted OR chunk_count = 0))

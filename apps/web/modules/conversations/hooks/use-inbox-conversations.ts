@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useErrorText } from "@/lib/errors";
-import { messaging, type Conversation } from "../services/messaging";
+import { messaging, type Conversation, type InboxSort } from "../services/messaging";
 import type { DeskFilter } from "../types";
 
 /**
@@ -12,6 +12,7 @@ import type { DeskFilter } from "../types";
 export function useInboxConversations(tenantID: string, refresh: number, live: number) {
   const errorText = useErrorText();
   const [filter, setFilterState] = useState<DeskFilter>("all");
+  const [sort, setSortState] = useState<InboxSort>("priority");
   const [cursor, setCursor] = useState("");
   const [next, setNext] = useState("");
   const [rows, setRows] = useState<Conversation[]>([]);
@@ -30,7 +31,7 @@ export function useInboxConversations(tenantID: string, refresh: number, live: n
         setError("");
       }
       try {
-        const result = await messaging.list(tenantID, filter, cursor, controller.signal);
+        const result = await messaging.list(tenantID, filter, cursor, controller.signal, sort);
         if (!controller.signal.aborted) {
           setRows(result.items);
           setNext(result.next_cursor);
@@ -43,10 +44,15 @@ export function useInboxConversations(tenantID: string, refresh: number, live: n
     }
     void load();
     return () => controller.abort();
-  }, [tenantID, filter, cursor, refresh, live, errorText]);
+  }, [tenantID, filter, sort, cursor, refresh, live, errorText]);
   /** Changing the filter always returns to the first page. */
   function setFilter(value: DeskFilter) {
     setFilterState(value);
+    setCursor("");
+  }
+  /** Changing the order also returns to the first page (cursors belong to one order). */
+  function setSort(value: InboxSort) {
+    setSortState(value);
     setCursor("");
   }
   return {
@@ -55,6 +61,8 @@ export function useInboxConversations(tenantID: string, refresh: number, live: n
     error,
     filter,
     setFilter,
+    sort,
+    setSort,
     hasPrevious: !!cursor,
     hasNext: !!next,
     firstPage: () => setCursor(""),

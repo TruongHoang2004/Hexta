@@ -23,3 +23,22 @@ func Documents(value types.KnowledgeDocumentPage, page, size int) dto.KnowledgeD
 	}
 	return result
 }
+
+// ReviewExample maps a review example; a job in progress (leased) is reported as pending.
+func ReviewExample(value types.ReviewExample) dto.ReviewExample {
+	state := value.SyncState
+	if state == types.KnowledgeSyncLeased {
+		state = types.KnowledgeSyncPending
+	}
+	return dto.ReviewExample{ID: value.ID, Outcome: value.Outcome, Question: value.Question, AIText: value.AIText, FinalText: value.FinalText,
+		Priority: value.Priority, ReviewedBy: value.ReviewedBy, Revision: value.Revision, SyncState: state, SyncError: value.SyncError,
+		CreatedAt: value.CreatedAt, UpdatedAt: value.UpdatedAt}
+}
+
+func ReviewExamples(value types.ReviewExamplePage, page, size int) dto.ReviewExamplesResponse {
+	result := dto.ReviewExamplesResponse{Items: make([]dto.ReviewExample, len(value.Items)), Total: value.Total, Page: page, Size: size, CanManage: value.CanManage}
+	for i, item := range value.Items {
+		result.Items[i] = ReviewExample(item)
+	}
+	return result
+}

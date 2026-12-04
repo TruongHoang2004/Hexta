@@ -104,6 +104,12 @@ func (s *KnowledgeSyncService) source(ctx context.Context, job types.KnowledgeJo
 			return types.KnowledgeSource{}, err
 		}
 		return documentKnowledge(document), nil
+	case types.KnowledgeSourceReview:
+		example, err := s.store.KnowledgeReviewExample(ctx, job.TenantID, job.SourceID)
+		if err != nil {
+			return types.KnowledgeSource{}, err
+		}
+		return reviewKnowledge(example), nil
 	}
 	return types.KnowledgeSource{}, apperrors.ErrSystemError(ctx, "unknown knowledge source type")
 }

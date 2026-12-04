@@ -36,6 +36,8 @@ messaging:
   bot_token_secret: ${MESSAGING_BOT_TOKEN_SECRET}
   # AI run completion callback listener (P8b); empty keeps GetRun polling.
   run_callback_address: ${MESSAGING_RUN_CALLBACK_ADDRESS}
+  # Minimum staff-reviewed AI answers before automatic AI answers (5–1000); empty keeps 30.
+  auto_answer_min_reviewed: ${REPLY_AUTO_ANSWER_MIN_REVIEWED}
 kafka:
   brokers: kafka:9092
 connector:

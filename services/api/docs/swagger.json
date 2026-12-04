@@ -1630,7 +1630,7 @@
                     },
                     {
                         "type": "string",
-                        "description": "UUID cursor",
+                        "description": "next_cursor of the previous page",
                         "name": "cursor",
                         "in": "query"
                     },
@@ -1642,8 +1642,14 @@
                     },
                     {
                         "type": "string",
-                        "description": "all (includes closed turns), mine, unassigned, needs_human, waiting or bot (open turns only)",
+                        "description": "all (includes closed turns), mine, unassigned, needs_human, waiting, bot, review (a bot answer waits for staff review) or handoff (handed to staff, unassigned) (open turns only)",
                         "name": "filter",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "newest (default) or priority: review waiting, handed off, mine, bot, other open, closed; newest first within each",
+                        "name": "sort",
                         "in": "query"
                     }
                 ],
@@ -4197,6 +4203,241 @@
                 }
             }
         },
+        "/api/v1/tenants/{tenantID}/review-examples": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Active tenant membership required. Every AI answer or clarifying question staff sent unedited, edited then sent, or discarded becomes an example the answer model reads as guidance (owner decision 2026-12-04). Texts are masked of customer data (name, order numbers, phones, emails). outcome filters by decision; sort newest (default) or priority (high first, then newest). can_manage is true for the tenant owner.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Knowledge"
+                ],
+                "summary": "List the bot's review examples",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenantID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "sent, edited or discarded",
+                        "name": "outcome",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "newest or priority",
+                        "name": "sort",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size (1-100)",
+                        "name": "size",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_ReviewExamplesResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenantID}/review-examples/{id}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Tenant owner only. expected_revision is the revision last read; a stale revision is 409. The bot stops using the example once the deletion is synced.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Knowledge"
+                ],
+                "summary": "Delete a review example",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenantID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Review example ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Revision last read",
+                        "name": "expected_revision",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_KnowledgeDocumentDeletedResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Tenant owner only. priority 0 (low), 1 (normal) or 2 (high); higher examples are shown to the answer model first and low ones only when nothing else matches. expected_revision is the revision last read; a stale revision is 409.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Knowledge"
+                ],
+                "summary": "Set a review example's priority",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenantID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Review example ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Priority",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.UpdateReviewExampleRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_ReviewExample"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/tenants/{tenantID}/script-permissions": {
             "get": {
                 "security": [
@@ -5174,7 +5415,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Tenant owner only. off: the bot never runs; new conversations wait for staff, and a customer message on a conversation still under bot handling hands it to staff (reason bot_off). suggest: the bot proposes and a sale sends. auto_send: while a conversation is under bot handling the bot sends script answers and clarifying questions itself; AI-written answers wait for staff review unless auto_send_answers is on. auto_send_answers=true (auto_send only) also lets the bot send AI answers that are grounded in cited tenant knowledge, routed by Jev and confident enough, once ai_answers.ready (409 otherwise), up to a daily limit; any other mode turns it off. With suggest or auto_send new conversations start under bot handling. expected_version is the version last read (0 before the first save); a stale version is 409. A mode change never moves existing conversations and never sends existing proposals. The mode is written to the default inbox and its bot agent (the routing rule every conversation decision reads) in the same transaction.",
+                "description": "Tenant owner only. off: the bot never runs; new conversations wait for staff, and a customer message on a conversation still under bot handling hands it to staff (reason bot_off). suggest: the bot proposes and a sale sends. auto_send: while a conversation is under bot handling the bot sends script answers and clarifying questions itself; AI-written answers wait for staff review unless auto_send_answers is on. auto_send_answers=true (auto_send only) also lets the bot send AI answers that are grounded in cited tenant knowledge, routed by Jev and confident enough, once ai_answers.ready (409 otherwise), up to a daily limit; any other mode turns it off. auto_send_written_answers=true (same rules) also lets the bot send its own written answers, including answers built on live tools, when they cite tenant knowledge, are routed by Jev and are confident enough; an answer in which a contact was masked always waits for staff. With suggest or auto_send new conversations start under bot handling. expected_version is the version last read (0 before the first save); a stale version is 409. A mode change never moves existing conversations and never sends existing proposals. The mode is written to the default inbox and its bot agent (the routing rule every conversation decision reads) in the same transaction.",
                 "consumes": [
                     "application/json"
                 ],
@@ -7505,7 +7746,8 @@
                         "customer_requested_staff",
                         "insufficient_information",
                         "ai_error",
-                        "business_review"
+                        "business_review",
+                        "bot_off"
                     ]
                 }
             }
@@ -9127,6 +9369,10 @@
                     "description": "AutoSendAnswers: in auto_send mode the bot also sends templated AI price answers itself (owner opt-in).",
                     "type": "boolean"
                 },
+                "auto_send_written_answers": {
+                    "description": "AutoSendWrittenAnswers: in auto_send mode the bot also sends its own written answers (grounded, cited, confident).",
+                    "type": "boolean"
+                },
                 "configured": {
                     "type": "boolean"
                 },
@@ -9142,6 +9388,85 @@
                     "type": "string"
                 },
                 "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ReviewExample": {
+            "type": "object",
+            "properties": {
+                "ai_text": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "final_text": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "outcome": {
+                    "type": "string",
+                    "enum": [
+                        "sent",
+                        "edited",
+                        "discarded"
+                    ]
+                },
+                "priority": {
+                    "type": "integer",
+                    "enum": [
+                        0,
+                        1,
+                        2
+                    ]
+                },
+                "question": {
+                    "type": "string"
+                },
+                "reviewed_by": {
+                    "type": "string"
+                },
+                "revision": {
+                    "type": "integer"
+                },
+                "sync_error": {
+                    "type": "string"
+                },
+                "sync_state": {
+                    "type": "string",
+                    "enum": [
+                        "pending",
+                        "done",
+                        "failed"
+                    ]
+                },
+                "updated_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ReviewExamplesResponse": {
+            "type": "object",
+            "properties": {
+                "can_manage": {
+                    "type": "boolean"
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ReviewExample"
+                    }
+                },
+                "page": {
+                    "type": "integer"
+                },
+                "size": {
+                    "type": "integer"
+                },
+                "total": {
                     "type": "integer"
                 }
             }
@@ -10190,6 +10515,10 @@
                     "description": "AutoSendAnswers changes the AI answer opt-in (omit to keep it). true requires reply_mode auto_send and a ready\nreview bar (409 otherwise); any other mode clears it.",
                     "type": "boolean"
                 },
+                "auto_send_written_answers": {
+                    "description": "AutoSendWrittenAnswers changes the written answer opt-in (omit to keep it); same rules as auto_send_answers.",
+                    "type": "boolean"
+                },
                 "expected_version": {
                     "type": "integer",
                     "minimum": 0
@@ -10201,6 +10530,23 @@
                         "suggest",
                         "auto_send"
                     ]
+                }
+            }
+        },
+        "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.UpdateReviewExampleRequest": {
+            "type": "object",
+            "required": [
+                "priority"
+            ],
+            "properties": {
+                "expected_revision": {
+                    "type": "integer",
+                    "minimum": 1
+                },
+                "priority": {
+                    "type": "integer",
+                    "maximum": 2,
+                    "minimum": 0
                 }
             }
         },
@@ -10747,6 +11093,24 @@
             "properties": {
                 "data": {
                     "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ReplySettingsResponse"
+                },
+                "meta": {}
+            }
+        },
+        "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_ReviewExample": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ReviewExample"
+                },
+                "meta": {}
+            }
+        },
+        "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_ReviewExamplesResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ReviewExamplesResponse"
                 },
                 "meta": {}
             }

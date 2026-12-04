@@ -44,7 +44,7 @@ export function ReplyModeScreen() {
               ? t("replyMode.saved", { mode: t(`replyMode.modes.${state.saved}.name`) })
               : state.savedAnswers === null
                 ? ""
-                : t(state.savedAnswers ? "replyMode.answers.savedOn" : "replyMode.answers.savedOff")
+                : t(`replyMode.${state.savedAnswers.kind}.${state.savedAnswers.on ? "savedOn" : "savedOff"}`)
           }
         />
       )}
@@ -76,7 +76,10 @@ export function ReplyModeScreen() {
         )
       )}
       {settings?.reply_mode === "auto_send" && (
-        <AutoAnswerCard settings={settings} isOwner={isOwner} saving={state.saving} onSave={state.saveAnswers} />
+        <>
+          <AutoAnswerCard kind="written" settings={settings} isOwner={isOwner} saving={state.saving} onSave={state.saveAnswers} />
+          <AutoAnswerCard kind="answers" settings={settings} isOwner={isOwner} saving={state.saving} onSave={state.saveAnswers} />
+        </>
       )}
       <AIInstructionsCard state={instructions} isOwner={isOwner} />
       <ReplyModeFlow />

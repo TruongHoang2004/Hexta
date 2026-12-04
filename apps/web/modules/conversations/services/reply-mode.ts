@@ -25,11 +25,21 @@ export interface AIAnswerReadiness {
 export interface ReplySettings {
   reply_mode: ReplyMode;
   configured: boolean;
-  /** auto_send only: the bot also sends grounded AI answers itself (owner opt-in). */
+  /** auto_send only: the bot also sends templated AI price answers itself (owner opt-in). */
   auto_send_answers: boolean;
+  /** auto_send only: the bot also sends its own written answers (grounded, cited, confident) itself (owner opt-in). */
+  auto_send_written_answers: boolean;
   ai_answers: AIAnswerReadiness;
   version: number;
   updated_at?: string;
+}
+
+/** The two automatic AI answer opt-ins: the price template and the bot's own written answers. */
+export type AutoAnswerKind = "answers" | "written";
+
+export interface AutoSendOptIns {
+  auto_send_answers?: boolean;
+  auto_send_written_answers?: boolean;
 }
 
 const base = (tenant: string) => `/api/v1/tenants/${tenant}/settings/reply-mode`;
@@ -40,12 +50,12 @@ export const replyMode = {
     const res = await sdk.client.get<{ data: ReplySettings }>(base(tenant), { signal });
     return res.data.data;
   },
-  /** expected_version is the version last read; a stale version is rejected with 409. */
-  async update(tenant: string, mode: ReplyMode, expectedVersion: number, autoSendAnswers?: boolean): Promise<ReplySettings> {
+  /** expected_version is the version last read; a stale version is rejected with 409. Omitted opt-ins are kept. */
+  async update(tenant: string, mode: ReplyMode, expectedVersion: number, optIns: AutoSendOptIns = {}): Promise<ReplySettings> {
     const res = await sdk.client.put<{ data: ReplySettings }>(base(tenant), {
       reply_mode: mode,
       expected_version: expectedVersion,
-      ...(autoSendAnswers === undefined ? {} : { auto_send_answers: autoSendAnswers }),
+      ...optIns,
     });
     return res.data.data;
   },

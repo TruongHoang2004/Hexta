@@ -34,8 +34,11 @@ type ReplySettings struct {
 	Configured                bool
 	// AutoSendAnswers is the owner's opt-in to automatic sending of templated AI price answers (auto_send mode only).
 	AutoSendAnswers bool
-	Version         int64
-	UpdatedAt       time.Time
+	// AutoSendWrittenAnswers is the owner's opt-in (2026-12-04, replaces D2 for opted-in tenants) to automatic sending
+	// of model-written AI answers, including answers built on live tools (auto_send mode only).
+	AutoSendWrittenAnswers bool
+	Version                int64
+	UpdatedAt              time.Time
 }
 
 // BotOn reports whether the bot may handle turns (suggest or auto_send).
@@ -52,6 +55,8 @@ type ReplySettingsUpdate struct {
 	ExpectedVersion int64
 	// AutoSendAnswers changes the AI answer opt-in; nil keeps it (it is always cleared outside auto_send).
 	AutoSendAnswers *bool
+	// AutoSendWrittenAnswers changes the written answer opt-in; nil keeps it (cleared outside auto_send).
+	AutoSendWrittenAnswers *bool
 }
 
 // Auto-send policy for AI-written answers (owner decision 2026-11-30, replacing D2 for opted-in tenants). The values
@@ -59,8 +64,6 @@ type ReplySettingsUpdate struct {
 const (
 	// AutoAnswerWindow is the period of staff-reviewed AI answers the readiness bar looks at.
 	AutoAnswerWindow = 30 * 24 * time.Hour
-	// AutoAnswerMinReviewed is how many AI answers staff must have reviewed (sent or discarded) in the window.
-	AutoAnswerMinReviewed = 30
 	// AutoAnswerMinAcceptRate is the share of reviewed AI answers staff sent unedited.
 	AutoAnswerMinAcceptRate = 0.85
 	// AutoAnswerMinConfidence is the answer model's own confidence an auto-sent answer needs.
@@ -70,6 +73,26 @@ const (
 	// AutoAnswerDailyLimit caps AI answers the bot sends by itself per tenant in any 24 hours; more wait for staff.
 	AutoAnswerDailyLimit = 100
 )
+
+// AutoAnswerMinReviewed is how many AI answers staff must have reviewed (sent or discarded) in the window. The
+// deployment may lower it for a demo (REPLY_AUTO_ANSWER_MIN_REVIEWED, see SetAutoAnswerMinReviewed); the accept rate
+// is fixed.
+var AutoAnswerMinReviewed int64 = 30
+
+// Bounds of the deployment override of AutoAnswerMinReviewed.
+const (
+	AutoAnswerMinReviewedFloor   = 5
+	AutoAnswerMinReviewedCeiling = 1000
+)
+
+// SetAutoAnswerMinReviewed applies the deployment override at startup; values outside the bounds are refused.
+func SetAutoAnswerMinReviewed(value int64) bool {
+	if value < AutoAnswerMinReviewedFloor || value > AutoAnswerMinReviewedCeiling {
+		return false
+	}
+	AutoAnswerMinReviewed = value
+	return true
+}
 
 // AIAnswerStats counts a tenant's decided AI answers: Reviewed (sent or discarded by staff since the window start),
 // Accepted (sent unedited) and AutoSent (sent by the bot in the last 24 hours).

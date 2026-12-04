@@ -62,13 +62,16 @@ def redact(text: str) -> str:
     return re.sub(r"(?<!\w)\+?\d[\d ().-]{6,}\d(?!\w)", "[REDACTED_NUMBER]", text)
 
 
-# Reason of a grounded model-written answer: it stays a candidate for staff review and Go never sends it automatically
-# (Go auto-sends only reason knowledge_answer, which only the service-filled template gets).
+# Reason of a grounded model-written answer: a candidate for staff review, which Go sends automatically only for a
+# tenant that opted in to written answers (owner decision 2026-12-04, replacing D2 for those tenants).
 REVIEW_ONLY_REASON = "knowledge_answer_review"
+# A written answer in which a contact was masked: always staff review (owner decision 2026-12-04 keeps it out of the
+# written answer auto-send that opted-in tenants allow for REVIEW_ONLY_REASON).
+MASKED_REASON = "knowledge_answer_masked"
 
 
-# Owner 2026-12-03 ("Làm theo mẫu", then "tôi cần bạn phải tự hiểu được khách đang nhắc đến gì"): model-written text
-# never auto-sends; the only automatic AI reply is a price template filled from one product's data. Which product the
+# Owner 2026-12-03 ("Làm theo mẫu", then "tôi cần bạn phải tự hiểu được khách đang nhắc đến gì"): without the written
+# answer opt-in (2026-12-04), model-written text never auto-sends; the only automatic AI reply is a price template filled from one product's data. Which product the
 # customer means is understood by the answer model (price_question_product_id, so short names, missing accents and
 # context work) and must be confirmed independently by Jev; the price itself never comes from a model.
 # A title or variant name that itself carries a price, a promotion, a gift or an availability claim would be copied
@@ -210,6 +213,7 @@ class State(TypedDict, total=False):
     knowledge: list
     knowledge_error: str
     knowledge_source: str  # "catalog" (the tenant's whole knowledge) or "search" (top-k retrieval)
+    examples: list  # staff-reviewed replies to similar questions (guidance, never knowledge)
     session: SessionContext
     usage: Usage
     result: PreviewResult
@@ -383,7 +387,20 @@ def build_graph(provider: BaseAIProvider, *, router=None, knowledge=None, simula
             log.warning("Knowledge retrieval failed; handing off without logging payloads")
             return {"knowledge": [], "knowledge_error": "knowledge_retrieval_failed", "steps": steps}
         items = [{"id": i.id, "title": i.title, "text": i.text, "attributes": i.attributes} for i in found] + items
-        return {"knowledge": items, "knowledge_error": "", "knowledge_source": source, "steps": steps}
+        return {"knowledge": items, "knowledge_error": "", "knowledge_source": source,
+                "examples": await reviewed_examples(request), "steps": steps}
+
+    async def reviewed_examples(request) -> list[dict]:
+        """Staff-reviewed replies to similar questions (guidance only); [] when unavailable or on any failure, which
+        never blocks an answer."""
+        finder = getattr(knowledge, "examples", None)
+        if finder is None or provider.simulated:
+            return []
+        try:
+            return await finder(request.tenant_id, redact_pii(request.message))
+        except Exception:
+            log.warning("Review example retrieval failed; answering without examples")
+            return []
 
     def customer_turns(state) -> list[str]:
         """The latest earlier customer messages (AI_RAG_HISTORY_MESSAGES), for follow-ups that name nothing."""
@@ -459,9 +476,11 @@ def build_graph(provider: BaseAIProvider, *, router=None, knowledge=None, simula
                 "conversation": [{"role": h["role"], "text": redact_pii(h["text"], addresses=False)}
                                  for h in session.recent]}
             question = {"customer_message": redact_pii(request.message, addresses=False)}
+            # Staff-reviewed replies (not knowledge: never citable, so no number can be grounded on them).
+            examples = {"reviewed_examples": state["examples"]} if state.get("examples") else {}
             if catalog:
-                return {**shop, "knowledge": items, **session_part, **question}
-            return {**shop, **session_part, "knowledge": items, **question}
+                return {**shop, "knowledge": items, **session_part, **examples, **question}
+            return {**shop, **session_part, "knowledge": items, **examples, **question}
 
         try:
             try:
@@ -575,10 +594,10 @@ def build_graph(provider: BaseAIProvider, *, router=None, knowledge=None, simula
             clean = unicodedata.normalize("NFC", sanitize(text))
             redacted = redact_pii(clean, addresses=False, keep=allowed)
             update = {"text": redacted}
-            if redacted != clean and output.reason == "knowledge_answer":
+            if redacted != clean and output.reason in ("knowledge_answer", REVIEW_ONLY_REASON):
                 # A contact the knowledge does not hold (injected or echoed from the customer) was masked: the
-                # placeholder text is never sent automatically.
-                update["reason"] = REVIEW_ONLY_REASON
+                # placeholder text is never sent automatically, not even for a tenant that auto-sends written answers.
+                update["reason"] = MASKED_REASON
             output = output.model_copy(update=update)
         elif text:
             text = redact(sanitize(text))

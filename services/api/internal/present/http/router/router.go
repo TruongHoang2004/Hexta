@@ -139,6 +139,10 @@ func RegisterRoutes(
 	resources.POST("/knowledge-documents", knowledge.CreateKnowledgeDocument)
 	resources.PUT("/knowledge-documents/:id", knowledge.UpdateKnowledgeDocument)
 	resources.DELETE("/knowledge-documents/:id", knowledge.DeleteKnowledgeDocument)
+	// Staff review examples the bot learns from; every member reads, only the owner changes them.
+	resources.GET("/review-examples", knowledge.ListReviewExamples)
+	resources.PATCH("/review-examples/:id", knowledge.UpdateReviewExample)
+	resources.DELETE("/review-examples/:id", knowledge.DeleteReviewExample)
 
 	// Swagger UI
 	params.Public.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
