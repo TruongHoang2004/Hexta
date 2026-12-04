@@ -41,6 +41,7 @@ Status records the last verified local/PR snapshot, not live GitHub state. Reche
 
 ## Sessions
 
+- [2026-12-04_mock-test-console](sessions/2026-12-04_mock-test-console.md) — in-review; mock platform test console: tenant/channel picker, manual and bulk customer messages with live progress, server launcher and webhook spam scripts.
 - [2026-12-02_media-local-e2e](sessions/2026-12-02_media-local-e2e.md) — in-review; media end to end on the local stack (mock providers + S3 gateway), production fix for the missing api.yaml media section, Meta media_rejected classification.
 - [2026-11-22 unified connections](sessions/2026-11-22_unified-connections.md) — in-review: one `/connections` resource and one Channels list for every connection type; stacked on #93.
 - [2026-11-03 connector ingress](sessions/2026-11-03_connector-ingress.md) — [PR #66](https://github.com/TruongHoang2004/Hexta/pull/66), OPEN/non-draft/in-review; signed webhook through isolated Kafka to member inbox verified. No live Meta/send/merge claim.

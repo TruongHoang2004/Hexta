@@ -11,6 +11,8 @@
 //	MOCK_TLS_ADDR         optional https listen address serving the same API; Facebook media URLs must be https
 //	MOCK_TLS_HOSTS        comma-separated certificate names (default mockplatform,localhost)
 //	MOCK_TLS_CERT_OUT     file the self-signed certificate is written to, so a local media service can trust it
+//	MOCK_CONNECTOR_DB_URL optional read-only connector database URL: lists real tenants/connections and allows messaging real Facebook Pages
+//	MOCK_API_DB_URL       optional read-only API database URL: tenant names for the console
 //	MOCK_MEDIA_URL        https base Facebook attachment and profile picture URLs point to (e.g. https://mockplatform:8443)
 package main
 
@@ -47,7 +49,7 @@ func main() {
 	if err != nil || pages < 1 || pages > 1000 {
 		log.Fatal("MOCK_PAGES must be between 1 and 1000")
 	}
-	server := mockplatform.New(mockplatform.Config{AppID: env("MOCK_APP_ID", "mock-app"), AppSecret: secret, ConnectorURL: env("MOCK_CONNECTOR_URL", "http://127.0.0.1:8091"), Pages: pages, Echo: env("MOCK_ECHO", "true") == "true", MediaURL: env("MOCK_MEDIA_URL", "")})
+	server := mockplatform.New(mockplatform.Config{AppID: env("MOCK_APP_ID", "mock-app"), AppSecret: secret, ConnectorURL: env("MOCK_CONNECTOR_URL", "http://127.0.0.1:8091"), Pages: pages, Echo: env("MOCK_ECHO", "true") == "true", MediaURL: env("MOCK_MEDIA_URL", ""), ConnectorDB: env("MOCK_CONNECTOR_DB_URL", ""), APIDB: env("MOCK_API_DB_URL", "")})
 	addr := env("MOCK_LISTEN_ADDR", "127.0.0.1:8090")
 	// No write timeout: injected latency can hold a send open past the connector's 15 s client timeout.
 	srv := &http.Server{Addr: addr, Handler: server.Handler(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second}

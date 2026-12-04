@@ -28,6 +28,10 @@ type Config struct {
 	// MediaURL is the https base (the mock's TLS listener) that Facebook attachment and profile picture URLs point
 	// to, standing in for Meta's CDN. Empty keeps unreachable placeholder URLs.
 	MediaURL string
+	// ConnectorDB and APIDB are optional read-only PostgreSQL URLs of the connector and API databases. With them the
+	// console lists real tenants and their enabled connections, and may message a Facebook Page this mock does not
+	// simulate. Without them it only knows the Pages and bots connected through this mock.
+	ConnectorDB, APIDB string
 }
 
 // Page is a simulated Facebook Page returned by me/accounts.
@@ -79,6 +83,9 @@ type Server struct {
 	faults    Faults
 	counters  map[string]int64
 	startedAt time.Time
+
+	tenantCache tenantSnapshot
+	jobs        []*bulkJob
 }
 
 func New(cfg Config) *Server {
@@ -114,9 +121,13 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("GET /mock/stats", s.stats)
 	m.HandleFunc("GET /mock/faults", s.getFaults)
 	m.HandleFunc("PUT /mock/faults", s.putFaults)
-	m.HandleFunc("POST /mock/customers/facebook", s.customerFacebook)
-	m.HandleFunc("POST /mock/customers/telegram", s.customerTelegram)
+	m.HandleFunc("POST /mock/customers/facebook", s.customerHandler("facebook"))
+	m.HandleFunc("POST /mock/customers/telegram", s.customerHandler("telegram"))
 	m.HandleFunc("GET /mock/telegram/webhook", s.telegramWebhook)
+	m.HandleFunc("GET /mock/tenants", s.listTenants)
+	m.HandleFunc("POST /mock/bulk", s.startBulk)
+	m.HandleFunc("GET /mock/bulk", s.listBulk)
+	m.HandleFunc("POST /mock/bulk/{id}/cancel", s.cancelBulk)
 	m.HandleFunc("GET /{version}/dialog/oauth", s.dialog)
 	m.HandleFunc("GET /{version}/oauth/access_token", s.accessToken)
 	m.HandleFunc("GET /{version}/me/accounts", s.accounts)
