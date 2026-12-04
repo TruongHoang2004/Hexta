@@ -16,6 +16,7 @@ from hexta_ai.graph import PreviewRequest, PreviewResult, build_graph
 from hexta_ai.knowledge.service import knowledge_from_env
 from hexta_ai.providers import BaseAIProvider, ProviderError, is_real, provider_from_env
 from hexta_ai.routing import router_from_env
+from hexta_ai.tools import tools_from_env
 from hexta_ai.schemas.consultant import ConsultantRequest, ConsultantResponse
 from hexta_ai.graph_consultant import consultant_graph, create_consultant_graph
 
@@ -58,6 +59,7 @@ class Runtime:
     def __init__(self, selected, router, knowledge, profile, run, consultant, summaries_pool, enabled):
         self.selected, self.router, self.knowledge, self.profile = selected, router, knowledge, profile
         self.run, self.consultant, self.summaries_pool, self.enabled = run, consultant, summaries_pool, enabled
+        self.tools = None
 
     async def close(self):
         await self.selected.close()
@@ -67,9 +69,12 @@ class Runtime:
             await self.knowledge.close()
         if self.summaries_pool is not None:
             await self.summaries_pool.close()
+        if self.tools is not None:
+            await self.tools.close()
 
 
-def build_runtime(provider: BaseAIProvider | None = None, *, router=_FROM_ENV, knowledge=_FROM_ENV) -> Runtime:
+def build_runtime(provider: BaseAIProvider | None = None, *, router=_FROM_ENV, knowledge=_FROM_ENV,
+                  tools=_FROM_ENV) -> Runtime:
     # Fail-safe (owner decision 2026-11-26): missing or partial AI settings disable AI with a logged reason instead
     # of failing startup. Only a real (paid) answer model may turn on Jev or paid embeddings: disabled AI and the
     # offline fake provider never bill anything, whatever keys are present, so a fake answer can only come from
@@ -85,13 +90,16 @@ def build_runtime(provider: BaseAIProvider | None = None, *, router=_FROM_ENV, k
         log.error("AI_KNOWLEDGE_FULL_MAX_TOKENS leaves less than 40000 of AI_MAX_INPUT_TOKENS for instructions and the "
                   "conversation; catalogs near the limit fall back to search")
     sessions, summaries_pool = sessions_from_env(selected)
-    graph = build_graph(selected, router=router, knowledge=knowledge, simulated=profile.simulated, sessions=sessions)
+    # Live tools only serve a real or offline answer model; disabled AI never reaches the answer route.
+    tools = (tools_from_env() if enabled else None) if tools is _FROM_ENV else tools
+    graph = build_graph(selected, router=router, knowledge=knowledge, simulated=profile.simulated, sessions=sessions,
+                        tools=tools)
     consultant = consultant_graph if enabled else create_consultant_graph(provider="disabled")
     state = ("enabled" if real else "SIMULATED (offline fake provider, no paid call)" if enabled
              else "DISABLED (exact scripts only, everything else to staff)")
-    log.warning("AI runtime %s: provider=%s model=%s router=%s embeddings=%s", state,
+    log.warning("AI runtime %s: provider=%s model=%s router=%s tools=%s embeddings=%s", state,
                 selected.name, selected.model, getattr(router, "name", "jev" if router else "none"),
-                getattr(getattr(knowledge, "embeddings", None), "model", "none"))
+                "on" if tools else "off", getattr(getattr(knowledge, "embeddings", None), "model", "none"))
 
     async def run(request: PreviewRequest) -> PreviewResult:
         # Never inherit hosted tracing settings for prompts, PII or credentials.
@@ -99,7 +107,9 @@ def build_runtime(provider: BaseAIProvider | None = None, *, router=_FROM_ENV, k
             result = await graph.ainvoke({"request": request}, {"recursion_limit": 12})
         return result["result"]
 
-    return Runtime(selected, router, knowledge, profile, run, consultant, summaries_pool, enabled)
+    runtime = Runtime(selected, router, knowledge, profile, run, consultant, summaries_pool, enabled)
+    runtime.tools = tools
+    return runtime
 
 
 def internal_token_from_env(internal_token: str | None = None) -> str:

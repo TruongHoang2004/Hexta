@@ -1,13 +1,15 @@
 """One LangChain structured model path for Gemini, OpenAI and Anthropic."""
 
+import asyncio
 import json
 from inspect import isawaitable
 
 from langchain.chat_models import init_chat_model
-from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
 from langsmith import tracing_context
 
-from hexta_ai.providers.base import INSTRUCTIONS, ProviderError, StructuredProvider, Usage
+from hexta_ai.providers.base import (INSTRUCTIONS, MAX_TOOL_CALLS_PER_ROUND, TOOL_INSTRUCTIONS, ProviderError,
+                                     StructuredProvider, ToolCallError, Usage)
 
 # Provider stop reasons meaning the model declined or was filtered; mapped to a handoff, never retried.
 REFUSALS = {"refusal", "content_filter", "SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "RECITATION"}
@@ -94,6 +96,57 @@ class LangChainProvider(StructuredProvider):
         details = usage.get("input_token_details") or {}
         return response["parsed"], Usage(input_tokens=usage["input_tokens"], output_tokens=usage["output_tokens"],
                                          cached_input_tokens=int(details.get("cache_read") or 0))
+
+    async def _gather(self, context, tools, call_tool, max_rounds):
+        """Bounded tool loop: the model sees the tool declarations and the conversation; each requested call goes to
+        call_tool (Go) and its records come back as the tool result. Stops when the model calls no tool or after
+        max_rounds rounds of calls. Usage is summed over every model call."""
+        model = self.chat_model.bind_tools([{"type": "function", "function": spec} for spec in tools])
+        payload = json.dumps(context, ensure_ascii=False, allow_nan=False)
+        messages = [self.system_message(TOOL_INSTRUCTIONS), HumanMessage(content=payload)]
+        declared = json.dumps(tools, ensure_ascii=False)
+        records, total = {}, Usage()
+        for round_number in range(max_rounds + 1):
+            # The whole conversation so far, tool declarations included, stays inside the input budget.
+            sent = TOOL_INSTRUCTIONS + declared + "".join(str(m.content) for m in messages[1:])
+            if await self.estimate_tokens(sent) > self.max_input_tokens:
+                raise ProviderError("INPUT_BUDGET_EXCEEDED")
+            async with asyncio.timeout(self.config.timeout):
+                with tracing_context(enabled=False):
+                    response = await model.ainvoke(messages, config={"callbacks": []})
+            metadata = getattr(response, "response_metadata", None) or {}
+            finish = metadata.get("finish_reason") or metadata.get("stop_reason") or metadata.get("status")
+            if finish in REFUSALS:
+                raise ProviderError("LLM_REFUSAL")
+            usage = response.usage_metadata
+            step = (Usage(input_tokens=usage["input_tokens"], output_tokens=usage["output_tokens"],
+                          cached_input_tokens=int((usage.get("input_token_details") or {}).get("cache_read") or 0))
+                    if usage else Usage(input_tokens=await self.estimate_tokens(sent), estimated=True))
+            total = Usage(input_tokens=total.input_tokens + step.input_tokens,
+                          output_tokens=total.output_tokens + step.output_tokens,
+                          cached_input_tokens=total.cached_input_tokens + step.cached_input_tokens,
+                          estimated=total.estimated or step.estimated)
+            calls = getattr(response, "tool_calls", None) or []
+            if not calls or round_number == max_rounds:
+                break
+            messages.append(response)
+            for index, call in enumerate(calls):
+                # Every requested call gets a result (providers require it); only the first few run.
+                if index >= MAX_TOOL_CALLS_PER_ROUND:
+                    content = {"error": "too_many_calls"}
+                else:
+                    try:
+                        found = await call_tool(call.get("name", ""), call.get("args"))
+                        content = {"records": found}
+                        for record in found:
+                            records.setdefault(record["id"], record)
+                    except ToolCallError as error:
+                        if error.code != "invalid":
+                            raise
+                        content = {"error": "invalid_arguments"}
+                messages.append(ToolMessage(content=json.dumps(content, ensure_ascii=False),
+                                            tool_call_id=call.get("id") or f"call_{round_number}_{index}"))
+        return list(records.values()), total
 
     async def close(self):
         # LangChain integrations have no common close protocol. Close only clients

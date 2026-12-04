@@ -12,7 +12,7 @@ def preview_request(request: pb.StartRunRequest) -> PreviewRequest:
         facts=[{"id": f.id, "text": f.text} for f in request.facts],
         constraints=list(request.constraints), allow_generation=request.allow_generation,
         allow_knowledge_answer=request.allow_knowledge_answer, tenant_id=request.tenant_id or None,
-        session_id=request.turn_id or None,
+        session_id=request.turn_id or None, run_id=request.run_id or None,
         context_revision=request.context_revision, control_generation=request.control_generation,
     )
 

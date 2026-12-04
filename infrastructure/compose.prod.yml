@@ -338,6 +338,9 @@ services:
       AI_ROLE: api
       # Run completion callback to the reply router (P8b); empty keeps Go polling GetRun.
       AI_RUN_CALLBACK_ADDRESS: messaging-command:50061
+      # Live read-only tools in Go (plan 2026-12-04), served next to the callback; off unless set to true.
+      AI_TOOLS_ENABLED: ${AI_TOOLS_ENABLED:-false}
+      AI_TOOL_MAX_ROUNDS: ${AI_TOOL_MAX_ROUNDS:-3}
       # Owner decision 2026-11-26: AI is OFF until fully configured. Default: exact scripts only, everything else to
       # staff, no paid call. Enabling sets Claude + Jev together; Gemini embeddings are optional (README.deploy.md,
       # "AI settings"). Missing or partial settings keep AI disabled with a logged reason; the service still starts.

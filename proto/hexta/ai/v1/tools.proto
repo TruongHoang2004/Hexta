@@ -1,0 +1,37 @@
+syntax = "proto3";
+
+package hexta.ai.v1;
+option go_package = "github.com/TruongHoang2004/Hexta/services/api/internal/infrastructure/ai/rpc;aiv1";
+
+// Live read-only tools for the bot's answer model (plan 2026-12-04 ai-live-tools). Go serves it next to the run
+// completion callback; Python calls it while a durable run gathers facts. Go authorizes every call: the run must be a
+// waiting act-mode bot decision of the tenant, and the tenant comes from the run, never from model-written arguments.
+// Customer data (orders) is scoped by Go to the run's own conversation; arguments never carry customer identity and
+// results never carry customer personal data (owner rule 2026-12-04).
+// Tools only read; results are bounded records that the AI service treats as untrusted, citable knowledge.
+service AIToolService {
+  rpc ExecuteTool(ExecuteToolRequest) returns (ExecuteToolResponse);
+}
+
+message ExecuteToolRequest {
+  string tenant_id = 1;
+  string run_id = 2;
+  // Tool name: search_products, get_stock or get_order_status (this conversation's orders; optional order_number).
+  string tool = 3;
+  // Model-written JSON object; validated by Go per tool.
+  string arguments_json = 4;
+}
+
+// One citable record, shaped like a knowledge record: id (prefixed "tool:"), title, text and attributes.
+message ToolRecord {
+  string id = 1;
+  string title = 2;
+  string text = 3;
+  map<string, string> attributes = 4;
+}
+
+message ExecuteToolResponse {
+  repeated ToolRecord records = 1;
+  // More matches existed than the bounded result holds.
+  bool truncated = 2;
+}

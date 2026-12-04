@@ -35,6 +35,17 @@ services/ai/.venv/bin/python -m grpc_tools.protoc -I proto --python_out=services
 PATH="$(go env GOPATH)/bin:$PATH" protoc -I proto --go_out=services/api --go_opt=module=github.com/TruongHoang2004/Hexta/services/api --go-grpc_out=services/api --go-grpc_opt=module=github.com/TruongHoang2004/Hexta/services/api proto/hexta/ai/v1/callback.proto
 ```
 
+2026-12-04 additive change (live bot tools): `tools.proto` adds `AIToolService.ExecuteTool` (`tenant_id`, `run_id`,
+`tool`, `arguments_json` → bounded `ToolRecord`s with `id`, `title`, `text`, `attributes`, plus `truncated`), served by Go
+(messaging-command, next to the callback, same token) and called by Python during a durable run's answer step. Go
+authorizes each call against the run (a waiting act-mode bot decision of an active tenant) and scopes order data to the
+run's conversation thread. Generate it like the callback:
+
+```sh
+services/ai/.venv/bin/python -m grpc_tools.protoc -I proto --python_out=services/ai/generated --grpc_python_out=services/ai/generated proto/hexta/ai/v1/tools.proto
+PATH="$(go env GOPATH)/bin:$PATH" protoc -I proto --go_out=services/api --go_opt=module=github.com/TruongHoang2004/Hexta/services/api --go-grpc_out=services/api --go-grpc_opt=module=github.com/TruongHoang2004/Hexta/services/api proto/hexta/ai/v1/tools.proto
+```
+
 ## Media service contract (`hexta/media/v1`)
 
 `proto/hexta/media/v1/service.proto` is the internal media gRPC contract (design:
