@@ -222,6 +222,7 @@ export const en: Messages = {
         document: "Document",
         script: "Script",
         fact: "Fact",
+        order: "Order",
       },
       reviewChip: "Needs staff review",
       reviewHint: "AI-written from the shop's data. Check the sources before sending; the bot never sends this reply by itself.",

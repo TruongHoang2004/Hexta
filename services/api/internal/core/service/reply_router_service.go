@@ -221,14 +221,21 @@ var aiHandoffReasons = map[string]bool{"customer_requested_staff": true, "insuff
 // replyCitationLimit is the AI contract's cited source cap.
 const replyCitationLimit = 20
 
-// safeCitations keeps well-formed, distinct cited source IDs (kind:id with a known kind and an identifier-only id).
-// Citations only label a proposal for review; they never authorize anything.
+// safeCitations keeps well-formed, distinct cited source IDs (kind:id with a known kind and an identifier-only id, or
+// a live tool record tool:product:id / tool:order:id). Citations only label a proposal for review; they never authorize
+// anything.
 func safeCitations(values []string) []string {
 	var result []string
 	seen := map[string]bool{}
 	for _, value := range values {
 		kind, id, ok := strings.Cut(value, ":")
-		if !ok || seen[value] || len(result) == replyCitationLimit || !citationKinds[kind] || id == "" || len(id) > 100 {
+		if kind == types.CitationKindTool {
+			kind, id, ok = strings.Cut(id, ":")
+			ok = ok && toolCitationKinds[kind]
+		} else {
+			ok = ok && citationKinds[kind]
+		}
+		if !ok || seen[value] || len(result) == replyCitationLimit || id == "" || len(id) > 100 {
 			continue
 		}
 		valid := true
@@ -245,6 +252,9 @@ func safeCitations(values []string) []string {
 	}
 	return result
 }
+
+// toolCitationKinds are the record kinds of the bot's live tools (BotToolService).
+var toolCitationKinds = map[string]bool{types.KnowledgeSourceProduct: true, types.CitationKindOrder: true}
 
 var citationKinds = map[string]bool{types.KnowledgeSourceProduct: true, types.KnowledgeSourceDocument: true, types.KnowledgeSourceScript: true, "fact": true}
 

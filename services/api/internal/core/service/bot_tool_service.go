@@ -251,7 +251,8 @@ func (s *BotToolService) stock(ctx context.Context, tenant, sku string) (*BotToo
 	if variant.PriceProvided {
 		attributes["price"] = variant.Price.String()
 	}
-	return &BotToolResult{Records: []BotToolRecord{{ID: "tool:stock:" + variant.ID, Title: product.Name,
+	// Cited as the product (the reviewer sees its name); the SKU attribute names the variant.
+	return &BotToolResult{Records: []BotToolRecord{{ID: "tool:product:" + product.ID, Title: product.Name,
 		Text: "Tồn kho còn bán được của biến thể " + variant.VariantName, Attributes: attributes}}}, nil
 }
 

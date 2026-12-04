@@ -53,8 +53,10 @@ TOOL_NAMES = {spec["name"] for spec in TOOL_SPECS}
 class ToolConfig:
     max_rounds: int = 3
     call_timeout: float = 3.0
-    # Whole gathering phase (model rounds and tool calls), inside the durable run's 65 s budget.
-    budget_seconds: float = 25.0
+    # Whole gathering phase (model rounds and tool calls). The durable run has 65 s: summary (≤20), the answer (≤20),
+    # the price confirmation (5) and this phase (15) stay under it, so a slow tool phase hands off instead of failing
+    # the run.
+    budget_seconds: float = 15.0
 
 
 class ToolClient:
@@ -67,8 +69,10 @@ class ToolClient:
         self.address = address
         self.config = config or ToolConfig()
         self._metadata = (("authorization", "Bearer " + token),)
-        self._channel = channel or grpc.aio.insecure_channel(address)
-        self._stub = tpb_grpc.AIToolServiceStub(self._channel)
+        # The channel binds to the event loop that creates it, so it is opened on first use inside the serving loop
+        # (the runtime may be built before that loop runs).
+        self._channel = channel
+        self._stub = tpb_grpc.AIToolServiceStub(channel) if channel is not None else None
 
     async def call(self, tenant_id: str, run_id: str, name: str, arguments) -> list[dict]:
         if name not in TOOL_NAMES or not isinstance(arguments, dict):
@@ -76,6 +80,9 @@ class ToolClient:
         encoded = json.dumps(arguments, ensure_ascii=False, allow_nan=False)
         if len(encoded.encode("utf-8")) > MAX_ARGUMENT_BYTES:
             raise ToolCallError("invalid")
+        if self._stub is None:
+            self._channel = grpc.aio.insecure_channel(self.address)
+            self._stub = tpb_grpc.AIToolServiceStub(self._channel)
         try:
             response = await self._stub.ExecuteTool(
                 tpb.ExecuteToolRequest(tenant_id=tenant_id, run_id=run_id, tool=name, arguments_json=encoded),
@@ -91,7 +98,8 @@ class ToolClient:
         return [record_dict(r) for r in response.records[:MAX_RECORDS_PER_CALL]]
 
     async def close(self):
-        await self._channel.close()
+        if self._channel is not None:
+            await self._channel.close()
 
 
 def record_dict(record) -> dict:

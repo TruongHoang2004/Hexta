@@ -3,7 +3,7 @@
 ## 2026-12-04 — Live read-only tools for the bot (branch `claude/ai-live-tools`, EPIC-002)
 
 - New `AIToolService.ExecuteTool` (`proto/hexta/ai/v1/tools.proto`), served by messaging-command next to the run callback. Go authorizes every call against a waiting act-mode bot decision of an active tenant and exposes `search_products`, `get_stock` and `get_order_status` as bounded records without cost prices or customer data. Owner rule: the AI never chooses whose data it reads; orders come only from the run's own conversation thread, and the tool phase masks phones, emails and addresses.
-- The answer model may call these tools before answering (`AI_TOOLS_ENABLED`, off by default; at most 3 rounds, 25 s). Tool records are cited like knowledge (`tool:*`), so the citation and number checks still apply. Tool answers stay review-only. Details: [session](epics/EPIC-002-ai-runtime/sessions/2026-12-04_ai-live-tools.md).
+- The answer model may call these tools before answering (`AI_TOOLS_ENABLED`, off by default; at most 3 rounds, 15 s). Tool records are cited like knowledge (`tool:*`), so the citation and number checks still apply. The Desk labels them as the product name or order number. Tool answers stay review-only. Details: [session](epics/EPIC-002-ai-runtime/sessions/2026-12-04_ai-live-tools.md).
 
 ## 2026-12-03 — Agent conversation migration P0 safety net (in review, EPIC-009)
 

@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/TruongHoang2004/Hexta/services/api/internal/core/model"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/core/types"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/repository"
 	"github.com/google/uuid"
@@ -21,7 +22,13 @@ func TestRouterKnowledgeAnswerStaysPendingWithCitations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cited := []string{"product:" + product.ID, "document:" + doc.ID, "fact:f1", "product:" + product.ID, "order:x", "script:bad id", "document:" + uuid.NewString()}
+	order := model.Order{ID: uuid.NewString(), TenantID: b.tenant, OrderNumber: "DH-77", Status: model.OrderStatusConfirmed, Source: model.OrderSourceWebForm}
+	if err := b.db.Create(&order).Error; err != nil {
+		t.Fatal(err)
+	}
+	cited := []string{"product:" + product.ID, "document:" + doc.ID, "fact:f1", "product:" + product.ID, "order:x", "script:bad id", "document:" + uuid.NewString(),
+		// Live tool records: products and orders are labelled from the tenant's own rows; other kinds are dropped.
+		"tool:product:" + product.ID, "tool:order:" + order.ID, "tool:stock:" + product.ID, "tool:product:bad id", "tool:document:" + doc.ID}
 	b.ai.run = types.AIRun{Route: "generate", CandidateKind: "generated", RequiresReview: true, Text: "Dạ áo thun basic còn hàng ạ", CitedSourceIDs: cited}
 	message := b.customer(t, "c1", "áo thun còn không")
 	b.route(t)
@@ -44,6 +51,8 @@ func TestRouterKnowledgeAnswerStaysPendingWithCitations(t *testing.T) {
 		{SourceID: "document:" + doc.ID, Kind: "document", Label: "Đổi trả"},
 		{SourceID: "fact:f1", Kind: "fact"},
 		{SourceID: cited[6], Kind: "document"},
+		{SourceID: "tool:product:" + product.ID, Kind: "product", Label: "Áo thun basic"},
+		{SourceID: "tool:order:" + order.ID, Kind: "order", Label: "DH-77"},
 	}
 	if got := detail.Proposals[0].Citations; !reflect.DeepEqual(got, want) {
 		t.Fatalf("citations must be validated, deduplicated and labelled:\n got %+v\nwant %+v", got, want)

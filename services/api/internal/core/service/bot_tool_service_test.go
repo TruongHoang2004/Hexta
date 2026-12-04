@@ -244,3 +244,11 @@ func TestFoldSearch(t *testing.T) {
 		t.Fatalf("foldSearch = %q", got)
 	}
 }
+
+func TestSafeCitationsAcceptsOnlyKnownToolRecords(t *testing.T) {
+	got := safeCitations([]string{"tool:product:p1", "tool:order:o-1", "tool:stock:v1", "tool:product:", "tool:product:a:b", "tool:document:d1", "tool:product:p1", "tool:", "tool"})
+	want := []string{"tool:product:p1", "tool:order:o-1"}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("safeCitations = %v, want %v", got, want)
+	}
+}

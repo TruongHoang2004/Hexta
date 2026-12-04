@@ -75,7 +75,8 @@ REVIEW_ONLY_REASON = "knowledge_answer_review"
 # next to the real price.
 TITLE_STATUS = re.compile(r"(?<!\w)(giá|sỉ|sale|giảm|khuyến|mãi|hết|còn|sẵn|giao|order|freeship|free|tặng|kèm|quà|mua|"
                           r"xả|thanh lý|deal|flash|hot)(?!\w)|\d\s*(k|đ|%|nghìn|ngàn|tr)(?!\w)")
-# Seconds for Jev's price confirmation: summary, routing, answer and this call stay under the 65 s run budget.
+# Seconds for Jev's price confirmation: summary, routing, the live tool phase (tools.ToolConfig.budget_seconds), the
+# answer and this call stay under the 65 s run budget.
 PRICE_CONFIRM_TIMEOUT = 5
 # Variant names that only mean "the one default variant" (the web form's default is "Tiêu chuẩn" / "Standard").
 DEFAULT_VARIANTS = {"mặc định", "default", "tiêu chuẩn", "standard"}

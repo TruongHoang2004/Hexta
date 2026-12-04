@@ -222,6 +222,7 @@ export const vi = {
         document: "Tài liệu",
         script: "Kịch bản",
         fact: "Dữ kiện",
+        order: "Đơn hàng",
       },
       reviewChip: "Cần nhân viên duyệt",
       reviewHint: "Câu trả lời do AI soạn từ dữ liệu của shop. Kiểm tra nguồn trước khi gửi; bot không tự gửi câu này.",
