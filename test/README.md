@@ -14,6 +14,7 @@ This directory provides automated End-to-End (E2E) integration test suites and h
 | **Stress Testing** | [`stress/`](stress/) / [`cmd/`](cmd/) | [`vegeta/v12`](https://github.com/tsenart/vegeta) | High-concurrency load and latency testing. |
 | **Mock Fixtures** | [`mock/`](mock/) | Go Mock Generators | Reusable test data generators for users and requests. |
 | **Mock providers** | [`mockplatform/`](mockplatform/), [`cmd/mockplatform/`](cmd/mockplatform/) | stdlib HTTP | Simulated Meta Graph API and Telegram Bot API for local runs and load tests. |
+| **Test console** | [`mockplatform/ui.html`](mockplatform/ui.html), [`scripts/test-console.sh`](../scripts/test-console.sh) | stdlib HTTP + pgx | Web UI served by the mock platform: pick a tenant and channel, then send customer messages manually or in bulk (up to 100000 at 500/s) with live job progress. Run on a server with `./scripts/test-console.sh up` (read-only database sessions, loopback + SSH tunnel; test tenants only); locally it is the mock platform's `/` page. |
 | **Channel load** | [`cmd/loadgen/`](cmd/loadgen/) | stdlib HTTP + pgx | Signed webhook load into the connector with lost/duplicate/latency checks. |
 | **Test Config** | [`config/`](config/) | Go Config | Target base URL and environment bindings. |
 

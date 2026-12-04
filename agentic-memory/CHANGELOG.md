@@ -1,5 +1,9 @@
 # Consolidated Project Changelog
 
+## 2026-12-04 — Mock platform test console (EPIC-008)
+
+- The mock platform UI picks a tenant and channel and sends customer messages manually or in bulk, with live job progress and cancel (`/mock/tenants`, `/mock/bulk`). It can read real tenants and connections through read-only database sessions. `scripts/test-console.sh` runs it on the server behind an SSH tunnel. `scripts/spam-messages.sh` sends signed webhooks to a test tenant. Details: [session](epics/EPIC-008-integrations-deployment/sessions/2026-12-04_mock-test-console.md).
+
 ## 2026-12-04 — Live read-only tools for the bot (branch `claude/ai-live-tools`, EPIC-002)
 
 - New `AIToolService.ExecuteTool` (`proto/hexta/ai/v1/tools.proto`), served by messaging-command next to the run callback. Go authorizes every call against a waiting act-mode bot decision of an active tenant and exposes `search_products`, `get_stock` and `get_order_status` as bounded records without cost prices or customer data. Owner rule: the AI never chooses whose data it reads; orders come only from the run's own conversation thread, and the tool phase masks phones, emails and addresses.
