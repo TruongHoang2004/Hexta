@@ -9,7 +9,7 @@ import (
 // RequireAgentFoundation fails the test unless every tenant has a consistent agent model foundation: exactly one
 // default bot (brain ai), bot agent, team and inbox; every bot has one bot agent; the reply-mode mirror is the mode the
 // default inbox's bot gives (types.InboxRouting.ReplyMode; P7b: many bots, any of them may serve the default inbox);
-// an inbox's first agent is a bot agent; every member has an active human agent in the default team and every active
+// an inbox's first agent is a bot of any kind, and a person first agent is a member (channel routing A2); every member has an active human agent in the default team and every active
 // human agent is a member; and the non-disconnected connections are each in an inbox.
 func RequireAgentFoundation(t *testing.T, db *gorm.DB) {
 	t.Helper()
@@ -59,8 +59,9 @@ func AgentFoundationViolations(db *gorm.DB) ([]string, error) {
 			WHERE c.status <> 'disconnected' AND ic.connection_id IS NULL`},
 		{"bot without exactly one bot agent", `SELECT b.tenant_id FROM bots b
 			WHERE (SELECT count(*) FROM agents a WHERE a.tenant_id = b.tenant_id AND a.bot_id = b.id AND a.type = 'bot') <> 1`},
-		{"inbox whose first agent is not a bot agent", `SELECT i.tenant_id FROM inboxes i
-			JOIN agents a ON a.tenant_id = i.tenant_id AND a.id = i.first_agent_id WHERE a.type <> 'bot'`},
+		{"inbox whose first agent is a person who is not a member", `SELECT i.tenant_id FROM inboxes i
+			JOIN agents a ON a.tenant_id = i.tenant_id AND a.id = i.first_agent_id
+			WHERE a.kind = 'person' AND NOT EXISTS (SELECT 1 FROM tenant_members m WHERE m.tenant_id = a.tenant_id AND m.user_id = a.member_id)`},
 		{"disconnected connection still in an inbox", `SELECT c.tenant_id FROM inbox_connections ic
 			JOIN messaging_connections c ON c.id = ic.connection_id WHERE c.status = 'disconnected'`},
 	}

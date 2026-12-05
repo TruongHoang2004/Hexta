@@ -17,6 +17,12 @@ func TestInboxPersonBotTakesNewConversations(t *testing.T) {
 	b.setMode(t, types.ReplyModeAutoSend)
 	connected, _ := connectPages(t, channels, f.tenant, f.owner, "page-a", "page-b")
 	team := scanID(t, b, `SELECT id FROM teams WHERE tenant_id = ? AND is_default`, b.tenant)
+	// The fixture adds members directly; give the sale the human agent that joining the tenant creates.
+	if err := b.db.Exec(`INSERT INTO agents (id, tenant_id, type, kind, member_id, status, review_policy, created_at, updated_at)
+		VALUES (?, ?, 'human', 'person', ?, 'active', 'none', now(), now()) ON CONFLICT ON CONSTRAINT agents_tenant_member_key DO NOTHING`,
+		uuid.NewString(), b.tenant, b.sale).Error; err != nil {
+		t.Fatal(err)
+	}
 	person := scanID(t, b, `SELECT id FROM agents WHERE tenant_id = ? AND member_id = ?`, b.tenant, b.sale)
 	bot := scanID(t, b, `SELECT b.id FROM bots b WHERE b.tenant_id = ? AND b.is_default`, b.tenant)
 
