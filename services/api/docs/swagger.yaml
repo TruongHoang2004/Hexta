@@ -769,6 +769,8 @@ definitions:
         type: string
       fallback_team_id:
         type: string
+      first_agent_id:
+        type: string
       name:
         maxLength: 320
         type: string

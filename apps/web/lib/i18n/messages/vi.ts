@@ -93,6 +93,8 @@ export const vi = {
       name: "Tên",
       bot: "Bot trả lời",
       noBot: "Không dùng bot: chuyển thẳng cho nhóm",
+      botsGroup: "Bot tự động",
+      peopleGroup: "Nhân viên (nhận thẳng hội thoại mới)",
       disabledBot: "{name} (đang tắt)",
       team: "Nhóm",
       hours: "Đóng hội thoại không hoạt động sau (giờ)",

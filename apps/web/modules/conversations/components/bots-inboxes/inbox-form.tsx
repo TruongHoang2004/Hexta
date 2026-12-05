@@ -5,11 +5,11 @@ import { Field, inputClass } from "@/components/primitives";
 import { useT } from "@/lib/i18n/provider";
 import type { InboxForm as InboxFormValue } from "../../hooks/use-bots-inboxes-editor";
 import { botInboxLimits } from "../../services/bot-inbox-forms";
-import type { Bot, Team } from "../../services/bots-inboxes";
+import type { Responder, Team } from "../../services/bots-inboxes";
 
 interface Props {
   form: InboxFormValue;
-  bots: Bot[];
+  responders: Responder[];
   teams: Team[];
   valid: boolean;
   busy: boolean;
@@ -19,7 +19,7 @@ interface Props {
 }
 
 /** Owner form for a new or edited inbox: name, the bot that replies on its channels, fallback team and inactivity window. */
-export function InboxForm({ form, bots, teams, valid, busy, onChange, onSave, onCancel }: Props) {
+export function InboxForm({ form, responders, teams, valid, busy, onChange, onSave, onCancel }: Props) {
   const t = useT();
   return (
     <form
@@ -37,13 +37,31 @@ export function InboxForm({ form, bots, teams, valid, busy, onChange, onSave, on
         <Input value={form.name} maxLength={botInboxLimits.name} disabled={busy} required onChange={(e) => onChange({ name: e.target.value })} />
       </Field>
       <Field title={t("botsInboxes.inbox.bot")}>
-        <select className={inputClass} value={form.bot_id} disabled={busy} onChange={(e) => onChange({ bot_id: e.target.value })}>
+        <select
+          className={inputClass}
+          value={form.first_agent_id}
+          disabled={busy}
+          onChange={(e) => onChange({ first_agent_id: e.target.value })}
+        >
           <option value="">{t("botsInboxes.inbox.noBot")}</option>
-          {bots.map((bot) => (
-            <option key={bot.id} value={bot.id}>
-              {bot.enabled ? bot.name : t("botsInboxes.inbox.disabledBot", { name: bot.name })}
-            </option>
-          ))}
+          <optgroup label={t("botsInboxes.inbox.botsGroup")}>
+            {responders
+              .filter((r) => r.kind !== "person")
+              .map((bot) => (
+                <option key={bot.agent_id} value={bot.agent_id}>
+                  {bot.enabled ? bot.name : t("botsInboxes.inbox.disabledBot", { name: bot.name })}
+                </option>
+              ))}
+          </optgroup>
+          <optgroup label={t("botsInboxes.inbox.peopleGroup")}>
+            {responders
+              .filter((r) => r.kind === "person")
+              .map((person) => (
+                <option key={person.agent_id} value={person.agent_id}>
+                  {person.name}
+                </option>
+              ))}
+          </optgroup>
         </select>
       </Field>
       <Field title={t("botsInboxes.inbox.team")}>

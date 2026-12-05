@@ -176,6 +176,29 @@ func inboxTarget(ctx context.Context, r repository.ReplySettingsStore, tenant st
 	if !exists {
 		return nil, apperrors.ErrBadRequest(ctx).SetDetail("fallback_team_id must be a team of this tenant")
 	}
+	if input.FirstAgentID != "" {
+		if input.BotID != "" {
+			return nil, apperrors.ErrBadRequest(ctx).SetDetail("name the bot with first_agent_id or bot_id, not both")
+		}
+		if _, err := uuid.Parse(input.FirstAgentID); err != nil {
+			return nil, apperrors.ErrBadRequest(ctx).SetDetail("first_agent_id must be an agent ID")
+		}
+		agent, err := r.Agent(ctx, tenant, input.FirstAgentID)
+		if err != nil {
+			return nil, err
+		}
+		// Any kind may take an inbox's conversations; a known kind is required, and a person must be an active member.
+		if agent == nil {
+			return nil, apperrors.ErrBadRequest(ctx).SetDetail("first_agent_id must be a bot of this tenant")
+		}
+		if _, known := types.BotKinds[agent.Kind]; !known {
+			return nil, apperrors.ErrBadRequest(ctx).SetDetail("first_agent_id must be a bot of this tenant")
+		}
+		if agent.Kind == types.BotKindPerson && agent.Status != types.AgentStatusActive {
+			return nil, apperrors.ErrBadRequest(ctx).SetDetail("first_agent_id must be an active member")
+		}
+		return &agent.ID, nil
+	}
 	if input.BotID == "" {
 		return nil, nil
 	}
@@ -220,7 +243,7 @@ func (s *ReplySettingsService) CreateInbox(ctx context.Context, tenant, actor st
 			return err
 		}
 		return r.Audit(ctx, tenant, actor, "messaging.inbox_created", "inbox", id, map[string]any{
-			"name": input.Name, "bot_id": input.BotID, "fallback_team_id": input.FallbackTeamID, "turn_inactivity_minutes": input.InactivityMinutes,
+			"name": input.Name, "bot_id": input.BotID, "first_agent_id": agentRef(first), "fallback_team_id": input.FallbackTeamID, "turn_inactivity_minutes": input.InactivityMinutes,
 		})
 	})
 	return result, err

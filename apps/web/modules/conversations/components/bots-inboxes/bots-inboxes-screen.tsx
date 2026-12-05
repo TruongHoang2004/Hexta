@@ -47,7 +47,7 @@ export function BotsInboxesScreen() {
                 {t("botsInboxes.inboxesTitle")}
               </h3>
               {isOwner && !editing && (
-                <Button type="button" variant="outline" disabled={editor.busy || !defaultTeam} onClick={() => editor.openInbox(data.bots, defaultTeam)}>
+                <Button type="button" variant="outline" disabled={editor.busy || !defaultTeam} onClick={() => editor.openInbox(defaultTeam)}>
                   {t("botsInboxes.inbox.add")}
                 </Button>
               )}
@@ -55,7 +55,7 @@ export function BotsInboxesScreen() {
             {editing?.kind === "inbox" && (
               <InboxForm
                 form={editing.form}
-                bots={data.bots}
+                responders={data.responders}
                 teams={data.teams}
                 valid={editor.valid}
                 busy={editor.busy}
@@ -66,12 +66,12 @@ export function BotsInboxesScreen() {
             )}
             <InboxList
               inboxes={data.inboxes}
-              bots={data.bots}
+              responders={data.responders}
               teams={data.teams}
               connections={data.connections}
               canManage={isOwner && !editing}
               busy={editor.busy}
-              onEdit={(inbox) => editor.openInbox(data.bots, defaultTeam, inbox)}
+              onEdit={(inbox) => editor.openInbox(defaultTeam, inbox)}
               onMove={editor.move}
             />
           </section>

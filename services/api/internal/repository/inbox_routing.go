@@ -17,9 +17,10 @@ import (
 
 // inboxRoutingSQL selects one inbox's routing rule; the bot agent columns are NULL unless the first agent is an
 // active bot agent. Parameters: tenant, then those of the inbox ID expression appended to it.
-const inboxRoutingSQL = `SELECT i.id AS inbox_id, i.fallback_team_id, i.is_default, i.turn_inactivity_minutes, a.id AS bot_agent_id, a.kind AS bot_kind, a.review_policy
+const inboxRoutingSQL = `SELECT i.id AS inbox_id, i.fallback_team_id, i.is_default, i.turn_inactivity_minutes, a.id AS bot_agent_id, a.kind AS bot_kind,
+		a.member_id, a.review_policy
 	FROM inboxes i
-	LEFT JOIN agents a ON a.tenant_id = i.tenant_id AND a.id = i.first_agent_id AND a.type = ? AND a.status = ?
+	LEFT JOIN agents a ON a.tenant_id = i.tenant_id AND a.id = i.first_agent_id AND a.status = ?
 	WHERE i.tenant_id = ? AND i.id = `
 
 // threadInboxIDSQL resolves a thread's inbox: the inbox holding its connection, else the default inbox. It matches
@@ -36,9 +37,10 @@ func (r *MessagingRepository) inboxRouting(ctx context.Context, idSQL string, ar
 		IsDefault               bool
 		TurnInactivityMinutes   int
 		BotAgentID, BotKind     *string
+		MemberID                *string
 		ReviewPolicy            *string
 	}
-	params := append([]any{types.AgentTypeBot, types.AgentStatusActive}, args...)
+	params := append([]any{types.AgentStatusActive}, args...)
 	if err := r.db.WithContext(ctx).Raw(inboxRoutingSQL+idSQL, params...).Scan(&rows).Error; err != nil {
 		return types.InboxRouting{}, salesDBError(ctx, err)
 	}
@@ -48,8 +50,13 @@ func (r *MessagingRepository) inboxRouting(ctx context.Context, idSQL string, ar
 	}
 	row := rows[0]
 	routing := types.InboxRouting{InboxID: row.InboxID, FallbackTeamID: row.FallbackTeamID, DefaultInbox: row.IsDefault, InactivityMinutes: row.TurnInactivityMinutes}
-	// A bot of an unknown kind (or a kind the worker does not run) takes no turns: they go to the team.
-	if row.BotAgentID != nil && row.BotKind != nil && types.WorkerBotKind(*row.BotKind) {
+	// The first agent is active (joined above). A worker bot takes new turns; a person bot gets them assigned; any
+	// other kind takes none: they go to the team (fail closed).
+	switch {
+	case row.BotAgentID == nil || row.BotKind == nil:
+	case *row.BotKind == types.BotKindPerson && row.MemberID != nil:
+		routing.PersonMemberID = *row.MemberID
+	case types.WorkerBotKind(*row.BotKind):
 		routing.BotAgentID, routing.BotKind = *row.BotAgentID, *row.BotKind
 		if row.ReviewPolicy != nil {
 			routing.ReviewPolicy = *row.ReviewPolicy

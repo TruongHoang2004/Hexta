@@ -5,12 +5,12 @@ import { StatusChip, inputClass } from "@/components/primitives";
 import { useT } from "@/lib/i18n/provider";
 import { platformLabel, type ChannelConnection } from "@/modules/settings";
 import { inboxBot, minutesToHours } from "../../services/bot-inbox-forms";
-import type { Bot, Inbox, Team } from "../../services/bots-inboxes";
+import type { Inbox, Responder, Team } from "../../services/bots-inboxes";
 
 /** The tenant's inboxes: who answers each one, its team and window, and its channels (the owner can move them). */
 export function InboxList({
   inboxes,
-  bots,
+  responders,
   teams,
   connections,
   canManage,
@@ -19,7 +19,7 @@ export function InboxList({
   onMove,
 }: {
   inboxes: Inbox[];
-  bots: Bot[];
+  responders: Responder[];
   teams: Team[];
   connections: Record<string, ChannelConnection>;
   canManage: boolean;
@@ -32,7 +32,7 @@ export function InboxList({
   return (
     <ul className="divide-y divide-border rounded-xl border border-border bg-surface">
       {inboxes.map((inbox) => {
-        const bot = inboxBot(bots, inbox.first_agent_id);
+        const bot = inboxBot(responders, inbox.first_agent_id);
         return (
           <li key={inbox.id} className="space-y-3 p-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
