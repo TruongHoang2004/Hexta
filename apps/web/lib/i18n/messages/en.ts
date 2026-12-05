@@ -69,6 +69,10 @@ export const en: Messages = {
     botsTitle: "Bots",
     notice: { botSaved: "Bot saved.", inboxSaved: "Inbox saved.", moved: "Channel moved." },
     brain: { ai: "AI bot", script: "Script bot" },
+    brainHint: {
+      ai: "Answers with a matching script, otherwise the AI writes the answer.",
+      script: "Answers only with a matching script; messages without one go to the team, the AI is never asked.",
+    },
     bot: {
       add: "Add bot",
       createTitle: "New bot",

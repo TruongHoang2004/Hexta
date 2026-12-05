@@ -69,6 +69,10 @@ export const vi = {
     botsTitle: "Bot",
     notice: { botSaved: "Đã lưu bot.", inboxSaved: "Đã lưu hộp thư.", moved: "Đã chuyển kênh." },
     brain: { ai: "Bot AI", script: "Bot kịch bản" },
+    brainHint: {
+      ai: "Trả lời bằng kịch bản khớp, nếu không thì AI soạn câu trả lời.",
+      script: "Chỉ trả lời bằng kịch bản khớp; tin không có kịch bản được chuyển cho nhóm, không gọi AI.",
+    },
     bot: {
       add: "Thêm bot",
       createTitle: "Bot mới",

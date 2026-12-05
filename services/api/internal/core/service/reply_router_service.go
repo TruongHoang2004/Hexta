@@ -111,7 +111,10 @@ func (s *ReplyRouterService) pollDelay(attempts int) time.Duration {
 }
 
 // decide chooses the router branch. wait=true means an accepted AI run is still in progress.
-func (s *ReplyRouterService) decide(ctx context.Context, job types.ReplyProposal, message types.MessagingMessage) (*types.ReplyCandidate, bool, *apperrors.Error) {
+// decide produces the candidate of the bot holding the turn, by its kind (channel routing plan A3): an ai bot answers
+// with a script match, else the AI; a script bot answers only with a script match and hands anything else to staff
+// without ever starting an AI run.
+func (s *ReplyRouterService) decide(ctx context.Context, job types.ReplyProposal, message types.MessagingMessage, kind string) (*types.ReplyCandidate, bool, *apperrors.Error) {
 	// The bot reads text only: media (stored or not) goes to staff.
 	if message.ContentType == types.ContentUnsupportedMedia || message.ContentType == types.ContentMedia || strings.TrimSpace(message.Body) == "" {
 		return handoffCandidate("insufficient_information", "unsupported_media"), false, nil
@@ -122,6 +125,9 @@ func (s *ReplyRouterService) decide(ctx context.Context, job types.ReplyProposal
 	}
 	if version, ok := MatchScript(message.Body, versions); ok {
 		return &types.ReplyCandidate{Route: types.RouteScript, Source: types.SourceScript, ScriptVersionID: version.VersionID, Text: version.Content.Answer, Reason: "script_trigger_match"}, false, nil
+	}
+	if kind != types.BotKindAI {
+		return handoffCandidate("insufficient_information", ReasonBotNoScript), false, nil
 	}
 	return s.askAI(ctx, job, message, versions)
 }
@@ -257,6 +263,9 @@ func safeCitations(values []string) []string {
 var toolCitationKinds = map[string]bool{types.KnowledgeSourceProduct: true, types.CitationKindOrder: true}
 
 var citationKinds = map[string]bool{types.KnowledgeSourceProduct: true, types.KnowledgeSourceDocument: true, types.KnowledgeSourceScript: true, "fact": true}
+
+// ReasonBotNoScript is the decision reason when a script bot has no script for the customer's message.
+const ReasonBotNoScript = "bot_no_script"
 
 func handoffCandidate(handoffReason, reason string) *types.ReplyCandidate {
 	return &types.ReplyCandidate{Route: types.RouteHandoff, HandoffReason: handoffReason, Reason: reason}
