@@ -1,9 +1,15 @@
 import { sdk } from "@/lib/sdk";
-import type { ChannelConnection, ChannelPlatform, ConnectionAction, OAuthPages } from "../types";
+import type { ChannelConnection, ChannelPlatform, ChannelType, ConnectionAction, OAuthPages } from "../types";
 
 // Meta redirects here; the path must match the API's allowed OAuth callback.
 export const facebookCallbackPath = "/channels/facebook/callback";
 const tenantBase = (tenant: string) => `/api/v1/tenants/${tenant}`;
+
+/** The channel types the API can connect (its registry); the connect method picks the flow. */
+export async function listChannelTypes(signal?: AbortSignal): Promise<ChannelType[]> {
+  const result = await sdk.client.get<{ data: { items: ChannelType[] } }>("/api/v1/channel-types", { signal });
+  return result.data.data.items;
+}
 
 /** Every connection of the workspace, whatever its type, is listed and managed through one resource. */
 export const connections = {

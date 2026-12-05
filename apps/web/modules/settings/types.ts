@@ -31,3 +31,15 @@ export interface OAuthPages {
 export type ConnectionAction = "pause" | "resume" | "disconnect" | "rotate_token";
 /** Actions confirmed before they run; rotate_token has its own form instead. */
 export type ConfirmedAction = Exclude<ConnectionAction, "rotate_token">;
+
+/** One channel type of the API registry (GET /channel-types): how it is connected and named. */
+export interface ChannelType {
+  type: string;
+  display_name: string;
+  icon: string;
+  thread_name: string;
+  connect: "oauth" | "credential";
+  credential_label?: string;
+  rotates_credential: boolean;
+  attachment_limits: Record<string, number>;
+}

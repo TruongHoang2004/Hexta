@@ -4,11 +4,13 @@ import { useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@hexta/ui";
 import { buttonClass, secondaryClass } from "@/components/primitives";
 import { useT } from "@/lib/i18n/provider";
-import type { ChannelPlatform } from "../../types";
+import type { ChannelPlatform, ChannelType } from "../../types";
 import { channelPlatforms } from "../../utils";
 import { TelegramConnectForm } from "./telegram-connect-form";
 
 interface Props {
+  /** Channel types from the API registry; empty until loaded (the built-in list is shown meanwhile). */
+  types: ChannelType[];
   open: boolean;
   busy: string;
   onClose: () => void;
@@ -17,9 +19,12 @@ interface Props {
 }
 
 /** Owner picks a connection type, then completes that type's own connect flow. */
-export function AddConnectionDialog({ open, busy, onClose, onFacebook, onTelegram }: Props) {
+export function AddConnectionDialog({ types, open, busy, onClose, onFacebook, onTelegram }: Props) {
   const t = useT();
   const [type, setType] = useState<ChannelPlatform | "">("");
+  // Types the API lists and this app has a connect flow for; the connect method picks the flow.
+  const listed = types.length ? types.map((item) => item.type).filter((key): key is ChannelPlatform => channelPlatforms.includes(key as ChannelPlatform)) : channelPlatforms;
+  const connect = types.find((item) => item.type === type)?.connect ?? (type === "telegram" ? "credential" : "oauth");
   const close = () => {
     setType("");
     onClose();
@@ -36,7 +41,7 @@ export function AddConnectionDialog({ open, busy, onClose, onFacebook, onTelegra
         <DialogDescription>{type ? t(`channels.types.${type}.description`) : t("channels.chooseType")}</DialogDescription>
         {!type ? (
           <ul className="space-y-2">
-            {channelPlatforms.map((platform) => (
+            {listed.map((platform) => (
               <li key={platform}>
                 <button
                   type="button"
@@ -49,7 +54,7 @@ export function AddConnectionDialog({ open, busy, onClose, onFacebook, onTelegra
               </li>
             ))}
           </ul>
-        ) : type === "facebook" ? (
+        ) : connect === "oauth" ? (
           <div className="space-y-3">
             <p className="text-sm text-muted">{t("channels.facebook.oauthHelp")}</p>
             <button className={buttonClass} disabled={!!busy} onClick={onFacebook}>

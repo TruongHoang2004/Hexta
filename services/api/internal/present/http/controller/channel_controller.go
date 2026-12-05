@@ -5,6 +5,7 @@ import (
 
 	apperrors "github.com/TruongHoang2004/Hexta/packages/shared/pkg/errors"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/core/service"
+	"github.com/TruongHoang2004/Hexta/services/api/internal/core/types"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/mapper/channel/httpmap"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/present/http/dto"
 	_ "github.com/TruongHoang2004/Hexta/services/api/internal/present/http/response"
@@ -214,4 +215,17 @@ func (ctrl *ChannelController) ConnectTelegramBot(c *gin.Context) {
 		return
 	}
 	ctrl.Success(c, httpmap.Connection(*result))
+}
+
+// ListChannelTypes
+// @Summary List channel types
+// @Description Signed-in users. The channel types Hexta can connect, with how each is connected (oauth or credential), its display name, icon key and attachment limits. Ordered by type.
+// @Tags Channels
+// @Produce json
+// @Security BearerAuth
+// @Success 200 {object} response.Response[dto.ChannelTypesResponse]
+// @Failure 401 {object} apperrors.ErrorResponse
+// @Router /api/v1/channel-types [get]
+func (ctrl *ChannelController) ListChannelTypes(c *gin.Context) {
+	ctrl.Success(c, httpmap.ChannelTypes(types.ChannelTypes()))
 }

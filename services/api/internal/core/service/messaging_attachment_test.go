@@ -138,7 +138,7 @@ func TestStaffUploadsAndSendsAttachments(t *testing.T) {
 	}
 
 	// Telegram refuses videos and files over 20 MB by URL; the API says so before sending.
-	doc := types.AttachmentUploadInput{Filename: "catalog.pdf", ContentType: "application/pdf", SizeBytes: types.MaxTelegramURLFileBytes + 1, ClientUploadID: uuid.NewString()}
+	doc := types.AttachmentUploadInput{Filename: "catalog.pdf", ContentType: "application/pdf", SizeBytes: types.ChannelPlatforms[types.ChannelPlatformTelegram].AttachmentLimits["file"] + 1, ClientUploadID: uuid.NewString()}
 	large, err := m.CreateAttachment(ctx, f.tenant, f.sale, turn.ID, doc)
 	if err != nil || large.Kind != "file" {
 		t.Fatal("file upload", err)

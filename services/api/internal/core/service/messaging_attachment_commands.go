@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -192,8 +193,8 @@ func (s *MessagingCommandService) readyAttachments(ctx context.Context, tenant, 
 			return nil, apperrors.ErrConflict(ctx, "attachment", "is still processing; send it when it is ready")
 		}
 		kind := uploads[id].Kind
-		if platform == "telegram" && kind != "image" && view.SizeBytes > types.MaxTelegramURLFileBytes {
-			return nil, apperrors.ErrConflict(ctx, "attachment", "is over Telegram's 20 MB limit for videos and files")
+		if limit := types.ChannelPlatforms[platform].AttachmentLimits[kind]; limit > 0 && view.SizeBytes > limit {
+			return nil, apperrors.ErrConflict(ctx, "attachment", fmt.Sprintf("is over this channel's %d MB limit for this kind of file", limit>>20))
 		}
 		result[i] = types.MessageAttachment{MediaID: id, Kind: kind}
 	}

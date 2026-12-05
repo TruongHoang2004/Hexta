@@ -26,3 +26,17 @@ func OAuthPages(value types.ChannelOAuthPages) dto.FacebookOAuthPagesResponse {
 	}
 	return result
 }
+
+// ChannelTypes maps the channel type registry; it holds no credentials.
+func ChannelTypes(values []types.ChannelType) dto.ChannelTypesResponse {
+	result := dto.ChannelTypesResponse{Items: make([]dto.ChannelType, len(values))}
+	for i, v := range values {
+		limits := map[string]int64{}
+		for kind, limit := range v.AttachmentLimits {
+			limits[kind] = limit
+		}
+		result.Items[i] = dto.ChannelType{Type: v.Type, DisplayName: v.DisplayName, Icon: v.Icon, ThreadName: v.ThreadName, Connect: v.Connect,
+			CredentialLabel: v.CredentialLabel, RotatesCredential: v.RotatesCredential, AttachmentLimits: limits}
+	}
+	return result
+}

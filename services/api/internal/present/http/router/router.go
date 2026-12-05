@@ -65,6 +65,7 @@ func RegisterRoutes(
 	account.POST("/invitations/decline", onboarding.DeclineInvitation)
 	// Tenant is derived from the single-use OAuth state; the service rechecks owner authority.
 	account.GET("/channels/facebook/oauth/callback", channels.FacebookOAuthCallback)
+	account.GET("/channel-types", channels.ListChannelTypes)
 	tenantGroup := account.Group("/tenants")
 	tenantGroup.GET("", tenantController.GetUserTenants)
 	tenantGroup.GET("/:tenantID", tenantController.GetTenant)
