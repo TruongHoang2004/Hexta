@@ -15,7 +15,7 @@ func TestInboxPersonBotTakesNewConversations(t *testing.T) {
 	f, channels, _ := channelServiceFixture(t)
 	b := botFixtureFrom(t, f)
 	b.setMode(t, types.ReplyModeAutoSend)
-	connected, _ := connectPages(t, channels, f.tenant, f.owner, "page-ai", "page-person")
+	connected, _ := connectPages(t, channels, f.tenant, f.owner, "page-a", "page-b")
 	team := scanID(t, b, `SELECT id FROM teams WHERE tenant_id = ? AND is_default`, b.tenant)
 	person := scanID(t, b, `SELECT id FROM agents WHERE tenant_id = ? AND member_id = ?`, b.tenant, b.sale)
 	bot := scanID(t, b, `SELECT b.id FROM bots b WHERE b.tenant_id = ? AND b.is_default`, b.tenant)
