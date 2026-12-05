@@ -155,7 +155,9 @@ type ReplyProposal struct {
 	// CitedSourceIDs are the knowledge sources of an AI answer (empty for scripts and handoffs).
 	CitedSourceIDs []string
 	// DraftMessageID is the draft message holding the candidate for review (set when the proposal became pending).
-	DraftMessageID       string
+	DraftMessageID string
+	// BotAgentID is the bot agent that made this decision (channel routing plan A4); empty for older records.
+	BotAgentID           string
 	Attempts             int
 	AvailableAt          time.Time
 	Version              int64

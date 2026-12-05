@@ -28,4 +28,9 @@ status: in-progress
 - A3 (kind dispatch): the bot worker re-reads the inbox routing at each step (a decision whose bot no longer holds the
   inbox is stale) and decides by kind: `ai` as before; `script` answers only with a matching script, otherwise hands
   off (`insufficient_information`, reason `bot_no_script`) without an AI run. Bot form explains both kinds.
+- A4 (accountability): `messaging_reply_proposals.bot_agent_id` (FK to agents, backfilled from bot runtime decisions),
+  set by the bot send action; the audit already named the bot agent.
+- A5 (failure ends with staff): reviewed every bot worker path (AI unavailable/timeout/failed/basis mismatch, send
+  retries exhausted, bot off, unknown kind → all hand off). Gap fixed: a refused bot send now also hands the turn to
+  staff (`ai_error`) when the bot still holds it.
 - Open: OPEN-2 person bot = member or team (A2 implements one member).

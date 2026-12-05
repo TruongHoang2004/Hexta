@@ -36,6 +36,7 @@ type Proposal struct {
 	// CitedSourceIDs is a JSON string array (jsonb).
 	CitedSourceIDs string `gorm:"column:cited_source_ids"`
 	DraftMessageID *string
+	BotAgentID     *string
 	Version        int64
 	CreatedAt      time.Time
 	UpdatedAt      time.Time

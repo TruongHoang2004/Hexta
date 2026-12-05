@@ -109,24 +109,27 @@ func TestBotRuntimeActs(t *testing.T) {
 		t.Fatalf("stale event: %+v", last)
 	}
 
-	// A refused send is final; a transient failure is retried later.
-	actions.fail = ErrBotActionRefused
+	// A transient failure is retried later; a refused send is final and hands the conversation to staff (A5).
+	actions.fail = errors.New("connection refused")
 	fourth := b.customer(t, "c1", "giá áo")
 	if err := runtime.HandleEvent(ctx, messageEvent(b, refs, fourth)); err != nil {
+		t.Fatal(err)
+	}
+	decisions = botDecisions(t, b, turn.ID)
+	if last := decisions[len(decisions)-1]; last.Status != types.BotDecisionWaiting || last.Attempts != 1 {
+		t.Fatalf("transient failure retried: %+v", last)
+	}
+	actions.fail = ErrBotActionRefused
+	fifth := b.customer(t, "c1", "giá áo")
+	if err := runtime.HandleEvent(ctx, messageEvent(b, refs, fifth)); err != nil {
 		t.Fatal(err)
 	}
 	decisions = botDecisions(t, b, turn.ID)
 	if last := decisions[len(decisions)-1]; last.Outcome != "refused" {
 		t.Fatalf("refused: %+v", last)
 	}
-	actions.fail = errors.New("connection refused")
-	fifth := b.customer(t, "c1", "giá áo")
-	if err := runtime.HandleEvent(ctx, messageEvent(b, refs, fifth)); err != nil {
-		t.Fatal(err)
-	}
-	decisions = botDecisions(t, b, turn.ID)
-	if last := decisions[len(decisions)-1]; last.Status != types.BotDecisionWaiting || last.Attempts != 1 {
-		t.Fatalf("transient failure retried: %+v", last)
+	if held := b.turnOf(t, fifth.ThreadID); held.HandlingState() != "WAITING_STAFF" {
+		t.Fatalf("a refused bot reply hands the conversation to staff: %+v", held)
 	}
 }
 
