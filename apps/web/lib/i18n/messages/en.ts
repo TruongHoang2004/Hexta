@@ -97,7 +97,6 @@ export const en: Messages = {
       name: "Name",
       bot: "Bot that answers",
       noBot: "No bot: straight to the team",
-      botsGroup: "Automated bots",
       peopleGroup: "Members (take new conversations directly)",
       disabledBot: "{name} (off)",
       team: "Team",

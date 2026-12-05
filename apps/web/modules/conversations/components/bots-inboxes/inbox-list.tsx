@@ -1,7 +1,7 @@
 "use client";
 
 import { Button } from "@hexta/ui";
-import { StatusChip, inputClass } from "@/components/primitives";
+import { Picker, StatusChip } from "@/components/primitives";
 import { useT } from "@/lib/i18n/provider";
 import { platformLabel, type ChannelConnection } from "@/modules/settings";
 import { inboxBot, minutesToHours } from "../../services/bot-inbox-forms";
@@ -68,22 +68,16 @@ export function InboxList({
                     <li key={id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
                       <span className="min-w-0 truncate">{label}</span>
                       {canManage && inboxes.length > 1 && (
-                        <select
-                          className={`${inputClass} w-auto`}
-                          aria-label={t("botsInboxes.inbox.moveLabel", { channel: label })}
-                          value=""
-                          disabled={busy}
-                          onChange={(e) => e.target.value && onMove(e.target.value, id)}
-                        >
-                          <option value="">{t("botsInboxes.inbox.moveTo")}</option>
-                          {inboxes
-                            .filter((other) => other.id !== inbox.id)
-                            .map((other) => (
-                              <option key={other.id} value={other.id}>
-                                {other.name}
-                              </option>
-                            ))}
-                        </select>
+                        <div className="w-56">
+                          <Picker
+                            aria-label={t("botsInboxes.inbox.moveLabel", { channel: label })}
+                            placeholder={t("botsInboxes.inbox.moveTo")}
+                            options={inboxes.filter((other) => other.id !== inbox.id).map((other) => ({ value: other.id, label: other.name }))}
+                            value=""
+                            disabled={busy}
+                            onChange={(value) => value && onMove(value, id)}
+                          />
+                        </div>
                       )}
                     </li>
                   );
