@@ -3,18 +3,20 @@
 import { Button } from "@hexta/ui";
 import { StatusChip } from "@/components/primitives";
 import { useT } from "@/lib/i18n/provider";
-import type { Bot, Inbox } from "../../services/bots-inboxes";
+import type { Bot, Inbox, Team } from "../../services/bots-inboxes";
 
 /** The tenant's bots with their state and the inboxes they answer. */
 export function BotList({
   bots,
   inboxes,
+  teams,
   canManage,
   busy,
   onEdit,
 }: {
   bots: Bot[];
   inboxes: Inbox[];
+  teams: Team[];
   canManage: boolean;
   busy: boolean;
   onEdit: (bot: Bot) => void;
@@ -31,14 +33,15 @@ export function BotList({
               <StatusChip tone={bot.enabled ? "success" : "neutral"}>
                 {bot.enabled ? t("botsInboxes.bot.on") : t("botsInboxes.bot.off")}
               </StatusChip>
-              {bot.enabled && (
+              {bot.enabled && bot.brain !== "team" && (
                 <StatusChip tone={bot.review_required ? "warning" : "neutral"}>
                   {bot.review_required ? t("botsInboxes.bot.reviewed") : t("botsInboxes.bot.autoSend")}
                 </StatusChip>
               )}
             </p>
             <p className="text-sm text-muted">
-              {t(`botsInboxes.brain.${bot.brain}`)} ·{" "}
+              {t(`botsInboxes.brain.${bot.brain}`)}
+              {bot.team_id ? ` (${teams.find((team) => team.id === bot.team_id)?.name ?? ""})` : ""} ·{" "}
               {bot.inbox_ids.length
                 ? t("botsInboxes.bot.answers", { inboxes: bot.inbox_ids.map(inboxName).join(", ") })
                 : t("botsInboxes.bot.unused")}

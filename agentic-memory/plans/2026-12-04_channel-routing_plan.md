@@ -130,5 +130,4 @@ Order: A1 → A2 → A3 → A4/A5 → B; C and D in parallel.
 ## Open questions (owner)
 
 - OPEN-1: resolved 2026-12-06, section 3 approved; A1 started.
-- OPEN-2: is a person bot one member only, or may it also be a team with round-robin? (could move to the person-kind
-  plan)
+- OPEN-2: resolved 2026-12-06: a person bot is a whole team of one or more members (team bots).

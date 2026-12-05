@@ -5599,7 +5599,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Active tenant membership required. Every tenant has a default \"Sales\" team holding every member's human agent. Default first, then by name and id (at most 100); agent_ids ordered by id. Read-only.",
+                "description": "Active tenant membership required. Every tenant has a default \"Sales\" team holding every member's human agent. Default first, then by name and id (at most 100); agent_ids ordered by id. The owner creates other teams for team bots.",
                 "produces": [
                     "application/json"
                 ],
@@ -5637,6 +5637,151 @@ const docTemplate = `{
                     },
                     "403": {
                         "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Tenant owner only (owner decision 2026-12-06). A team of 1–500 active members; a team bot gives an inbox's new conversations to its member with the fewest open conversations.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Agents"
+                ],
+                "summary": "Create a team",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenantID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Team",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.TeamRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_Team"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenantID}/teams/{id}": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Tenant owner only. The default team follows the tenant's members and cannot be edited.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Agents"
+                ],
+                "summary": "Replace a team's name and members",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenantID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Team ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Team",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.TeamRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_Team"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/errors.ErrorResponse"
                         }
@@ -7531,7 +7676,8 @@ const docTemplate = `{
                     "enum": [
                         "person",
                         "ai",
-                        "script"
+                        "script",
+                        "team"
                     ]
                 },
                 "member_id": {
@@ -7632,7 +7778,8 @@ const docTemplate = `{
                     "type": "string",
                     "enum": [
                         "ai",
-                        "script"
+                        "script",
+                        "team"
                     ]
                 },
                 "created_at": {
@@ -7654,12 +7801,13 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "kind": {
-                    "description": "Kind is the bot's kind (person, ai, script); a bot that is not a person has kind = brain.",
+                    "description": "Kind is the bot's kind (person, ai, script, team); a bot that is not a person has kind = brain.",
                     "type": "string",
                     "enum": [
                         "person",
                         "ai",
-                        "script"
+                        "script",
+                        "team"
                     ]
                 },
                 "name": {
@@ -7667,6 +7815,10 @@ const docTemplate = `{
                 },
                 "review_required": {
                     "type": "boolean"
+                },
+                "team_id": {
+                    "description": "TeamID is the team of a team bot.",
+                    "type": "string"
                 },
                 "updated_at": {
                     "type": "string"
@@ -8026,7 +8178,8 @@ const docTemplate = `{
                     "type": "string",
                     "enum": [
                         "ai",
-                        "script"
+                        "script",
+                        "team"
                     ]
                 },
                 "enabled": {
@@ -8038,6 +8191,10 @@ const docTemplate = `{
                 },
                 "review_required": {
                     "type": "boolean"
+                },
+                "team_id": {
+                    "description": "TeamID is the team of a team bot (required for brain team, refused otherwise).",
+                    "type": "string"
                 }
             }
         },
@@ -10192,6 +10349,27 @@ const docTemplate = `{
                 }
             }
         },
+        "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.TeamRequest": {
+            "type": "object",
+            "required": [
+                "agent_ids",
+                "name"
+            ],
+            "properties": {
+                "agent_ids": {
+                    "type": "array",
+                    "maxItems": 500,
+                    "minItems": 1,
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "name": {
+                    "type": "string",
+                    "maxLength": 320
+                }
+            }
+        },
         "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.TeamsResponse": {
             "type": "object",
             "properties": {
@@ -10525,6 +10703,9 @@ const docTemplate = `{
                 },
                 "review_required": {
                     "type": "boolean"
+                },
+                "team_id": {
+                    "type": "string"
                 }
             }
         },
@@ -11327,6 +11508,15 @@ const docTemplate = `{
             "properties": {
                 "data": {
                     "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.StartFacebookOAuthResponse"
+                },
+                "meta": {}
+            }
+        },
+        "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_Team": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.Team"
                 },
                 "meta": {}
             }

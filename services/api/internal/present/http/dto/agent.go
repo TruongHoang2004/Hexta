@@ -8,7 +8,7 @@ type Agent struct {
 	ID   string `json:"id"`
 	Type string `json:"type" enums:"human,bot"`
 	// Kind is how the agent produces replies: person (a member), ai, script.
-	Kind         string    `json:"kind" enums:"person,ai,script"`
+	Kind         string    `json:"kind" enums:"person,ai,script,team"`
 	MemberID     *string   `json:"member_id"`
 	BotID        *string   `json:"bot_id"`
 	Status       string    `json:"status" enums:"active,disabled"`
@@ -31,6 +31,12 @@ type Team struct {
 	AgentIDs  []string  `json:"agent_ids"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// TeamRequest creates or replaces a team: a name and its members (agent IDs of active members, 1–500).
+type TeamRequest struct {
+	Name     string   `json:"name" validate:"required,max=320"`
+	AgentIDs []string `json:"agent_ids" validate:"required,min=1,max=500,dive,uuid"`
 }
 
 // TeamsResponse lists the tenant's teams: the default first, then by name and id (at most 100).
@@ -77,9 +83,11 @@ type InboxRequest struct {
 type Bot struct {
 	ID    string `json:"id"`
 	Name  string `json:"name"`
-	Brain string `json:"brain" enums:"ai,script"`
-	// Kind is the bot's kind (person, ai, script); a bot that is not a person has kind = brain.
-	Kind           string    `json:"kind" enums:"person,ai,script"`
+	Brain string `json:"brain" enums:"ai,script,team"`
+	// Kind is the bot's kind (person, ai, script, team); a bot that is not a person has kind = brain.
+	Kind string `json:"kind" enums:"person,ai,script,team"`
+	// TeamID is the team of a team bot.
+	TeamID         *string   `json:"team_id"`
 	IsDefault      bool      `json:"is_default"`
 	AgentID        string    `json:"agent_id"`
 	Enabled        bool      `json:"enabled"`
@@ -96,15 +104,19 @@ type BotsResponse struct {
 
 // CreateBotRequest adds a bot; it replies nowhere until an inbox names it.
 type CreateBotRequest struct {
-	Name           string `json:"name" validate:"required,max=320"`
-	Brain          string `json:"brain" validate:"required,oneof=ai script" enums:"ai,script"`
+	Name  string `json:"name" validate:"required,max=320"`
+	Brain string `json:"brain" validate:"required,oneof=ai script team" enums:"ai,script,team"`
+	// TeamID is the team of a team bot (required for brain team, refused otherwise).
+	TeamID         string `json:"team_id" validate:"omitempty,uuid"`
 	Enabled        *bool  `json:"enabled" validate:"required"`
 	ReviewRequired *bool  `json:"review_required" validate:"required"`
 }
 
-// UpdateBotRequest replaces a bot's name and state (all fields required).
+// UpdateBotRequest replaces a bot's name and state (all fields required except team_id: a team bot may name another
+// team; omitted keeps its team).
 type UpdateBotRequest struct {
 	Name           string `json:"name" validate:"required,max=320"`
+	TeamID         string `json:"team_id" validate:"omitempty,uuid"`
 	Enabled        *bool  `json:"enabled" validate:"required"`
 	ReviewRequired *bool  `json:"review_required" validate:"required"`
 }

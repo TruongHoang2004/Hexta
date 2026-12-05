@@ -24,7 +24,8 @@ export function InboxForm({ form, responders, teams, valid, busy, onChange, onSa
   // Bots of every kind an inbox can name; the kind is shown under each name.
   const botOptions: PickerOption[] = [
     { value: "", label: t("botsInboxes.inbox.noBot") },
-    ...responders.map((item) => ({
+    // A member is named through a team bot (owner decision 2026-12-06); an inbox still naming a member keeps it.
+    ...responders.filter((item) => item.kind !== "person" || item.agent_id === form.first_agent_id).map((item) => ({
       value: item.agent_id,
       label: item.enabled ? item.name : t("botsInboxes.inbox.disabledBot", { name: item.name }),
       description: item.kind === "person" ? t("botsInboxes.inbox.peopleGroup") : t(`botsInboxes.brain.${item.kind}`),

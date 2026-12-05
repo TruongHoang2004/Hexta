@@ -10,6 +10,7 @@ type Bot struct {
 	IsDefault bool
 	Settings  string `gorm:"type:jsonb"`
 	Name      string
+	TeamID    *string
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }

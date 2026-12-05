@@ -41,6 +41,7 @@ func Inbox(row agentmodel.Inbox, connectionIDs []string) types.Inbox {
 // BotRow is a bot with its agent's state, as the bot list query reads it.
 type BotRow struct {
 	ID, TenantID, Name, Brain, Kind string
+	TeamID                          *string
 	IsDefault                       bool
 	AgentID                         string
 	Status, ReviewPolicy            string
@@ -52,7 +53,7 @@ func Bot(row BotRow, inboxIDs []string) types.Bot {
 	if inboxIDs == nil {
 		inboxIDs = []string{}
 	}
-	return types.Bot{ID: row.ID, TenantID: row.TenantID, Name: row.Name, Brain: row.Brain, Kind: row.Kind, Default: row.IsDefault, AgentID: row.AgentID,
+	return types.Bot{ID: row.ID, TenantID: row.TenantID, Name: row.Name, Brain: row.Brain, Kind: row.Kind, TeamID: text(row.TeamID), Default: row.IsDefault, AgentID: row.AgentID,
 		Enabled: row.Status == types.AgentStatusActive, ReviewRequired: row.ReviewPolicy != types.ReviewPolicyNone, InboxIDs: inboxIDs,
 		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt}
 }

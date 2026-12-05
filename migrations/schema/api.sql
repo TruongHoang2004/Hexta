@@ -1089,10 +1089,13 @@ CREATE TABLE "bots" (
   "name" character varying(80) NOT NULL DEFAULT 'Bot',
   "created_at" timestamptz NOT NULL,
   "updated_at" timestamptz NOT NULL,
+  -- The team of a team bot (brain team): its active members take the inbox's new conversations.
+  "team_id" uuid NULL,
   PRIMARY KEY ("id"),
   CONSTRAINT "bots_tenant_id_id_key" UNIQUE ("tenant_id", "id"),
   CONSTRAINT "bots_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
-  CONSTRAINT "bots_brain_check" CHECK ((brain)::text = ANY ((ARRAY['script'::character varying, 'ai'::character varying])::text[])),
+  CONSTRAINT "bots_brain_check" CHECK ((brain)::text = ANY ((ARRAY['script'::character varying, 'ai'::character varying, 'team'::character varying])::text[])),
+  CONSTRAINT "bots_team_check" CHECK ((((brain)::text = 'team'::text) = (team_id IS NOT NULL))),
   CONSTRAINT "bots_settings_check" CHECK (jsonb_typeof(settings) = 'object'::text),
   CONSTRAINT "bots_name_check" CHECK ((char_length((name)::text) >= 1) AND (char_length((name)::text) <= 80))
 );
@@ -1124,7 +1127,7 @@ CREATE TABLE "agents" (
   CONSTRAINT "agents_member_id_check" CHECK (char_length((member_id)::text) >= 1),
   CONSTRAINT "agents_status_check" CHECK ((status)::text = ANY ((ARRAY['active'::character varying, 'disabled'::character varying])::text[])),
   CONSTRAINT "agents_review_policy_check" CHECK ((review_policy)::text = ANY ((ARRAY['none'::character varying, 'required'::character varying])::text[])),
-  CONSTRAINT "agents_kind_check" CHECK ((kind)::text = ANY ((ARRAY['person'::character varying, 'ai'::character varying, 'script'::character varying])::text[])),
+  CONSTRAINT "agents_kind_check" CHECK ((kind)::text = ANY ((ARRAY['person'::character varying, 'ai'::character varying, 'script'::character varying, 'team'::character varying])::text[])),
   CONSTRAINT "agents_kind_type_check" CHECK ((((type)::text = 'human'::text) = ((kind)::text = 'person'::text)))
 );
 -- A team is a named group of agents with a shared queue. is_default marks the tenant's "Sales" team that every
@@ -1195,6 +1198,7 @@ CREATE INDEX "idx_messaging_turns_open_agent" ON "messaging_turns" ("tenant_id",
 CREATE INDEX "idx_messaging_turns_open_team_queue" ON "messaging_turns" ("tenant_id", "team_id") WHERE "lifecycle" = 'open' AND "assignee_agent_id" IS NULL;
 -- Message author (P6): tenant-scoped reference into the agent model.
 ALTER TABLE "messaging_messages" ADD CONSTRAINT "messaging_messages_author_agent_fkey" FOREIGN KEY ("tenant_id", "author_agent_id") REFERENCES "agents" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION;
+ALTER TABLE "bots" ADD CONSTRAINT "bots_team_fkey" FOREIGN KEY ("tenant_id", "team_id") REFERENCES "teams" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION;
 ALTER TABLE "messaging_reply_proposals" ADD CONSTRAINT "messaging_reply_proposals_bot_agent_fkey" FOREIGN KEY ("tenant_id", "bot_agent_id") REFERENCES "agents" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION;
 -- Bot runtime decisions (agent conversation P8/P9). The bot worker records one row per customer message event it
 -- handled (event_id deduplicates redeliveries) and one per staff ask-bot request (event_id = the request's own ID,
