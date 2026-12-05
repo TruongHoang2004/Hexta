@@ -83,7 +83,7 @@ func (ctrl *AgentController) bindAgentJSON(c *gin.Context, input any) bool {
 }
 
 func inboxInput(input dto.InboxRequest) types.InboxInput {
-	return types.InboxInput{Name: input.Name, BotID: input.BotID, FallbackTeamID: input.FallbackTeamID, InactivityMinutes: input.TurnInactivityMinutes}
+	return types.InboxInput{Name: input.Name, BotID: input.BotID, FirstAgentID: input.FirstAgentID, FallbackTeamID: input.FallbackTeamID, InactivityMinutes: input.TurnInactivityMinutes}
 }
 
 // CreateInbox

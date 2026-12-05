@@ -121,11 +121,12 @@ type BotInput struct {
 	Enabled, ReviewRequired bool
 }
 
-// InboxInput creates or replaces an inbox's settings. BotID empty means no bot: conversations go straight to the
-// fallback team (owner decision Q5).
+// InboxInput creates or replaces an inbox's settings. FirstAgentID names the bot of any kind (an agent of the tenant)
+// that takes new conversations; BotID is the older way to name a non-person bot by its bot ID. Both empty means no
+// bot: conversations go straight to the fallback team (owner decision Q5).
 type InboxInput struct {
-	Name, BotID, FallbackTeamID string
-	InactivityMinutes           int
+	Name, BotID, FirstAgentID, FallbackTeamID string
+	InactivityMinutes                         int
 }
 
 // InactivityWindow is the inbox's turn inactivity window; zero (unknown) is the 24 h default.
@@ -261,6 +262,9 @@ type InboxRouting struct {
 	BotAgentID string
 	// BotKind is that bot agent's kind (empty without a bot).
 	BotKind string
+	// PersonMemberID is the member of the inbox's first agent when it is an active person bot: new turns are
+	// assigned to that member (channel routing plan A2). Empty otherwise.
+	PersonMemberID string
 	// ReviewPolicy is that bot agent's review policy (empty without a bot).
 	ReviewPolicy string
 	// InactivityMinutes is the inbox's turn inactivity window (0 without an inbox: the 24 h default).

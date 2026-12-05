@@ -18,4 +18,9 @@ status: in-progress
   still run the shared router until A3).
 - Verification: go build/vet, unit tests (`TestBotKinds`), web tsc + lint passed locally; DB test
   `TestMultipleBotsAnswerPerInbox` extended (kinds stored, routing carries the kind) runs in CI.
-- Open: OPEN-2 person bot = member or team.
+- A1 merged (#168).
+- A2 (inbox names any bot kind): `first_agent_id` on inbox create/update (any agent of a known kind; a person must be
+  active; `bot_id` kept as alias, not both). A person first agent assigns new turns to that member (STAFF_ACTIVE, as a
+  claim); an inactive person fails closed to the team queue. Web: the inbox form lists bots and active members.
+  Native `<select>` kept as in the existing form; moving it to `Picker` is a follow-up.
+- Open: OPEN-2 person bot = member or team (A2 implements one member).

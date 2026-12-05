@@ -59,12 +59,15 @@ type InboxesResponse struct {
 	Items []Inbox `json:"items"`
 }
 
-// InboxRequest creates or replaces an inbox's settings (agent conversation P7b). bot_id names the bot that replies on
-// the inbox's channels; empty or null: no bot, conversations go straight to fallback_team_id's queue.
+// InboxRequest creates or replaces an inbox's settings (agent conversation P7b). first_agent_id names the bot of any
+// kind (an agent ID: person, ai, script) that takes the inbox's new conversations; bot_id is the older way to name a
+// non-person bot by its bot ID (at most one of the two). Both empty: no bot, conversations go straight to
+// fallback_team_id's queue.
 // turn_inactivity_minutes (60–10080, default 1440 when 0 or omitted) closes an inactive open conversation.
 type InboxRequest struct {
 	Name                  string `json:"name" validate:"required,max=320"`
 	BotID                 string `json:"bot_id" validate:"omitempty,uuid"`
+	FirstAgentID          string `json:"first_agent_id" validate:"omitempty,uuid"`
 	FallbackTeamID        string `json:"fallback_team_id" validate:"required,uuid"`
 	TurnInactivityMinutes int    `json:"turn_inactivity_minutes" validate:"omitempty,min=60,max=10080"`
 }

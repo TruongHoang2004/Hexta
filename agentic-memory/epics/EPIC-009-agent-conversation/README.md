@@ -83,7 +83,7 @@ One session per phase (other parallel sessions add their own files here).
 - [2026-12-03 P7 agent events](sessions/2026-12-03_p7-agent-events.md) — merged (#142): `agent.AgentEvent` contract;
   repository-level outbox emission on every turn/message write.
 - [2026-12-04 channel routing](sessions/2026-12-04_channel-routing.md) — in-progress: Bot definition approved;
-  A1 bot kind.
+  A1 bot kind (#168), A2 inbox names any bot kind.
 
 ## Remaining work and next handoff
 

@@ -28,6 +28,22 @@ export interface Inbox {
   connection_ids: string[];
 }
 
+/** An agent of the tenant: a bot of one kind; a person agent is a member (member_id). */
+export interface AgentRow {
+  id: string;
+  kind: BotKind;
+  member_id: string | null;
+  status: "active" | "disabled";
+}
+
+/** Anything an inbox can name as its bot: a bot (ai, script) or a member (person), by agent id. */
+export interface Responder {
+  agent_id: string;
+  name: string;
+  kind: BotKind;
+  enabled: boolean;
+}
+
 export interface Team {
   id: string;
   name: string;
@@ -43,8 +59,8 @@ export interface BotInput {
 
 export interface InboxInput {
   name: string;
-  /** Empty: no bot, conversations go straight to the fallback team. */
-  bot_id: string;
+  /** Agent id of the bot of any kind that takes new conversations; empty: straight to the fallback team. */
+  first_agent_id: string;
   fallback_team_id: string;
   turn_inactivity_minutes: number;
 }
@@ -59,6 +75,10 @@ export const botsInboxes = {
   },
   async inboxes(tenant: string, signal?: AbortSignal): Promise<Inbox[]> {
     const res = await sdk.client.get<{ data: { items: Inbox[] } }>(`${base(tenant)}/inboxes`, { signal });
+    return res.data.data.items;
+  },
+  async agents(tenant: string, signal?: AbortSignal): Promise<AgentRow[]> {
+    const res = await sdk.client.get<{ data: { items: AgentRow[] } }>(`${base(tenant)}/agents`, { signal });
     return res.data.data.items;
   },
   async teams(tenant: string, signal?: AbortSignal): Promise<Team[]> {

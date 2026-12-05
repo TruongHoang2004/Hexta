@@ -8102,6 +8102,9 @@ const docTemplate = `{
                 "fallback_team_id": {
                     "type": "string"
                 },
+                "first_agent_id": {
+                    "type": "string"
+                },
                 "name": {
                     "type": "string",
                     "maxLength": 320

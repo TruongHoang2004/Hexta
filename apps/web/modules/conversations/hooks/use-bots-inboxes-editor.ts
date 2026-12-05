@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useErrorText } from "@/lib/errors";
 import { botsInboxes, type Bot, type BotInput, type Inbox, type InboxInput } from "../services/bots-inboxes";
-import { botInboxLimits, hoursToMinutes, inboxBot, minutesToHours, validHours, validName } from "../services/bot-inbox-forms";
+import { botInboxLimits, hoursToMinutes, minutesToHours, validHours, validName } from "../services/bot-inbox-forms";
 
 export interface BotForm extends BotInput {
   id: string;
@@ -12,7 +12,7 @@ export interface BotForm extends BotInput {
 export interface InboxForm {
   id: string;
   name: string;
-  bot_id: string;
+  first_agent_id: string;
   fallback_team_id: string;
   hours: number;
 }
@@ -43,7 +43,7 @@ export function useBotsInboxesEditor(tenantID: string, onSaved: () => void) {
     });
   }
 
-  function openInbox(bots: Bot[], defaultTeam: string, inbox?: Inbox) {
+  function openInbox(defaultTeam: string, inbox?: Inbox) {
     setError("");
     setNotice("");
     setEditing({
@@ -52,11 +52,11 @@ export function useBotsInboxesEditor(tenantID: string, onSaved: () => void) {
         ? {
             id: inbox.id,
             name: inbox.name,
-            bot_id: inboxBot(bots, inbox.first_agent_id)?.id ?? "",
+            first_agent_id: inbox.first_agent_id ?? "",
             fallback_team_id: inbox.fallback_team_id,
             hours: minutesToHours(inbox.turn_inactivity_minutes),
           }
-        : { id: "", name: "", bot_id: "", fallback_team_id: defaultTeam, hours: botInboxLimits.defaultHours },
+        : { id: "", name: "", first_agent_id: "", fallback_team_id: defaultTeam, hours: botInboxLimits.defaultHours },
     });
   }
 
