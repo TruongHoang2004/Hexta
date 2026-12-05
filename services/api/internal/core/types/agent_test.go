@@ -50,3 +50,11 @@ func TestTurnAssignmentFor(t *testing.T) {
 		}
 	}
 }
+
+func TestBotKinds(t *testing.T) {
+	for kind, worker := range map[string]bool{BotKindAI: true, BotKindScript: true, BotKindPerson: false, "webhook": false, "": false} {
+		if WorkerBotKind(kind) != worker {
+			t.Errorf("%q: worker %v", kind, !worker)
+		}
+	}
+}

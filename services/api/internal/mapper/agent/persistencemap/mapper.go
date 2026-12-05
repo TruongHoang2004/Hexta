@@ -16,7 +16,7 @@ func text(value *string) string {
 }
 
 func Agent(row agentmodel.Agent) types.Agent {
-	return types.Agent{ID: row.ID, TenantID: row.TenantID, Type: row.Type, MemberID: text(row.MemberID), BotID: text(row.BotID),
+	return types.Agent{ID: row.ID, TenantID: row.TenantID, Type: row.Type, MemberID: text(row.MemberID), BotID: text(row.BotID), Kind: row.Kind,
 		Status: row.Status, ReviewPolicy: row.ReviewPolicy, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt}
 }
 
@@ -40,11 +40,11 @@ func Inbox(row agentmodel.Inbox, connectionIDs []string) types.Inbox {
 
 // BotRow is a bot with its agent's state, as the bot list query reads it.
 type BotRow struct {
-	ID, TenantID, Name, Brain string
-	IsDefault                 bool
-	AgentID                   string
-	Status, ReviewPolicy      string
-	CreatedAt, UpdatedAt      time.Time
+	ID, TenantID, Name, Brain, Kind string
+	IsDefault                       bool
+	AgentID                         string
+	Status, ReviewPolicy            string
+	CreatedAt, UpdatedAt            time.Time
 }
 
 // Bot maps a bot row with the inboxes whose first agent is its agent; a bot serving none has an empty, non-nil list.
@@ -52,7 +52,7 @@ func Bot(row BotRow, inboxIDs []string) types.Bot {
 	if inboxIDs == nil {
 		inboxIDs = []string{}
 	}
-	return types.Bot{ID: row.ID, TenantID: row.TenantID, Name: row.Name, Brain: row.Brain, Default: row.IsDefault, AgentID: row.AgentID,
+	return types.Bot{ID: row.ID, TenantID: row.TenantID, Name: row.Name, Brain: row.Brain, Kind: row.Kind, Default: row.IsDefault, AgentID: row.AgentID,
 		Enabled: row.Status == types.AgentStatusActive, ReviewRequired: row.ReviewPolicy != types.ReviewPolicyNone, InboxIDs: inboxIDs,
 		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt}
 }

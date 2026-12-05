@@ -7494,6 +7494,15 @@ const docTemplate = `{
                 "id": {
                     "type": "string"
                 },
+                "kind": {
+                    "description": "Kind is how the agent produces replies: person (a member), ai, script.",
+                    "type": "string",
+                    "enum": [
+                        "person",
+                        "ai",
+                        "script"
+                    ]
+                },
                 "member_id": {
                     "type": "string"
                 },
@@ -7612,6 +7621,15 @@ const docTemplate = `{
                 },
                 "is_default": {
                     "type": "boolean"
+                },
+                "kind": {
+                    "description": "Kind is the bot's kind (person, ai, script); a bot that is not a person has kind = brain.",
+                    "type": "string",
+                    "enum": [
+                        "person",
+                        "ai",
+                        "script"
+                    ]
                 },
                 "name": {
                     "type": "string"

@@ -20,7 +20,7 @@ import (
 // Every write here runs inside the reply settings transaction, which holds the tenant's settings row lock (the lock
 // every routing rule change takes first).
 
-const botListSQL = `SELECT b.id, b.tenant_id, b.name, b.brain, b.is_default, a.id AS agent_id, a.status, a.review_policy, b.created_at, b.updated_at
+const botListSQL = `SELECT b.id, b.tenant_id, b.name, b.brain, a.kind, b.is_default, a.id AS agent_id, a.status, a.review_policy, b.created_at, b.updated_at
 	FROM bots b JOIN agents a ON a.tenant_id = b.tenant_id AND a.bot_id = b.id
 	WHERE b.tenant_id = ?`
 
@@ -106,7 +106,7 @@ func (r *MessagingRepository) InsertBot(ctx context.Context, tenant string, inpu
 		return "", salesDBError(ctx, err)
 	}
 	status, policy := botAgentState(input)
-	if err := db.Create(&agentmodel.Agent{ID: uuid.NewString(), TenantID: tenant, Type: types.AgentTypeBot, BotID: &id, Status: status, ReviewPolicy: policy,
+	if err := db.Create(&agentmodel.Agent{ID: uuid.NewString(), TenantID: tenant, Type: types.AgentTypeBot, Kind: input.Brain, BotID: &id, Status: status, ReviewPolicy: policy,
 		CreatedAt: now, UpdatedAt: now}).Error; err != nil {
 		return "", salesDBError(ctx, err)
 	}

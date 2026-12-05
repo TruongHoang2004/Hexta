@@ -29,12 +29,46 @@ const (
 	InboxListLimit = 100
 )
 
+// Bot kinds (channel routing plan A1, owner decision 2026-12-04). A bot is a tenant's responder that Hexta can put in
+// charge of a conversation; its kind is how it produces replies. Kinds are open-ended: adding one adds an entry to
+// BotKinds (and to the agents_kind_check constraint). The conversation core never branches on the kind.
+const (
+	// BotKindPerson is a member answering in the inbox UI (a human agent).
+	BotKindPerson = "person"
+	// BotKindAI answers through the reply router and the AI runtime.
+	BotKindAI = "ai"
+	// BotKindScript answers with the tenant's scripts.
+	BotKindScript = "script"
+)
+
+// BotKindSpec describes one bot kind.
+type BotKindSpec struct {
+	// Worker reports whether the bot worker produces this kind's replies; a person replies in the UI instead.
+	Worker bool
+}
+
+// BotKinds is the registry of bot kinds. A kind missing here is unknown: its bot never takes conversations (fail
+// closed to the inbox's team).
+var BotKinds = map[string]BotKindSpec{
+	BotKindPerson: {},
+	BotKindAI:     {Worker: true},
+	BotKindScript: {Worker: true},
+}
+
+// WorkerBotKind reports whether kind is a known kind whose replies the bot worker produces.
+func WorkerBotKind(kind string) bool {
+	spec, ok := BotKinds[kind]
+	return ok && spec.Worker
+}
+
 // Agent is a tenant-scoped actor that can be assigned conversations. MemberID (the member's user ID) is set for a
 // human agent, BotID for a bot agent.
 type Agent struct {
 	ID, TenantID, Type, MemberID, BotID string
-	Status, ReviewPolicy                string
-	CreatedAt, UpdatedAt                time.Time
+	// Kind is the bot kind (BotKinds); a human agent is a person.
+	Kind                 string
+	Status, ReviewPolicy string
+	CreatedAt, UpdatedAt time.Time
 }
 
 // Team is a named group of agents; AgentIDs are its members, ordered by ID.
@@ -72,11 +106,13 @@ const (
 // Bot is one bot with its agent's state and the inboxes it serves.
 type Bot struct {
 	ID, TenantID, Name, Brain string
-	Default                   bool
-	AgentID                   string
-	Enabled, ReviewRequired   bool
-	InboxIDs                  []string
-	CreatedAt, UpdatedAt      time.Time
+	// Kind is the bot agent's kind (BotKinds); it equals Brain for a worker bot.
+	Kind                    string
+	Default                 bool
+	AgentID                 string
+	Enabled, ReviewRequired bool
+	InboxIDs                []string
+	CreatedAt, UpdatedAt    time.Time
 }
 
 // BotInput creates or replaces a bot's settings (the brain is fixed at creation).
@@ -220,8 +256,11 @@ type TurnAssignmentSample struct {
 type InboxRouting struct {
 	InboxID, FallbackTeamID string
 	DefaultInbox            bool
-	// BotAgentID is the inbox's first agent when it is an active bot agent; empty when the bot does not take new turns.
+	// BotAgentID is the inbox's first agent when it is an active bot agent of a known worker kind; empty when no bot
+	// takes new turns (an unknown kind fails closed to the team).
 	BotAgentID string
+	// BotKind is that bot agent's kind (empty without a bot).
+	BotKind string
 	// ReviewPolicy is that bot agent's review policy (empty without a bot).
 	ReviewPolicy string
 	// InactivityMinutes is the inbox's turn inactivity window (0 without an inbox: the 24 h default).

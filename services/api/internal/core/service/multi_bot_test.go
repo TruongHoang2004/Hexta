@@ -73,6 +73,20 @@ func TestMultipleBotsAnswerPerInbox(t *testing.T) {
 	if err != nil || second.Name != "Shop 2 bot" || second.Default || !second.Enabled || !second.ReviewRequired || len(second.InboxIDs) != 0 {
 		t.Fatalf("create bot: %+v %v", second, err)
 	}
+	// Every agent is a bot of one kind (channel routing plan A1): the new bot is a script bot, the default bot an AI
+	// bot and every member a person.
+	if second.Kind != types.BotKindScript {
+		t.Fatalf("a script brain is a script bot: %+v", second)
+	}
+	var kinds []struct{ Type, Kind string }
+	if err := b.db.Raw(`SELECT type, kind FROM agents WHERE tenant_id = ? ORDER BY type, kind`, b.tenant).Scan(&kinds).Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range kinds {
+		if (k.Type == types.AgentTypeHuman) != (k.Kind == types.BotKindPerson) || !(k.Kind == types.BotKindPerson || k.Kind == types.BotKindAI || k.Kind == types.BotKindScript) {
+			t.Fatalf("unexpected agent kinds: %+v", kinds)
+		}
+	}
 	for name, input := range map[string]types.InboxInput{
 		"window too short": {Name: "Shop 2", FallbackTeamID: team, InactivityMinutes: 30},
 		"unknown bot":      {Name: "Shop 2", FallbackTeamID: team, BotID: uuid.NewString()},
@@ -98,6 +112,13 @@ func TestMultipleBotsAnswerPerInbox(t *testing.T) {
 	// Each channel is answered by its inbox's bot.
 	onA := receiveChannelEvent(t, f, connected[0], "psid-a", "alo").ID
 	onB := receiveChannelEvent(t, f, connected[1], "psid-b", "alo").ID
+	// The routing rule carries the kind of the inbox's bot.
+	for thread, kind := range map[string]string{onA: types.BotKindAI, onB: types.BotKindScript} {
+		routing, err := repository.NewMessagingRepository(b.db).ThreadRouting(ctx, b.tenant, thread)
+		if err != nil || routing.BotKind != kind || routing.BotAgentID == "" {
+			t.Fatalf("thread %s: routing %+v (%v), want bot kind %s", thread, routing, err, kind)
+		}
+	}
 	turnA, turnB := b.turnOf(t, onA), b.turnOf(t, onB)
 	if turnA.HandlingState() != "BOT_ACTIVE" || turnB.HandlingState() != "BOT_ACTIVE" {
 		t.Fatalf("both inboxes have an active bot: %+v %+v", turnA, turnB)
