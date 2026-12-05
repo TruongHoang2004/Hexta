@@ -1,13 +1,18 @@
 import { sdk } from "@/lib/sdk";
 
-/** Bot kinds: a member (person), the AI runtime, or the tenant's scripts. */
-export type BotKind = "person" | "ai" | "script";
+/** Bot kinds: a member (person), the AI runtime, the tenant's scripts, or a team of members. */
+export type BotKind = "person" | "ai" | "script" | "team";
+
+/** Bot brains the owner can create: an AI bot, a script bot or a team bot. */
+export type BotBrain = "ai" | "script" | "team";
 
 /** A bot of the tenant (agent conversation P7b): its agent's state applies to every inbox in inbox_ids. */
 export interface Bot {
   id: string;
   name: string;
-  brain: "ai" | "script";
+  brain: BotBrain;
+  /** The team of a team bot. */
+  team_id: string | null;
   /** How the bot produces replies (channel routing plan A1); a bot that is not a person has kind = brain. */
   kind: BotKind;
   is_default: boolean;
@@ -48,11 +53,20 @@ export interface Team {
   id: string;
   name: string;
   is_default: boolean;
+  /** Agent ids of the members. */
+  agent_ids: string[];
+}
+
+export interface TeamInput {
+  name: string;
+  agent_ids: string[];
 }
 
 export interface BotInput {
   name: string;
-  brain: "ai" | "script";
+  brain: BotBrain;
+  /** The team of a team bot (empty for other bots). */
+  team_id: string;
   enabled: boolean;
   review_required: boolean;
 }
@@ -92,6 +106,12 @@ export const botsInboxes = {
   async updateBot(tenant: string, id: string, input: Omit<BotInput, "brain">): Promise<Bot> {
     const res = await sdk.client.put<{ data: Bot }>(`${base(tenant)}/bots/${id}`, input);
     return res.data.data;
+  },
+  async createTeam(tenant: string, input: TeamInput): Promise<void> {
+    await sdk.client.post(`${base(tenant)}/teams`, input);
+  },
+  async updateTeam(tenant: string, id: string, input: TeamInput): Promise<void> {
+    await sdk.client.put(`${base(tenant)}/teams/${id}`, input);
   },
   async createInbox(tenant: string, input: InboxInput): Promise<void> {
     await sdk.client.post(`${base(tenant)}/inboxes`, input);

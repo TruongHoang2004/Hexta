@@ -11,6 +11,8 @@ import { BotForm } from "./bot-form";
 import { BotList } from "./bot-list";
 import { InboxForm } from "./inbox-form";
 import { InboxList } from "./inbox-list";
+import { TeamForm } from "./team-form";
+import { TeamList } from "./team-list";
 
 /**
  * Settings › Bots & inboxes (agent conversation P7b): the tenant's bots and, per inbox, which bot answers its channels
@@ -26,6 +28,7 @@ export function BotsInboxesScreen() {
   const editor = useBotsInboxesEditor(tenantID, () => setRevision((value) => value + 1));
   const defaultTeam = data.teams.find((team) => team.is_default)?.id ?? data.teams[0]?.id ?? "";
   const editing = editor.editing;
+  const people = data.responders.filter((item) => item.kind === "person");
 
   return (
     <div className="max-w-3xl space-y-6">
@@ -89,6 +92,7 @@ export function BotsInboxesScreen() {
             {editing?.kind === "bot" && (
               <BotForm
                 form={editing.form}
+                teams={data.teams}
                 valid={editor.valid}
                 busy={editor.busy}
                 onChange={editor.changeBot}
@@ -96,7 +100,38 @@ export function BotsInboxesScreen() {
                 onCancel={editor.close}
               />
             )}
-            <BotList bots={data.bots} inboxes={data.inboxes} canManage={isOwner && !editing} busy={editor.busy} onEdit={editor.openBot} />
+            <BotList
+              bots={data.bots}
+              inboxes={data.inboxes}
+              teams={data.teams}
+              canManage={isOwner && !editing}
+              busy={editor.busy}
+              onEdit={editor.openBot}
+            />
+          </section>
+          <section aria-labelledby="teams-heading" className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 id="teams-heading" className="font-semibold">
+                {t("botsInboxes.teamsTitle")}
+              </h3>
+              {isOwner && !editing && (
+                <Button type="button" variant="outline" disabled={editor.busy} onClick={() => editor.openTeam()}>
+                  {t("botsInboxes.team.add")}
+                </Button>
+              )}
+            </div>
+            {editing?.kind === "team" && (
+              <TeamForm
+                form={editing.form}
+                people={people}
+                valid={editor.valid}
+                busy={editor.busy}
+                onChange={editor.changeTeam}
+                onSave={editor.save}
+                onCancel={editor.close}
+              />
+            )}
+            <TeamList teams={data.teams} people={people} canManage={isOwner && !editing} busy={editor.busy} onEdit={editor.openTeam} />
           </section>
         </>
       )}

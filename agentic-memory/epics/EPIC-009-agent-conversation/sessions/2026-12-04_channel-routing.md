@@ -44,5 +44,11 @@ status: merged
   from `modules/settings/utils.ts` (the web's own registry); connect flows stay one per connect method.
 - Picker refactor merged (#175).
 - Released with the next `release/production` PR (see below).
-- Open: OPEN-2 person bot = member or team (A2 implements one member). Follow-ups: connector-owned descriptors; per-kind
+- DECIDED 2026-12-06 (owner, OPEN-2): "bot mặc định là cả 1 đội, trong đội có thể có nhiều hoặc 1 thành viên" — a person
+  bot is a whole team. Implemented as bot brain/kind `team` (`bots.team_id`): each new conversation of its inboxes is
+  assigned to the team's active member with the fewest open conversations (CHOSEN default, owner may change it); a team
+  without an active member leaves the conversation in the queue. Owner creates and edits teams (`POST/PUT /teams`,
+  1–500 active members; the default team follows the members and is read-only). The inbox picker no longer offers
+  single members (an inbox already naming one keeps it).
+- Follow-ups: connector-owned descriptors; per-kind
   plans (AI bot opt-ins and readiness per bot, person/team round-robin, external-system bots).

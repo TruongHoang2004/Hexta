@@ -18,6 +18,8 @@ const (
 
 	BotBrainAI     = "ai"
 	BotBrainScript = "script"
+	// BotBrainTeam is a team bot: the team's active members take the conversations (owner decision 2026-12-06).
+	BotBrainTeam = "team"
 
 	// DefaultTeamName and DefaultInboxName name the team and inbox every tenant gets.
 	DefaultTeamName  = "Sales"
@@ -39,6 +41,9 @@ const (
 	BotKindAI = "ai"
 	// BotKindScript answers with the tenant's scripts.
 	BotKindScript = "script"
+	// BotKindTeam is a team of one or more members (owner decision 2026-12-06: a person bot is a whole team): each new
+	// conversation is assigned to its active member with the fewest open conversations.
+	BotKindTeam = "team"
 )
 
 // BotKindSpec describes one bot kind.
@@ -53,6 +58,7 @@ var BotKinds = map[string]BotKindSpec{
 	BotKindPerson: {},
 	BotKindAI:     {Worker: true},
 	BotKindScript: {Worker: true},
+	BotKindTeam:   {},
 }
 
 // WorkerBotKind reports whether kind is a known kind whose replies the bot worker produces.
@@ -106,8 +112,10 @@ const (
 // Bot is one bot with its agent's state and the inboxes it serves.
 type Bot struct {
 	ID, TenantID, Name, Brain string
-	// Kind is the bot agent's kind (BotKinds); it equals Brain for a worker bot.
-	Kind                    string
+	// Kind is the bot agent's kind (BotKinds); it equals Brain.
+	Kind string
+	// TeamID is the team of a team bot (empty otherwise).
+	TeamID                  string
 	Default                 bool
 	AgentID                 string
 	Enabled, ReviewRequired bool
@@ -115,11 +123,21 @@ type Bot struct {
 	CreatedAt, UpdatedAt    time.Time
 }
 
-// BotInput creates or replaces a bot's settings (the brain is fixed at creation).
+// BotInput creates or replaces a bot's settings (the brain is fixed at creation). TeamID names the team of a team bot
+// (required for brain team, refused otherwise).
 type BotInput struct {
-	Name, Brain             string
+	Name, Brain, TeamID     string
 	Enabled, ReviewRequired bool
 }
+
+// TeamInput creates or replaces a team: its name and members (agent IDs of active members, at least one).
+type TeamInput struct {
+	Name     string
+	AgentIDs []string
+}
+
+// TeamMemberLimit bounds a team's members.
+const TeamMemberLimit = 500
 
 // InboxInput creates or replaces an inbox's settings. FirstAgentID names the bot of any kind (an agent of the tenant)
 // that takes new conversations; BotID is the older way to name a non-person bot by its bot ID. Both empty means no
@@ -262,8 +280,8 @@ type InboxRouting struct {
 	BotAgentID string
 	// BotKind is that bot agent's kind (empty without a bot).
 	BotKind string
-	// PersonMemberID is the member of the inbox's first agent when it is an active person bot: new turns are
-	// assigned to that member (channel routing plan A2). Empty otherwise.
+	// PersonMemberID is the member new turns of the inbox are assigned to: the member of an active person first agent
+	// (channel routing plan A2), or the chosen active member of a team bot's team. Empty otherwise.
 	PersonMemberID string
 	// ReviewPolicy is that bot agent's review policy (empty without a bot).
 	ReviewPolicy string

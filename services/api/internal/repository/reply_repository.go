@@ -30,6 +30,13 @@ type ReplySettingsStore interface {
 	TeamExists(ctx context.Context, tenant, id string) (bool, *apperrors.Error)
 	// Bots and inbox settings (P7b). See bot_inbox_repository.go.
 	Bot(ctx context.Context, tenant, id string) (*types.Bot, *apperrors.Error)
+	// Teams (owner decision 2026-12-06): a team bot's team of one or more members.
+	Team(ctx context.Context, tenant, id string) (*types.Team, *apperrors.Error)
+	TeamCount(ctx context.Context, tenant string) (int64, *apperrors.Error)
+	InsertTeam(ctx context.Context, tenant string, input types.TeamInput, now time.Time) (string, *apperrors.Error)
+	SaveTeam(ctx context.Context, tenant, id string, input types.TeamInput, now time.Time) *apperrors.Error
+	// ActivePersonAgents counts the given agent IDs that are active person agents of the tenant.
+	ActivePersonAgents(ctx context.Context, tenant string, ids []string) (int64, *apperrors.Error)
 	// Agent reads one agent of the tenant (any kind); nil when there is none.
 	Agent(ctx context.Context, tenant, id string) (*types.Agent, *apperrors.Error)
 	BotCount(ctx context.Context, tenant string) (int64, *apperrors.Error)

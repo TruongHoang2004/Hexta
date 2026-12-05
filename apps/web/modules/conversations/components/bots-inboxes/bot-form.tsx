@@ -5,9 +5,11 @@ import { Field, Picker } from "@/components/primitives";
 import { useT } from "@/lib/i18n/provider";
 import type { BotForm as BotFormValue } from "../../hooks/use-bots-inboxes-editor";
 import { botInboxLimits } from "../../services/bot-inbox-forms";
+import type { BotBrain, Team } from "../../services/bots-inboxes";
 
 interface Props {
   form: BotFormValue;
+  teams: Team[];
   valid: boolean;
   busy: boolean;
   onChange: (patch: Partial<BotFormValue>) => void;
@@ -16,7 +18,7 @@ interface Props {
 }
 
 /** Owner form for a new or edited bot: name, brain (fixed after creation), enabled and review. */
-export function BotForm({ form, valid, busy, onChange, onSave, onCancel }: Props) {
+export function BotForm({ form, teams, valid, busy, onChange, onSave, onCancel }: Props) {
   const t = useT();
   const creating = !form.id;
   return (
@@ -39,15 +41,24 @@ export function BotForm({ form, valid, busy, onChange, onSave, onCancel }: Props
           options={[
             { value: "ai", label: t("botsInboxes.brain.ai") },
             { value: "script", label: t("botsInboxes.brain.script") },
+            { value: "team", label: t("botsInboxes.brain.team") },
           ]}
           value={form.brain}
           disabled={busy || !creating}
-          onChange={(value) => onChange({ brain: value === "script" ? "script" : "ai" })}
+          onChange={(value) => onChange({ brain: (["ai", "script", "team"].includes(value) ? value : "ai") as BotBrain })}
         />
-        <span className="block text-xs font-normal text-muted">
-          {form.brain === "script" ? t("botsInboxes.brainHint.script") : t("botsInboxes.brainHint.ai")}
-        </span>
+        <span className="block text-xs font-normal text-muted">{t(`botsInboxes.brainHint.${form.brain}`)}</span>
       </Field>
+      {form.brain === "team" && (
+        <Field title={t("botsInboxes.bot.team")}>
+          <Picker
+            options={teams.map((team) => ({ value: team.id, label: team.name }))}
+            value={form.team_id}
+            disabled={busy}
+            onChange={(value) => onChange({ team_id: value })}
+          />
+        </Field>
+      )}
       <label className="flex items-start gap-2 text-sm">
         <Checkbox checked={form.enabled} disabled={busy} onCheckedChange={(checked) => onChange({ enabled: checked === true })} />
         <span>
@@ -55,17 +66,19 @@ export function BotForm({ form, valid, busy, onChange, onSave, onCancel }: Props
           <span className="block text-xs text-muted">{t("botsInboxes.bot.enabledHint")}</span>
         </span>
       </label>
-      <label className="flex items-start gap-2 text-sm">
-        <Checkbox
-          checked={form.review_required}
-          disabled={busy}
-          onCheckedChange={(checked) => onChange({ review_required: checked === true })}
-        />
-        <span>
-          {t("botsInboxes.bot.review")}
-          <span className="block text-xs text-muted">{t("botsInboxes.bot.reviewHint")}</span>
-        </span>
-      </label>
+      {form.brain !== "team" && (
+        <label className="flex items-start gap-2 text-sm">
+          <Checkbox
+            checked={form.review_required}
+            disabled={busy}
+            onCheckedChange={(checked) => onChange({ review_required: checked === true })}
+          />
+          <span>
+            {t("botsInboxes.bot.review")}
+            <span className="block text-xs text-muted">{t("botsInboxes.bot.reviewHint")}</span>
+          </span>
+        </label>
+      )}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={busy || !valid}>
           {busy ? t("botsInboxes.saving") : t("common.save")}

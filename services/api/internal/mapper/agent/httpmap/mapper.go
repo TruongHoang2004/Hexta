@@ -62,7 +62,7 @@ func InboxSettings(value types.InboxSettings) dto.InboxSettingsResponse {
 }
 
 func Bot(value types.Bot) dto.Bot {
-	return dto.Bot{ID: value.ID, Name: value.Name, Brain: value.Brain, Kind: value.Kind, IsDefault: value.Default, AgentID: value.AgentID, Enabled: value.Enabled,
+	return dto.Bot{ID: value.ID, Name: value.Name, Brain: value.Brain, Kind: value.Kind, TeamID: optional(value.TeamID), IsDefault: value.Default, AgentID: value.AgentID, Enabled: value.Enabled,
 		ReviewRequired: value.ReviewRequired, InboxIDs: ids(value.InboxIDs), CreatedAt: value.CreatedAt, UpdatedAt: value.UpdatedAt}
 }
 
