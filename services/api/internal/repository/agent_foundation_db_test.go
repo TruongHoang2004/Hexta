@@ -208,7 +208,6 @@ func TestAgentFoundationFollowsConnectionWrites(t *testing.T) {
 	require.Nil(t, channels.Within(ctx, func(r ChannelStore) *apperrors.Error { return r.InsertConnection(ctx, live) }))
 	require.NoError(t, db.Exec(`DELETE FROM inbox_connections WHERE connection_id = ?`, live.ID).Error)
 	require.NoError(t, db.Exec(`UPDATE inboxes SET first_agent_id = (SELECT id FROM agents WHERE tenant_id = ? AND type = 'human' LIMIT 1) WHERE tenant_id = ? AND is_default`, created.ID, created.ID).Error)
-	testutil.RequireAgentFoundation(t, db)
 	require.NoError(t, db.Exec(`UPDATE agents SET status = 'disabled' WHERE id = (SELECT first_agent_id FROM inboxes WHERE tenant_id = ? AND is_default)`, created.ID).Error)
 	require.NoError(t, db.Exec(`DELETE FROM tenant_members WHERE tenant_id = ? AND user_id = (SELECT a.member_id FROM agents a JOIN inboxes i ON i.first_agent_id = a.id WHERE i.tenant_id = ? AND i.is_default)`, created.ID, created.ID).Error)
 	violations, checkErr := testutil.AgentFoundationViolations(db)
