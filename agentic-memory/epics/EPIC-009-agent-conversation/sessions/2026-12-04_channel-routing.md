@@ -23,4 +23,9 @@ status: in-progress
   active; `bot_id` kept as alias, not both). A person first agent assigns new turns to that member (STAFF_ACTIVE, as a
   claim); an inactive person fails closed to the team queue. Web: the inbox form lists bots and active members.
   Native `<select>` kept as in the existing form; moving it to `Picker` is a follow-up.
+- A2 merged (#169), released with A1 in #170 (deploy not verified: the `eztech` ssh alias is gone, owner to confirm
+  the production host).
+- A3 (kind dispatch): the bot worker re-reads the inbox routing at each step (a decision whose bot no longer holds the
+  inbox is stale) and decides by kind: `ai` as before; `script` answers only with a matching script, otherwise hands
+  off (`insufficient_information`, reason `bot_no_script`) without an AI run. Bot form explains both kinds.
 - Open: OPEN-2 person bot = member or team (A2 implements one member).

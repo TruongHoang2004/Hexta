@@ -136,7 +136,17 @@ func (s *BotRuntimeService) advance(ctx context.Context, d types.BotDecision, me
 			return s.store.SaveBotDecision(ctx, d)
 		}
 	}
-	candidate, wait, err := s.router.decide(ctx, decisionJob(d), message)
+	// The kind of the bot decides how it answers. A decision whose bot no longer takes the inbox's conversations (turned
+	// off, replaced, or of a kind the worker does not run) is dropped; the ingress and HandleEvent hand such turns over.
+	routing, err := s.store.ThreadRouting(ctx, d.TenantID, d.ThreadID)
+	if err != nil {
+		return err
+	}
+	if routing.BotAgentID != d.BotAgentID {
+		d.Status, d.Outcome, d.UpdatedAt = types.BotDecisionDone, "stale", s.clock()
+		return s.store.SaveBotDecision(ctx, d)
+	}
+	candidate, wait, err := s.router.decide(ctx, decisionJob(d), message, routing.BotKind)
 	if err != nil {
 		return err
 	}

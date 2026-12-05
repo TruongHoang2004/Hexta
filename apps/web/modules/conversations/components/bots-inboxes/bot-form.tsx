@@ -44,6 +44,9 @@ export function BotForm({ form, valid, busy, onChange, onSave, onCancel }: Props
           <option value="ai">{t("botsInboxes.brain.ai")}</option>
           <option value="script">{t("botsInboxes.brain.script")}</option>
         </select>
+        <span className="block text-xs font-normal text-muted">
+          {form.brain === "script" ? t("botsInboxes.brainHint.script") : t("botsInboxes.brainHint.ai")}
+        </span>
       </Field>
       <label className="flex items-start gap-2 text-sm">
         <Checkbox checked={form.enabled} disabled={busy} onCheckedChange={(checked) => onChange({ enabled: checked === true })} />
