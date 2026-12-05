@@ -1109,6 +1109,8 @@ CREATE TABLE "agents" (
   "review_policy" character varying(16) NOT NULL,
   "created_at" timestamptz NOT NULL,
   "updated_at" timestamptz NOT NULL,
+  -- kind is how the bot produces replies (types.BotKinds): person (a member), ai, script.
+  "kind" character varying(32) NOT NULL,
   PRIMARY KEY ("id"),
   CONSTRAINT "agents_tenant_id_id_key" UNIQUE ("tenant_id", "id"),
   CONSTRAINT "agents_tenant_member_key" UNIQUE ("tenant_id", "member_id"),
@@ -1119,7 +1121,9 @@ CREATE TABLE "agents" (
   CONSTRAINT "agents_link_check" CHECK ((((type)::text = 'human'::text) = (member_id IS NOT NULL)) AND (((type)::text = 'bot'::text) = (bot_id IS NOT NULL))),
   CONSTRAINT "agents_member_id_check" CHECK (char_length((member_id)::text) >= 1),
   CONSTRAINT "agents_status_check" CHECK ((status)::text = ANY ((ARRAY['active'::character varying, 'disabled'::character varying])::text[])),
-  CONSTRAINT "agents_review_policy_check" CHECK ((review_policy)::text = ANY ((ARRAY['none'::character varying, 'required'::character varying])::text[]))
+  CONSTRAINT "agents_review_policy_check" CHECK ((review_policy)::text = ANY ((ARRAY['none'::character varying, 'required'::character varying])::text[])),
+  CONSTRAINT "agents_kind_check" CHECK ((kind)::text = ANY ((ARRAY['person'::character varying, 'ai'::character varying, 'script'::character varying])::text[])),
+  CONSTRAINT "agents_kind_type_check" CHECK ((((type)::text = 'human'::text) = ((kind)::text = 'person'::text)))
 );
 -- A team is a named group of agents with a shared queue. is_default marks the tenant's "Sales" team that every
 -- member joins.

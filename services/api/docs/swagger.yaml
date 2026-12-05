@@ -343,6 +343,14 @@ definitions:
         type: string
       id:
         type: string
+      kind:
+        description: 'Kind is how the agent produces replies: person (a member), ai,
+          script.'
+        enum:
+        - person
+        - ai
+        - script
+        type: string
       member_id:
         type: string
       review_policy:
@@ -426,6 +434,14 @@ definitions:
         type: array
       is_default:
         type: boolean
+      kind:
+        description: Kind is the bot's kind (person, ai, script); a bot that is not
+          a person has kind = brain.
+        enum:
+        - person
+        - ai
+        - script
+        type: string
       name:
         type: string
       review_required:

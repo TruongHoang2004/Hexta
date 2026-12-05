@@ -5,8 +5,10 @@ import "time"
 // Agent is a tenant-scoped actor that can be assigned conversations. member_id (the member's user ID) is set for a
 // human agent, bot_id for a bot agent. review_policy required means its replies wait for staff review.
 type Agent struct {
-	ID           string    `json:"id"`
-	Type         string    `json:"type" enums:"human,bot"`
+	ID   string `json:"id"`
+	Type string `json:"type" enums:"human,bot"`
+	// Kind is how the agent produces replies: person (a member), ai, script.
+	Kind         string    `json:"kind" enums:"person,ai,script"`
 	MemberID     *string   `json:"member_id"`
 	BotID        *string   `json:"bot_id"`
 	Status       string    `json:"status" enums:"active,disabled"`
@@ -70,9 +72,11 @@ type InboxRequest struct {
 // Bot is one bot of the tenant: enabled and review_required are its agent's state, shared by every inbox in
 // inbox_ids (the inboxes whose bot it is).
 type Bot struct {
-	ID             string    `json:"id"`
-	Name           string    `json:"name"`
-	Brain          string    `json:"brain" enums:"ai,script"`
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Brain string `json:"brain" enums:"ai,script"`
+	// Kind is the bot's kind (person, ai, script); a bot that is not a person has kind = brain.
+	Kind           string    `json:"kind" enums:"person,ai,script"`
 	IsDefault      bool      `json:"is_default"`
 	AgentID        string    `json:"agent_id"`
 	Enabled        bool      `json:"enabled"`

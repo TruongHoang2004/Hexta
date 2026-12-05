@@ -1,0 +1,21 @@
+---
+session: 2026-12-04_channel-routing
+epic: EPIC-009
+status: in-progress
+---
+
+# Channel-generic routing (Channel → Inbox → Bot)
+
+- Owner request 2026-12-04: route each channel separately; Hexta knows only "Channel" (platforms are a connector
+  detail); Bot = Hexta responder (AI or agent).
+- Plan (PROPOSAL, awaiting approval): [channel routing](../../../plans/2026-12-04_channel-routing_plan.md).
+- DECIDED 2026-12-04: bot kinds are open-ended (person, AI, script, external e.g. webhook); define the Bot concept
+  first, design each kind in its own plan later.
+- DECIDED 2026-12-06: Bot definition (plan section 3) approved; start A1.
+- A1 (bot kind): `agents.kind` (person | ai | script, backfilled from type/brain, `agents_kind_type_check`),
+  `types.BotKinds` registry, routing reads the kind and fails closed to the team for a kind the worker does not run;
+  `kind` on the agent and bot HTTP DTOs and the web `Bot` type. No behavior change for existing bots (script bots
+  still run the shared router until A3).
+- Verification: go build/vet, unit tests (`TestBotKinds`), web tsc + lint passed locally; DB test
+  `TestMultipleBotsAnswerPerInbox` extended (kinds stored, routing carries the kind) runs in CI.
+- Open: OPEN-2 person bot = member or team.

@@ -77,9 +77,9 @@ func (s agentSync) ensureDefaults(tenant string) (agentDefaults, error) {
 	if d.BotAgentID == "" {
 		// A missing bot agent is created disabled (reply mode off); the owner turns it on (P9c: no stored mode).
 		state := types.BotAgentStateFor(types.ReplyModeOff)
-		if err := s.db.Exec(`INSERT INTO agents (id, tenant_id, type, bot_id, status, review_policy, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT ON CONSTRAINT agents_tenant_bot_key DO NOTHING`,
-			uuid.NewString(), tenant, types.AgentTypeBot, d.BotID, state.Status, state.ReviewPolicy, now, now).Error; err != nil {
+		if err := s.db.Exec(`INSERT INTO agents (id, tenant_id, type, kind, bot_id, status, review_policy, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT ON CONSTRAINT agents_tenant_bot_key DO NOTHING`,
+			uuid.NewString(), tenant, types.AgentTypeBot, types.BotKindAI, d.BotID, state.Status, state.ReviewPolicy, now, now).Error; err != nil {
 			return d, err
 		}
 	}
@@ -123,11 +123,11 @@ func (s agentSync) memberJoined(tenant, user string) error {
 		return err
 	}
 	now := time.Now().UTC()
-	if err := s.db.Exec(`INSERT INTO agents (id, tenant_id, type, member_id, status, review_policy, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+	if err := s.db.Exec(`INSERT INTO agents (id, tenant_id, type, kind, member_id, status, review_policy, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT ON CONSTRAINT agents_tenant_member_key DO UPDATE SET status = EXCLUDED.status, updated_at = EXCLUDED.updated_at
 		WHERE agents.status <> EXCLUDED.status`,
-		uuid.NewString(), tenant, types.AgentTypeHuman, user, types.AgentStatusActive, types.ReviewPolicyNone, now, now).Error; err != nil {
+		uuid.NewString(), tenant, types.AgentTypeHuman, types.BotKindPerson, user, types.AgentStatusActive, types.ReviewPolicyNone, now, now).Error; err != nil {
 		return err
 	}
 	return s.db.Exec(`INSERT INTO team_agents (tenant_id, team_id, agent_id, created_at)

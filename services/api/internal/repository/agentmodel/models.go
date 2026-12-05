@@ -22,6 +22,7 @@ type Agent struct {
 	Type         string
 	MemberID     *string
 	BotID        *string
+	Kind         string
 	Status       string
 	ReviewPolicy string
 	CreatedAt    time.Time

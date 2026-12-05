@@ -1,10 +1,15 @@
 import { sdk } from "@/lib/sdk";
 
+/** Bot kinds: a member (person), the AI runtime, or the tenant's scripts. */
+export type BotKind = "person" | "ai" | "script";
+
 /** A bot of the tenant (agent conversation P7b): its agent's state applies to every inbox in inbox_ids. */
 export interface Bot {
   id: string;
   name: string;
   brain: "ai" | "script";
+  /** How the bot produces replies (channel routing plan A1); a bot that is not a person has kind = brain. */
+  kind: BotKind;
   is_default: boolean;
   agent_id: string;
   enabled: boolean;
