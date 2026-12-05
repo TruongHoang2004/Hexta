@@ -25,6 +25,7 @@ From repository root, configure private environment variables (template: [`.env.
 - `CONNECTOR_DATABASE_URL`: connector runtime PostgreSQL URL.
 - API worker (`services/api/cmd/ingress`): `services/api/config/config.yaml` (database URL, `KAFKA_BROKERS`, optional `AI_RUN_ADDR`/`AI_INTERNAL_TOKEN` for knowledge sync); it needs no JWT keys.
 - `KAFKA_BROKERS`: comma-separated broker addresses reachable from the Go processes.
+- Optional `KAFKA_SASL_MECHANISM` (`SCRAM-SHA-512`, `SCRAM-SHA-256` or `PLAIN`), `KAFKA_SASL_USERNAME`, `KAFKA_SASL_PASSWORD`, `KAFKA_TLS` and `KAFKA_TLS_CA_FILE` for a remote broker; all unset keeps plaintext without authentication (see `infrastructure/README.deploy.md`, "Remote data services: authentication and TLS").
 - `META_APP_ID`: the registered Meta app ID.
 - `META_APP_SECRET_FILE`: private mounted file containing its app secret.
 - `META_VERIFY_TOKEN_FILE`: private mounted file containing your verification token.

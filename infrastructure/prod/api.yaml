@@ -9,6 +9,10 @@ database:
   url: postgresql://hexta_api:${API_DB_PASSWORD}@postgres:5432/hexta?sslmode=disable&search_path=public
 redis:
   addr: redis:6379
+  # Optional AUTH and TLS (remote data host); empty keeps plaintext without AUTH.
+  password: ${REDIS_PASSWORD}
+  tls: ${REDIS_TLS}
+  tls_ca_file: ${REDIS_TLS_CA_FILE}
 jwt:
   access_token_secret: ${JWT_ACCESS_TOKEN_SECRET}
   access_token_expire: 3600
@@ -42,6 +46,12 @@ messaging:
   auto_answer_min_reviewed: ${REPLY_AUTO_ANSWER_MIN_REVIEWED}
 kafka:
   brokers: kafka:9092
+  # Optional SASL (PLAIN, SCRAM-SHA-256, SCRAM-SHA-512) and TLS (remote data host); empty keeps plaintext.
+  sasl_mechanism: ${KAFKA_SASL_MECHANISM}
+  sasl_username: ${KAFKA_SASL_USERNAME}
+  sasl_password: ${KAFKA_SASL_PASSWORD}
+  tls: ${KAFKA_TLS}
+  tls_ca_file: ${KAFKA_TLS_CA_FILE}
 connector:
   url: http://connector:8091
   management_token: ${CONNECTOR_MANAGEMENT_TOKEN}

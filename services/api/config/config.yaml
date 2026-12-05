@@ -16,6 +16,10 @@ jwt:
 
 redis:
   addr: localhost:6379
+  # Optional AUTH and TLS (remote data host); empty keeps plaintext without AUTH.
+  password: ${REDIS_PASSWORD}
+  tls: ${REDIS_TLS}
+  tls_ca_file: ${REDIS_TLS_CA_FILE}
 
 oauth:
   google:
@@ -45,6 +49,12 @@ messaging:
 
 kafka:
   brokers: ${KAFKA_BROKERS}
+  # Optional SASL (PLAIN, SCRAM-SHA-256, SCRAM-SHA-512) and TLS (remote data host); empty keeps plaintext.
+  sasl_mechanism: ${KAFKA_SASL_MECHANISM}
+  sasl_username: ${KAFKA_SASL_USERNAME}
+  sasl_password: ${KAFKA_SASL_PASSWORD}
+  tls: ${KAFKA_TLS}
+  tls_ca_file: ${KAFKA_TLS_CA_FILE}
 
 connector:
   url: ${CONNECTOR_URL}

@@ -57,6 +57,12 @@ func RunRole(ctx context.Context, role string) error {
 			return errors.New("missing connector configuration")
 		}
 	}
+	// Optional Kafka SASL/TLS from KAFKA_SASL_* and KAFKA_TLS*; unset keeps plaintext.
+	security, err := kafkatransport.SecurityFromEnv(os.Getenv)
+	if err != nil {
+		return err
+	}
+	kafkaSecurity := kafkatransport.WithSecurity(security)
 	read := func(name string) ([]byte, error) { return LoadSecret(os.Getenv, os.ReadFile, name) }
 	appSecret, err := read("META_APP_SECRET")
 	if err != nil {
@@ -139,9 +145,9 @@ func RunRole(ctx context.Context, role string) error {
 	}
 	server := &http.Server{Addr: addr, Handler: h.Routes(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second}
 	brokers := strings.Split(os.Getenv("KAFKA_BROKERS"), ",")
-	pub := kafkatransport.NewTopicPublisher(brokers, messaging.MessageReceivedTopic)
+	pub := kafkatransport.NewTopicPublisher(brokers, messaging.MessageReceivedTopic, kafkaSecurity)
 	defer pub.Writer.Close()
-	publishers := map[string]*kafkatransport.Publisher{delivery.SendCompletedTopic: kafkatransport.NewTopicPublisher(brokers, delivery.SendCompletedTopic)}
+	publishers := map[string]*kafkatransport.Publisher{delivery.SendCompletedTopic: kafkatransport.NewTopicPublisher(brokers, delivery.SendCompletedTopic, kafkaSecurity)}
 	for _, p := range publishers {
 		defer p.Writer.Close()
 	}
@@ -152,7 +158,7 @@ func RunRole(ctx context.Context, role string) error {
 	done := make(chan struct{}, 3)
 	if runWorkers {
 		workers = 3
-		startWorkers(workerCtx, done, store, pub, names, media, publishers, brokers, sender)
+		startWorkers(workerCtx, done, store, pub, names, media, publishers, brokers, kafkaSecurity, sender)
 	}
 	if !serveHTTP {
 		<-ctx.Done()
@@ -184,7 +190,7 @@ func RunRole(ctx context.Context, role string) error {
 // startWorkers runs the inbound relay, the outbound result relay and the outbound intent consumer until ctx ends;
 // each signals done when it stops.
 func startWorkers(workerCtx context.Context, done chan<- struct{}, store *repository.Store, pub *kafkatransport.Publisher, names *service.SenderNames,
-	media *service.InboundMedia, publishers map[string]*kafkatransport.Publisher, brokers []string, sender *service.OutboundService) {
+	media *service.InboundMedia, publishers map[string]*kafkatransport.Publisher, brokers []string, kafkaSecurity kafkatransport.Option, sender *service.OutboundService) {
 	go func() {
 		defer func() { done <- struct{}{} }()
 		ticker := time.NewTicker(time.Second)
@@ -216,7 +222,7 @@ func startWorkers(workerCtx context.Context, done chan<- struct{}, store *reposi
 	}()
 	go func() {
 		defer func() { done <- struct{}{} }()
-		consumeIntents(workerCtx, brokers, sender)
+		consumeIntents(workerCtx, brokers, kafkaSecurity, sender)
 	}()
 }
 
@@ -250,8 +256,8 @@ func relayOutbound(ctx context.Context, store *repository.Store, publishers map[
 }
 
 // consumeIntents processes one intent at a time and commits its offset only after the attempt outcome is durable.
-func consumeIntents(ctx context.Context, brokers []string, sender *service.OutboundService) {
-	reader := kafkatransport.NewTopicReader(brokers, "hexta-connector-outbound-v1", delivery.SendRequestedTopic)
+func consumeIntents(ctx context.Context, brokers []string, kafkaSecurity kafkatransport.Option, sender *service.OutboundService) {
+	reader := kafkatransport.NewTopicReader(brokers, "hexta-connector-outbound-v1", delivery.SendRequestedTopic, kafkaSecurity)
 	defer reader.Close()
 	for {
 		m, err := reader.FetchMessage(ctx)
