@@ -2,6 +2,7 @@ package types
 
 import (
 	"errors"
+	"sort"
 	"strings"
 	"time"
 )
@@ -31,21 +32,71 @@ const (
 	ChannelActionRotateToken = "rotate_token"
 )
 
-// ChannelPlatformSpec describes one connection type. A tenant may hold any number of connections of any type; adding a
-// type adds one entry here plus its connect flow and connector plugin.
+// How a channel type is connected (channel routing plan C): through the platform's OAuth dialog, or by pasting a
+// credential the platform issued.
+const (
+	ChannelConnectOAuth      = "oauth"
+	ChannelConnectCredential = "credential"
+)
+
+// ChannelPlatformSpec describes one channel type. Hexta knows channels only (owner decision 2026-12-04): this registry
+// is the only place in the API that knows how a type differs (it mirrors the connector plugins, which own the
+// platforms); everything else reads it. A tenant may hold any number of connections of any type; adding a type adds
+// one entry here plus its connect flow and connector plugin.
 type ChannelPlatformSpec struct {
-	// ThreadName is the inbox display name of the platform's threads.
+	// DisplayName names the channel type to owners (connect dialog, channel lists).
+	DisplayName string
+	// Icon is the web icon key of the type.
+	Icon string
+	// ThreadName is the inbox display name of the type's threads.
 	ThreadName string
+	// Connect is how a connection is made (ChannelConnectOAuth or ChannelConnectCredential).
+	Connect string
+	// CredentialLabel names the credential of a credential connect.
+	CredentialLabel string
+	// ConnectorApp is the fixed connector app identity of the type; empty uses the configured OAuth app ID.
+	ConnectorApp string
 	// AuthExpiredMessage is the owner-facing reason shown when the platform rejects the stored credential.
 	AuthExpiredMessage string
+	// CredentialRejectedMessage is the public error when the platform rejects a credential during a change.
+	CredentialRejectedMessage string
 	// RotatesCredential reports whether a connection can replace its credential in place (rotate_token).
 	RotatesCredential bool
+	// AttachmentLimits caps the size in bytes of a staff attachment by media kind (absent: no channel limit).
+	AttachmentLimits map[string]int64
 }
 
-// ChannelPlatforms is the registry of supported connection types.
+// ChannelPlatforms is the registry of supported channel types.
 var ChannelPlatforms = map[string]ChannelPlatformSpec{
-	ChannelPlatformFacebook: {ThreadName: "Facebook Messenger", AuthExpiredMessage: "Facebook authorization expired or was revoked; reconnect the Page"},
-	ChannelPlatformTelegram: {ThreadName: "Telegram", AuthExpiredMessage: "Telegram rejected the Bot Token (revoked or invalid); rotate the token", RotatesCredential: true},
+	ChannelPlatformFacebook: {DisplayName: "Facebook Page", Icon: "messenger", ThreadName: "Facebook Messenger", Connect: ChannelConnectOAuth,
+		AuthExpiredMessage:        "Facebook authorization expired or was revoked; reconnect the Page",
+		CredentialRejectedMessage: "facebook authorization expired; connect again"},
+	ChannelPlatformTelegram: {DisplayName: "Telegram", Icon: "telegram", ThreadName: "Telegram", Connect: ChannelConnectCredential,
+		CredentialLabel: "Bot token (BotFather)", ConnectorApp: ChannelAppTelegram,
+		AuthExpiredMessage:        "Telegram rejected the Bot Token (revoked or invalid); rotate the token",
+		CredentialRejectedMessage: "telegram rejected the bot token; rotate the token", RotatesCredential: true,
+		// The Bot API limit for a video or file sent by URL.
+		AttachmentLimits: map[string]int64{"video": 20 << 20, "file": 20 << 20}},
+}
+
+// ChannelType is one registry entry with its key, as clients list them.
+type ChannelType struct {
+	Type string
+	ChannelPlatformSpec
+}
+
+// ChannelTypes lists the registry ordered by key.
+func ChannelTypes() []ChannelType {
+	keys := make([]string, 0, len(ChannelPlatforms))
+	for key := range ChannelPlatforms {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	result := make([]ChannelType, len(keys))
+	for i, key := range keys {
+		result[i] = ChannelType{Type: key, ChannelPlatformSpec: ChannelPlatforms[key]}
+	}
+	return result
 }
 
 // ChannelThreadNames are the inbox display names of real channel threads, keyed by platform. A thread whose external
