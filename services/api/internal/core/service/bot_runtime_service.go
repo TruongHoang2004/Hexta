@@ -170,7 +170,10 @@ func (s *BotRuntimeService) advance(ctx context.Context, d types.BotDecision, me
 	case errors.Is(sendErr, ErrBotActionStale):
 		d.Status, d.Outcome = types.BotDecisionDone, "stale"
 	case errors.Is(sendErr, ErrBotActionRefused):
+		// A failing bot ends with staff, never with silence (channel routing plan A5): when the bot still holds the
+		// turn at this version, it hands the message over; otherwise the handoff is refused too and changes nothing.
 		d.Status, d.Outcome = types.BotDecisionDone, "refused"
+		_ = s.actions.Handoff(ctx, d.TenantID, d.BotAgentID, d.TurnID, d.TurnVersion, "ai_error")
 	default:
 		// The API did not take it (network, 5xx): retry the same idempotent send a few times, then give up to staff.
 		d.Attempts++
