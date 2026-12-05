@@ -24,14 +24,20 @@ func BuildOutbox() fx.Option {
 	)
 }
 
-// registerOutboxRelay runs the relay for the process lifetime. Without brokers it stays off and events remain pending.
-func registerOutboxRelay(lc fx.Lifecycle, cfg *config.Config, store repository.IOutboxRepository, logger *zap.SugaredLogger) {
+// registerOutboxRelay runs the relay for the process lifetime. Without brokers it stays off and events remain pending;
+// invalid kafka.* security settings fail startup.
+func registerOutboxRelay(lc fx.Lifecycle, cfg *config.Config, store repository.IOutboxRepository, logger *zap.SugaredLogger) error {
 	brokers := strings.TrimSpace(cfg.Kafka.Brokers)
 	if brokers == "" {
 		logger.Info("Outbox relay disabled: kafka.brokers is not configured; domain events stay pending")
-		return
+		return nil
 	}
-	publisher := kafkatransport.NewMultiTopicPublisher(strings.Split(brokers, ","))
+	security, err := kafkaSecurity(cfg)
+	if err != nil {
+		return err
+	}
+	logger.Infow("Outbox relay Kafka connection", "security", security.String())
+	publisher := kafkatransport.NewMultiTopicPublisher(strings.Split(brokers, ","), kafkatransport.WithSecurity(security))
 	relay := service.NewOutboxRelay(store, publisher)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -53,6 +59,7 @@ func registerOutboxRelay(lc fx.Lifecycle, cfg *config.Config, store repository.I
 			return publisher.Writer.Close()
 		},
 	})
+	return nil
 }
 
 // runOutboxRelay drains due events, then polls. Errors are logged without payloads and retried by lease expiry/backoff.

@@ -1,5 +1,10 @@
 # Consolidated Project Changelog
 
+## 2026-12-06 — Optional Redis AUTH/TLS and Kafka SASL/TLS (in review, EPIC-008)
+
+- Every Go Redis and Kafka client can authenticate and use TLS for a remote data host: `REDIS_PASSWORD`, `REDIS_TLS`, `REDIS_TLS_CA_FILE`, `KAFKA_SASL_MECHANISM` (`PLAIN`, `SCRAM-SHA-256`, `SCRAM-SHA-512`), `KAFKA_SASL_USERNAME`, `KAFKA_SASL_PASSWORD`, `KAFKA_TLS`, `KAFKA_TLS_CA_FILE` (env, and `${VAR}` placeholders under `redis.*` / `kafka.*` in the API configs). All unset keeps plaintext without authentication. New `kafkatransport.WithSecurity` option and `pkg/tlsclient`.
+- Live checks against throwaway Redis and cp-kafka containers passed (SCRAM-SHA-512/256, PLAIN, SASL_SSL with a private CA). Remote host NOT_RUN. Details: [session](epics/EPIC-008-integrations-deployment/sessions/2026-12-06_data-host-auth-tls.md).
+
 ## 2026-12-04 — Fully automatic AI replies and learning from review (branch `claude/auto-reply-demo`, EPIC-002)
 
 - Owner opt-in `auto_send_written_answers`: in auto_send mode, once the readiness bar holds, the bot sends its own written answers (cited, Jev ≥ 0.8, confidence ≥ 0.85, shared daily cap); answers with a masked contact always wait. The bar minimum is configurable per deployment (`REPLY_AUTO_ANSWER_MIN_REVIEWED`, default 30).

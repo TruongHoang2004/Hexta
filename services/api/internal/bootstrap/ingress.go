@@ -28,6 +28,11 @@ func RunIngress(ctx context.Context, db *gorm.DB) error {
 		return errors.New("KAFKA_BROKERS required")
 	}
 	brokers := strings.Split(os.Getenv("KAFKA_BROKERS"), ",")
+	// Optional SASL/TLS from KAFKA_SASL_* and KAFKA_TLS*; unset keeps plaintext.
+	security, err := kafkatransport.SecurityFromEnv(os.Getenv)
+	if err != nil {
+		return err
+	}
 	store := repository.NewIngressRepository(db)
 	ingressService := service.NewIngressService(store)
 	// Replaced avatars are deleted from the media service when it is configured (MEDIA_GRPC_ADDR).
@@ -44,8 +49,16 @@ func RunIngress(ctx context.Context, db *gorm.DB) error {
 	views := repository.NewConversationViewRepository(db)
 	projector := service.NewConversationProjector(views)
 	// Realtime hints are optional: without REDIS_ADDR the process still projects, clients just don't get pushes.
-	if addr := os.Getenv("REDIS_ADDR"); addr != "" {
-		bus := cache.NewRealtimeBusForAddr(addr)
+	// REDIS_PASSWORD and REDIS_TLS* optionally add AUTH and TLS.
+	if os.Getenv(cache.EnvRedisAddr) != "" {
+		settings, err := cache.RedisSettingsFromEnv(os.Getenv)
+		if err != nil {
+			return err
+		}
+		bus, err := cache.NewRealtimeBusForSettings(settings)
+		if err != nil {
+			return err
+		}
 		defer bus.Close()
 		projector.WithPublisher(bus)
 		ingressService.WithPublisher(bus)
@@ -86,7 +99,7 @@ func RunIngress(ctx context.Context, db *gorm.DB) error {
 	errs := make(chan error, len(consumers))
 	for _, c := range consumers {
 		go func() {
-			reader := kafkatransport.NewTopicReader(brokers, c.group, c.topic)
+			reader := kafkatransport.NewTopicReader(brokers, c.group, c.topic, kafkatransport.WithSecurity(security))
 			defer reader.Close()
 			errs <- consumeTopic(ctx, reader, c.quarantine, c.apply)
 		}()

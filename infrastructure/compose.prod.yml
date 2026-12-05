@@ -10,6 +10,21 @@ x-logging: &logging
     max-size: "10m"
     max-file: "5"
 
+# Optional Redis AUTH/TLS and Kafka SASL/TLS for remote data services (README.deploy.md, "Remote data services:
+# authentication and TLS"). Unset keeps plaintext without authentication, as on this Compose network. prod/api.yaml
+# expands the same variables into redis.* and kafka.*; the ingress consumers and the connector read them directly.
+x-redis-security: &redis-security
+  REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+  REDIS_TLS: ${REDIS_TLS:-}
+  REDIS_TLS_CA_FILE: ${REDIS_TLS_CA_FILE:-}
+
+x-kafka-security: &kafka-security
+  KAFKA_SASL_MECHANISM: ${KAFKA_SASL_MECHANISM:-}
+  KAFKA_SASL_USERNAME: ${KAFKA_SASL_USERNAME:-}
+  KAFKA_SASL_PASSWORD: ${KAFKA_SASL_PASSWORD:-}
+  KAFKA_TLS: ${KAFKA_TLS:-}
+  KAFKA_TLS_CA_FILE: ${KAFKA_TLS_CA_FILE:-}
+
 x-migrator: &migrator
   image: ${HEXTA_IMAGE_REGISTRY:-ghcr.io/truonghoang2004/hexta}/migrator:${HEXTA_IMAGE_TAG:?Set HEXTA_IMAGE_TAG}
   logging: *logging
@@ -219,6 +234,7 @@ services:
       redis:
         condition: service_healthy
     environment:
+      <<: *redis-security
       DOMAIN: ${DOMAIN}
       API_DB_PASSWORD: ${API_DB_PASSWORD}
       JWT_ACCESS_TOKEN_SECRET: ${JWT_ACCESS_TOKEN_SECRET:?Set JWT_ACCESS_TOKEN_SECRET}
@@ -256,6 +272,7 @@ services:
       messaging-command:
         condition: service_healthy
     environment:
+      <<: *redis-security
       REPLY_AUTO_ANSWER_MIN_REVIEWED: ${REPLY_AUTO_ANSWER_MIN_REVIEWED:-}
       DOMAIN: ${DOMAIN}
       API_DB_PASSWORD: ${API_DB_PASSWORD}
@@ -289,6 +306,7 @@ services:
       kafka-topics:
         condition: service_completed_successfully
     environment:
+      <<: [*redis-security, *kafka-security]
       # database.url in prod/api.yaml.
       API_DB_PASSWORD: ${API_DB_PASSWORD}
       # Read directly by the Kafka consumers and by ./knowledge-resync run in this container.
@@ -315,6 +333,7 @@ services:
       kafka-topics:
         condition: service_completed_successfully
     environment:
+      <<: *kafka-security
       API_DB_PASSWORD: ${API_DB_PASSWORD}
       KAFKA_BROKERS: kafka:9092
       AI_RUN_ADDR: ai:50051
@@ -407,6 +426,7 @@ services:
       kafka-topics:
         condition: service_completed_successfully
     environment: &connector-environment
+      <<: *kafka-security
       CONNECTOR_DATABASE_URL: postgres://hexta_connector:${CONNECTOR_DB_PASSWORD}@postgres:5432/hexta_connector?sslmode=disable
       KAFKA_BROKERS: kafka:9092
       CONNECTOR_LISTEN_ADDR: 0.0.0.0:8091

@@ -28,8 +28,13 @@ type Config struct {
 		RefreshTokenSecret string `yaml:"refresh_token_secret" mapstructure:"refresh_token_secret"`
 		RefreshTokenExpire int    `yaml:"refresh_token_expire" mapstructure:"refresh_token_expire"`
 	} `yaml:"jwt" mapstructure:"jwt"`
+	// Redis connection. Password and TLS are optional; empty password and tls false connect in plaintext without AUTH.
 	Redis struct {
-		Addr string `yaml:"addr" mapstructure:"addr"`
+		Addr     string `yaml:"addr" mapstructure:"addr"`
+		Password string `yaml:"password" mapstructure:"password"`
+		TLS      bool   `yaml:"tls" mapstructure:"tls"`
+		// TLSCAFile is an optional PEM file of additional trusted CA certificates; it requires tls.
+		TLSCAFile string `yaml:"tls_ca_file" mapstructure:"tls_ca_file"`
 	} `yaml:"redis" mapstructure:"redis"`
 	OAuth struct {
 		Google struct {
@@ -55,6 +60,14 @@ type Config struct {
 	Kafka struct {
 		// Brokers is a comma-separated list; empty disables the outbox relay and events stay pending.
 		Brokers string `yaml:"brokers" mapstructure:"brokers"`
+		// Optional SASL: empty, PLAIN, SCRAM-SHA-256 or SCRAM-SHA-512, with a username and password. Empty mechanism,
+		// username and password with tls false connect in plaintext without authentication.
+		SASLMechanism string `yaml:"sasl_mechanism" mapstructure:"sasl_mechanism"`
+		SASLUsername  string `yaml:"sasl_username" mapstructure:"sasl_username"`
+		SASLPassword  string `yaml:"sasl_password" mapstructure:"sasl_password"`
+		TLS           bool   `yaml:"tls" mapstructure:"tls"`
+		// TLSCAFile is an optional PEM file of additional trusted CA certificates; it requires tls.
+		TLSCAFile string `yaml:"tls_ca_file" mapstructure:"tls_ca_file"`
 	} `yaml:"kafka" mapstructure:"kafka"`
 	// Connector is the private machine endpoint for channel credentials; empty URL disables channel management.
 	Connector struct {

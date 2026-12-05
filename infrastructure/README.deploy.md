@@ -759,11 +759,57 @@ every release back.
 
 Back up with `docker exec shared-postgres pg_dump -U postgres -Fc <db>` for `hexta`, `hexta_connector` and (with media) `hexta_media`.
 
+### Remote data services: authentication and TLS
+
+When Redis and Kafka run on another host (for example a data-only host reached over public IPs behind a firewall
+allowlist), turn on their authentication and, where the data host offers it, TLS. Every variable is optional: with all
+of them empty the clients connect in plaintext without authentication, exactly as on the Compose network. Set them in
+`prod/.env`; `compose.prod.yml` passes them to every process that connects, and `prod/api.yaml` expands them into
+`redis.*` and `kafka.*` (viper cannot override nested keys from the environment, so the file uses `${VAR}`
+placeholders). In Kubernetes, set the same variables on the same workloads.
+
+| Variable | Used by | Meaning |
+| --- | --- | --- |
+| `REDIS_PASSWORD` | api, messaging-command (`redis.password`), ingress (realtime hints, with `REDIS_ADDR`) | Redis `AUTH` password (`requirepass`). Empty sends no `AUTH`. The bundled Redis has no password, so leave it empty with the bundled stack. |
+| `REDIS_TLS` | same | `true` connects with TLS 1.2+ and verifies the server certificate. Empty or `false`: plaintext. |
+| `REDIS_TLS_CA_FILE` | same | Optional PEM file of extra trusted CAs (a private CA), as a path inside the container. Needs `REDIS_TLS=true`. |
+| `KAFKA_SASL_MECHANISM` | ingress (consumers and outbox relay), bot-worker, connector, connector-worker | Empty (no SASL), `SCRAM-SHA-512` (preferred), `SCRAM-SHA-256` or `PLAIN`. `PLAIN` sends the password as is: use it only with `KAFKA_TLS=true`. |
+| `KAFKA_SASL_USERNAME`, `KAFKA_SASL_PASSWORD` | same | SASL credentials; both are required with a mechanism and rejected without one. |
+| `KAFKA_TLS` | same | `true` connects with TLS 1.2+ and verifies the broker certificate (the listener is `SASL_SSL` or `SSL`). Empty or `false`: plaintext. |
+| `KAFKA_TLS_CA_FILE` | same | Optional PEM file of extra trusted CAs, as a path inside the container. Needs `KAFKA_TLS=true`. |
+
+Invalid values (an unknown mechanism, credentials without a mechanism, a non-boolean `*_TLS`, an unreadable CA file
+or a CA file without TLS) stop the process at startup with an error that names the setting, never its value. A
+certificate must name the address the clients dial (a DNS name, or an IP SAN when brokers are addressed by IP); the
+clients never skip verification. To use a CA file, mount it read-only into the services above with an extra overlay
+listed in `HEXTA_COMPOSE_OVERLAYS`, for example:
+
+```yaml
+# infrastructure/compose.prod.data-ca.yml (host-specific; the CA certificate only, never a private key)
+x-data-ca: &data-ca
+  volumes:
+    - /opt/hexta/data-ca.pem:/etc/hexta/data-ca.pem:ro
+services:
+  api: *data-ca
+  messaging-command: *data-ca
+  ingress: *data-ca
+  bot-worker: *data-ca
+  connector: *data-ca
+  connector-worker: *data-ca
+```
+
+and set `REDIS_TLS_CA_FILE` / `KAFKA_TLS_CA_FILE` to `/etc/hexta/data-ca.pem`. Apply a change with
+`./scripts/prod.sh up -d --wait` (it recreates the containers whose environment changed).
+
+Limits: the `kafka-topics` job still connects to `kafka:9092` without SASL, so against a broker that only offers an
+authenticated listener, create the topics on the data host instead. The Python AI service uses neither Redis nor Kafka.
+
 ## Known limits
 
 - One host, no high availability. Disk loss means restoring from an off-server backup.
 - Each service uses one login for migrations and runtime; separate migrator/runtime roles are a follow-up.
 - No metrics or alerting are wired beyond deploy notices; use `ps`, `logs` and `docker stats`.
 - The pgvector switch (section 10a) was rehearsed locally on 2026-11-26 with real containers (Compose v5.6): fresh volume starts, an Alpine-created volume is refused by the guard, and the runbook (REINDEX, amcheck, marker) plus its rollback succeed. The fail-closed blocks were rehearsed again the same day (bash 5, Compose v5.8, a throwaway checkout with the previous Alpine release and the guarded release): the superuser check fails with a wrong password, an injected amcheck failure leaves no marker even with every block pasted at once, the rollback refuses a missing or empty copy and restores the musl copy, and a retry then switches cleanly. NOT_RUN on a server.
+- Redis/Kafka authentication and TLS (2026-12-06): unit tests cover empty (unchanged) and set settings for every client builder; opt-in live tests (`TestRedisSettingsAuthenticateLive`, `TestSecurityPublishAndReadLive`) passed against throwaway local containers: Redis `requirepass` on its plain and TLS ports (private CA file), Kafka SASL `SCRAM-SHA-512`, `SCRAM-SHA-256` and `PLAIN` over `SASL_PLAINTEXT`, and `SCRAM-SHA-512` over `SASL_SSL` with a CA file; an untrusted CA and a wrong password were refused. NOT_RUN: a deployed stack against the remote data host.
 - Media service (2026-12-01): the image was built and started locally (read-only, health check) and the Compose files were validated without media variables (base, shared overlays) and with the media overlays. NOT_RUN: the first CI publish of the `media` image, a real R2 bucket and a server deploy.
 - Verified locally on 2026-11-16 by running this stack with `DOMAIN=localhost` and images built through `compose.prod.build.yml` (same Dockerfiles and build args as CI), covering routing, health, migrations, topic creation, and register/login on one origin. The deploy agent was tested in a Linux container against a throwaway git remote with stubbed Docker/Compose: empty release, invalid tag, images not yet published, first deploy, no-op repeat, failed deploy with automatic rollback and backup, no retry of a failed tag, and recovery on the next release. NOT_RUN: the first CI publish of the `connector` and `ai` images and of the release PR, the agent against real Docker on a server, public certificates, DNS, live Facebook/Telegram callbacks and backup restore.

@@ -14,7 +14,10 @@ func TestRealtimeBusDeliversHintsToSubscribers(t *testing.T) {
 	if addr == "" {
 		t.Skip("API_TEST_REDIS_ADDR is required for Redis pub/sub tests")
 	}
-	bus := NewRealtimeBusForAddr(addr)
+	bus, err := NewRealtimeBusForSettings(RedisSettings{Addr: addr})
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer bus.Close()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
