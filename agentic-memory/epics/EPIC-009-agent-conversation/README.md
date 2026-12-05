@@ -82,8 +82,8 @@ One session per phase (other parallel sessions add their own files here).
 - [2026-12-03 P9 decommission](sessions/2026-12-03_p9-decommission.md) — in-progress: P9a merged, P9b in review.
 - [2026-12-03 P7 agent events](sessions/2026-12-03_p7-agent-events.md) — merged (#142): `agent.AgentEvent` contract;
   repository-level outbox emission on every turn/message write.
-- [2026-12-04 channel routing](sessions/2026-12-04_channel-routing.md) — in-progress: Bot definition approved;
-  A1 bot kind (#168), A2 inbox names any bot kind.
+- [2026-12-04 channel routing](sessions/2026-12-04_channel-routing.md) — merged: Bot definition, bot kinds,
+  any-kind inboxes, script bots, accountability, channel type registry (#168–#175).
 
 ## Remaining work and next handoff
 

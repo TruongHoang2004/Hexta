@@ -1,7 +1,7 @@
 ---
 session: 2026-12-04_channel-routing
 epic: EPIC-009
-status: in-progress
+status: merged
 ---
 
 # Channel-generic routing (Channel → Inbox → Bot)
@@ -22,7 +22,7 @@ status: in-progress
 - A2 (inbox names any bot kind): `first_agent_id` on inbox create/update (any agent of a known kind; a person must be
   active; `bot_id` kept as alias, not both). A person first agent assigns new turns to that member (STAFF_ACTIVE, as a
   claim); an inactive person fails closed to the team queue. Web: the inbox form lists bots and active members.
-  Native `<select>` kept as in the existing form; moving it to `Picker` is a follow-up.
+  Native `<select>` moved to `Picker` in #175.
 - A2 merged (#169), released with A1 in #170 (deploy not verified: the `eztech` ssh alias is gone, owner to confirm
   the production host).
 - A3 (kind dispatch): the bot worker re-reads the inbox routing at each step (a decision whose bot no longer holds the
@@ -33,4 +33,16 @@ status: in-progress
 - A5 (failure ends with staff): reviewed every bot worker path (AI unavailable/timeout/failed/basis mismatch, send
   retries exhausted, bot off, unknown kind → all hand off). Gap fixed: a refused bot send now also hands the turn to
   staff (`ai_error`) when the bot still holds it.
-- Open: OPEN-2 person bot = member or team (A2 implements one member).
+- A3 merged (#172); A4/A5 merged (#173).
+- B1/B2: already covered by the existing Settings › Bots & inboxes screen (per-channel "move to inbox" control) and the
+  Reply mode facade over the default inbox; no change needed.
+- C/D merged (#174): the API registry `types.ChannelPlatforms` holds every per-type rule (display name, icon, connect
+  method, credential label, connector app, messages, attachment limits); core code reads it instead of platform names;
+  `GET /api/v1/channel-types`; the web add-channel dialog lists types from it and picks the flow by connect method.
+  Copy says "channel" for connections and "Bot" for responders. DEVIATION: the plan wanted the connector to own the
+  descriptors; the API registry mirrors the connector plugins instead (follow-up). Web labels and icons still come
+  from `modules/settings/utils.ts` (the web's own registry); connect flows stay one per connect method.
+- Picker refactor merged (#175).
+- Released with the next `release/production` PR (see below).
+- Open: OPEN-2 person bot = member or team (A2 implements one member). Follow-ups: connector-owned descriptors; per-kind
+  plans (AI bot opt-ins and readiness per bot, person/team round-robin, external-system bots).
