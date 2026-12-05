@@ -1,6 +1,6 @@
 # Plan: the Bot concept and channel-generic routing (Channel → Inbox → Bot)
 
-State: PROPOSAL, written 2026-12-04 at the owner's request ("ok viết plan đi"), revised the same day: define the Bot
+State: IMPLEMENTED (A1–A5, C, D merged 2026-12-06, #168–#175; see the EPIC-009 session for deviations). Written 2026-12-04 at the owner's request ("ok viết plan đi"), revised the same day: define the Bot
 concept first; each kind of bot is designed later in its own plan. Nothing here is approved until the owner approves
 it.
 

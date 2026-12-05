@@ -1,5 +1,10 @@
 # Consolidated Project Changelog
 
+## 2026-12-06 — Channel → Inbox → Bot routing (EPIC-009, #168–#175)
+
+- Bot concept approved (owner): a bot is any responder of a tenant (person, AI, script; kinds open-ended) acting only through the agent actions. `agents.kind`, kind registry `types.BotKinds`; an inbox may name a bot of any kind (`first_agent_id`); a person bot gets the inbox's new conversations assigned; a script bot answers only with scripts and never starts an AI run; every bot decision records its bot (`messaging_reply_proposals.bot_agent_id`); a refused bot reply hands the conversation to staff.
+- Hexta knows channels only: the API channel registry holds every per-type rule, `GET /api/v1/channel-types`, channel-first copy. Details: [plan](plans/2026-12-04_channel-routing_plan.md), [session](epics/EPIC-009-agent-conversation/sessions/2026-12-04_channel-routing.md).
+
 ## 2026-12-06 — Optional Redis AUTH/TLS and Kafka SASL/TLS (in review, EPIC-008)
 
 - Every Go Redis and Kafka client can authenticate and use TLS for a remote data host: `REDIS_PASSWORD`, `REDIS_TLS`, `REDIS_TLS_CA_FILE`, `KAFKA_SASL_MECHANISM` (`PLAIN`, `SCRAM-SHA-256`, `SCRAM-SHA-512`), `KAFKA_SASL_USERNAME`, `KAFKA_SASL_PASSWORD`, `KAFKA_TLS`, `KAFKA_TLS_CA_FILE` (env, and `${VAR}` placeholders under `redis.*` / `kafka.*` in the API configs). All unset keeps plaintext without authentication. New `kafkatransport.WithSecurity` option and `pkg/tlsclient`.
