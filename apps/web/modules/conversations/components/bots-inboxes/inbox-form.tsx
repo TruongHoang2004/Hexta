@@ -1,7 +1,7 @@
 "use client";
 
 import { Button, Input } from "@hexta/ui";
-import { Field, inputClass } from "@/components/primitives";
+import { Field, Picker, type PickerOption } from "@/components/primitives";
 import { useT } from "@/lib/i18n/provider";
 import type { InboxForm as InboxFormValue } from "../../hooks/use-bots-inboxes-editor";
 import { botInboxLimits } from "../../services/bot-inbox-forms";
@@ -21,6 +21,15 @@ interface Props {
 /** Owner form for a new or edited inbox: name, the bot that replies on its channels, fallback team and inactivity window. */
 export function InboxForm({ form, responders, teams, valid, busy, onChange, onSave, onCancel }: Props) {
   const t = useT();
+  // Bots of every kind an inbox can name; the kind is shown under each name.
+  const botOptions: PickerOption[] = [
+    { value: "", label: t("botsInboxes.inbox.noBot") },
+    ...responders.map((item) => ({
+      value: item.agent_id,
+      label: item.enabled ? item.name : t("botsInboxes.inbox.disabledBot", { name: item.name }),
+      description: item.kind === "person" ? t("botsInboxes.inbox.peopleGroup") : t(`botsInboxes.brain.${item.kind}`),
+    })),
+  ];
   return (
     <form
       aria-labelledby="inbox-form"
@@ -37,47 +46,20 @@ export function InboxForm({ form, responders, teams, valid, busy, onChange, onSa
         <Input value={form.name} maxLength={botInboxLimits.name} disabled={busy} required onChange={(e) => onChange({ name: e.target.value })} />
       </Field>
       <Field title={t("botsInboxes.inbox.bot")}>
-        <select
-          className={inputClass}
+        <Picker
+          options={botOptions}
           value={form.first_agent_id}
           disabled={busy}
-          onChange={(e) => onChange({ first_agent_id: e.target.value })}
-        >
-          <option value="">{t("botsInboxes.inbox.noBot")}</option>
-          <optgroup label={t("botsInboxes.inbox.botsGroup")}>
-            {responders
-              .filter((r) => r.kind !== "person")
-              .map((bot) => (
-                <option key={bot.agent_id} value={bot.agent_id}>
-                  {bot.enabled ? bot.name : t("botsInboxes.inbox.disabledBot", { name: bot.name })}
-                </option>
-              ))}
-          </optgroup>
-          <optgroup label={t("botsInboxes.inbox.peopleGroup")}>
-            {responders
-              .filter((r) => r.kind === "person")
-              .map((person) => (
-                <option key={person.agent_id} value={person.agent_id}>
-                  {person.name}
-                </option>
-              ))}
-          </optgroup>
-        </select>
+          onChange={(value) => onChange({ first_agent_id: value })}
+        />
       </Field>
       <Field title={t("botsInboxes.inbox.team")}>
-        <select
-          className={inputClass}
+        <Picker
+          options={teams.map((team) => ({ value: team.id, label: team.name }))}
           value={form.fallback_team_id}
           disabled={busy}
-          required
-          onChange={(e) => onChange({ fallback_team_id: e.target.value })}
-        >
-          {teams.map((team) => (
-            <option key={team.id} value={team.id}>
-              {team.name}
-            </option>
-          ))}
-        </select>
+          onChange={(value) => onChange({ fallback_team_id: value })}
+        />
       </Field>
       <Field title={t("botsInboxes.inbox.hours")}>
         <Input

@@ -1,7 +1,7 @@
 "use client";
 
 import { Button, Checkbox, Input } from "@hexta/ui";
-import { Field, inputClass } from "@/components/primitives";
+import { Field, Picker } from "@/components/primitives";
 import { useT } from "@/lib/i18n/provider";
 import type { BotForm as BotFormValue } from "../../hooks/use-bots-inboxes-editor";
 import { botInboxLimits } from "../../services/bot-inbox-forms";
@@ -35,15 +35,15 @@ export function BotForm({ form, valid, busy, onChange, onSave, onCancel }: Props
         <Input value={form.name} maxLength={botInboxLimits.name} disabled={busy} required onChange={(e) => onChange({ name: e.target.value })} />
       </Field>
       <Field title={t("botsInboxes.bot.brain")}>
-        <select
-          className={inputClass}
+        <Picker
+          options={[
+            { value: "ai", label: t("botsInboxes.brain.ai") },
+            { value: "script", label: t("botsInboxes.brain.script") },
+          ]}
           value={form.brain}
           disabled={busy || !creating}
-          onChange={(e) => onChange({ brain: e.target.value === "script" ? "script" : "ai" })}
-        >
-          <option value="ai">{t("botsInboxes.brain.ai")}</option>
-          <option value="script">{t("botsInboxes.brain.script")}</option>
-        </select>
+          onChange={(value) => onChange({ brain: value === "script" ? "script" : "ai" })}
+        />
         <span className="block text-xs font-normal text-muted">
           {form.brain === "script" ? t("botsInboxes.brainHint.script") : t("botsInboxes.brainHint.ai")}
         </span>
