@@ -142,6 +142,13 @@ Design: [agentic-memory/designs/2026-11-26_ai-jev-rag_design.md](../../agentic-m
 - **Eval.** `uv run python -m hexta_ai.routing.evaluate` checks the Vietnamese fixture set
   (`evals/jev_routing_vi.json`) offline; `--replay` scores recorded answers and `--sweep` compares
   thresholds; `--live --confirm-paid-calls --record FILE` calls the paid API and needs owner approval.
+- **Jev vs no-Jev.** `uv run python -m hexta_ai.bench.jev_compare` runs the same fixture through the graph
+  with Jev (plus knowledge answers) and with the provider classifier (`AI_JEV_ENABLED=false`; knowledge as domain
+  facts) and reports routing/outcome accuracy, missed handoffs, wrong automatic replies, paid model and Jev calls,
+  tokens, estimated cost (`--price-in`/`--price-out` USD per million tokens, `--jev-price` per call), latency and
+  labelled PII per destination; `--out`, `--record` and `--html` write files without message text. Offline it uses
+  an oracle Jev and the fake provider (plumbing only). `--live --confirm-paid-calls` needs a real provider and
+  `TYPESAFE_API_KEY` (owner approval); `--max-cases N` makes a small paid smoke run.
 
 ### Answer-quality eval (knowledge answers)
 
