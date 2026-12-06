@@ -6,7 +6,7 @@ completed: false
 date: 2026-12-06
 ---
 
-# Tenant bot customization: design, P1 and P2
+# Tenant bot customization: design, P1, P2 and P3
 
 ## Scope
 
@@ -62,3 +62,17 @@ Verification:
 - NOT_RUN: browser acceptance, live Jev call with the intent question (paid), live AI provider.
 
 Next: browser check, intent eval cases, then P3 (playground and test cases; B7 gates auto-send on tests).
+
+## Follow-up: P3 (same day)
+
+Implemented on `claude/bot-playbook` (design section 12): playground (AI preview, rate-limited), shop test cases and runner,
+B7 gate on automatic AI answers and on publishing while they are on, web panels.
+
+Verification:
+- Go: build, vet, gofmt; full `go test ./services/api/... ./packages/shared/...` against a disposable PG17 container — all pass
+  (new `bot_playground_service_test.go` incl. the gate flow, `preview_client_test.go`); migration regenerated as one unpublished
+  file, `make migrate-validate svc=api` pass; Swagger regenerated (new paths only).
+- Web: `pnpm --filter web lint` and `build` pass.
+- NOT_RUN: browser acceptance; a real AI preview call (no live provider); Python tests were not re-run (no Python change in P3).
+
+Next: browser check, then P4 (per-bot tool selection, tag-scoped knowledge, `bot.configure` permission, decision trace) or `/ship`.

@@ -30,6 +30,9 @@ type ReplySettingsStore interface {
 	TeamExists(ctx context.Context, tenant, id string) (bool, *apperrors.Error)
 	// Bots and inbox settings (P7b). See bot_inbox_repository.go.
 	Bot(ctx context.Context, tenant, id string) (*types.Bot, *apperrors.Error)
+	// PlaybookTestsGate reports, for a bot with a published playbook, whether that content passed the bot's test cases
+	// (owner decision B7); gated is false for a bot without a published playbook.
+	PlaybookTestsGate(ctx context.Context, tenant, botAgent string) (gated, passing bool, err *apperrors.Error)
 	// Teams (owner decision 2026-12-06): a team bot's team of one or more members.
 	Team(ctx context.Context, tenant, id string) (*types.Team, *apperrors.Error)
 	TeamCount(ctx context.Context, tenant string) (int64, *apperrors.Error)
@@ -452,4 +455,24 @@ func (r *MessagingRepository) SetTurnCustomerIntent(ctx context.Context, tenant,
 		return salesDBError(ctx, err)
 	}
 	return nil
+}
+
+// playbookTestsGateSQL reads the published content hash and the hash that last passed the bot's tests.
+const playbookTestsGateSQL = `SELECT v.content_hash AS published, p.tests_content_hash AS tested FROM bot_playbooks p
+	JOIN bot_playbook_versions v ON v.tenant_id = p.tenant_id AND v.bot_id = p.bot_id AND v.id = p.active_version_id
+	JOIN agents a ON a.tenant_id = p.tenant_id AND a.bot_id = p.bot_id
+	WHERE p.tenant_id = ? AND a.id = ?`
+
+func (r *MessagingRepository) PlaybookTestsGate(ctx context.Context, tenant, botAgent string) (bool, bool, *apperrors.Error) {
+	var rows []struct {
+		Published string
+		Tested    *string
+	}
+	if err := r.db.WithContext(ctx).Raw(playbookTestsGateSQL, tenant, botAgent).Scan(&rows).Error; err != nil {
+		return false, false, salesDBError(ctx, err)
+	}
+	if len(rows) == 0 {
+		return false, false, nil
+	}
+	return true, rows[0].Tested != nil && *rows[0].Tested == rows[0].Published, nil
 }

@@ -150,6 +150,18 @@ func (s *ReplySettingsService) Update(ctx context.Context, tenant, actor string,
 		if enabling && input.Mode == types.ReplyModeAutoSend && !stats.Ready() {
 			return apperrors.ErrConflict(ctx, "automatic AI answers", "are not ready: staff must first review enough AI answers in suggest or auto_send mode and send most of them unedited")
 		}
+		if enabling && input.Mode == types.ReplyModeAutoSend {
+			// The default bot's published playbook must also pass its test cases (owner decision B7).
+			agent, err := r.DefaultBotAgentID(ctx, tenant)
+			if err != nil {
+				return err
+			}
+			if gated, passing, err := r.PlaybookTestsGate(ctx, tenant, agent); err != nil {
+				return err
+			} else if gated && !passing {
+				return apperrors.ErrConflict(ctx, "automatic AI answers", "need the published playbook to pass the bot's test cases: run the tests on the published version first")
+			}
+		}
 		next, err := s.applyMode(ctx, r, tenant, actor, current, input.Mode, types.ReplySettings{AutoSendAnswers: answers, AutoSendWrittenAnswers: written}, stats, "reply_mode")
 		result = types.ReplySettingsView{ReplySettings: next, Stats: stats}
 		return err

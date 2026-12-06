@@ -4,6 +4,7 @@ import (
 	"context"
 	stderrors "errors"
 	"slices"
+	"time"
 
 	apperrors "github.com/TruongHoang2004/Hexta/packages/shared/pkg/errors"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/core/model"
@@ -38,6 +39,17 @@ type BotPlaybookStore interface {
 	// PublishVersion marks the draft published.
 	PublishVersion(ctx context.Context, value types.PlaybookVersion) *apperrors.Error
 	Audit(ctx context.Context, tenant, actor, action, kind, id string, state any) *apperrors.Error
+	// Test cases of the bot (P3). Update and delete use the case's optimistic version.
+	TestCases(ctx context.Context, tenant, bot string) ([]types.BotTestCase, *apperrors.Error)
+	TestCase(ctx context.Context, tenant, bot, id string) (*types.BotTestCase, *apperrors.Error)
+	InsertTestCase(ctx context.Context, value types.BotTestCase) *apperrors.Error
+	UpdateTestCase(ctx context.Context, value types.BotTestCase) *apperrors.Error
+	DeleteTestCase(ctx context.Context, tenant, bot, id string, version int64) *apperrors.Error
+	// RecordTests records the outcome of a test run on the playbook row without changing its version: a pass stores
+	// the content hash, a failure clears it when it is the same hash. A bot without a playbook row has none to record.
+	RecordTests(ctx context.Context, tenant, bot, hash string, passed bool, now time.Time) *apperrors.Error
+	// AutoSendsAI reports whether the bot has an automatic AI answer opt-in on.
+	AutoSendsAI(ctx context.Context, tenant, bot string) (bool, *apperrors.Error)
 	// PublishedPlaybook is the bot runtime's read: the published content of the bot behind a bot agent, nil when the
 	// bot has none.
 	PublishedPlaybook(ctx context.Context, tenant, botAgent string) (*types.PlaybookContent, *apperrors.Error)
@@ -132,6 +144,10 @@ func (r *BotPlaybookRepository) Playbook(ctx context.Context, tenant, bot string
 		return types.Playbook{}, playbookDBError(ctx)
 	}
 	result.Version, result.UpdatedBy, result.UpdatedAt = row.Version, row.UpdatedBy, row.UpdatedAt
+	result.TestsPassedAt = row.TestsPassedAt
+	if row.TestsContentHash != nil {
+		result.TestsContentHash = *row.TestsContentHash
+	}
 	var rows []playbookmodel.Version
 	q = r.db.WithContext(ctx).Where("tenant_id = ? AND bot_id = ? AND published_at IS NULL", tenant, bot)
 	if row.ActiveVersionID != nil {
@@ -249,6 +265,100 @@ func (r *BotPlaybookRepository) PublishVersion(ctx context.Context, value types.
 		return playbookStale(ctx)
 	}
 	return nil
+}
+
+func (r *BotPlaybookRepository) TestCases(ctx context.Context, tenant, bot string) ([]types.BotTestCase, *apperrors.Error) {
+	var rows []playbookmodel.TestCase
+	if err := r.db.WithContext(ctx).Where("tenant_id = ? AND bot_id = ?", tenant, bot).Order("created_at, id").Find(&rows).Error; err != nil {
+		return nil, playbookDBError(ctx)
+	}
+	result := make([]types.BotTestCase, 0, len(rows))
+	for _, row := range rows {
+		value, err := persistencemap.TestCase(row)
+		if err != nil {
+			return nil, playbookDBError(ctx)
+		}
+		result = append(result, value)
+	}
+	return result, nil
+}
+
+func (r *BotPlaybookRepository) TestCase(ctx context.Context, tenant, bot, id string) (*types.BotTestCase, *apperrors.Error) {
+	var row playbookmodel.TestCase
+	err := r.db.WithContext(ctx).Where("tenant_id = ? AND bot_id = ? AND id = ?", tenant, bot, id).First(&row).Error
+	if stderrors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, apperrors.ErrNotFound(ctx, "test case", "not found")
+	}
+	if err != nil {
+		return nil, playbookDBError(ctx)
+	}
+	value, mapErr := persistencemap.TestCase(row)
+	if mapErr != nil {
+		return nil, playbookDBError(ctx)
+	}
+	return &value, nil
+}
+
+func (r *BotPlaybookRepository) InsertTestCase(ctx context.Context, value types.BotTestCase) *apperrors.Error {
+	row, err := persistencemap.TestCaseRow(value)
+	if err != nil {
+		return playbookDBError(ctx)
+	}
+	if err := r.db.WithContext(ctx).Create(&row).Error; err != nil {
+		return playbookDBError(ctx)
+	}
+	return nil
+}
+
+func (r *BotPlaybookRepository) UpdateTestCase(ctx context.Context, value types.BotTestCase) *apperrors.Error {
+	row, err := persistencemap.TestCaseRow(value)
+	if err != nil {
+		return playbookDBError(ctx)
+	}
+	result := r.db.WithContext(ctx).Model(&playbookmodel.TestCase{}).
+		Where("tenant_id = ? AND bot_id = ? AND id = ? AND version = ?", value.TenantID, value.BotID, value.ID, value.Version-1).
+		Updates(map[string]any{"name": row.Name, "content": row.Content, "version": row.Version, "updated_at": row.UpdatedAt})
+	if result.Error != nil {
+		return playbookDBError(ctx)
+	}
+	if result.RowsAffected != 1 {
+		return apperrors.ErrConflict(ctx, "test case", "changed; refresh before retrying")
+	}
+	return nil
+}
+
+func (r *BotPlaybookRepository) DeleteTestCase(ctx context.Context, tenant, bot, id string, version int64) *apperrors.Error {
+	result := r.db.WithContext(ctx).Where("tenant_id = ? AND bot_id = ? AND id = ? AND version = ?", tenant, bot, id, version).Delete(&playbookmodel.TestCase{})
+	if result.Error != nil {
+		return playbookDBError(ctx)
+	}
+	if result.RowsAffected != 1 {
+		return apperrors.ErrConflict(ctx, "test case", "changed or already deleted; refresh before retrying")
+	}
+	return nil
+}
+
+func (r *BotPlaybookRepository) RecordTests(ctx context.Context, tenant, bot, hash string, passed bool, now time.Time) *apperrors.Error {
+	q := r.db.WithContext(ctx).Model(&playbookmodel.Playbook{}).Where("tenant_id = ? AND bot_id = ?", tenant, bot)
+	var err error
+	if passed {
+		err = q.Updates(map[string]any{"tests_content_hash": hash, "tests_passed_at": now}).Error
+	} else {
+		err = q.Where("tests_content_hash = ?", hash).Updates(map[string]any{"tests_content_hash": nil, "tests_passed_at": nil}).Error
+	}
+	if err != nil {
+		return playbookDBError(ctx)
+	}
+	return nil
+}
+
+func (r *BotPlaybookRepository) AutoSendsAI(ctx context.Context, tenant, bot string) (bool, *apperrors.Error) {
+	var count int64
+	if err := r.db.WithContext(ctx).Model(&agentmodel.Bot{}).Where("tenant_id = ? AND id = ? AND (auto_send_answers OR auto_send_written_answers)", tenant, bot).
+		Count(&count).Error; err != nil {
+		return false, playbookDBError(ctx)
+	}
+	return count > 0, nil
 }
 
 // publishedPlaybookSQL reads the published content of the bot behind a bot agent. Parameters: tenant, agent.

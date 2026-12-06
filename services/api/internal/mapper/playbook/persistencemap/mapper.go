@@ -49,3 +49,23 @@ func PlaybookRow(value types.Playbook) playbookmodel.Playbook {
 	}
 	return row
 }
+
+// TestCase maps a test case row; content that no longer decodes is an error (stored content is always validated).
+func TestCase(row playbookmodel.TestCase) (types.BotTestCase, error) {
+	var content types.BotTestCaseContent
+	if err := json.Unmarshal(row.Content, &content); err != nil {
+		return types.BotTestCase{}, err
+	}
+	return types.BotTestCase{ID: row.ID, TenantID: row.TenantID, BotID: row.BotID, Name: row.Name, Content: content, Version: row.Version,
+		CreatedBy: row.CreatedBy, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt}, nil
+}
+
+// TestCaseRow maps a test case to its row.
+func TestCaseRow(value types.BotTestCase) (playbookmodel.TestCase, error) {
+	content, err := json.Marshal(value.Content)
+	if err != nil {
+		return playbookmodel.TestCase{}, err
+	}
+	return playbookmodel.TestCase{ID: value.ID, TenantID: value.TenantID, BotID: value.BotID, Name: value.Name, Content: content, Version: value.Version,
+		CreatedBy: value.CreatedBy, CreatedAt: value.CreatedAt, UpdatedAt: value.UpdatedAt}, nil
+}

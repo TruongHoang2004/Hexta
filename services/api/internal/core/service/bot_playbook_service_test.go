@@ -109,6 +109,27 @@ func (f *fakePlaybookStore) Audit(_ context.Context, _, _, action, _, _ string, 
 	f.audits = append(f.audits, action)
 	return nil
 }
+func (f *fakePlaybookStore) TestCases(context.Context, string, string) ([]types.BotTestCase, *apperrors.Error) {
+	return nil, nil
+}
+func (f *fakePlaybookStore) TestCase(ctx context.Context, _, _, _ string) (*types.BotTestCase, *apperrors.Error) {
+	return nil, apperrors.ErrNotFound(ctx, "test case", "not found")
+}
+func (f *fakePlaybookStore) InsertTestCase(context.Context, types.BotTestCase) *apperrors.Error {
+	return nil
+}
+func (f *fakePlaybookStore) UpdateTestCase(context.Context, types.BotTestCase) *apperrors.Error {
+	return nil
+}
+func (f *fakePlaybookStore) DeleteTestCase(context.Context, string, string, string, int64) *apperrors.Error {
+	return nil
+}
+func (f *fakePlaybookStore) RecordTests(context.Context, string, string, string, bool, time.Time) *apperrors.Error {
+	return nil
+}
+func (f *fakePlaybookStore) AutoSendsAI(context.Context, string, string) (bool, *apperrors.Error) {
+	return false, nil
+}
 func (f *fakePlaybookStore) PublishedPlaybook(context.Context, string, string) (*types.PlaybookContent, *apperrors.Error) {
 	return nil, nil
 }

@@ -72,7 +72,8 @@ func version(value *types.PlaybookVersion) *dto.PlaybookVersionResponse {
 
 // Playbook maps a bot's playbook; updated_at is null until the first change.
 func Playbook(value types.Playbook) dto.BotPlaybookResponse {
-	result := dto.BotPlaybookResponse{BotID: value.BotID, Version: value.Version, Active: version(value.Active), Draft: version(value.Draft)}
+	result := dto.BotPlaybookResponse{BotID: value.BotID, Version: value.Version, Active: version(value.Active), Draft: version(value.Draft),
+		TestsContentHash: value.TestsContentHash, TestsPassedAt: value.TestsPassedAt}
 	switch {
 	case value.Draft != nil:
 		result.DraftPreview = value.Draft.Content.Instructions()
@@ -93,4 +94,69 @@ func Presets(values []types.PlaybookPreset) []dto.PlaybookPresetResponse {
 		result = append(result, dto.PlaybookPresetResponse{ID: value.ID, Name: value.Name, Description: value.Description, Content: ContentDTO(value.Content)})
 	}
 	return result
+}
+
+// TestContent maps request content to core content (validation happens in the service).
+func TestContent(value dto.BotTestCaseContentDTO) types.BotTestCaseContent {
+	turns := make([]types.BotTestTurn, 0, len(value.Conversation))
+	for _, turn := range value.Conversation {
+		turns = append(turns, types.BotTestTurn{Role: turn.Role, Text: turn.Text})
+	}
+	e := value.Expect
+	return types.BotTestCaseContent{Conversation: turns, Message: value.Message, Expect: types.BotTestExpect{Route: e.Route, Intent: e.Intent,
+		MustContain: e.MustContain, MustNotContain: e.MustNotContain, RuleID: e.RuleID}}
+}
+
+// PlaygroundTurns maps request turns to core turns.
+func PlaygroundTurns(values []dto.BotTestTurnDTO) []types.BotTestTurn {
+	turns := make([]types.BotTestTurn, 0, len(values))
+	for _, turn := range values {
+		turns = append(turns, types.BotTestTurn{Role: turn.Role, Text: turn.Text})
+	}
+	return turns
+}
+
+func list(values []string) []string {
+	if values == nil {
+		return []string{}
+	}
+	return values
+}
+
+// TestCase maps a stored test case.
+func TestCase(value types.BotTestCase) dto.BotTestCaseResponse {
+	turns := make([]dto.BotTestTurnDTO, 0, len(value.Content.Conversation))
+	for _, turn := range value.Content.Conversation {
+		turns = append(turns, dto.BotTestTurnDTO{Role: turn.Role, Text: turn.Text})
+	}
+	e := value.Content.Expect
+	return dto.BotTestCaseResponse{ID: value.ID, Name: value.Name, Version: value.Version, UpdatedAt: value.UpdatedAt,
+		Content: dto.BotTestCaseContentDTO{Conversation: turns, Message: value.Content.Message, Expect: dto.BotTestExpectDTO{Route: e.Route,
+			Intent: e.Intent, MustContain: list(e.MustContain), MustNotContain: list(e.MustNotContain), RuleID: e.RuleID}}}
+}
+
+// TestCases maps a bot's test cases.
+func TestCases(values []types.BotTestCase) dto.BotTestCaseListResponse {
+	items := make([]dto.BotTestCaseResponse, 0, len(values))
+	for _, value := range values {
+		items = append(items, TestCase(value))
+	}
+	return dto.BotTestCaseListResponse{Items: items}
+}
+
+// PlaygroundResult maps a playground result.
+func PlaygroundResult(value types.PlaygroundResult) dto.PlaygroundResultResponse {
+	return dto.PlaygroundResultResponse{ContentHash: value.ContentHash, Route: value.Route, Text: value.Text, Reason: value.Reason,
+		HandoffReason: value.HandoffReason, CustomerIntent: value.CustomerIntent, RequiresReview: value.RequiresReview,
+		ScriptVersionID: value.ScriptVersionID, CitedSourceIDs: list(value.CitedSourceIDs), Rules: list(value.Rules), Simulated: value.Simulated}
+}
+
+// TestRun maps a test run.
+func TestRun(value types.BotTestRun) dto.BotTestRunResponse {
+	results := make([]dto.BotTestCaseResultResponse, 0, len(value.Results))
+	for _, result := range value.Results {
+		results = append(results, dto.BotTestCaseResultResponse{CaseID: result.CaseID, Name: result.Name, Passed: result.Passed,
+			Failures: list(result.Failures), Result: PlaygroundResult(result.Result)})
+	}
+	return dto.BotTestRunResponse{Which: value.Which, ContentHash: value.ContentHash, Passed: value.Passed, Recorded: value.Recorded, Results: results}
 }

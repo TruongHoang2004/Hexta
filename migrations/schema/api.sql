@@ -1119,7 +1119,12 @@ CREATE TABLE "bot_playbooks" (
   "updated_by" character varying(255) NOT NULL,
   "created_at" timestamptz NOT NULL,
   "updated_at" timestamptz NOT NULL,
+  -- The content hash that last passed every test case of the bot (P3, owner decision B7) and when. Recording it does
+  -- not change the playbook version. Enabling automatic AI answers needs the published content to be this hash.
+  "tests_content_hash" character varying(64) NULL,
+  "tests_passed_at" timestamptz NULL,
   PRIMARY KEY ("tenant_id", "bot_id"),
+  CONSTRAINT "bot_playbooks_tests_check" CHECK ((tests_content_hash IS NULL) = (tests_passed_at IS NULL)),
   CONSTRAINT "bot_playbooks_bot_fkey" FOREIGN KEY ("tenant_id", "bot_id") REFERENCES "bots" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE CASCADE,
   CONSTRAINT "bot_playbooks_version_check" CHECK (version > 0)
 );
@@ -1147,6 +1152,25 @@ CREATE TABLE "bot_playbook_versions" (
   CONSTRAINT "bot_playbook_versions_published_check" CHECK ((published_at IS NULL) = (published_by IS NULL))
 );
 CREATE UNIQUE INDEX "idx_bot_playbook_versions_one_draft" ON "bot_playbook_versions" ("tenant_id", "bot_id") WHERE (published_at IS NULL);
+-- Shop-written test cases of a bot's playbook (P3): a sample conversation and what the bot should do. content is the
+-- validated case JSON; at most 10 per bot (service rule).
+CREATE TABLE "bot_test_cases" (
+  "id" uuid NOT NULL,
+  "tenant_id" character varying(36) NOT NULL,
+  "bot_id" uuid NOT NULL,
+  "name" character varying(80) NOT NULL,
+  "content" jsonb NOT NULL,
+  "version" bigint NOT NULL,
+  "created_by" character varying(255) NOT NULL,
+  "created_at" timestamptz NOT NULL,
+  "updated_at" timestamptz NOT NULL,
+  PRIMARY KEY ("id"),
+  CONSTRAINT "bot_test_cases_bot_fkey" FOREIGN KEY ("tenant_id", "bot_id") REFERENCES "bots" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE CASCADE,
+  CONSTRAINT "bot_test_cases_name_check" CHECK ((char_length((name)::text) >= 1) AND (char_length((name)::text) <= 80)),
+  CONSTRAINT "bot_test_cases_content_check" CHECK ((jsonb_typeof(content) = 'object'::text) AND (pg_column_size(content) <= 32768)),
+  CONSTRAINT "bot_test_cases_version_check" CHECK (version > 0)
+);
+CREATE INDEX "idx_bot_test_cases_bot" ON "bot_test_cases" ("tenant_id", "bot_id", "created_at", "id");
 -- The published pointer names a version of the same bot.
 ALTER TABLE "bot_playbooks" ADD CONSTRAINT "bot_playbooks_active_version_fkey" FOREIGN KEY ("tenant_id", "bot_id", "active_version_id") REFERENCES "bot_playbook_versions" ("tenant_id", "bot_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION;
 -- An agent is a tenant-scoped actor that can be assigned conversations. A human agent mirrors a tenant member:

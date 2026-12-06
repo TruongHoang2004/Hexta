@@ -167,6 +167,15 @@ func (s *BotPlaybookService) PublishDraft(ctx context.Context, tenant, actor, bo
 			return "", nil, apperrors.ErrBadRequest(ctx).SetDetail("the bot has no draft to publish")
 		}
 		draft := *current.Draft
+		// While the bot sends AI answers by itself, a new version must have passed the test cases first (owner
+		// decision B7): the draft's content hash is the one the last passing run recorded.
+		auto, err := r.AutoSendsAI(ctx, tenant, bot)
+		if err != nil {
+			return "", nil, err
+		}
+		if auto && current.TestsContentHash != draft.ContentHash {
+			return "", nil, apperrors.ErrConflict(ctx, "playbook", "cannot be published while the bot sends AI answers by itself until this draft passes the bot's test cases: run the tests on the draft first")
+		}
 		draft.PublishedAt, draft.PublishedBy = &now, actor
 		if err := r.PublishVersion(ctx, draft); err != nil {
 			return "", nil, err

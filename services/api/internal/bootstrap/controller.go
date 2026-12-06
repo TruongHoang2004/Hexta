@@ -24,6 +24,7 @@ func BuildController() fx.Option {
 		fx.Provide(controller.NewQuickReplyController),
 		fx.Provide(controller.NewAIInstructionsController),
 		fx.Provide(controller.NewBotPlaybookController),
+		fx.Provide(controller.NewBotPlaygroundController),
 		fx.Provide(controller.NewAgentController),
 		fx.Provide(controller.NewHealthController),
 		fx.Provide(controller.NewAuthController),

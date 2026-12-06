@@ -115,6 +115,9 @@ export interface BotPlaybook {
   /** How the draft (else the published version) reaches the AI. */
   draft_preview: string;
   updated_at: string | null;
+  /** The content hash that last passed every test case (owner decision B7); "" when none did. */
+  tests_content_hash: string;
+  tests_passed_at: string | null;
 }
 
 export interface PlaybookPreset {

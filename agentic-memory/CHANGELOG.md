@@ -1,5 +1,10 @@
 # Consolidated Project Changelog
 
+## 2026-12-06 — Bot playground, test cases and the tests gate (P3, branch `claude/bot-playbook`, EPIC-009)
+
+- Owner playground: try a message on the draft or published playbook (route, text, intent, rules applied) through the AI service's preview, nothing sent; 40 AI calls per workspace per 10 minutes (new `ErrTooManyRequests`, 429). Shop test cases (≤ 10 per bot) with expectations and a runner; a passing run records the tested content hash.
+- Owner decision B7: automatic AI answers (bot update and reply-mode screen) need the published playbook to have passed its tests, and while they are on a new version must pass before it is published. Endpoints `/bots/{id}/playground`, `/tests`, `/tests/run`; migration `20261206180003_bot_playbook_tests` adds `bot_test_cases` and `bot_playbooks.tests_*`. Details: [design §12](designs/2026-12-06_tenant-bot-customization_design.md).
+
 ## 2026-12-06 — Bot playbook rules and customer intent (P2, branch `claude/bot-playbook`, EPIC-009)
 
 - Playbook rules (when keywords / outside opening hours / first message / photo / customer intent → answer with an active script, hand over, add AI guidance, require review), checked by the bot worker before the AI and on its answer; opening hours per bot.

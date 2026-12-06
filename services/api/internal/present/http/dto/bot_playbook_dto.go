@@ -87,6 +87,10 @@ type BotPlaybookResponse struct {
 	Draft        *PlaybookVersionResponse `json:"draft"`
 	DraftPreview string                   `json:"draft_preview"`
 	UpdatedAt    *time.Time               `json:"updated_at"`
+	// TestsContentHash is the content hash that last passed all of the bot's test cases (empty when none did);
+	// compare with the content_hash of active or draft.
+	TestsContentHash string     `json:"tests_content_hash"`
+	TestsPassedAt    *time.Time `json:"tests_passed_at"`
 }
 
 // SavePlaybookDraftRequest replaces the bot's draft. expected_version is the playbook version last read.

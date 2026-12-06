@@ -39,7 +39,8 @@ type Action =
   | { type: "writeStart" }
   | { type: "written"; playbook: BotPlaybook; notice: PlaybookNotice }
   | { type: "writeFailed"; error: string; conflict: boolean }
-  | { type: "reload" };
+  | { type: "reload" }
+  | { type: "synced"; playbook: BotPlaybook };
 
 /** The content the editor starts from: the draft, else the published version, else empty. */
 function sourceContent(playbook: BotPlaybook | null): PlaybookContent {
@@ -76,6 +77,9 @@ function reducer(state: State, action: Action): State {
       return { ...state, playbook: action.playbook, form: sourceContent(action.playbook), busy: false, notice: action.notice };
     case "writeFailed":
       return { ...state, busy: false, error: action.error, conflict: action.conflict };
+    case "synced":
+      // Only the server state moves (for example the tested hash); the edits stay.
+      return { ...state, playbook: action.playbook };
     case "reload":
       // A conflict reload replaces the edits with what is saved now.
       return { ...state, conflict: false, notice: "", error: "", revision: state.revision + 1 };
@@ -164,6 +168,13 @@ export function useBotPlaybook(tenantID: string, botID: string) {
     restoreActive: () =>
       run((current) => (current.active ? botPlaybooks.restore(tenantID, botID, current.active.id, current.version) : Promise.resolve(current)), "restored"),
     reload: () => dispatch({ type: "reload" }),
+    /** Re-reads the server state without touching the edits (after a test run recorded its result). */
+    refresh: () => {
+      botPlaybooks.get(tenantID, botID).then(
+        (value) => dispatch({ type: "synced", playbook: value }),
+        () => undefined,
+      );
+    },
   };
 }
 

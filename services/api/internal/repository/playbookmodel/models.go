@@ -11,6 +11,9 @@ type Playbook struct {
 	UpdatedBy       string
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+	// Read here, written only by RecordTests.
+	TestsContentHash *string
+	TestsPassedAt    *time.Time
 }
 
 func (Playbook) TableName() string { return "bot_playbooks" }
@@ -31,3 +34,17 @@ type Version struct {
 }
 
 func (Version) TableName() string { return "bot_playbook_versions" }
+
+type TestCase struct {
+	ID        string
+	TenantID  string
+	BotID     string
+	Name      string
+	Content   []byte `gorm:"type:jsonb"`
+	Version   int64
+	CreatedBy string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+func (TestCase) TableName() string { return "bot_test_cases" }

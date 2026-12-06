@@ -10,6 +10,8 @@ import type { Bot } from "../../services/bots-inboxes";
 import { playbookLimits } from "../../services/bot-playbooks";
 import { PlaybookExamplesField } from "./playbook-examples-field";
 import { PlaybookHoursField } from "./playbook-hours-field";
+import { PlaybookPlayground } from "./playbook-playground";
+import { PlaybookTestsPanel } from "./playbook-tests-panel";
 import { PlaybookRulesFields } from "./playbook-rules-fields";
 import { PlaybookRulesList } from "./playbook-rules-list";
 import { PlaybookStyleFields } from "./playbook-style-fields";
@@ -86,6 +88,21 @@ export function PlaybookEditor({ bot, onClose }: { bot: Bot; onClose: () => void
                 <summary className="cursor-pointer font-medium">{t("botsInboxes.playbook.preview")}</summary>
                 <pre className="mt-2 whitespace-pre-wrap break-words font-sans text-xs text-muted">{playbook.draft_preview}</pre>
               </details>
+            )}
+            {playbook.draft || playbook.active ? (
+              <div className="space-y-4">
+                {isOwner && <PlaybookPlayground tenantID={tenant?.id ?? ""} botID={bot.id} hasActive={playbook.active !== null} />}
+                <PlaybookTestsPanel
+                  tenantID={tenant?.id ?? ""}
+                  botID={bot.id}
+                  playbook={playbook}
+                  rules={form.rules}
+                  isOwner={isOwner}
+                  onTested={state.refresh}
+                />
+              </div>
+            ) : (
+              <p className="text-xs text-muted">{t("botsInboxes.playbook.saveFirst")}</p>
             )}
             {isOwner && problem && (
               <p role="alert" className="text-sm text-error">

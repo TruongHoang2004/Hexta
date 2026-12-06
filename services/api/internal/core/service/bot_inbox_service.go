@@ -207,6 +207,14 @@ func (s *ReplySettingsService) botAutoAnswers(ctx context.Context, r repository.
 		if !stats.Ready() {
 			return apperrors.ErrConflict(ctx, "automatic AI answers", "are not ready: staff must first review enough of this bot's AI answers and send most of them unedited")
 		}
+		// A bot with a published playbook also needs that playbook to pass the shop's test cases (owner decision B7).
+		gated, passing, err := r.PlaybookTestsGate(ctx, tenant, before.AgentID)
+		if err != nil {
+			return err
+		}
+		if gated && !passing {
+			return apperrors.ErrConflict(ctx, "automatic AI answers", "need the published playbook to pass the bot's test cases: run the tests on the published version first")
+		}
 	}
 	input.AutoSendAnswers, input.AutoSendWrittenAnswers = &answers, &written
 	return nil

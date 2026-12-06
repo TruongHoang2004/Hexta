@@ -56,7 +56,9 @@ const (
 	ErrorCodeForbidden    CodeResponse = "FORBIDDEN"
 	ErrorCodeNotFound     CodeResponse = "NOT_FOUND"
 	ErrorCodeConflict     CodeResponse = "CONFLICT"
-	ErrorCodeSystemError  CodeResponse = "INTERNAL_SERVER_ERROR"
+	// ErrorCodeTooManyRequests is a bounded-use limit (for example the bot playground's AI call window).
+	ErrorCodeTooManyRequests CodeResponse = "TOO_MANY_REQUESTS"
+	ErrorCodeSystemError     CodeResponse = "INTERNAL_SERVER_ERROR"
 )
 
 const (
@@ -171,6 +173,10 @@ var (
 
 	ErrConflict = func(ctx context.Context, object, status string) *Error {
 		return newError(ctx, ErrorCodeConflict, getMsg(object, status), http.StatusConflict)
+	}
+
+	ErrTooManyRequests = func(ctx context.Context) *Error {
+		return newError(ctx, ErrorCodeTooManyRequests, "Too many requests", http.StatusTooManyRequests)
 	}
 
 	// Status 5xx *******

@@ -2,7 +2,7 @@
 
 Status: PROPOSAL (2026-12-06); the owner asked to apply it the same day. P1 (playbook storage + persona) is
 IMPLEMENTED on branch `claude/bot-playbook` (section 10), P2 (rules, customer intent, internal-ID guard) too
-(section 11); P3–P6 remain TARGET; B1–B7 were answered by the owner the same day (section 9). Builds on the
+(section 11) and P3 (playground, shop test cases, B7 gate; section 12); P4–P6 remain TARGET; B1–B7 were answered by the owner the same day (section 9). Builds on the
 [agent-based conversation design](2026-12-03_agent-based-conversation_design.md) (EPIC-009, P0–P10 implemented) and
 the [Jev/RAG design](2026-11-26_ai-jev-rag_design.md). Thesis link: RQ3 (controlled AI).
 
@@ -267,3 +267,15 @@ customization does not raise wrong automatic replies or missed handoffs.
 | Internal IDs (B2) | Python strips citation labels, UUIDs and cited record ids (≥ 8 chars) from model-written text, marks it `knowledge_answer_id_removed` (never auto-sent) and ignores identifiers in the number check. Go rechecks in `botCandidate`: any remaining identifier → review with reason `internal_id_in_text`. |
 | Schema | Migration `20261206180002_turn_customer_intent` (`messaging_turns.customer_intent`, nullable, checked). |
 | Not in P2 | Intent eval cases in `evals/jev_routing_vi.json` and a live Jev check of the new question; rule firing recorded on bot decisions; script picker shows only the first 20 active scripts; delegated `bot.configure` (B4) and tag-scoped knowledge (B5). |
+
+## 12. P3 as implemented (branch `claude/bot-playbook`, 2026-12-06)
+
+| Part | Implementation |
+| --- | --- |
+| Decision core | `planReply` (`core/service/playbook_rules.go`) is the one decision path: the bot worker calls it with the durable AI run, the playground with the AI service's preview. It also returns the IDs of the rules that shaped the result. |
+| Playground | `POST /bots/{id}/playground` (owner): draft (default) or published playbook, earlier messages + a new customer message → route, text, intent, review flag, rules applied. Uses `BotPlaygroundService`, the Go `PreviewClient` (`/internal/v1/preview`, same address/token as the consultant): no durable run, no live tools (stock, orders), nothing sent or stored. AI calls are limited to 40 per workspace per 10 minutes in each API process (new shared error `ErrTooManyRequests`, HTTP 429); rule answers cost nothing. |
+| Test cases | `bot_test_cases` (≤ 10 per bot, optimistic `version`): conversation (≤ 20 messages) + message + expectation (route, intent, rule that must apply, phrases the reply must / must not contain, diacritics-insensitive whole words). `GET/POST /bots/{id}/tests`, `PUT/DELETE /bots/{id}/tests/{testID}`; members read, owner writes. |
+| Test run | `POST /bots/{id}/tests/run` (owner, draft or active, 3 in parallel, 150 s budget): per-case failures in plain words. A run in which every case passes stores the content hash in `bot_playbooks.tests_content_hash` (no version change); a failing run of the recorded hash clears it. The tests run on the *saved* draft. |
+| B7 gate | Turning on an automatic AI answer opt-in (bot update and the legacy reply-mode screen) needs the published content hash to equal the tested hash when the bot has a published playbook; while an opt-in is on, publishing a draft needs the draft's hash to equal the tested hash. A bot without a published playbook is not gated. |
+| Web | Under the playbook editor: "Try before publishing" (owner) and "The shop's tests" (list, add/edit/delete, run on draft/published, pass/fail per case, tested-status chips). |
+| Not in P3 | A durable test-run history (only the tested hash is kept), asynchronous runs for large suites, a cross-instance playground limit, live tools in the playground, a test-case import from real conversations. |

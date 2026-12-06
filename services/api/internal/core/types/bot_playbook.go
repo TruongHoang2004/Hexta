@@ -150,6 +150,10 @@ type Playbook struct {
 	Active, Draft   *PlaybookVersion
 	UpdatedBy       string
 	UpdatedAt       time.Time
+	// TestsContentHash is the content hash that last passed every test case of the bot (owner decision B7), and
+	// TestsPassedAt when; empty/nil when none did.
+	TestsContentHash string
+	TestsPassedAt    *time.Time
 }
 
 // PlaybookDraftInput replaces the bot's draft; ExpectedVersion is the playbook version last read.
