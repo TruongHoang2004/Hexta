@@ -48,6 +48,16 @@ HEXTA_API_URL=https://<api host> HEXTA_WEB_URL=https://<web host> HEXTA_MOCK_URL
 
 Without `HEXTA_E2E=1` (set by `make e2e`) every e2e test is skipped.
 
+### Demo businesses for the RQ1 UI walkthrough
+[`cmd/seed`](cmd/seed/) creates three simulated businesses (a plant nursery, a phone and accessories shop, a badminton shop) on an environment that auto-approves tenant requests, using only the API URL and the Go standard library. Each gets an owner and invited staff, priced / free (price `0`) / unpriced products, customers, knowledge documents, an active script, a two-step workflow (acceptance then direct) and three orders: confirmed with a work item, a ready draft and an incomplete draft (no customer, unpriced line). All catalog data is invented and marked "(mô phỏng)". Every run uses fresh `@example.test` accounts; the generated password is written only to the `-out` file (mode 0600).
+
+```bash
+cd test
+go run ./cmd/seed -api https://<api host> -out ../../seed-accounts.json
+```
+
+`-only garden,phone,badminton` limits the businesses, `-run` sets the suffix used in emails and slugs. No channel is connected.
+
 ---
 
 ## Mock providers and load generator
