@@ -128,7 +128,7 @@ When `cloudflared` restarts, the URL changes: use Change URL on the connection (
 
 Notes:
 
-- With `MOCK_TUNNEL_BOT_API_ONLY=true`, requests through the tunnel reach only `POST /bot<token>/<method>` and `/healthz`; the console, webhook secrets and bulk endpoints answer only locally. Anyone who learns the tunnel URL can still call the Bot API, so close the tunnel after the test.
+- With `MOCK_TUNNEL_BOT_API_ONLY=true`, requests through the tunnel reach only `POST /bot<token>/<method>` and `/healthz`; the console, webhook secrets and bulk endpoints answer only locally. Tunnelled requests create at most 200 bots, and attachment URLs in their sends are fetched only from public addresses, without redirects. The mock does not authenticate bot tokens, so anyone who knows the tunnel URL and a bot ID can call that bot's methods (for example re-point its webhook): close the tunnel after the test.
 - The connector calls a test platform URL only over https on port 443, and refuses private, loopback, link-local, CGNAT and metadata addresses when it connects, follows no redirect and bounds time and response size. For a local stack, set `TEST_PLATFORM_ALLOW_LOOPBACK=true` on the connector and connect `http://localhost:8090` without a tunnel.
 - With a state file, update and message IDs start from the current time in microseconds, so a restarted mock never reuses an ID that Hexta would drop as a duplicate.
 - Attachments sent to Hexta stay placeholders; replies with attachments are fetched by the mock from their presigned URLs.

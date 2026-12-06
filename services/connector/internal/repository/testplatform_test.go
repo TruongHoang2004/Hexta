@@ -164,8 +164,17 @@ func TestTestPlatformConnectionLifecycle(t *testing.T) {
 	}
 	c.Version, c.OAuthSessionID = 3, ""
 	if _, err := disabled.Upsert(ctx, c); !errors.Is(err, service.ErrUnavailable) {
-		t.Fatal("disabled upsert", err)
+		t.Fatal("disabled resume/upsert", err)
 	}
+	held, err := channels.VerifyTestPlatform(ctx, server.URL, c.AccountID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.OAuthSessionID = held.OAuthSessionID
+	if _, err := disabled.Upsert(ctx, c); !errors.Is(err, service.ErrUnavailable) {
+		t.Fatal("disabled URL change", err)
+	}
+	c.OAuthSessionID = ""
 
 	// A URL refused by the current guard is never called, however it was stored.
 	strict := &service.ChannelService{Store: s, Sealer: sealer, KeyVer: 1, WebhookBase: "https://hooks.example", TestPlatform: testplatform.NewClient(testplatform.Guard{})}
@@ -214,5 +223,29 @@ func TestTestPlatformConnectionLifecycle(t *testing.T) {
 	}
 	if _, _, err := channels.WebhookSecret(ctx, c.ID); !errors.Is(err, service.ErrCredential) {
 		t.Fatal("secret must be wiped", err)
+	}
+
+	// With the test platform disabled, an owner can still pause and disconnect; disconnect wipes the credential.
+	second, err := channels.VerifyTestPlatform(ctx, server.URL, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := service.Connection{ID: uuid.NewString(), TenantID: uuid.NewString(), Version: 1, Platform: testplatform.AppID, AccountID: second.BotID, AppID: testplatform.AppID, Enabled: true, OAuthSessionID: second.OAuthSessionID}
+	if _, err := channels.Upsert(ctx, d); err != nil {
+		t.Fatal("connect second bot", err)
+	}
+	d.Version, d.Enabled, d.OAuthSessionID = 2, false, ""
+	if r, err := disabled.Upsert(ctx, d); err != nil || r.Enabled || r.Subscribed {
+		t.Fatal("pause while disabled", err)
+	}
+	if _, sealed, _ := s.ConnectionCredential(ctx, d.ID); sealed == nil {
+		t.Fatal("pause keeps the credential")
+	}
+	d.Version, d.UnsubscribeOnDisable = 3, true
+	if _, err := disabled.Upsert(ctx, d); err != nil {
+		t.Fatal("disconnect while disabled", err)
+	}
+	if _, sealed, _ := s.ConnectionCredential(ctx, d.ID); sealed != nil {
+		t.Fatal("disconnect while disabled must wipe the credential")
 	}
 }

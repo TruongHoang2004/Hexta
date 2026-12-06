@@ -31,6 +31,11 @@ func (s *Server) botAPI(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	b := s.bots[id]
 	created := b == nil
+	if created && s.cfg.TunnelBotAPIOnly && viaProxy(r) && len(s.bots) >= maxTunnelBots {
+		s.mu.Unlock()
+		botError(w, http.StatusTooManyRequests, "Too Many Requests: bot limit reached")
+		return
+	}
 	if created {
 		b = &Bot{ID: id, Username: "mock_" + id + "_bot"}
 		s.bots[id] = b

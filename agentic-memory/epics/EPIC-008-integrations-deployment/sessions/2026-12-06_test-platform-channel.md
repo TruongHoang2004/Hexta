@@ -43,7 +43,7 @@ and `/webhooks/telegram/` to the connector; the API ConfigMap lists config keys 
   `TEST_PLATFORM_ENABLED` so the cluster ConfigMap needs no new key.
 - Web: Test platform connect form and Change URL form, filters and inbox source/icon/copy (vi/en).
 - Mock: `MOCK_STATE_FILE` keeps bots/webhooks across restarts (0600; update IDs seeded from the clock so a restart
-  never reuses a message ID); `MOCK_TUNNEL_BOT_API_ONLY` serves only the Bot API to tunnelled requests. Runbook in
+  never reuses a message ID); `MOCK_TUNNEL_BOT_API_ONLY` serves only the Bot API to tunnelled requests, caps their bots and fetches their attachment URLs only from public addresses. Runbook in
   `test/README.md`.
 
 ## Verification and evidence

@@ -38,7 +38,9 @@ type Config struct {
 	StateFile string
 	// TunnelBotAPIOnly serves only the Bot API (POST /bot<token>/<method>) and /healthz to requests that arrive
 	// through a proxy or tunnel (they carry Cf-Connecting-Ip, X-Forwarded-For, Forwarded or X-Real-Ip), so the console,
-	// webhook secrets and bulk sends stay reachable only from this machine.
+	// webhook secrets and bulk sends stay reachable only from this machine. It also limits tunnelled requests to
+	// maxTunnelBots bots and fetches attachment URLs only from public addresses, without redirects, so a stranger
+	// with the tunnel URL cannot make this machine fetch from its own network.
 	TunnelBotAPIOnly bool
 }
 
@@ -79,6 +81,8 @@ const maxMessages = 20000
 type Server struct {
 	cfg    Config
 	client *http.Client
+	// fetch downloads outbound attachment URLs: the plain client, or a public-only one in tunnel mode.
+	fetch *http.Client
 
 	mu        sync.Mutex
 	saveMu    sync.Mutex
@@ -114,6 +118,10 @@ func NewWithState(cfg Config) (*Server, error) {
 	cfg.ConnectorURL = strings.TrimRight(cfg.ConnectorURL, "/")
 	cfg.MediaURL = strings.TrimRight(cfg.MediaURL, "/")
 	s := &Server{cfg: cfg, client: &http.Client{Timeout: 15 * time.Second}, bots: map[string]*Bot{}, codes: map[string]string{}, userToks: map[string]bool{}, counters: map[string]int64{}, startedAt: time.Now()}
+	s.fetch = s.client
+	if cfg.TunnelBotAPIOnly {
+		s.fetch = publicOnlyClient()
+	}
 	for i := 1; i <= cfg.Pages; i++ {
 		id := PageID(i)
 		// Deterministic Page tokens keep connector-stored credentials valid across mock restarts.

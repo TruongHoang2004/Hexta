@@ -333,10 +333,18 @@ func (s *ChannelService) VerifyTestPlatform(ctx context.Context, rawURL, botID s
 }
 
 // upsertTestPlatform applies a test platform connection change. A staged session (connect or URL change) must be for
-// the connection's bot; its credential replaces the stored one with a fresh webhook secret.
+// the connection's bot; its credential replaces the stored one with a fresh webhook secret. With the test platform
+// disabled, pause and disconnect still apply (disconnect wipes the URL, token and secret) without calling the platform;
+// everything else is refused.
 func (s *ChannelService) upsertTestPlatform(ctx context.Context, c Connection) (UpsertResult, error) {
 	if !s.testPlatformConfigured() {
-		return UpsertResult{}, ErrUnavailable
+		if c.Enabled || c.OAuthSessionID != "" {
+			return UpsertResult{}, ErrUnavailable
+		}
+		if err := s.Store.PutConnection(ctx, c, CredentialChange{Wipe: c.UnsubscribeOnDisable}); err != nil {
+			return UpsertResult{}, err
+		}
+		return UpsertResult{ID: c.ID, Version: c.Version, Enabled: false}, nil
 	}
 	credential := ""
 	if c.OAuthSessionID != "" {

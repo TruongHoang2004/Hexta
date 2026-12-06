@@ -3,9 +3,11 @@ package mockplatform
 import (
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -132,4 +134,51 @@ func TestTunnelBotAPIOnly(t *testing.T) {
 		t.Fatal("proxied console must work without the option", err)
 	}
 	res.Body.Close()
+}
+
+// In tunnel mode the mock never fetches attachment URLs from this machine's network, and tunnelled requests cannot
+// create bots without bound.
+func TestTunnelModeGuardsAttachmentFetchAndBotCount(t *testing.T) {
+	var hits int
+	local := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits++
+		_, _ = w.Write([]byte("private"))
+	}))
+	defer local.Close()
+	s := New(Config{AppID: "mock-app", AppSecret: testSecret, TunnelBotAPIOnly: true})
+	mock := httptest.NewServer(s.Handler())
+	defer mock.Close()
+	post := func(path string, body string) int {
+		req, _ := http.NewRequest("POST", mock.URL+path, strings.NewReader(body))
+		req.Header.Set("Cf-Connecting-Ip", "203.0.113.9")
+		req.Header.Set("Content-Type", "application/json")
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		return res.StatusCode
+	}
+	if status := post("/bot"+stateToken+"/sendPhoto", `{"chat_id":"42","photo":"`+local.URL+`/x.jpg"}`); status != http.StatusBadRequest || hits != 0 {
+		t.Fatal("tunnelled sendPhoto must not fetch from a local address", status, hits)
+	}
+	for _, ip := range []string{"127.0.0.1", "10.0.0.1", "192.168.1.1", "169.254.169.254", "100.64.0.1", "::1", "fd00::1", "::ffff:10.0.0.1", "0.1.2.3"} {
+		if publicAddress(netip.MustParseAddr(ip)) {
+			t.Errorf("%s must not be public", ip)
+		}
+	}
+	if !publicAddress(netip.MustParseAddr("93.184.216.34")) {
+		t.Error("public address refused")
+	}
+	s.mu.Lock()
+	for i := len(s.bots); i < maxTunnelBots; i++ {
+		s.bots[strconv.Itoa(1000+i)] = &Bot{ID: strconv.Itoa(1000 + i)}
+	}
+	s.mu.Unlock()
+	if status := post("/bot987654:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/getMe", `{}`); status != http.StatusTooManyRequests {
+		t.Fatal("tunnelled bot creation beyond the cap", status)
+	}
+	if status := post("/bot"+stateToken+"/getMe", `{}`); status != http.StatusOK {
+		t.Fatal("an existing bot keeps working at the cap", status)
+	}
 }
