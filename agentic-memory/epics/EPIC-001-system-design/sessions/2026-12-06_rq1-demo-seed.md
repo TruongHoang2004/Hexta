@@ -34,5 +34,9 @@ Worktree `Hexta-seed`, branch `claude/demo-seed` from `origin/main` at 12e3aa0. 
 ## Remaining work and handoff
 
 - Check each tenant in the UI.
-- `docs/demo/rq1-ui-demo.md` walkthrough (cross-tenant URL, logout revocation, invitation revoke, concurrent confirm 409, unpriced line blocked, workflow version isolation, concurrent claim 409) is not written yet.
-- Not committed or pushed.
+- Record the UI walkthrough in [docs/demo/rq1-ui-demo.md](../../../../docs/demo/rq1-ui-demo.md).
+
+## Follow-up (2026-12-06)
+
+- Seeder delivered in PR #188, merged into main as 3af1aa8 (CI green).
+- Wrote [docs/demo/rq1-ui-demo.md](../../../../docs/demo/rq1-ui-demo.md): eight scenarios (cross-tenant URL, logout revocation, invitation revoke, concurrent confirm 409, incomplete draft blocked, return cap, workflow handoff and version isolation, concurrent claim on a channel tenant). Expected errors were taken from `SalesService.Confirm`, `WorkflowService.Command`, `AuthService.ValidateAccessToken`, the invitation accept path and the order-case return check; the UI steps themselves are NOT_RUN.
