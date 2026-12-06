@@ -30,11 +30,15 @@ func (s *Server) botAPI(w http.ResponseWriter, r *http.Request) {
 	id := match[1]
 	s.mu.Lock()
 	b := s.bots[id]
-	if b == nil {
+	created := b == nil
+	if created {
 		b = &Bot{ID: id, Username: "mock_" + id + "_bot"}
 		s.bots[id] = b
 	}
 	s.mu.Unlock()
+	if created {
+		s.saveState()
+	}
 	switch r.PathValue("method") {
 	case "getMe":
 		n, _ := strconv.ParseInt(id, 10, 64)
@@ -51,11 +55,13 @@ func (s *Server) botAPI(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
 		b.webhookURL, b.secret, b.WebhookSet = in.URL, in.Secret, true
 		s.mu.Unlock()
+		s.saveState()
 		botOK(w, true)
 	case "deleteWebhook":
 		s.mu.Lock()
 		b.webhookURL, b.secret, b.WebhookSet = "", "", false
 		s.mu.Unlock()
+		s.saveState()
 		botOK(w, true)
 	case "sendMessage":
 		s.sendTelegram(w, r, id, "")

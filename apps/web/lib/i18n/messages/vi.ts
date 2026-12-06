@@ -363,7 +363,7 @@ export const vi = {
     firstPage: "Trang đầu",
     nextPage: "Trang sau",
     selectPrompt: "Chọn một hội thoại để xem tin nhắn.",
-    sources: { facebook: "Facebook Messenger", telegram: "Telegram", simulator: "Mô phỏng" },
+    sources: { facebook: "Facebook Messenger", telegram: "Telegram", testplatform: "Nền tảng thử nghiệm", simulator: "Mô phỏng" },
     states: {
       BOT_ACTIVE: "Bot đang xử lý",
       WAITING_STAFF: "Chờ nhân viên",
@@ -544,6 +544,7 @@ export const vi = {
       unknown: "Không rõ đã gửi chưa: {channel} có thể đã nhận. Kiểm tra {place} trước khi gửi lại. Hệ thống không tự gửi lại.",
       unknownChip: "Không rõ đã gửi",
       placeTelegram: "đoạn chat Telegram",
+      placeTestPlatform: "console của nền tảng thử nghiệm",
       placeFacebook: "hộp thư của Page",
       failed: "Chưa gửi được qua {channel}.",
       reasons: {
@@ -571,6 +572,7 @@ export const vi = {
       disconnected: "Kết nối {channel} đã bị ngắt; hội thoại chỉ đọc.",
       paused: "Kết nối {channel} đang tạm dừng; chưa thể trả lời cho đến khi chủ doanh nghiệp bật lại.",
       expiredTelegram: "Channel Telegram cần đổi token kết nối; hiện chưa thể trả lời.",
+      expiredTestPlatform: "Channel thử nghiệm cần đổi URL; hiện chưa thể trả lời.",
       expiredFacebook: "Channel Facebook cần kết nối lại; hiện chưa thể trả lời.",
     },
     composer: {
@@ -1069,6 +1071,7 @@ export const vi = {
     types: {
       facebook: { title: "Channel Facebook", description: "Tin nhắn Messenger gửi tới Page vào Hộp thư. Đăng nhập Facebook rồi chọn một hoặc nhiều Page." },
       telegram: { title: "Channel Telegram", description: "Khách nhắn cho tài khoản Telegram của shop trong chat 1–1. Tin trong nhóm và kênh Telegram bị bỏ qua." },
+      testplatform: { title: "Nền tảng thử nghiệm", description: "Chỉ dùng để kiểm thử tải: nhập URL của mock platform trên máy bạn. Tin nhắn gửi từ console vào Hộp thư và trả lời quay lại console." },
     },
     facebook: {
       connect: "Kết nối Page Facebook",
@@ -1097,6 +1100,24 @@ export const vi = {
       confirmPause: "Tạm dừng channel này? Telegram ngừng chuyển tin, tin gửi trong lúc tạm dừng sẽ không được nhận và trả lời chưa gửi bị huỷ cho đến khi bạn bật lại.",
       confirmResume: "Bật lại bot này?",
       confirmDisconnect: "Ngắt kết nối channel này? Token kết nối đã lưu bị xoá và webhook bị gỡ. Lịch sử hội thoại vẫn được giữ.",
+    },
+    testplatform: {
+      url: "URL nền tảng thử nghiệm",
+      urlHelp: "Địa chỉ https của mock platform đang chạy trên máy bạn, ví dụ đường hầm Cloudflare (https://<tên>.trycloudflare.com). Hexta tự tạo token bot; URL được mã hoá khi lưu và không hiển thị lại.",
+      connecting: "Đang kết nối…",
+      connect: "Kết nối nền tảng thử nghiệm",
+      fallbackName: "Nền tảng thử nghiệm",
+      urlRejected: "URL bị từ chối",
+      move: "Đổi URL",
+      newURL: "URL mới cho {name}",
+      moveHelp: "Dùng khi đường hầm khởi động lại với địa chỉ mới. Bot giữ nguyên và channel được bật lại.",
+      moving: "Đang đổi…",
+      saveURL: "Lưu URL mới",
+      connected: "Đã kết nối {name}.",
+      moved: "Đã đổi URL cho {name}.",
+      confirmPause: "Tạm dừng channel thử nghiệm này? Tin gửi trong lúc tạm dừng sẽ không được nhận và trả lời chưa gửi bị huỷ cho đến khi bạn bật lại.",
+      confirmResume: "Bật lại channel thử nghiệm này?",
+      confirmDisconnect: "Ngắt kết nối channel thử nghiệm này? URL và token đã lưu bị xoá và webhook bị gỡ. Lịch sử hội thoại vẫn được giữ.",
     },
   },
   oauth: {

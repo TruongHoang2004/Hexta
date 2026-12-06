@@ -5,7 +5,6 @@ import (
 
 	apperrors "github.com/TruongHoang2004/Hexta/packages/shared/pkg/errors"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/core/service"
-	"github.com/TruongHoang2004/Hexta/services/api/internal/core/types"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/mapper/channel/httpmap"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/present/http/dto"
 	_ "github.com/TruongHoang2004/Hexta/services/api/internal/present/http/response"
@@ -166,7 +165,7 @@ func (ctrl *ChannelController) ListConnections(c *gin.Context) {
 
 // UpdateConnection
 // @Summary Pause, resume, disconnect or rotate the credential of a connection
-// @Description Tenant owner only. Works for every connection type. Pause/disconnect cancel pending outbound intents; disconnect wipes the stored credential and removes the provider webhook. rotate_token (Telegram) requires bot_token for the same bot (a different bot returns 409) and re-activates the connection; other types return 400. Repeating an action in effect re-syncs the connector.
+// @Description Tenant owner only. Works for every connection type. Pause/disconnect cancel pending outbound intents; disconnect wipes the stored credential and removes the provider webhook. rotate_token re-activates the connection: Telegram requires bot_token for the same bot (a different bot returns 409); the test platform requires base_url, its new URL, for the same bot (404 when the type is disabled); other types return 400. Repeating an action in effect re-syncs the connector.
 // @Tags Channels
 // @Accept json
 // @Produce json
@@ -183,7 +182,7 @@ func (ctrl *ChannelController) UpdateConnection(c *gin.Context) {
 		return
 	}
 	tenant, actor := salesScope(c)
-	result, err := ctrl.channels.UpdateConnection(c.Request.Context(), tenant, actor, c.Param("id"), input.Action, input.BotToken)
+	result, err := ctrl.channels.UpdateConnection(c.Request.Context(), tenant, actor, c.Param("id"), input.Action, input.Credential())
 	if err != nil {
 		ctrl.ErrorData(c, err)
 		return
@@ -217,9 +216,35 @@ func (ctrl *ChannelController) ConnectTelegramBot(c *gin.Context) {
 	ctrl.Success(c, httpmap.Connection(*result))
 }
 
+// ConnectTestPlatform
+// @Summary Connect a test platform bot by URL
+// @Description Tenant owner only, and only when the server enables the test platform (otherwise 404). base_url is the https address of a platform that speaks the Telegram Bot API, such as the local mock platform behind a Cloudflare quick tunnel. The connector generates the bot token, refuses private, loopback, link-local, CGNAT and metadata addresses, verifies the bot with getMe and registers the webhook. Neither the URL nor the token is returned.
+// @Tags Channels
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param tenantID path string true "Tenant ID"
+// @Param request body dto.ConnectTestPlatformRequest true "Platform URL"
+// @Success 200 {object} response.Response[dto.ConnectionDTO]
+// @Failure 400,401,403,404,409,502,503 {object} apperrors.ErrorResponse
+// @Router /api/v1/tenants/{tenantID}/channels/testplatform/connections [post]
+func (ctrl *ChannelController) ConnectTestPlatform(c *gin.Context) {
+	var input dto.ConnectTestPlatformRequest
+	if !ctrl.bind(c, &input) {
+		return
+	}
+	tenant, actor := salesScope(c)
+	result, err := ctrl.channels.ConnectTestPlatform(c.Request.Context(), tenant, actor, input.BaseURL)
+	if err != nil {
+		ctrl.ErrorData(c, err)
+		return
+	}
+	ctrl.Success(c, httpmap.Connection(*result))
+}
+
 // ListChannelTypes
 // @Summary List channel types
-// @Description Signed-in users. The channel types Hexta can connect, with how each is connected (oauth or credential), its display name, icon key and attachment limits. Ordered by type.
+// @Description Signed-in users. The channel types Hexta can connect, with how each is connected (oauth, credential or url), its display name, icon key and attachment limits. Ordered by type. Test-only types are listed only when the server enables them.
 // @Tags Channels
 // @Produce json
 // @Security BearerAuth
@@ -227,5 +252,5 @@ func (ctrl *ChannelController) ConnectTelegramBot(c *gin.Context) {
 // @Failure 401 {object} apperrors.ErrorResponse
 // @Router /api/v1/channel-types [get]
 func (ctrl *ChannelController) ListChannelTypes(c *gin.Context) {
-	ctrl.Success(c, httpmap.ChannelTypes(types.ChannelTypes()))
+	ctrl.Success(c, httpmap.ChannelTypes(ctrl.channels.ChannelTypes()))
 }

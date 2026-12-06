@@ -72,8 +72,9 @@ go run ./cmd/seed -api https://<api host> -out ../../seed-accounts.json
 | `GET`/`PUT /mock/faults` | Send latency (global or per Page/bot ID), error rate and kind: `server_error`, `rate_limit`, `blocked`, `auth_expired`, `chat_not_found`, `window_24h` |
 | `GET /mock/state`, `GET /mock/stats` | Pages, bots and webhook state; counters |
 | `GET /mock/telegram/webhook?bot=` | A bot's webhook URL and secret, for `loadgen` only |
+| `POST /mock/bulk`, `GET /mock/bulk`, `POST /mock/bulk/{id}/cancel` | Bulk customer messages `{platform, account_id, count, rate, customers, texts}` (up to 500/s, 4 running jobs) |
 
-Faults apply to sends only. Page tokens are derived from the app secret, so they survive a mock restart; Telegram webhooks do not. Nothing logs tokens, secrets or message text.
+Faults apply to sends only. Page tokens are derived from the app secret, so they survive a mock restart; Telegram bots and webhooks survive only with `MOCK_STATE_FILE` (see below). Nothing logs tokens, secrets or message text.
 
 `loadgen` posts webhooks at a fixed open-loop rate (at most 512 in flight; the report shows schedule lag if it falls behind). Each text starts with `lg:<run>:<seq>`. With `-db` it polls `messaging_messages` read-only during and after the attack and reports lost and duplicate messages and webhook → visible latency, precise to `-poll` (default 200ms). The API stores the provider timestamp, not its commit time, so latency is measured from the first poll that saw the row. Each poll rereads the run's rows; long T1 runs need an API-side commit timestamp first.
 
@@ -82,6 +83,56 @@ Run both inside the target environment's network (the local Compose stack, see [
 ```sh
 go test -race ./mockplatform/...
 ```
+
+---
+
+## Test platform: send from this machine into a deployed Hexta
+
+The "Test platform" channel type connects a workspace to this mock by URL. Messages sent from the mock console (one by one or in bulk) reach a deployed Hexta, for example production, and bot and staff replies come back to the console. Real Telegram and Facebook channels are not involved: the connector generates its own bot token for the URL and calls only that URL, and the mock treats the bot like any Telegram bot.
+
+Prerequisites:
+
+- The API and the connector both run with `TEST_PLATFORM_ENABLED=true` (default off; see [the connector README](../services/connector/README.md#test-platform)). Off, the type is not listed and its routes answer 404.
+- The connector's `TELEGRAM_WEBHOOK_BASE_URL` origin (production: `https://app.hexta.org`) routes `POST /webhooks/testplatform/*` to the connector, as it does `/webhooks/telegram/*`.
+- `cloudflared` is installed (`brew install cloudflared`). A quick tunnel needs no Cloudflare account.
+
+1. Start the mock with a state file, so a restart keeps the bot and its webhook, and with everything except the Bot API closed to tunnel traffic:
+
+```bash
+cd test
+openssl rand -hex 32 > ~/.hexta-mock-app-secret
+chmod 600 ~/.hexta-mock-app-secret
+MOCK_APP_SECRET_FILE=~/.hexta-mock-app-secret MOCK_STATE_FILE=~/.hexta-mock-state.json MOCK_TUNNEL_BOT_API_ONLY=true go run ./cmd/mockplatform
+```
+
+The app secret only signs simulated Facebook webhooks; any 16+ byte value works. The state file holds webhook secrets and is written with mode 0600: keep it out of the repository.
+
+2. In a second terminal, open a quick tunnel to the mock and note the `https://<name>.trycloudflare.com` URL it prints:
+
+```bash
+cloudflared tunnel --url http://localhost:8090
+```
+
+3. In Hexta, as the workspace owner: Settings › Channels › Add connection › Test platform, paste the tunnel URL and connect. The connector creates a bot on the mock (`curl -s localhost:8090/mock/state` lists it with `webhook_set: true`) and the channel appears as active.
+
+4. Send customer messages from the console at http://localhost:8090, or start a bulk run for the bot (the mock speaks the Telegram wire format, so `platform` is `telegram`):
+
+```bash
+curl -s -X POST localhost:8090/mock/bulk -d '{"platform":"telegram","account_id":"<bot id>","count":1000,"rate":100,"customers":200}'
+curl -s localhost:8090/mock/bulk
+```
+
+5. Bot and staff replies appear in the console and in `curl -s 'localhost:8090/mock/messages?account=<bot id>'` (`direction: outbound`).
+
+When `cloudflared` restarts, the URL changes: use Change URL on the connection (the bot stays the same, so threads continue). Disconnect the connection when the test is over; a stopped tunnel only makes replies fail.
+
+Notes:
+
+- With `MOCK_TUNNEL_BOT_API_ONLY=true`, requests through the tunnel reach only `POST /bot<token>/<method>` and `/healthz`; the console, webhook secrets and bulk endpoints answer only locally. Anyone who learns the tunnel URL can still call the Bot API, so close the tunnel after the test.
+- The connector calls a test platform URL only over https on port 443, and refuses private, loopback, link-local, CGNAT and metadata addresses when it connects, follows no redirect and bounds time and response size. For a local stack, set `TEST_PLATFORM_ALLOW_LOOPBACK=true` on the connector and connect `http://localhost:8090` without a tunnel.
+- With a state file, update and message IDs start from the current time in microseconds, so a restarted mock never reuses an ID that Hexta would drop as a duplicate.
+- Attachments sent to Hexta stay placeholders; replies with attachments are fetched by the mock from their presigned URLs.
+- The connector sends replies one intent at a time, so replies to a large bulk run come back at the rate the tunnel round trip allows.
 
 ---
 

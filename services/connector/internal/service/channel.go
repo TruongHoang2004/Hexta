@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/TruongHoang2004/Hexta/packages/shared/events"
 	"github.com/TruongHoang2004/Hexta/services/connector/internal/plugin"
 	"github.com/google/uuid"
 )
@@ -81,6 +82,34 @@ type ChannelService struct {
 	// Bots and WebhookBase enable Telegram; WebhookBase is the public HTTPS origin Telegram calls back.
 	Bots        plugin.BotProvisioner
 	WebhookBase string
+	// TestPlatform enables the test platform (nil: disabled, TEST_PLATFORM_ENABLED unset); it also needs WebhookBase.
+	TestPlatform URLBots
+}
+
+// URLBots is a bot platform reached at a per-connection URL (the test platform). The credential its BotProvisioner
+// methods take is the opaque value NewCredential returns (the URL and a token the connector generated), never a
+// bare token.
+type URLBots interface {
+	plugin.BotProvisioner
+	// NewCredential checks the platform URL, refusing blocked addresses with plugin.ErrInvalidCredential, and
+	// returns a fresh credential for botID ("" generates a bot ID) with its bot ID.
+	NewCredential(ctx context.Context, rawURL, botID string) (credential, id string, err error)
+}
+
+// TestPlatformSession is a verified test platform bot whose credential is staged, sealed, for TTL; only identities
+// leave the connector.
+type TestPlatformSession struct {
+	OAuthSessionID string    `json:"oauth_session_id"`
+	ExpiresAt      time.Time `json:"expires_at"`
+	BotID          string    `json:"bot_id"`
+	DisplayName    string    `json:"display_name"`
+	Username       string    `json:"username"`
+}
+
+// stagedBot is the sealed payload of a test platform session.
+type stagedBot struct {
+	BotID      string `json:"bot_id"`
+	Credential string `json:"credential"`
 }
 
 func (s *ChannelService) now() time.Time {
@@ -143,8 +172,11 @@ func (s *ChannelService) sessionToken(ctx context.Context, session, account stri
 
 // Upsert applies a versioned connection change. Provider calls happen before or after, never inside, a DB transaction.
 func (s *ChannelService) Upsert(ctx context.Context, c Connection) (UpsertResult, error) {
-	if c.Platform == "telegram" {
-		return s.upsertBot(ctx, c)
+	switch c.Platform {
+	case events.PlatformTelegram:
+		return s.upsertTelegram(ctx, c)
+	case events.PlatformTestPlatform:
+		return s.upsertTestPlatform(ctx, c)
 	}
 	change := CredentialChange{}
 	subscribed := false
@@ -233,27 +265,108 @@ func (s *ChannelService) storedBot(ctx context.Context, id string) (string, stri
 	return string(plainToken), string(secret)
 }
 
-func (s *ChannelService) callback(id string) string {
-	return strings.TrimRight(s.WebhookBase, "/") + "/webhooks/telegram/" + id
+// callback is a bot connection's webhook URL: <WebhookBase>/webhooks/<platform>/<connection id>.
+func (s *ChannelService) callback(c Connection) string {
+	return strings.TrimRight(s.WebhookBase, "/") + "/webhooks/" + c.Platform + "/" + c.ID
 }
 
-// upsertBot applies a Telegram connection change. A new token is verified against the bound bot ID and sealed with
-// a fresh webhook secret; both are persisted before setWebhook so Telegram's first callback is verifiable.
-// Pause/disconnect delete the webhook; disconnect also wipes the token and secret.
-func (s *ChannelService) upsertBot(ctx context.Context, c Connection) (UpsertResult, error) {
+// upsertTelegram applies a Telegram connection change. A new token is verified against the bound bot ID first.
+func (s *ChannelService) upsertTelegram(ctx context.Context, c Connection) (UpsertResult, error) {
 	if !s.botsConfigured() {
 		return UpsertResult{}, ErrUnavailable
 	}
-	change := CredentialChange{Wipe: !c.Enabled && c.UnsubscribeOnDisable}
-	token, secret := c.BotToken, ""
-	if token != "" {
-		bot, err := s.VerifyBot(ctx, token)
+	if c.BotToken != "" {
+		bot, err := s.VerifyBot(ctx, c.BotToken)
 		if err != nil {
 			return UpsertResult{}, err
 		}
 		if bot.ID != c.AccountID {
 			return UpsertResult{}, ErrConflict
 		}
+	}
+	return s.upsertBot(ctx, c, s.Bots, c.BotToken)
+}
+
+func (s *ChannelService) testPlatformConfigured() bool {
+	return s.TestPlatform != nil && s.WebhookBase != ""
+}
+
+// VerifyTestPlatform generates a bot token for the platform at rawURL (for botID, or a new bot ID when empty), checks
+// with getMe that the platform answers as that bot, and stages the URL and token sealed for OAuthSessionTTL. Only
+// identities are returned; PUT /internal/connections with the session ID binds the credential to a connection.
+func (s *ChannelService) VerifyTestPlatform(ctx context.Context, rawURL, botID string) (TestPlatformSession, error) {
+	if !s.testPlatformConfigured() {
+		return TestPlatformSession{}, ErrUnavailable
+	}
+	credential, id, err := s.TestPlatform.NewCredential(ctx, rawURL, botID)
+	if errors.Is(err, plugin.ErrInvalidCredential) {
+		return TestPlatformSession{}, ErrCredential
+	}
+	if err != nil {
+		return TestPlatformSession{}, err
+	}
+	bot, err := s.TestPlatform.GetMe(ctx, credential)
+	if errors.Is(err, plugin.ErrInvalidCredential) {
+		return TestPlatformSession{}, ErrCredential
+	}
+	if err != nil {
+		return TestPlatformSession{}, ErrProvider
+	}
+	if bot.ID != id {
+		return TestPlatformSession{}, ErrCredential
+	}
+	plain, err := json.Marshal(stagedBot{BotID: id, Credential: credential})
+	if err != nil {
+		return TestPlatformSession{}, ErrCredential
+	}
+	session := uuid.NewString()
+	sealed, err := s.Sealer.Seal(plain, sessionAD(session))
+	if err != nil {
+		return TestPlatformSession{}, ErrCredential
+	}
+	now := s.now()
+	result := TestPlatformSession{OAuthSessionID: session, ExpiresAt: now.Add(OAuthSessionTTL), BotID: id, DisplayName: bot.DisplayName, Username: bot.Username}
+	if err := s.Store.SaveOAuthSession(ctx, session, events.PlatformTestPlatform, Sealed{sealed, s.KeyVer}, result.ExpiresAt, now); err != nil {
+		return TestPlatformSession{}, err
+	}
+	return result, nil
+}
+
+// upsertTestPlatform applies a test platform connection change. A staged session (connect or URL change) must be for
+// the connection's bot; its credential replaces the stored one with a fresh webhook secret.
+func (s *ChannelService) upsertTestPlatform(ctx context.Context, c Connection) (UpsertResult, error) {
+	if !s.testPlatformConfigured() {
+		return UpsertResult{}, ErrUnavailable
+	}
+	credential := ""
+	if c.OAuthSessionID != "" {
+		sealed, err := s.Store.OAuthSession(ctx, c.OAuthSessionID, events.PlatformTestPlatform, s.now())
+		if err != nil {
+			return UpsertResult{}, err
+		}
+		plain, err := s.Sealer.Open(sealed.Ciphertext, sealed.KeyVersion, sessionAD(c.OAuthSessionID))
+		if err != nil {
+			return UpsertResult{}, ErrCredential
+		}
+		var staged stagedBot
+		if json.Unmarshal(plain, &staged) != nil || staged.Credential == "" {
+			return UpsertResult{}, ErrCredential
+		}
+		if staged.BotID != c.AccountID {
+			return UpsertResult{}, ErrConflict
+		}
+		credential = staged.Credential
+	}
+	return s.upsertBot(ctx, c, s.TestPlatform, credential)
+}
+
+// upsertBot applies a bot connection change (Telegram, test platform). A new credential (already verified for the
+// bound bot) is sealed with a fresh webhook secret; both are persisted before setWebhook so the first callback is
+// verifiable. Pause/disconnect delete the webhook; disconnect also wipes the credential and secret.
+func (s *ChannelService) upsertBot(ctx context.Context, c Connection, bots plugin.BotProvisioner, token string) (UpsertResult, error) {
+	change := CredentialChange{Wipe: !c.Enabled && c.UnsubscribeOnDisable}
+	secret := ""
+	if token != "" {
 		raw := make([]byte, 32)
 		if _, err := rand.Read(raw); err != nil {
 			return UpsertResult{}, ErrCredential
@@ -280,13 +393,13 @@ func (s *ChannelService) upsertBot(ctx context.Context, c Connection) (UpsertRes
 	subscribed := false
 	switch {
 	case c.Enabled:
-		if err := s.Bots.SetWebhook(ctx, token, s.callback(c.ID), secret); err != nil {
+		if err := bots.SetWebhook(ctx, token, s.callback(c), secret); err != nil {
 			return UpsertResult{}, ErrProvider
 		}
 		subscribed = true
 	case token != "":
 		// Best effort: a revoked token cannot delete its webhook, and a disabled connection quarantines updates anyway.
-		subscribed = s.Bots.DeleteWebhook(ctx, token) != nil
+		subscribed = bots.DeleteWebhook(ctx, token) != nil
 	}
 	return UpsertResult{ID: c.ID, Version: c.Version, Enabled: c.Enabled, Subscribed: subscribed}, nil
 }

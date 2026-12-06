@@ -64,6 +64,10 @@ media:
   grpc_addr: ${MEDIA_GRPC_ADDR}
   internal_token: ${MEDIA_INTERNAL_TOKEN}
 
+channels:
+  # "Test platform" channel type (an owner-supplied mock platform URL); off unless true. The connector needs the same flag.
+  test_platform_enabled: ${TEST_PLATFORM_ENABLED}
+
 facebook:
   app_id: ${META_APP_ID}
   graph_version: ${META_GRAPH_VERSION}

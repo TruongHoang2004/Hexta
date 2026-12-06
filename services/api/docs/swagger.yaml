@@ -753,6 +753,7 @@ definitions:
         enum:
         - oauth
         - credential
+        - url
         type: string
       credential_label:
         type: string
@@ -820,6 +821,14 @@ definitions:
     required:
     - bot_token
     type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ConnectTestPlatformRequest:
+    properties:
+      base_url:
+        maxLength: 512
+        type: string
+    required:
+    - base_url
+    type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ConnectionDTO:
     properties:
       account_id:
@@ -842,6 +851,7 @@ definitions:
         enum:
         - facebook
         - telegram
+        - testplatform
         type: string
       status:
         enum:
@@ -2939,6 +2949,9 @@ definitions:
         - disconnect
         - rotate_token
         type: string
+      base_url:
+        maxLength: 512
+        type: string
       bot_token:
         maxLength: 128
         type: string
@@ -4035,8 +4048,9 @@ paths:
   /api/v1/channel-types:
     get:
       description: Signed-in users. The channel types Hexta can connect, with how
-        each is connected (oauth or credential), its display name, icon key and attachment
-        limits. Ordered by type.
+        each is connected (oauth, credential or url), its display name, icon key and
+        attachment limits. Ordered by type. Test-only types are listed only when the
+        server enables them.
       produces:
       - application/json
       responses:
@@ -5419,6 +5433,68 @@ paths:
       summary: Connect a Telegram bot
       tags:
       - Channels
+  /api/v1/tenants/{tenantID}/channels/testplatform/connections:
+    post:
+      consumes:
+      - application/json
+      description: Tenant owner only, and only when the server enables the test platform
+        (otherwise 404). base_url is the https address of a platform that speaks the
+        Telegram Bot API, such as the local mock platform behind a Cloudflare quick
+        tunnel. The connector generates the bot token, refuses private, loopback,
+        link-local, CGNAT and metadata addresses, verifies the bot with getMe and
+        registers the webhook. Neither the URL nor the token is returned.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Platform URL
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ConnectTestPlatformRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_ConnectionDTO'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Connect a test platform bot by URL
+      tags:
+      - Channels
   /api/v1/tenants/{tenantID}/connections:
     get:
       description: Active tenant membership required. Returns every non-disconnected
@@ -5466,11 +5542,13 @@ paths:
     patch:
       consumes:
       - application/json
-      description: Tenant owner only. Works for every connection type. Pause/disconnect
+      description: 'Tenant owner only. Works for every connection type. Pause/disconnect
         cancel pending outbound intents; disconnect wipes the stored credential and
-        removes the provider webhook. rotate_token (Telegram) requires bot_token for
-        the same bot (a different bot returns 409) and re-activates the connection;
-        other types return 400. Repeating an action in effect re-syncs the connector.
+        removes the provider webhook. rotate_token re-activates the connection: Telegram
+        requires bot_token for the same bot (a different bot returns 409); the test
+        platform requires base_url, its new URL, for the same bot (404 when the type
+        is disabled); other types return 400. Repeating an action in effect re-syncs
+        the connector.'
       parameters:
       - description: Tenant ID
         in: path

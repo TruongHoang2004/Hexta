@@ -1,6 +1,6 @@
 "use client";
 
-import { FlaskConical } from "lucide-react";
+import { FlaskConical, TestTube } from "lucide-react";
 import { useT } from "@/lib/i18n/provider";
 import type { Conversation } from "../../services/messaging";
 import { MessengerIcon } from "./messenger-icon";
@@ -8,7 +8,8 @@ import { TelegramIcon } from "./telegram-icon";
 
 /**
  * The channel a conversation came from, as its brand icon. It is labelled ("Facebook Messenger", "Telegram",
- * "Simulated") unless `decorative`, which the caller uses when the same label is already visible next to it.
+ * "Test platform", "Simulated") unless `decorative`, which the caller uses when the same label is already visible
+ * next to it.
  */
 export function PlatformIcon({
   source,
@@ -25,6 +26,8 @@ export function PlatformIcon({
       <MessengerIcon className="size-full" />
     ) : source === "telegram" ? (
       <TelegramIcon className="size-full" />
+    ) : source === "testplatform" ? (
+      <TestTube aria-hidden="true" className="size-full text-muted" />
     ) : (
       <FlaskConical aria-hidden="true" className="size-full text-muted" />
     );

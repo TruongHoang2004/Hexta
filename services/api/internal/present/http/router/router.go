@@ -117,6 +117,7 @@ func RegisterRoutes(
 	resources.PATCH("/connections/:id", channels.UpdateConnection)
 	resources.POST("/channels/facebook/connections", channels.ConnectFacebookPages)
 	resources.POST("/channels/telegram/connections", channels.ConnectTelegramBot)
+	resources.POST("/channels/testplatform/connections", channels.ConnectTestPlatform)
 
 	// Bot reply scripts (MVP 5); the script service checks membership and the specific script permission.
 	resources.GET("/scripts", scripts.ListScripts)

@@ -116,6 +116,29 @@ func (c *Client) VerifyTelegramBot(ctx context.Context, token string) (*types.Te
 	return &types.TelegramBot{ID: out.BotID, DisplayName: out.DisplayName, Username: out.Username}, nil
 }
 
+// VerifyTestPlatform asks the connector to generate a bot for a test platform URL (botID keeps an existing bot),
+// check it with getMe and stage its credential. The URL travels only in this private request body; the token never
+// leaves the connector.
+func (c *Client) VerifyTestPlatform(ctx context.Context, baseURL, botID string) (*types.TestPlatformBot, error) {
+	input := map[string]string{"base_url": baseURL}
+	if botID != "" {
+		input["bot_id"] = botID
+	}
+	var out struct {
+		OAuthSessionID string `json:"oauth_session_id"`
+		BotID          string `json:"bot_id"`
+		DisplayName    string `json:"display_name"`
+		Username       string `json:"username"`
+	}
+	if err := c.call(ctx, http.MethodPost, "/internal/testplatform/verify", input, &out); err != nil {
+		return nil, err
+	}
+	if out.OAuthSessionID == "" || out.BotID == "" || len(out.BotID) > 20 || len(out.DisplayName) > 1024 || len(out.Username) > 64 {
+		return nil, types.ErrConnectorUnavailable
+	}
+	return &types.TestPlatformBot{ID: out.BotID, DisplayName: out.DisplayName, Username: out.Username, SessionID: out.OAuthSessionID}, nil
+}
+
 func (c *Client) Upsert(ctx context.Context, conn types.ConnectorConnection) (*types.ConnectorUpsertResult, error) {
 	input := map[string]any{"id": conn.ID, "version": conn.Version, "tenant_id": conn.TenantID, "platform": conn.Platform, "account_id": conn.AccountID, "app_id": conn.AppID, "enabled": conn.Enabled, "credential_ref": ""}
 	if conn.OAuthSessionID != "" {

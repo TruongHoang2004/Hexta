@@ -7,6 +7,7 @@ import (
 	"errors"
 	"github.com/TruongHoang2004/Hexta/services/connector/internal/plugin"
 	"github.com/TruongHoang2004/Hexta/services/connector/internal/plugin/telegram"
+	"github.com/TruongHoang2004/Hexta/services/connector/internal/plugin/testplatform"
 	"github.com/TruongHoang2004/Hexta/services/connector/internal/service"
 	"github.com/google/uuid"
 	"io"
@@ -20,6 +21,7 @@ type Channels interface {
 	Exchange(ctx context.Context, code, redirectURI string) (service.OAuthSession, error)
 	Upsert(ctx context.Context, c service.Connection) (service.UpsertResult, error)
 	VerifyBot(ctx context.Context, token string) (plugin.BotIdentity, error)
+	VerifyTestPlatform(ctx context.Context, baseURL, botID string) (service.TestPlatformSession, error)
 	WebhookSecret(ctx context.Context, id string) (service.Connection, []byte, error)
 }
 type Handler struct {
@@ -30,6 +32,8 @@ type Handler struct {
 	Channels                            Channels
 	// Telegram verifies per-connection webhook secrets.
 	Telegram plugin.Webhook
+	// TestPlatform verifies test platform webhooks; nil (TEST_PLATFORM_ENABLED unset) hides its routes (404).
+	TestPlatform plugin.Webhook
 }
 
 func (h *Handler) Routes() http.Handler {
@@ -39,6 +43,10 @@ func (h *Handler) Routes() http.Handler {
 	m.HandleFunc("/internal/facebook/oauth/exchange", h.Exchange)
 	m.HandleFunc("/internal/telegram/bots/verify", h.VerifyBot)
 	m.HandleFunc("/webhooks/telegram/{connectionID}", h.TelegramWebhook)
+	if h.TestPlatform != nil {
+		m.HandleFunc("/internal/testplatform/verify", h.VerifyTestPlatform)
+		m.HandleFunc("/webhooks/testplatform/{connectionID}", h.TestPlatformWebhook)
+	}
 	return m
 }
 func (h *Handler) Webhook(w http.ResponseWriter, r *http.Request) {
@@ -143,8 +151,41 @@ func validConnection(c service.Connection, facebookApp string) bool {
 			return false
 		}
 		return c.BotToken == "" || (c.Enabled && telegram.ValidToken(c.BotToken) && telegram.TokenBotID(c.BotToken) == c.AccountID)
+	case testplatform.AppID:
+		// The credential arrives only as a staged session from /internal/testplatform/verify, to enable the connection.
+		if c.AppID != testplatform.AppID || c.BotToken != "" || c.CredentialRef != "" || !telegram.ValidBotID(c.AccountID) {
+			return false
+		}
+		return c.OAuthSessionID == "" || (c.Enabled && !c.UnsubscribeOnDisable)
 	}
 	return false
+}
+
+// VerifyTestPlatform generates a bot token for a test platform URL, checks it with getMe and stages it sealed;
+// it returns the session ID and bot identity, never the URL or token. bot_id (optional) keeps an existing bot when
+// its connection changes URL.
+func (h *Handler) VerifyTestPlatform(w http.ResponseWriter, r *http.Request) {
+	if !h.authorized(w, r, http.MethodPost) {
+		return
+	}
+	var input struct {
+		BaseURL string `json:"base_url"`
+		BotID   string `json:"bot_id"`
+	}
+	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
+	d.DisallowUnknownFields()
+	if d.Decode(&input) != nil || input.BaseURL == "" || len(input.BaseURL) > testplatform.MaxURLBytes || (input.BotID != "" && !telegram.ValidBotID(input.BotID)) {
+		http.Error(w, "invalid test platform", 400)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	session, err := h.Channels.VerifyTestPlatform(ctx, input.BaseURL, input.BotID)
+	if err != nil {
+		channelError(w, err)
+		return
+	}
+	writeJSON(w, session)
 }
 
 // VerifyBot checks a Telegram Bot Token with getMe and returns only the bot identity.
@@ -171,16 +212,26 @@ func (h *Handler) VerifyBot(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]string{"bot_id": bot.ID, "display_name": bot.DisplayName, "username": bot.Username})
 }
 
-// TelegramWebhook accepts one Update for one connection. The secret header is checked before parsing; dropped
-// updates (group/channel chats, non-message updates) return 200 so Telegram does not retry them. Accepted updates
-// return 200 only after the receipt and outbox commit.
+// TelegramWebhook accepts one Update for one Telegram connection.
 func (h *Handler) TelegramWebhook(w http.ResponseWriter, r *http.Request) {
+	h.botWebhook(w, r, "telegram", h.Telegram)
+}
+
+// TestPlatformWebhook accepts one Update for one test platform connection.
+func (h *Handler) TestPlatformWebhook(w http.ResponseWriter, r *http.Request) {
+	h.botWebhook(w, r, testplatform.AppID, h.TestPlatform)
+}
+
+// botWebhook accepts one Update for one bot connection of a platform. The secret header is checked before parsing;
+// dropped updates (group/channel chats, non-message updates) return 200 so the platform does not retry them.
+// Accepted updates return 200 only after the receipt and outbox commit.
+func (h *Handler) botWebhook(w http.ResponseWriter, r *http.Request, platform string, p plugin.Webhook) {
 	if r.Method != http.MethodPost {
 		w.WriteHeader(405)
 		return
 	}
 	id := r.PathValue("connectionID")
-	if _, err := uuid.Parse(id); err != nil || h.Telegram == nil {
+	if _, err := uuid.Parse(id); err != nil || p == nil {
 		http.NotFound(w, r)
 		return
 	}
@@ -200,7 +251,7 @@ func (h *Handler) TelegramWebhook(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "acceptance unavailable", 503)
 		return
 	}
-	if c.Platform != "telegram" || h.Telegram.Verify(body, r.Header.Get(telegram.SecretHeader), secret) != nil {
+	if c.Platform != platform || p.Verify(body, r.Header.Get(telegram.SecretHeader), secret) != nil {
 		http.Error(w, "verification failed", 403)
 		return
 	}

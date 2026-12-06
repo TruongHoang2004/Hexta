@@ -58,7 +58,7 @@ export function needsHumanReason(t: Translate, turn: MessagingTurn): string {
 /** Real channel of a conversation, or null for simulated ones. */
 export function threadPlatform(detail: MessagingDetail | null): ChannelPlatform | null {
   const source = detail?.conversation.source;
-  return source === "facebook" || source === "telegram" ? source : null;
+  return source === "facebook" || source === "telegram" || source === "testplatform" ? source : null;
 }
 
 export interface ThreadAccess {
@@ -102,7 +102,9 @@ export function threadAccess(args: {
       ? t("desk.readOnly.paused", { channel: channelName })
       : platform === "telegram"
         ? t("desk.readOnly.expiredTelegram")
-        : t("desk.readOnly.expiredFacebook");
+        : platform === "testplatform"
+          ? t("desk.readOnly.expiredTestPlatform")
+          : t("desk.readOnly.expiredFacebook");
   const open = turn?.lifecycle === "open";
   const canReply = !locked && open && assigned && turn?.control === "sales";
   const readOnlyReason = locked

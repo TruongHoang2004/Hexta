@@ -50,7 +50,12 @@ export function DeliveryStatus({
           <span className="block">
             {t("desk.delivery.unknown", {
               channel,
-              place: platform === "telegram" ? t("desk.delivery.placeTelegram") : t("desk.delivery.placeFacebook"),
+              place:
+                platform === "telegram"
+                  ? t("desk.delivery.placeTelegram")
+                  : platform === "testplatform"
+                    ? t("desk.delivery.placeTestPlatform")
+                    : t("desk.delivery.placeFacebook"),
             })}
           </span>
         </span>

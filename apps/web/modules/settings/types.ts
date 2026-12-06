@@ -1,5 +1,6 @@
 export type ConnectionStatus = "active" | "paused" | "disconnected" | "auth_expired";
-export type ChannelPlatform = "facebook" | "telegram";
+// testplatform is the test-only mock platform reached at an owner-supplied URL; the API lists it only when enabled.
+export type ChannelPlatform = "facebook" | "telegram" | "testplatform";
 // Bot Tokens and Page tokens never appear in these values; the API returns identities and status only.
 export interface ChannelConnection {
   id: string;
@@ -7,7 +8,7 @@ export interface ChannelConnection {
   platform: ChannelPlatform;
   account_id: string;
   account_name: string;
-  // Telegram @bot_username; absent for Facebook.
+  // Telegram (or test platform) @bot_username; absent for Facebook.
   account_username?: string;
   version: number;
   status: ConnectionStatus;
@@ -38,7 +39,7 @@ export interface ChannelType {
   display_name: string;
   icon: string;
   thread_name: string;
-  connect: "oauth" | "credential";
+  connect: "oauth" | "credential" | "url";
   credential_label?: string;
   rotates_credential: boolean;
   attachment_limits: Record<string, number>;

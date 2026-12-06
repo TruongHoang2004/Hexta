@@ -3,16 +3,18 @@ CREATE TABLE "connector"."connections" (
  id uuid PRIMARY KEY,
  version bigint NOT NULL CHECK(version>0),
  tenant_id varchar(36) NOT NULL,
- platform text NOT NULL CHECK(platform IN ('facebook','telegram')),
+ platform text NOT NULL CHECK(platform IN ('facebook','telegram','testplatform')),
  account_id text NOT NULL,
  app_id text NOT NULL,
  enabled boolean NOT NULL,
  credential_ref text NOT NULL DEFAULT '',
- -- AES-256-GCM encrypted provider credential (Facebook Page token, Telegram Bot Token); wiped on disconnect.
+ -- AES-256-GCM encrypted provider credential (Facebook Page token, Telegram Bot Token, test platform URL and
+ -- generated bot token); wiped on disconnect.
  credential_ciphertext bytea NULL,
  key_version int NULL,
  token_updated_at timestamptz NULL,
- -- AES-256-GCM encrypted Telegram webhook secret_token (same key_version as the credential); wiped on disconnect.
+ -- AES-256-GCM encrypted webhook secret_token of Telegram and test platform bots (same key_version as the
+ -- credential); wiped on disconnect.
  webhook_secret_ciphertext bytea NULL,
  UNIQUE(platform,account_id),
  CHECK((credential_ciphertext IS NULL) = (key_version IS NULL)),

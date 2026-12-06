@@ -9,6 +9,7 @@ import (
 	"github.com/TruongHoang2004/Hexta/services/connector/internal/plugin"
 	"github.com/TruongHoang2004/Hexta/services/connector/internal/plugin/facebook"
 	"github.com/TruongHoang2004/Hexta/services/connector/internal/plugin/telegram"
+	"github.com/TruongHoang2004/Hexta/services/connector/internal/plugin/testplatform"
 	"github.com/TruongHoang2004/Hexta/services/connector/internal/service"
 	"net/http"
 	"net/http/httptest"
@@ -43,7 +44,11 @@ func TestNoACKOnStorageFailure(t *testing.T) {
 	}
 }
 
-type channelsStub struct{ err error }
+type channelsStub struct {
+	err error
+	// platform is the platform of the connection WebhookSecret returns (default telegram).
+	platform string
+}
 
 func (c channelsStub) Exchange(context.Context, string, string) (service.OAuthSession, error) {
 	return service.OAuthSession{OAuthSessionID: "s", Pages: []service.ExchangedPage{{PageID: "p", PageName: "Shop"}}}, c.err
@@ -55,11 +60,21 @@ func (c channelsStub) Upsert(_ context.Context, conn service.Connection) (servic
 func (c channelsStub) VerifyBot(context.Context, string) (plugin.BotIdentity, error) {
 	return plugin.BotIdentity{ID: "123456", DisplayName: "Shop Bot", Username: "shop_bot"}, c.err
 }
+func (c channelsStub) VerifyTestPlatform(_ context.Context, baseURL, botID string) (service.TestPlatformSession, error) {
+	if botID == "" {
+		botID = "1234567890"
+	}
+	return service.TestPlatformSession{OAuthSessionID: "6f1c2b52-8c86-4a39-9a51-1b7f6f8e1c22", BotID: botID, DisplayName: "Mock Bot", Username: "mock_bot"}, c.err
+}
 func (c channelsStub) WebhookSecret(_ context.Context, id string) (service.Connection, []byte, error) {
 	if c.err != nil {
 		return service.Connection{}, nil, c.err
 	}
-	return service.Connection{ID: id, Version: 1, TenantID: "t", Platform: "telegram", AccountID: "123456", AppID: telegram.AppID, Enabled: true}, []byte("webhook-secret"), nil
+	platform := c.platform
+	if platform == "" {
+		platform = "telegram"
+	}
+	return service.Connection{ID: id, Version: 1, TenantID: "t", Platform: platform, AccountID: "123456", AppID: platform, Enabled: true}, []byte("webhook-secret"), nil
 }
 
 type recordingStore struct {
@@ -195,5 +210,103 @@ func TestManagementEndpointsRequireTokenAndHideTokens(t *testing.T) {
 	h.Channels = channelsStub{err: service.ErrSessionNotFound}
 	if w := call("PUT", "/internal/connections", conn, h.ManagementToken); w.Code != 422 {
 		t.Fatal("expired session status", w.Code)
+	}
+}
+
+func TestTestPlatformRoutesHiddenWhenDisabled(t *testing.T) {
+	h := &Handler{AppID: "app", ManagementToken: "management-token-123456", Channels: channelsStub{platform: testplatform.AppID}, Telegram: telegram.TelegramPlugin{}}
+	for _, path := range []string{"/internal/testplatform/verify", "/webhooks/testplatform/6f1c2b52-8c86-4a39-9a51-1b7f6f8e1c11"} {
+		r := httptest.NewRequest("POST", path, strings.NewReader(`{"base_url":"https://x.trycloudflare.com"}`))
+		r.Header.Set("Authorization", "Bearer "+h.ManagementToken)
+		w := httptest.NewRecorder()
+		h.Routes().ServeHTTP(w, r)
+		if w.Code != http.StatusNotFound {
+			t.Fatal("disabled test platform route must not exist", path, w.Code)
+		}
+	}
+}
+
+func TestTestPlatformManagementValidation(t *testing.T) {
+	h := &Handler{AppID: "app", ManagementToken: "management-token-123456", Channels: channelsStub{}, TestPlatform: testplatform.Plugin{}}
+	call := func(method, path, body, token string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, path, strings.NewReader(body))
+		if token != "" {
+			r.Header.Set("Authorization", "Bearer "+token)
+		}
+		w := httptest.NewRecorder()
+		h.Routes().ServeHTTP(w, r)
+		return w
+	}
+	url := "https://quiet-lake.trycloudflare.com"
+	if call("POST", "/internal/testplatform/verify", `{"base_url":"`+url+`"}`, "").Code != 401 {
+		t.Fatal("verify without management token")
+	}
+	w := call("POST", "/internal/testplatform/verify", `{"base_url":"`+url+`"}`, h.ManagementToken)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"bot_id":"1234567890"`) || !strings.Contains(w.Body.String(), `"oauth_session_id"`) || strings.Contains(w.Body.String(), "trycloudflare") || strings.Contains(w.Body.String(), "token") {
+		t.Fatal("verify response must carry identities only", w.Code, w.Body.String())
+	}
+	for _, body := range []string{`{}`, `{"base_url":""}`, `{"base_url":"` + url + `","bot_id":"x1"}`, `{"base_url":"` + url + `","extra":1}`, `{"base_url":"https://` + strings.Repeat("a", 600) + `"}`} {
+		if w := call("POST", "/internal/testplatform/verify", body, h.ManagementToken); w.Code != 400 {
+			t.Fatal("verify validation", body, w.Code)
+		}
+	}
+	for err, want := range map[error]int{service.ErrCredential: 422, service.ErrProvider: 502, service.ErrUnavailable: 503} {
+		h.Channels = channelsStub{err: err}
+		if w := call("POST", "/internal/testplatform/verify", `{"base_url":"`+url+`"}`, h.ManagementToken); w.Code != want {
+			t.Fatal("verify status", err, w.Code)
+		}
+	}
+	h.Channels = channelsStub{}
+	base := `"id":"6f1c2b52-8c86-4a39-9a51-1b7f6f8e1c11","version":2,"tenant_id":"t","platform":"testplatform","app_id":"testplatform"`
+	session := `"oauth_session_id":"6f1c2b52-8c86-4a39-9a51-1b7f6f8e1c22"`
+	for body, want := range map[string]int{
+		`{` + base + `,"account_id":"1234567890","enabled":true,` + session + `}`:                                                                                          200,
+		`{` + base + `,"account_id":"1234567890","enabled":true}`:                                                                                                          200,
+		`{` + base + `,"account_id":"1234567890","enabled":false,"unsubscribe_on_disable":true}`:                                                                           200,
+		`{` + base + `,"account_id":"1234567890","enabled":false,` + session + `}`:                                                                                         400,
+		`{` + base + `,"account_id":"1234567890","enabled":true,"bot_token":"1234567890:AAFixtureSecretPart_abcdefghijklmnopq"}`:                                           400,
+		`{` + base + `,"account_id":"bot","enabled":true}`:                                                                                                                 400,
+		`{` + base + `,"account_id":"1234567890","enabled":true,"credential_ref":"x"}`:                                                                                     400,
+		`{"id":"6f1c2b52-8c86-4a39-9a51-1b7f6f8e1c11","version":2,"tenant_id":"t","platform":"testplatform","app_id":"telegram","account_id":"1234567890","enabled":true}`: 400,
+	} {
+		if w := call("PUT", "/internal/connections", body, h.ManagementToken); w.Code != want {
+			t.Fatal("test platform upsert validation", body, w.Code)
+		}
+	}
+}
+
+func TestTestPlatformWebhook(t *testing.T) {
+	tp := testplatform.Plugin{}
+	registry, _ := plugin.NewRegistry(telegram.TelegramPlugin{}, tp)
+	store := &recordingStore{}
+	h := &Handler{Telegram: telegram.TelegramPlugin{}, TestPlatform: tp, Channels: channelsStub{platform: testplatform.AppID}, Inbound: &service.InboundService{Registry: registry, Store: store}}
+	id := "6f1c2b52-8c86-4a39-9a51-1b7f6f8e1c11"
+	private := `{"update_id":1,"message":{"message_id":3,"date":1700000000,"from":{"id":42},"chat":{"id":42,"type":"private"},"text":"hi"}}`
+	call := func(path, secret string) int {
+		r := httptest.NewRequest("POST", path, strings.NewReader(private))
+		if secret != "" {
+			r.Header.Set(testplatform.SecretHeader, secret)
+		}
+		w := httptest.NewRecorder()
+		h.Routes().ServeHTTP(w, r)
+		return w.Code
+	}
+	if call("/webhooks/testplatform/"+id, "") != 403 || call("/webhooks/testplatform/"+id, "wrong") != 403 || len(store.items) != 0 {
+		t.Fatal("secret verification")
+	}
+	// A test platform connection is never reachable through the Telegram path, and the reverse.
+	if call("/webhooks/telegram/"+id, "webhook-secret") != 403 || len(store.items) != 0 {
+		t.Fatal("test platform connection accepted on the Telegram path")
+	}
+	if call("/webhooks/testplatform/"+id, "webhook-secret") != 200 || len(store.items) != 1 {
+		t.Fatal("test platform update must be accepted")
+	}
+	e := store.items[0].Event
+	if e.Platform != testplatform.AppID || e.AccountID != "123456" || e.ConversationKey != "42" || e.Text != "hi" {
+		t.Fatal("test platform event", e)
+	}
+	h.Channels = channelsStub{}
+	if call("/webhooks/testplatform/"+id, "webhook-secret") != 403 {
+		t.Fatal("Telegram connection accepted on the test platform path")
 	}
 }

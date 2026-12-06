@@ -35,7 +35,7 @@ type ConnectFacebookPagesRequest struct {
 type ConnectionDTO struct {
 	ID               string    `json:"id"`
 	TenantID         string    `json:"tenant_id"`
-	Platform         string    `json:"platform" enums:"facebook,telegram"`
+	Platform         string    `json:"platform" enums:"facebook,telegram,testplatform"`
 	AccountID        string    `json:"account_id"`
 	AccountName      string    `json:"account_name"`
 	AccountUsername  string    `json:"account_username,omitempty"`
@@ -47,7 +47,7 @@ type ConnectionDTO struct {
 	UpdatedAt        time.Time `json:"updated_at"`
 }
 type ListConnectionsQuery struct {
-	Platform string `form:"platform" validate:"omitempty,oneof=facebook telegram"`
+	Platform string `form:"platform" validate:"omitempty,oneof=facebook telegram testplatform"`
 }
 type ListConnectionsResponse struct {
 	Connections []ConnectionDTO `json:"connections"`
@@ -56,11 +56,27 @@ type ConnectFacebookPagesResponse struct {
 	Connections []ConnectionDTO `json:"connections"`
 }
 
-// UpdateConnectionRequest: bot_token is required for rotate_token and rejected otherwise; rotate_token is accepted
-// only for connection types that rotate credentials.
+// UpdateConnectionRequest: rotate_token requires the type's new credential, bot_token (Telegram) or base_url (test
+// platform), and both are rejected otherwise; rotate_token is accepted only for connection types that rotate
+// credentials.
 type UpdateConnectionRequest struct {
 	Action   string `json:"action" validate:"required,oneof=pause resume disconnect rotate_token"`
-	BotToken string `json:"bot_token,omitempty" validate:"required_if=Action rotate_token,max=128"`
+	BotToken string `json:"bot_token,omitempty" validate:"required_if=Action rotate_token BaseURL '',max=128"`
+	BaseURL  string `json:"base_url,omitempty" validate:"omitempty,max=512,excluded_with=BotToken"`
+}
+
+// Credential is the new credential of a rotate_token, whichever field carries it.
+func (r UpdateConnectionRequest) Credential() string {
+	if r.BaseURL != "" {
+		return r.BaseURL
+	}
+	return r.BotToken
+}
+
+// ConnectTestPlatformRequest carries the test platform URL (for example a Cloudflare quick tunnel to the local mock
+// platform). The connector generates the bot token; the API never stores or logs the URL.
+type ConnectTestPlatformRequest struct {
+	BaseURL string `json:"base_url" validate:"required,max=512"`
 }
 
 // ConnectTelegramBotRequest carries a raw Bot Token. It is forwarded to the connector and never logged, stored or
@@ -76,7 +92,7 @@ type ChannelType struct {
 	DisplayName       string `json:"display_name"`
 	Icon              string `json:"icon"`
 	ThreadName        string `json:"thread_name"`
-	Connect           string `json:"connect" enums:"oauth,credential"`
+	Connect           string `json:"connect" enums:"oauth,credential,url"`
 	CredentialLabel   string `json:"credential_label,omitempty"`
 	RotatesCredential bool   `json:"rotates_credential"`
 	// AttachmentLimits caps a staff attachment's size in bytes by media kind (absent kind: no channel limit).
