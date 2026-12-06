@@ -151,7 +151,7 @@ func (s *Server) fetchAttachment(ctx context.Context, kind, raw string) Attachme
 	if err != nil {
 		return a
 	}
-	res, err := s.client.Do(req)
+	res, err := s.fetch.Do(req)
 	if err != nil {
 		return a
 	}

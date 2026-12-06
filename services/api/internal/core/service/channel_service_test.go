@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -25,6 +26,22 @@ type fakeConnector struct {
 	bots      map[string]types.TelegramBot
 	verifies  int
 	verifyErr error
+	// platformURLs records test platform verifications as "<url> <bot id>".
+	platformURLs []string
+	platformBots int
+}
+
+// VerifyTestPlatform generates bots 5550001, 5550002, … for new bots and keeps a given bot ID, as the connector does.
+func (f *fakeConnector) VerifyTestPlatform(_ context.Context, baseURL, botID string) (*types.TestPlatformBot, error) {
+	f.platformURLs = append(f.platformURLs, baseURL+" "+botID)
+	if f.verifyErr != nil {
+		return nil, f.verifyErr
+	}
+	if botID == "" {
+		f.platformBots++
+		botID = strconv.Itoa(5550000 + f.platformBots)
+	}
+	return &types.TestPlatformBot{ID: botID, DisplayName: "Mock Bot " + botID, Username: "mock_" + botID + "_bot", SessionID: uuid.NewString()}, nil
 }
 
 func (f *fakeConnector) VerifyTelegramBot(_ context.Context, token string) (*types.TelegramBot, error) {

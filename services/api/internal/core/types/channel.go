@@ -10,9 +10,14 @@ import (
 const (
 	ChannelPlatformFacebook = "facebook"
 	ChannelPlatformTelegram = "telegram"
+	// ChannelPlatformTestPlatform is a bot platform at an owner-supplied URL speaking the Telegram Bot API (the local
+	// mock platform behind a tunnel), for load tests. It is listed and connectable only when the server enables it.
+	ChannelPlatformTestPlatform = "testplatform"
 
 	// ChannelAppTelegram is the connector app identity shared by all Telegram connections.
 	ChannelAppTelegram = "telegram"
+	// ChannelAppTestPlatform is the connector app identity shared by all test platform connections.
+	ChannelAppTestPlatform = "testplatform"
 
 	ChannelStatusActive       = "active"
 	ChannelStatusPaused       = "paused"
@@ -37,6 +42,8 @@ const (
 const (
 	ChannelConnectOAuth      = "oauth"
 	ChannelConnectCredential = "credential"
+	// ChannelConnectURL connects by entering the platform's URL; the connector generates the credential.
+	ChannelConnectURL = "url"
 )
 
 // ChannelPlatformSpec describes one channel type. Hexta knows channels only (owner decision 2026-12-04): this registry
@@ -50,9 +57,9 @@ type ChannelPlatformSpec struct {
 	Icon string
 	// ThreadName is the inbox display name of the type's threads.
 	ThreadName string
-	// Connect is how a connection is made (ChannelConnectOAuth or ChannelConnectCredential).
+	// Connect is how a connection is made (ChannelConnectOAuth, ChannelConnectCredential or ChannelConnectURL).
 	Connect string
-	// CredentialLabel names the credential of a credential connect.
+	// CredentialLabel names the credential of a credential or URL connect.
 	CredentialLabel string
 	// ConnectorApp is the fixed connector app identity of the type; empty uses the configured OAuth app ID.
 	ConnectorApp string
@@ -64,6 +71,9 @@ type ChannelPlatformSpec struct {
 	RotatesCredential bool
 	// AttachmentLimits caps the size in bytes of a staff attachment by media kind (absent: no channel limit).
 	AttachmentLimits map[string]int64
+	// TestOnly types are listed and connectable only when the server enables them (TEST_PLATFORM_ENABLED); existing
+	// connections stay readable and can be paused or disconnected either way.
+	TestOnly bool
 }
 
 // ChannelPlatforms is the registry of supported channel types.
@@ -77,6 +87,11 @@ var ChannelPlatforms = map[string]ChannelPlatformSpec{
 		CredentialRejectedMessage: "telegram rejected the bot token; rotate the token", RotatesCredential: true,
 		// The Bot API limit for a video or file sent by URL.
 		AttachmentLimits: map[string]int64{"video": 20 << 20, "file": 20 << 20}},
+	ChannelPlatformTestPlatform: {DisplayName: "Test platform", Icon: "testplatform", ThreadName: "Test platform", Connect: ChannelConnectURL,
+		CredentialLabel: "Platform URL", ConnectorApp: ChannelAppTestPlatform,
+		AuthExpiredMessage:        "The test platform URL is no longer accepted; change the URL",
+		CredentialRejectedMessage: "the test platform URL was refused or did not answer as a test platform; check the URL", RotatesCredential: true,
+		AttachmentLimits: map[string]int64{"video": 20 << 20, "file": 20 << 20}, TestOnly: true},
 }
 
 // ChannelType is one registry entry with its key, as clients list them.
@@ -192,6 +207,12 @@ type ConnectorConnection struct {
 // TelegramBot is a bot identity verified by the connector with getMe.
 type TelegramBot struct {
 	ID, DisplayName, Username string
+}
+
+// TestPlatformBot is a test platform bot verified by the connector with getMe. SessionID names the connector session
+// that holds its URL and generated token, sealed; neither crosses into the API.
+type TestPlatformBot struct {
+	ID, DisplayName, Username, SessionID string
 }
 
 type ConnectorUpsertResult struct {

@@ -363,7 +363,7 @@ export const en: Messages = {
     firstPage: "First page",
     nextPage: "Next page",
     selectPrompt: "Select a conversation to see its messages.",
-    sources: { facebook: "Facebook Messenger", telegram: "Telegram", simulator: "Simulated" },
+    sources: { facebook: "Facebook Messenger", telegram: "Telegram", testplatform: "Test platform", simulator: "Simulated" },
     states: {
       BOT_ACTIVE: "Bot handling",
       WAITING_STAFF: "Waiting for staff",
@@ -544,6 +544,7 @@ export const en: Messages = {
       unknown: "Delivery unknown: {channel} may have received it. Check the {place} before sending again. Hexta never resends automatically.",
       unknownChip: "Delivery unknown",
       placeTelegram: "Telegram chat",
+      placeTestPlatform: "test platform console",
       placeFacebook: "Page inbox",
       failed: "Not sent to {channel}.",
       reasons: {
@@ -571,6 +572,7 @@ export const en: Messages = {
       disconnected: "This {channel} connection was disconnected; the conversation is read-only.",
       paused: "This {channel} connection is paused; replies are unavailable until the owner resumes it.",
       expiredTelegram: "The Telegram channel's connection token must be rotated; replies are unavailable.",
+      expiredTestPlatform: "The test channel's URL must be changed; replies are unavailable.",
       expiredFacebook: "The Facebook Page must be reconnected; replies are unavailable.",
     },
     composer: {
@@ -1069,6 +1071,7 @@ export const en: Messages = {
     types: {
       facebook: { title: "Facebook Page", description: "Messenger messages sent to the Page arrive in the Inbox. Sign in with Facebook, then pick one or more Pages." },
       telegram: { title: "Telegram channel", description: "Customers message the shop's Telegram account in a 1-1 chat. Group and Telegram channel messages are ignored." },
+      testplatform: { title: "Test platform", description: "For load tests only: enter the URL of the mock platform on your machine. Messages sent from its console arrive in the Inbox and replies go back to the console." },
     },
     facebook: {
       connect: "Connect Facebook Page",
@@ -1097,6 +1100,24 @@ export const en: Messages = {
       confirmPause: "Pause this channel? Telegram stops delivering messages, messages sent while paused are not received, and unsent replies are cancelled until you resume.",
       confirmResume: "Resume this bot?",
       confirmDisconnect: "Disconnect this channel? Its stored connection token is deleted and the webhook is removed. Conversation history is kept.",
+    },
+    testplatform: {
+      url: "Test platform URL",
+      urlHelp: "The https address of the mock platform running on your machine, for example a Cloudflare tunnel (https://<name>.trycloudflare.com). Hexta generates the bot token; the URL is stored encrypted and is never shown again.",
+      connecting: "Connecting…",
+      connect: "Connect test platform",
+      fallbackName: "Test platform",
+      urlRejected: "URL refused",
+      move: "Change URL",
+      newURL: "New URL for {name}",
+      moveHelp: "Use this when the tunnel restarts with a new address. The bot stays the same and the channel is re-activated.",
+      moving: "Changing…",
+      saveURL: "Save new URL",
+      connected: "{name} is connected.",
+      moved: "URL changed for {name}.",
+      confirmPause: "Pause this test channel? Messages sent while paused are not received and unsent replies are cancelled until you resume.",
+      confirmResume: "Resume this test channel?",
+      confirmDisconnect: "Disconnect this test channel? Its stored URL and token are deleted and the webhook is removed. Conversation history is kept.",
     },
   },
   oauth: {

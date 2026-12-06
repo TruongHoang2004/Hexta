@@ -16,6 +16,8 @@ func TestChannelConnectionActionsFollowStateAndType(t *testing.T) {
 		{ChannelPlatformTelegram, ChannelStatusActive, []string{"pause", "rotate_token", "disconnect"}},
 		{ChannelPlatformTelegram, ChannelStatusPaused, []string{"resume", "rotate_token", "disconnect"}},
 		{ChannelPlatformTelegram, ChannelStatusDisconnected, []string{}},
+		{ChannelPlatformTestPlatform, ChannelStatusActive, []string{"pause", "rotate_token", "disconnect"}},
+		{ChannelPlatformTestPlatform, ChannelStatusPaused, []string{"resume", "rotate_token", "disconnect"}},
 		{"sms", ChannelStatusActive, []string{}},
 	}
 	for _, c := range cases {
@@ -32,7 +34,7 @@ func TestEveryPlatformHasInboxAndExpiryCopy(t *testing.T) {
 			t.Errorf("%s is missing display copy", platform)
 		}
 	}
-	if ChannelThreadPlatform("telegram:abc") != ChannelPlatformTelegram || ChannelThreadPlatform("sim:abc") != "" {
+	if ChannelThreadPlatform("telegram:abc") != ChannelPlatformTelegram || ChannelThreadPlatform("testplatform:abc") != ChannelPlatformTestPlatform || ChannelThreadPlatform("sim:abc") != "" {
 		t.Fatal("thread platform")
 	}
 }
@@ -49,11 +51,14 @@ func TestChannelTypesRegistry(t *testing.T) {
 		if item.DisplayName == "" || item.Icon == "" || item.ThreadName == "" || item.AuthExpiredMessage == "" || item.CredentialRejectedMessage == "" {
 			t.Errorf("%s: incomplete descriptor %+v", item.Type, item)
 		}
-		if item.Connect != ChannelConnectOAuth && item.Connect != ChannelConnectCredential {
+		if item.Connect != ChannelConnectOAuth && item.Connect != ChannelConnectCredential && item.Connect != ChannelConnectURL {
 			t.Errorf("%s: unknown connect method %q", item.Type, item.Connect)
 		}
-		if (item.Connect == ChannelConnectCredential) != (item.CredentialLabel != "") {
-			t.Errorf("%s: a credential connect names its credential", item.Type)
+		if (item.Connect != ChannelConnectOAuth) != (item.CredentialLabel != "") {
+			t.Errorf("%s: a credential or URL connect names its credential", item.Type)
+		}
+		if item.TestOnly != (item.Type == ChannelPlatformTestPlatform) {
+			t.Errorf("%s: only the test platform is test-only", item.Type)
 		}
 	}
 }

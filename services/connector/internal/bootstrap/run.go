@@ -10,6 +10,7 @@ import (
 	"github.com/TruongHoang2004/Hexta/services/connector/internal/plugin"
 	"github.com/TruongHoang2004/Hexta/services/connector/internal/plugin/facebook"
 	"github.com/TruongHoang2004/Hexta/services/connector/internal/plugin/telegram"
+	"github.com/TruongHoang2004/Hexta/services/connector/internal/plugin/testplatform"
 	"github.com/TruongHoang2004/Hexta/services/connector/internal/repository"
 	"github.com/TruongHoang2004/Hexta/services/connector/internal/secret"
 	"github.com/TruongHoang2004/Hexta/services/connector/internal/service"
@@ -96,7 +97,19 @@ func RunRole(ctx context.Context, role string) error {
 	store := &repository.Store{Pool: pool}
 	p := facebook.FacebookPlugin{}
 	tg := telegram.TelegramPlugin{}
-	registry, err := plugin.NewRegistry(p, tg)
+	plugins := []plugin.Plugin{p, tg}
+	// The test platform (owner-supplied URLs) is off unless TEST_PLATFORM_ENABLED; off, its routes return 404 and its
+	// sends fail as an unavailable platform.
+	testPlatform, err := TestPlatformFromEnv(os.Getenv)
+	if err != nil {
+		return err
+	}
+	var testPlatformHook plugin.Webhook
+	if testPlatform != nil {
+		plugins = append(plugins, testplatform.Plugin{})
+		testPlatformHook = testplatform.Plugin{}
+	}
+	registry, err := plugin.NewRegistry(plugins...)
 	if err != nil {
 		return err
 	}
@@ -117,6 +130,11 @@ func RunRole(ctx context.Context, role string) error {
 	graph := facebook.NewGraph(os.Getenv("META_GRAPH_URL"), os.Getenv("META_GRAPH_VERSION"), os.Getenv("META_APP_ID"), appSecret)
 	bots := telegram.NewBotAPI(os.Getenv("TELEGRAM_API_URL"))
 	channels := &service.ChannelService{Store: store, Provider: graph, Sealer: sealer, KeyVer: sealer.Version, AppID: os.Getenv("META_APP_ID"), Bots: bots, WebhookBase: webhookBase}
+	senders := map[string]plugin.TextSender{"facebook": graph, "telegram": bots}
+	if testPlatform != nil {
+		channels.TestPlatform = testPlatform
+		senders[testplatform.AppID] = testPlatform
+	}
 	// Facebook customer names are looked up in the inbound relay below, never in the webhook transaction.
 	names := &service.SenderNames{Store: store, Sealer: sealer, Lookup: graph}
 	// Failure counts by sanitized category only (no PSID, name or token), in the process expvar registry. No
@@ -137,8 +155,8 @@ func RunRole(ctx context.Context, role string) error {
 		// Failure counts by sanitized category only (no URL, file id, file name or token).
 		expvar.Publish("connector_inbound_media_failures", &media.Failures)
 	}
-	sender := &service.OutboundService{Store: store, Senders: map[string]plugin.TextSender{"facebook": graph, "telegram": bots}, Media: mediaURLs, Sealer: sealer}
-	h := &transport.Handler{Inbound: inbound, Plugin: p, AppID: os.Getenv("META_APP_ID"), Secret: appSecret, VerifyToken: string(verify), ManagementToken: string(management), Channels: channels, Telegram: tg}
+	sender := &service.OutboundService{Store: store, Senders: senders, Media: mediaURLs, Sealer: sealer}
+	h := &transport.Handler{Inbound: inbound, Plugin: p, AppID: os.Getenv("META_APP_ID"), Secret: appSecret, VerifyToken: string(verify), ManagementToken: string(management), Channels: channels, Telegram: tg, TestPlatform: testPlatformHook}
 	addr := os.Getenv("CONNECTOR_LISTEN_ADDR")
 	if addr == "" {
 		addr = "127.0.0.1:8091"

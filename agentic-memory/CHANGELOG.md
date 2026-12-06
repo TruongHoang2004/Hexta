@@ -1,5 +1,9 @@
 # Consolidated Project Changelog
 
+## 2026-12-06 — "Test platform" channel type (branch `claude/testplatform-channel`, EPIC-008)
+
+- New channel type `testplatform`, off unless `TEST_PLATFORM_ENABLED` is set on the API and the connector: an owner connects a Telegram-Bot-API-compatible platform by URL (the local mock behind a Cloudflare quick tunnel) to send bulk test traffic into production without touching real channels. The connector generates the bot token, guards every dial against private/loopback/link-local/CGNAT/metadata addresses, and serves webhooks at `/webhooks/testplatform/{id}`; connector migration `20261206043550_test_platform_channel`. Mock: `MOCK_STATE_FILE`, `MOCK_TUNNEL_BOT_API_ONLY`; runbook in `test/README.md`. Details: [session](epics/EPIC-008-integrations-deployment/sessions/2026-12-06_test-platform-channel.md).
+
 ## 2026-12-06 — Bot playground and test fixes from browser acceptance (P1–P5, branch `claude/bot-playbook`, EPIC-009)
 
 - Playground works locally (preview never sends null lists; demo compose gives the API the AI preview address) and saving a shop test no longer reloads the page.

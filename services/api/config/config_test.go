@@ -2,6 +2,7 @@ package config
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -212,5 +213,28 @@ func TestRedisAndKafkaSecuritySettings(t *testing.T) {
 	t.Setenv("KAFKA_TLS", "maybe")
 	if err := load(); err == nil {
 		t.Fatal("a non-boolean KAFKA_TLS must fail configuration loading")
+	}
+}
+
+// TEST_PLATFORM_ENABLED turns the test-only channel type on, also through a mounted config.yaml without the channels
+// block (the cluster ConfigMap); unset keeps it off.
+func TestTestPlatformFlag(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "config"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "config", "config.yaml"), []byte("server:\n  port: \"8080\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+	previous := AppConfig
+	t.Cleanup(func() { AppConfig = previous })
+	t.Cleanup(viper.Reset)
+	for value, want := range map[string]bool{"": false, "false": false, "true": true} {
+		t.Setenv("TEST_PLATFORM_ENABLED", value)
+		viper.Reset()
+		if err := LoadWorkerConfig(); err != nil || AppConfig.Channels.TestPlatformEnabled != want {
+			t.Fatalf("TEST_PLATFORM_ENABLED=%q: %v %v", value, AppConfig.Channels.TestPlatformEnabled, err)
+		}
 	}
 }

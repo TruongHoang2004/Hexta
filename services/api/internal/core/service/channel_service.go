@@ -32,12 +32,17 @@ type IChannelConnector interface {
 	Exchange(ctx context.Context, code, redirectURI string) (*types.ConnectorExchange, error)
 	Upsert(ctx context.Context, conn types.ConnectorConnection) (*types.ConnectorUpsertResult, error)
 	VerifyTelegramBot(ctx context.Context, token string) (*types.TelegramBot, error)
+	// VerifyTestPlatform has the connector generate a bot for a test platform URL (botID keeps an existing bot) and
+	// stage its credential; only the identity and session ID come back.
+	VerifyTestPlatform(ctx context.Context, baseURL, botID string) (*types.TestPlatformBot, error)
 }
 
 // ChannelSettings is non-secret Meta app configuration plus the browser origins allowed as OAuth redirects.
 type ChannelSettings struct {
 	AppID, GraphVersion, DialogURL string
 	AllowedOrigins                 []string
+	// TestPlatformEnabled lists and accepts the test-only "Test platform" type (TEST_PLATFORM_ENABLED).
+	TestPlatformEnabled bool
 }
 
 type ChannelService struct {
@@ -242,6 +247,17 @@ func (s *ChannelService) CompleteFacebookOAuth(ctx context.Context, actor, code,
 	return result, nil
 }
 
+// ChannelTypes lists the channel types this server can connect: test-only types only when enabled.
+func (s *ChannelService) ChannelTypes() []types.ChannelType {
+	result := []types.ChannelType{}
+	for _, t := range types.ChannelTypes() {
+		if !t.TestOnly || s.settings.TestPlatformEnabled {
+			result = append(result, t)
+		}
+	}
+	return result
+}
+
 // ListConnections returns the tenant's current connections of every type, or of one platform when platform is set.
 // Any active member may read them (Inbox banners and composer locks); credentials are never part of the result.
 func (s *ChannelService) ListConnections(ctx context.Context, tenant, actor, platform string) ([]types.ChannelConnection, *apperrors.Error) {
@@ -264,7 +280,8 @@ func (s *ChannelService) ListFacebookConnections(ctx context.Context, tenant, ac
 }
 
 // UpdateConnection applies an owner action to any connection: pause, resume and disconnect for every platform, and
-// rotate_token where the platform supports credential rotation. bot_token is accepted only with rotate_token.
+// rotate_token where the platform supports credential rotation. credential (bot_token, or base_url for the test
+// platform) is accepted only with rotate_token.
 func (s *ChannelService) UpdateConnection(ctx context.Context, tenant, actor, id, action, credential string) (*types.ChannelConnection, *apperrors.Error) {
 	if _, err := uuid.Parse(id); err != nil {
 		return nil, apperrors.ErrBadRequest(ctx).SetDetail("invalid connection ID")
@@ -284,6 +301,8 @@ func (s *ChannelService) UpdateConnection(ctx context.Context, tenant, actor, id
 	switch types.ChannelPlatforms[current.Platform].Connect {
 	case types.ChannelConnectCredential:
 		return s.UpdateTelegramConnection(ctx, tenant, actor, id, action, credential)
+	case types.ChannelConnectURL:
+		return s.UpdateTestPlatformConnection(ctx, tenant, actor, id, action, credential)
 	case types.ChannelConnectOAuth:
 		if strings.TrimSpace(credential) != "" {
 			return nil, apperrors.ErrBadRequest(ctx).SetDetail("bot_token is only accepted with rotate_token")

@@ -98,6 +98,13 @@ type Config struct {
 		GRPCAddr      string `yaml:"grpc_addr" mapstructure:"grpc_addr"`
 		InternalToken string `yaml:"internal_token" mapstructure:"internal_token"`
 	} `yaml:"media" mapstructure:"media"`
+	// Channels holds channel type switches.
+	Channels struct {
+		// TestPlatformEnabled lists and accepts the "Test platform" channel type (TEST_PLATFORM_ENABLED, default off): a
+		// bot platform at an owner-supplied URL that speaks the Telegram Bot API, for load tests from the local mock
+		// platform. The connector needs the same flag to call such URLs.
+		TestPlatformEnabled bool `yaml:"test_platform_enabled" mapstructure:"test_platform_enabled"`
+	} `yaml:"channels" mapstructure:"channels"`
 	Facebook struct {
 		AppID        string `yaml:"app_id" mapstructure:"app_id"`
 		GraphVersion string `yaml:"graph_version" mapstructure:"graph_version"`
@@ -141,6 +148,8 @@ func load() (*Config, error) {
 	viper.SetConfigType("yml")
 
 	viper.AutomaticEnv()
+	// A mounted config.yaml that omits the channels block (the cluster ConfigMap) still honours the environment flag.
+	viper.SetDefault("channels.test_platform_enabled", "${TEST_PLATFORM_ENABLED}")
 
 	if err := viper.ReadInConfig(); err != nil {
 		fmt.Println("Error reading config:", err)

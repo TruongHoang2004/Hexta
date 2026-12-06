@@ -3,9 +3,9 @@
 import { useCallback } from "react";
 import { useErrorText } from "@/lib/errors";
 import { useT } from "@/lib/i18n/provider";
-import { connections, facebook, telegram } from "../services/channels";
+import { connections, facebook, telegram, testPlatform } from "../services/channels";
 import type { ChannelConnection, ChannelPlatform, ConfirmedAction } from "../types";
-import { connectionName, telegramTokenPattern } from "../utils";
+import { connectionName, isTestPlatformURL, telegramTokenPattern } from "../utils";
 import { useConnectionList } from "./use-connection-list";
 
 const confirmKey = {
@@ -19,12 +19,18 @@ const confirmKey = {
     resume: "channels.telegram.confirmResume",
     disconnect: "channels.telegram.confirmDisconnect",
   },
+  testplatform: {
+    pause: "channels.testplatform.confirmPause",
+    resume: "channels.testplatform.confirmResume",
+    disconnect: "channels.testplatform.confirmDisconnect",
+  },
 } as const satisfies Record<ChannelPlatform, Record<ConfirmedAction, string>>;
 
 /**
  * Every connection of the workspace (any number per type) with the owner actions: connect a new
- * Facebook Page or Telegram bot, pause/resume/disconnect any connection, rotate a credential where
- * the type supports it. Raw tokens are cleared by the calling forms and never kept here.
+ * Facebook Page, Telegram bot or test platform, pause/resume/disconnect any connection, rotate a
+ * credential (or change the test platform URL) where the type supports it. Raw tokens are cleared by
+ * the calling forms and never kept here.
  */
 export function useConnections(tenantID: string) {
   const t = useT();
@@ -33,9 +39,11 @@ export function useConnections(tenantID: string) {
   const list = useConnectionList<ChannelConnection>(tenantID, load);
 
   const statusText = (row: ChannelConnection) =>
-    row.platform === "telegram" && row.status === "auth_expired"
-      ? t("channels.telegram.tokenRejected")
-      : t(`channels.status.${row.status}`);
+    row.status !== "auth_expired" || row.platform === "facebook"
+      ? t(`channels.status.${row.status}`)
+      : row.platform === "telegram"
+        ? t("channels.telegram.tokenRejected")
+        : t("channels.testplatform.urlRejected");
 
   async function connectFacebook() {
     if (!tenantID || list.busy) return;
@@ -58,11 +66,23 @@ export function useConnections(tenantID: string) {
     });
   }
 
-  function rotate(row: ChannelConnection, token: string) {
-    if (!tenantID || list.busy || !telegramTokenPattern.test(token)) return Promise.resolve(false);
+  function connectTestPlatform(url: string) {
+    if (!tenantID || list.busy || !isTestPlatformURL(url)) return Promise.resolve(false);
+    return list.mutate("connect", async () => {
+      const created = await testPlatform.connect(tenantID, url.trim());
+      return t("channels.testplatform.connected", { name: connectionName(created) });
+    });
+  }
+
+  /** Replaces a bot's token, or moves a test platform connection to a new URL (same bot). */
+  function rotate(row: ChannelConnection, value: string) {
+    const url = row.platform === "testplatform";
+    if (!tenantID || list.busy || !(url ? isTestPlatformURL(value) : telegramTokenPattern.test(value))) return Promise.resolve(false);
     return list.mutate(row.id, async () => {
-      const updated = await connections.update(tenantID, row.id, "rotate_token", token);
-      return t("channels.telegram.rotated", { name: connectionName(updated) });
+      const updated = await connections.update(tenantID, row.id, "rotate_token", url ? { base_url: value.trim() } : { bot_token: value });
+      return url
+        ? t("channels.testplatform.moved", { name: connectionName(updated) })
+        : t("channels.telegram.rotated", { name: connectionName(updated) });
     });
   }
 
@@ -74,5 +94,5 @@ export function useConnections(tenantID: string) {
     });
   }
 
-  return { ...list, statusText, connectFacebook, connectTelegram, rotate, act };
+  return { ...list, statusText, connectFacebook, connectTelegram, connectTestPlatform, rotate, act };
 }

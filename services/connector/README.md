@@ -15,8 +15,9 @@ Connector management uses a service credential, never a user JWT. The API author
 
 - `POST /internal/telegram/bots/verify` `{bot_token}` → `{bot_id, display_name, username}` (getMe). The token is not stored; 400 malformed, 422 rejected by Telegram, 502 Telegram unavailable, 503 Telegram not configured.
 - For `platform: "telegram"`, `PUT /internal/connections` uses `app_id: "telegram"`, a numeric `account_id` (bot ID) and optional `bot_token` (connect/rotate; only with `enabled: true` and only for that bot). See "Telegram bots".
+- `POST /internal/testplatform/verify` `{base_url, bot_id?}` → `{oauth_session_id, expires_at, bot_id, display_name, username}` (only when `TEST_PLATFORM_ENABLED`, else 404). For `platform: "testplatform"`, `PUT /internal/connections` uses `app_id: "testplatform"`, the numeric bot ID and optional `oauth_session_id` from that call (connect or URL change; only with `enabled: true`). See "Test platform".
 
-These are trusted machine endpoints: expose only on a private network/reverse-proxy policy. Only `/webhooks/facebook` and `/webhooks/telegram/{connectionId}` belong on the public HTTPS listener. A management token alone must never be delegated to a browser.
+These are trusted machine endpoints: expose only on a private network/reverse-proxy policy. Only `/webhooks/facebook`, `/webhooks/telegram/{connectionId}` and (when the test platform is enabled) `/webhooks/testplatform/{connectionId}` belong on the public HTTPS listener. A management token alone must never be delegated to a browser.
 
 ## Start locally
 
@@ -35,6 +36,8 @@ From repository root, configure private environment variables (template: [`.env.
 - `CONNECTOR_LISTEN_ADDR`: defaults to `127.0.0.1:8091`.
 - `TELEGRAM_WEBHOOK_BASE_URL`: optional public HTTPS origin that reaches this connector (Telegram requires HTTPS). Unset disables Telegram management (503). Webhooks are registered at `<base>/webhooks/telegram/<connection id>`.
 - `TELEGRAM_API_URL`: optional; defaults to `https://api.telegram.org`. Override only for isolated tests.
+- `TEST_PLATFORM_ENABLED`: optional, default off. Enables the test platform (see "Test platform"); the API needs the same flag. Its webhooks use `TELEGRAM_WEBHOOK_BASE_URL`.
+- `TEST_PLATFORM_ALLOW_LOOPBACK`: optional, default off, local development only: accepts `http(s)://localhost` test platform URLs and lets the connector dial loopback.
 
 Secret files must have at least 16 non-whitespace bytes. The webhook receiver needs no Page token. Page tokens arrive only through the OAuth exchange and are stored sealed in `connector.connections`, bound to the connection ID; they never appear in connection JSON, Kafka, logs or API responses. `credential_ref` is a legacy opaque field.
 
@@ -89,6 +92,16 @@ Isolated tests use a mock Bot API and generate all connector secrets at runtime.
 - `TELEGRAM_LIVE_WAIT`: optional, default `5m`.
 
 With the isolated variables below also set, run `go test -race -count=1 -v -run TestLiveTelegramWebhookAcceptance ./services/api/internal/bootstrap`, then send the bot a text and a photo in a private chat. The test checks inbound text and placeholder, one live reply (`sent`) and webhook removal on disconnect.
+
+## Test platform
+
+A load-test channel type for production (owner decision 2026-12-06: a dedicated URL-connect plugin instead of switching the global `TELEGRAM_API_URL`, so real channels stay untouched). An owner enters the URL of a platform that speaks the Telegram Bot API, normally the local mock platform behind a Cloudflare quick tunnel; the runbook is in [test/README.md](../../test/README.md#test-platform-send-from-this-machine-into-a-deployed-hexta). Off unless `TEST_PLATFORM_ENABLED` is true: off, `/internal/testplatform/verify` and `/webhooks/testplatform/*` are 404, upserts that enable a connection or change its URL return 503 (pause and disconnect still apply without calling the platform, and disconnect still wipes the credential), and intents fail as `connection_inactive`/`platform_unavailable` without a call. With the API's flag off, the API neither lists nor accepts the type (existing connections can still be paused or disconnected).
+
+- **Connect.** `POST /internal/testplatform/verify` generates a random bot ID (10–16 digits) and a 40-character token, calls `getMe` on the URL and requires the platform to answer as that bot. URL and token are sealed together as the connection credential and staged in `connector.oauth_sessions` (app `testplatform`; usable for 10 minutes, purged by the next staging); only the session ID and bot identity are returned. `PUT /internal/connections` with that session (which must be for the connection's bot, else 409) seals the credential and a fresh webhook secret on the connection, then calls `setWebhook` with `<TELEGRAM_WEBHOOK_BASE_URL>/webhooks/testplatform/<connection id>`. A URL change verifies with the same `bot_id` and replaces the credential and secret; pause, resume and disconnect behave as for Telegram.
+- **Inbound.** `POST /webhooks/testplatform/{connectionId}` checks the secret header and connection platform exactly like the Telegram webhook, then parses the Update with the Telegram parser and publishes `platform: "testplatform"` events. Attachments stay placeholders: no media is registered from test platform file ids, and no avatar is fetched.
+- **Outbound.** Text and media sends use `sendMessage`, `sendPhoto`, `sendVideo` and `sendDocument` on the connection's own URL, with Telegram's outcome mapping. A stored URL that the current guard refuses fails as `auth_expired`/`url_refused` without a request.
+- **Address guard (SSRF).** URLs must be `https` with the default port and no user info, path, query or fragment. The connector resolves the host before verification and refuses any private, loopback, link-local (including `169.254.169.254`), CGNAT, multicast, reserved, documentation, NAT64/6to4/Teredo or IPv4-mapped equivalent address; the dialer checks the address actually dialed for every connection, so DNS rebinding cannot reach those ranges. The client uses no environment proxy, follows no redirect, and bounds dial (5 s), TLS (5 s), response headers (10 s), the whole request (10 s), headers (16 KiB) and body (1 MiB).
+- URLs, tokens, webhook secrets and message text are never logged, returned or put in errors; the URL is stored only inside the sealed credential.
 
 ## Customer names
 

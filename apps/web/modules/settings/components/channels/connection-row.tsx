@@ -6,6 +6,7 @@ import type { ChannelConnection, ConfirmedAction } from "../../types";
 import { connectionTone, platformLabel } from "../../utils";
 import { ConnectionActions } from "./connection-actions";
 import { TelegramRotateForm } from "./telegram-rotate-form";
+import { TestPlatformMoveForm } from "./test-platform-move-form";
 
 interface Props {
   row: ChannelConnection;
@@ -14,7 +15,8 @@ interface Props {
   statusText: string;
   rotating: boolean;
   onToggleRotate: () => void;
-  onRotate: (token: string) => Promise<unknown>;
+  /** Saves a new credential: a Bot Token, or the test platform's new URL. */
+  onRotate: (credential: string) => Promise<unknown>;
   onReconnect: () => void;
   onAct: (action: ConfirmedAction) => void;
 }
@@ -23,6 +25,7 @@ interface Props {
 export function ConnectionRow({ row, owner, busy, statusText, rotating, onToggleRotate, onRotate, onReconnect, onAct }: Props) {
   const t = useT();
   const expired = row.status === "auth_expired";
+  const testPlatform = row.platform === "testplatform";
   return (
     <li className="space-y-2 py-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -50,7 +53,7 @@ export function ConnectionRow({ row, owner, busy, statusText, rotating, onToggle
                   aria-expanded={rotating}
                   onClick={onToggleRotate}
                 >
-                  {t("channels.telegram.rotate")}
+                  {testPlatform ? t("channels.testplatform.move") : t("channels.telegram.rotate")}
                 </button>
               )}
               {row.platform === "facebook" && expired && (
@@ -62,7 +65,13 @@ export function ConnectionRow({ row, owner, busy, statusText, rotating, onToggle
           )}
         </div>
       </div>
-      {owner && rotating && <TelegramRotateForm row={row} busy={busy} onRotate={onRotate} onCancel={onToggleRotate} />}
+      {owner &&
+        rotating &&
+        (testPlatform ? (
+          <TestPlatformMoveForm row={row} busy={busy} onMove={onRotate} onCancel={onToggleRotate} />
+        ) : (
+          <TelegramRotateForm row={row} busy={busy} onRotate={onRotate} onCancel={onToggleRotate} />
+        ))}
     </li>
   );
 }

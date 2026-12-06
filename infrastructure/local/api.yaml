@@ -53,6 +53,9 @@ kafka:
 connector:
   url: http://connector:8091
   management_token: ${CONNECTOR_MANAGEMENT_TOKEN}
+# Test-only "Test platform" channel type (owner-supplied mock platform URL); off unless true.
+channels:
+  test_platform_enabled: ${TEST_PLATFORM_ENABLED}
 facebook:
   app_id: ${META_APP_ID}
   graph_version: v21.0

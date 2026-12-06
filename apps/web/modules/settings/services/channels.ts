@@ -1,6 +1,9 @@
 import { sdk } from "@/lib/sdk";
 import type { ChannelConnection, ChannelPlatform, ChannelType, ConnectionAction, OAuthPages } from "../types";
 
+/** The credential a rotate_token replaces: a Telegram Bot Token or a test platform URL. */
+export type RotateCredential = { bot_token: string } | { base_url: string };
+
 // Meta redirects here; the path must match the API's allowed OAuth callback.
 export const facebookCallbackPath = "/channels/facebook/callback";
 const tenantBase = (tenant: string) => `/api/v1/tenants/${tenant}`;
@@ -20,11 +23,12 @@ export const connections = {
     );
     return result.data.data.connections;
   },
-  // The Bot Token is sent once for rotate_token and never returned; callers clear it from state before calling.
-  async update(tenant: string, id: string, action: ConnectionAction, botToken?: string): Promise<ChannelConnection> {
+  // The new credential (a Bot Token, or the test platform URL) is sent once for rotate_token and never returned;
+  // callers clear it from state before calling.
+  async update(tenant: string, id: string, action: ConnectionAction, credential?: RotateCredential): Promise<ChannelConnection> {
     const result = await sdk.client.patch<{ data: ChannelConnection }>(
       `${tenantBase(tenant)}/connections/${id}`,
-      action === "rotate_token" ? { action, bot_token: botToken } : { action },
+      action === "rotate_token" ? { action, ...credential } : { action },
     );
     return result.data.data;
   },
@@ -58,6 +62,17 @@ export const telegram = {
     const result = await sdk.client.post<{ data: ChannelConnection }>(
       `${tenantBase(tenant)}/channels/telegram/connections`,
       { bot_token: botToken },
+    );
+    return result.data.data;
+  },
+};
+
+/** The test platform connects by URL; the connector generates the bot token, and the API returns no URL. */
+export const testPlatform = {
+  async connect(tenant: string, baseURL: string): Promise<ChannelConnection> {
+    const result = await sdk.client.post<{ data: ChannelConnection }>(
+      `${tenantBase(tenant)}/channels/testplatform/connections`,
+      { base_url: baseURL },
     );
     return result.data.data;
   },

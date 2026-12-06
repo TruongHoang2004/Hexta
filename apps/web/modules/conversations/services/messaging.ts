@@ -59,7 +59,7 @@ export interface Conversation {
     updated_at: string;
   };
   turn: MessagingTurn | null;
-  source: "simulator" | "facebook" | "telegram";
+  source: "simulator" | "facebook" | "telegram" | "testplatform";
 }
 export interface MessagingMessage {
   id: string;

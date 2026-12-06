@@ -1,7 +1,7 @@
 // Package mockplatform simulates the Meta Graph API and the Telegram Bot API for local end-to-end runs and load
 // tests. It speaks the provider wire formats the connector uses, records sends, delivers simulated customer messages
-// to the connector's webhooks and injects latency or provider errors. State is in memory only. Tokens, secrets and
-// message text are never logged.
+// to the connector's webhooks and injects latency or provider errors. State is in memory, except Telegram bots and
+// their webhooks, which Config.StateFile keeps across restarts. Tokens, secrets and message text are never logged.
 package mockplatform
 
 import (
@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -32,6 +33,15 @@ type Config struct {
 	// console lists real tenants and their enabled connections, and may message a Facebook Page this mock does not
 	// simulate. Without them it only knows the Pages and bots connected through this mock.
 	ConnectorDB, APIDB string
+	// StateFile, when set, keeps Telegram bots and their webhook registrations across restarts (mode 0600: it holds
+	// webhook secrets). Use it when Hexta reaches this mock as a "Test platform" through a tunnel.
+	StateFile string
+	// TunnelBotAPIOnly serves only the Bot API (POST /bot<token>/<method>) and /healthz to requests that arrive
+	// through a proxy or tunnel (they carry Cf-Connecting-Ip, X-Forwarded-For, Forwarded or X-Real-Ip), so the console,
+	// webhook secrets and bulk sends stay reachable only from this machine. It also limits tunnelled requests to
+	// maxTunnelBots bots and fetches attachment URLs only from public addresses, without redirects, so a stranger
+	// with the tunnel URL cannot make this machine fetch from its own network.
+	TunnelBotAPIOnly bool
 }
 
 // Page is a simulated Facebook Page returned by me/accounts.
@@ -71,8 +81,11 @@ const maxMessages = 20000
 type Server struct {
 	cfg    Config
 	client *http.Client
+	// fetch downloads outbound attachment URLs: the plain client, or a public-only one in tunnel mode.
+	fetch *http.Client
 
 	mu        sync.Mutex
+	saveMu    sync.Mutex
 	pages     []*Page
 	bots      map[string]*Bot
 	codes     map[string]string // OAuth code → redirect_uri, single use
@@ -88,19 +101,37 @@ type Server struct {
 	jobs        []*bulkJob
 }
 
+// New returns a mock. With cfg.StateFile set it restores the saved bots; use NewWithState to see a load error.
 func New(cfg Config) *Server {
+	s, err := NewWithState(cfg)
+	if err != nil {
+		log.Printf("mock state not loaded: %v", err)
+	}
+	return s
+}
+
+// NewWithState returns a mock and the error of loading cfg.StateFile, if any (the mock then starts empty).
+func NewWithState(cfg Config) (*Server, error) {
 	if cfg.Pages <= 0 {
 		cfg.Pages = 3
 	}
 	cfg.ConnectorURL = strings.TrimRight(cfg.ConnectorURL, "/")
 	cfg.MediaURL = strings.TrimRight(cfg.MediaURL, "/")
 	s := &Server{cfg: cfg, client: &http.Client{Timeout: 15 * time.Second}, bots: map[string]*Bot{}, codes: map[string]string{}, userToks: map[string]bool{}, counters: map[string]int64{}, startedAt: time.Now()}
+	s.fetch = s.client
+	if cfg.TunnelBotAPIOnly {
+		s.fetch = publicOnlyClient()
+	}
 	for i := 1; i <= cfg.Pages; i++ {
 		id := PageID(i)
 		// Deterministic Page tokens keep connector-stored credentials valid across mock restarts.
 		s.pages = append(s.pages, &Page{ID: id, Name: "Mock Shop " + strconv.Itoa(i), token: s.derive("page:" + id)})
 	}
-	return s
+	var err error
+	if cfg.StateFile != "" {
+		err = s.loadState()
+	}
+	return s, err
 }
 
 // PageID returns the ID of the i-th simulated Page (1-based).
@@ -139,6 +170,10 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("POST /{bot}/{method}", s.botAPI)
 	// Bot API file downloads (/file/bot<token>/<path>) overlap the Graph patterns, so they are routed first.
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.cfg.TunnelBotAPIOnly && viaProxy(r) && !botAPIRequest(r) {
+			http.NotFound(w, r)
+			return
+		}
 		if rest, ok := strings.CutPrefix(r.URL.Path, "/file/"); ok && r.Method == http.MethodGet {
 			bot, path, _ := strings.Cut(rest, "/")
 			s.telegramFile(w, r, bot, path)
@@ -146,6 +181,26 @@ func (s *Server) Handler() http.Handler {
 		}
 		m.ServeHTTP(w, r)
 	})
+}
+
+// viaProxy reports whether a request arrived through a proxy or tunnel (cloudflared adds Cf-Connecting-Ip and
+// X-Forwarded-For); local browser and curl requests carry none of these headers.
+func viaProxy(r *http.Request) bool {
+	for _, h := range []string{"Cf-Connecting-Ip", "Cf-Ray", "X-Forwarded-For", "Forwarded", "X-Real-Ip"} {
+		if r.Header.Get(h) != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// botAPIRequest reports whether a request is a Bot API method call or the health check.
+func botAPIRequest(r *http.Request) bool {
+	if r.Method == http.MethodGet && r.URL.Path == "/healthz" {
+		return true
+	}
+	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/"), "/")
+	return r.Method == http.MethodPost && len(parts) == 2 && botToken.MatchString(parts[0]) && parts[1] != ""
 }
 
 func (s *Server) record(m Message) Message {

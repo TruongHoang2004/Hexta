@@ -6,7 +6,7 @@ import { useWorkspace } from "@/components/layout/workspace-context";
 import { useT } from "@/lib/i18n/provider";
 import { useConnections } from "../../hooks/use-connections";
 import type { ChannelPlatform } from "../../types";
-import { channelPlatforms, platformLabel } from "../../utils";
+import { isChannelPlatform, knownPlatforms, platformLabel } from "../../utils";
 import { useChannelTypes } from "../../hooks/use-channel-types";
 import { AddConnectionDialog } from "./add-connection-dialog";
 import { ConnectionRow } from "./connection-row";
@@ -25,6 +25,11 @@ export function ChannelsScreen() {
   if (!tenant) return null;
   const { rows, loading, busy } = list;
   const visible = filter === "all" ? rows : rows.filter((row) => row.platform === filter);
+  // Real channels always have a filter; a test-only type only when the API lists it or a connection uses it.
+  const listedTypes = channelTypes.map((item) => item.type).filter(isChannelPlatform);
+  const filterPlatforms = knownPlatforms.filter(
+    (platform) => platform !== "testplatform" || listedTypes.includes(platform) || rows.some((row) => row.platform === platform),
+  );
   return (
     <div className="space-y-6">
       <p className="text-sm text-muted">{t("settingsPages.channelsIntro")}</p>
@@ -52,7 +57,7 @@ export function ChannelsScreen() {
             onChange={setFilter}
             options={[
               { value: "all", label: t("channels.all"), count: rows.length },
-              ...channelPlatforms.map((platform) => ({
+              ...filterPlatforms.map((platform) => ({
                 value: platform,
                 label: platformLabel[platform],
                 count: rows.filter((row) => row.platform === platform).length,
@@ -93,6 +98,7 @@ export function ChannelsScreen() {
           onClose={() => setAdding(false)}
           onFacebook={() => void list.connectFacebook()}
           onTelegram={list.connectTelegram}
+          onTestPlatform={list.connectTestPlatform}
         />
       )}
     </div>
