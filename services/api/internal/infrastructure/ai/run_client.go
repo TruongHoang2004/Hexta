@@ -121,7 +121,7 @@ func (c *RunClient) UpsertKnowledge(ctx context.Context, tenant string, document
 	defer cancel()
 	response, err := c.client.UpsertKnowledge(call, &aiv1.UpsertKnowledgeRequest{TenantId: tenant, Documents: []*aiv1.KnowledgeDocument{{
 		SourceType: document.SourceType, SourceId: document.SourceID, SourceRevision: document.Revision,
-		Title: document.Title, Body: document.Body, Attributes: document.Attributes,
+		Title: document.Title, Body: document.Body, Attributes: document.Attributes, Tags: document.Tags,
 	}}})
 	if err != nil {
 		return "", knowledgeError(err)
@@ -170,7 +170,7 @@ func startRunRequest(input types.AIRunRequest) *aiv1.StartRunRequest {
 	request := &aiv1.StartRunRequest{TenantId: input.TenantID, RunId: input.RunID, TurnId: input.TurnID, ContextRevision: input.ContextRevision,
 		ControlGeneration: input.ControlGeneration, Message: input.Message, AllowGeneration: input.AllowGeneration,
 		AllowKnowledgeAnswer: input.AllowKnowledgeAnswer, Constraints: append([]string(nil), input.Constraints...),
-		DisabledTools: append([]string(nil), input.DisabledTools...)}
+		DisabledTools: append([]string(nil), input.DisabledTools...), KnowledgeTags: append([]string(nil), input.KnowledgeTags...)}
 	for _, script := range input.Scripts {
 		request.Scripts = append(request.Scripts, &aiv1.Script{Id: script.ID, Trigger: script.Trigger, Text: script.Text, Active: true})
 	}

@@ -17,6 +17,7 @@ from hexta_ai.providers.fake import FakeProvider
 from hexta_ai.redaction import contact_values, redact_pii
 from hexta_ai.routing.decision import CUSTOMER_INTENTS, HANDOFF_REASONS, RouteDecision, deterministic_decision
 from hexta_ai.routing.jev import JevUnavailable
+from hexta_ai.knowledge.models import tag_keys
 from hexta_ai.tools import TOOL_NAMES
 
 log = logging.getLogger(__name__)
@@ -175,6 +176,8 @@ class PreviewRequest(InputModel):
     constraints: list[str] = Field(default_factory=list, max_length=20)
     # Live tools the bot's playbook turns off for this run (tenant bot customization P4); unknown names are rejected.
     disabled_tools: list[str] = Field(default_factory=list, max_length=10)
+    # Knowledge tag keys the bot's playbook limits knowledge to (tenant bot customization P5); empty: all knowledge.
+    knowledge_tags: list[str] = Field(default_factory=list, max_length=20)
     allow_generation: bool = False
     allow_knowledge_answer: bool = False
     tenant_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,100}$")
@@ -184,6 +187,11 @@ class PreviewRequest(InputModel):
     run_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,100}$")
     context_revision: int = Field(default=0, ge=0)
     control_generation: int = Field(default=0, ge=0)
+
+    @field_validator("knowledge_tags")
+    @classmethod
+    def clean_knowledge_tags(cls, values):
+        return tag_keys(values, limit=20)
 
     @field_validator("disabled_tools")
     @classmethod
@@ -294,7 +302,7 @@ def build_graph(provider: BaseAIProvider, *, router=None, knowledge=None, simula
         # The shop's own AI instructions (constraints) only shape the wording of knowledge answers: the routing classifier
         # and the verbatim candidate generator never see them.
         context = request.model_dump(exclude={"tenant_id", "session_id", "run_id", "allow_knowledge_answer",
-                                              "constraints", "disabled_tools"})
+                                              "constraints", "disabled_tools", "knowledge_tags"})
         # The prompt gets the recent window verbatim and the rest of the session as a summary (bounded size).
         context["history"] = [{"role": h["role"], "text": h["text"]} for h in session.recent]
         context["conversation_summary"] = redact(session.summary)
@@ -413,7 +421,8 @@ def build_graph(provider: BaseAIProvider, *, router=None, knowledge=None, simula
         try:
             # Small tenants: the whole catalog (cacheable, sees every product); larger ones fall back to search. The
             # offline fake answers from the first record, so it always searches.
-            found = None if provider.simulated else await knowledge.catalog(request.tenant_id, active_script_ids=active)
+            found = None if provider.simulated else await knowledge.catalog(
+                request.tenant_id, active_script_ids=active, tags=request.knowledge_tags)
             source = "catalog" if found is not None else "search"
             if found is None:
                 found = await search(state)
@@ -449,7 +458,7 @@ def build_graph(provider: BaseAIProvider, *, router=None, knowledge=None, simula
         context_query = redact_pii(" ".join([*earlier, request.message])) if earlier else None
         return await knowledge.retrieve(request.tenant_id, redact_pii(request.message),
                                         active_script_ids={s.id for s in request.scripts if s.active},
-                                        context_query=context_query)
+                                        context_query=context_query, tags=request.knowledge_tags)
 
     async def live_tools(state):
         """Records from Go's live tools (search_products, get_stock, get_order_status) for this run; ([], Usage())

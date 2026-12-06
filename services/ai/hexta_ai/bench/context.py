@@ -180,10 +180,10 @@ async def throughput(dsn: str, runs: int, concurrencies, base: float, per_kb: fl
     class Knowledge:
         simulated = True
 
-        async def catalog(self, tenant, *, active_script_ids):
+        async def catalog(self, tenant, *, active_script_ids, tags=None):
             return None  # The bench measures the search-sized context.
 
-        async def retrieve(self, tenant, query, *, active_script_ids, context_query=None):
+        async def retrieve(self, tenant, query, *, active_script_ids, context_query=None, tags=None):
             return [KnowledgeItem(id="product:polo", title="Áo polo", text="Áo polo xanh giá 250.000đ.", attributes={})]
 
     results = []

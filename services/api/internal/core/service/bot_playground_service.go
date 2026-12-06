@@ -254,7 +254,10 @@ func (s *BotPlaygroundService) simulate(ctx context.Context, tenant string, play
 		if err != nil {
 			return nil, false, err
 		}
-		run, callErr := s.ai.Preview(ctx, buildAIRequest(job, message, history, versions, instructions))
+		request := buildAIRequest(job, message, history, versions, instructions)
+		// The playground tries the playbook under test, so it uses that playbook's knowledge scope.
+		request.KnowledgeTags = playbook.KnowledgeTagKeys()
+		run, callErr := s.ai.Preview(ctx, request)
 		switch {
 		case errors.Is(callErr, types.ErrAIUnavailable):
 			return handoffCandidate("ai_error", "ai_unreachable"), false, nil

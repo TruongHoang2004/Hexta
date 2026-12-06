@@ -16,11 +16,32 @@ IDENTIFIER = r"^[A-Za-z0-9_-]{1,100}$"
 CHUNK_CHARS = 1200
 CHUNK_OVERLAP = 150
 MAX_CHUNKS = 40
+MAX_TAGS = 10
+MAX_TAG_CHARS = 100
 
 
 def _clean(value: str) -> str:
     value = unicodedata.normalize("NFC", value)
     return "".join(c for c in value if c in "\n\t" or unicodedata.category(c) not in ("Cc", "Cf", "Cs")).strip()
+
+
+def tag_key(value: str) -> str:
+    """Comparison form of a knowledge tag, as Go sends it: lower case, single spaces."""
+    return " ".join(_clean(value).lower().split())
+
+
+def tag_keys(values: list[str], *, limit: int) -> list[str]:
+    """Distinct non-empty tag keys in order; raises ValueError past limit tags or MAX_TAG_CHARS characters."""
+    result: list[str] = []
+    for value in values:
+        key = tag_key(value)
+        if len(key) > MAX_TAG_CHARS:
+            raise ValueError("Invalid knowledge tag")
+        if key and key not in result:
+            result.append(key)
+    if len(result) > limit:
+        raise ValueError("Too many knowledge tags")
+    return result
 
 
 class KnowledgeInput(BaseModel):
@@ -31,6 +52,13 @@ class KnowledgeInput(BaseModel):
     title: str = Field(max_length=300)
     body: str = Field(min_length=1, max_length=20000)
     attributes: dict[str, str] = Field(default_factory=dict, max_length=30)
+    # Tag keys scoping the source per bot (tenant bot customization P5); empty: shared by every bot. Not embedded.
+    tags: list[str] = Field(default_factory=list, max_length=MAX_TAGS)
+
+    @field_validator("tags")
+    @classmethod
+    def clean_tags(cls, values):
+        return sorted(tag_keys(values, limit=MAX_TAGS))
 
     @field_validator("title", "body", mode="before")
     @classmethod

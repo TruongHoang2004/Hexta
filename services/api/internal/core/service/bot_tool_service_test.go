@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -312,5 +313,61 @@ func TestPlaybookDisabledToolsValidation(t *testing.T) {
 	request, err := router.aiRequest(context.Background(), types.ReplyProposal{TenantID: "t", TurnID: "u"}, types.MessagingMessage{ID: "m", Body: "hi"}, nil, replyStyle{playbook: &out})
 	if err != nil || len(request.DisabledTools) != 2 || request.DisabledTools[0] != "get_stock" {
 		t.Fatalf("request: %+v %v", request.DisabledTools, err)
+	}
+}
+
+func TestBotToolSearchProductsKeepsToTheBotKnowledgeScope(t *testing.T) {
+	tools, decisions, _ := newToolFixture()
+	decisions[toolRun].BotAgentID = "bot-agent"
+	playbooks := &stubPlaybookContent{content: &types.PlaybookContent{KnowledgeTags: []string{"Giày"}}}
+	tools.UsePlaybooks(playbooks)
+	ctx := context.Background()
+	// "Áo thun basic" is in category Áo, outside the scope; the uncategorized sneaker is shared.
+	result, err := tools.Execute(ctx, toolTenant, toolRun, BotToolSearchProducts, `{"query":"ao thun"}`)
+	if err != nil || len(result.Records) != 0 {
+		t.Fatalf("out-of-scope product returned: %+v %v", result, err)
+	}
+	result, err = tools.Execute(ctx, toolTenant, toolRun, BotToolSearchProducts, `{"query":"giay sneaker"}`)
+	if err != nil || len(result.Records) != 1 || result.Records[0].ID != "tool:product:p2" {
+		t.Fatalf("uncategorized products stay shared: %+v %v", result, err)
+	}
+	// Tag keys ignore case and spacing.
+	playbooks.content = &types.PlaybookContent{KnowledgeTags: []string{"  áo "}}
+	result, err = tools.Execute(ctx, toolTenant, toolRun, BotToolSearchProducts, `{"query":"ao thun"}`)
+	if err != nil || len(result.Records) != 1 || result.Records[0].ID != "tool:product:p1" {
+		t.Fatalf("in-scope product: %+v %v", result, err)
+	}
+}
+
+func TestPlaybookKnowledgeTagsValidationAndRequest(t *testing.T) {
+	content := types.PlaybookContent{SchemaVersion: 1, KnowledgeTags: []string{" Áo  Khoác ", "áo khoác", "", "Giày"}}
+	out, problem := content.Normalize()
+	if problem != nil || len(out.KnowledgeTags) != 2 || out.KnowledgeTags[0] != "Áo Khoác" || out.KnowledgeTags[1] != "Giày" {
+		t.Fatalf("normalized: %q %v", out.KnowledgeTags, problem)
+	}
+	if keys := out.KnowledgeTagKeys(); len(keys) != 2 || keys[0] != "áo khoác" || keys[1] != "giày" {
+		t.Fatalf("keys: %q", keys)
+	}
+	if empty, problem := (types.PlaybookContent{SchemaVersion: 1}).Normalize(); problem != nil || empty.KnowledgeTags == nil || len(empty.KnowledgeTags) != 0 {
+		t.Fatalf("no tags: %q %v", empty.KnowledgeTags, problem)
+	}
+	many := make([]string, types.PlaybookKnowledgeTagsMax+1)
+	for i := range many {
+		many[i] = fmt.Sprintf("tag %d", i)
+	}
+	if _, problem := (types.PlaybookContent{SchemaVersion: 1, KnowledgeTags: many}).Normalize(); problem == nil || problem.Field != "knowledge_tags" {
+		t.Fatalf("too many tags: %v", problem)
+	}
+	if _, problem := (types.PlaybookContent{SchemaVersion: 1, KnowledgeTags: []string{strings.Repeat("a", types.KnowledgeTagMaxLength+1)}}).Normalize(); problem == nil {
+		t.Fatal("a tag over the length limit is rejected")
+	}
+	router := NewReplyRouterService(noHistory{}, nil, stubInstructions{}, &fakeAI{})
+	request, err := router.aiRequest(context.Background(), types.ReplyProposal{TenantID: "t", TurnID: "u"}, types.MessagingMessage{ID: "m", Body: "hi"}, nil, replyStyle{playbook: &out})
+	if err != nil || len(request.KnowledgeTags) != 2 || request.KnowledgeTags[0] != "áo khoác" {
+		t.Fatalf("request: %q %v", request.KnowledgeTags, err)
+	}
+	request, err = router.aiRequest(context.Background(), types.ReplyProposal{TenantID: "t", TurnID: "u"}, types.MessagingMessage{ID: "m", Body: "hi"}, nil, replyStyle{})
+	if err != nil || len(request.KnowledgeTags) != 0 {
+		t.Fatalf("a bot without a playbook sees all knowledge: %q %v", request.KnowledgeTags, err)
 	}
 }

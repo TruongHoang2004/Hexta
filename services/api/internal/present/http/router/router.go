@@ -137,6 +137,7 @@ func RegisterRoutes(
 
 	// Knowledge documents the bot may answer from; every member reads, only the owner changes them.
 	resources.GET("/knowledge-documents", knowledge.ListKnowledgeDocuments)
+	resources.GET("/knowledge-tags", knowledge.ListKnowledgeTags)
 	resources.POST("/knowledge-documents", knowledge.CreateKnowledgeDocument)
 	resources.PUT("/knowledge-documents/:id", knowledge.UpdateKnowledgeDocument)
 	resources.DELETE("/knowledge-documents/:id", knowledge.DeleteKnowledgeDocument)

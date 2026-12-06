@@ -7,10 +7,12 @@ import { useT } from "@/lib/i18n/provider";
 import { useBotConfigureAccess } from "../../hooks/use-bot-configure-access";
 import { useActiveScripts } from "../../hooks/use-active-scripts";
 import { useBotPlaybook } from "../../hooks/use-bot-playbook";
+import { useKnowledgeTags } from "../../hooks/use-knowledge-tags";
 import type { Bot } from "../../services/bots-inboxes";
 import { playbookLimits } from "../../services/bot-playbooks";
 import { PlaybookExamplesField } from "./playbook-examples-field";
 import { PlaybookHoursField } from "./playbook-hours-field";
+import { PlaybookKnowledgeField } from "./playbook-knowledge-field";
 import { PlaybookPlayground } from "./playbook-playground";
 import { PlaybookTestsPanel } from "./playbook-tests-panel";
 import { PlaybookRulesFields } from "./playbook-rules-fields";
@@ -28,6 +30,7 @@ export function PlaybookEditor({ bot, onClose }: { bot: Bot; onClose: () => void
   // The owner and members the owner allowed to configure bots edit; everyone else reads (owner decision B4).
   const isOwner = useBotConfigureAccess(tenant?.id ?? "").can_configure;
   const state = useBotPlaybook(tenant?.id ?? "", bot.id);
+  const knowledgeTags = useKnowledgeTags(tenant?.id ?? "");
   const scripts = useActiveScripts(tenant?.id ?? "");
   const { playbook, form, problem } = state;
   const readOnly = !isOwner || state.busy;
@@ -88,6 +91,12 @@ export function PlaybookEditor({ bot, onClose }: { bot: Bot; onClose: () => void
             <PlaybookHoursField hours={form.hours} readOnly={readOnly} onChange={state.setHours} />
             <PlaybookRulesList rules={form.rules} scripts={scripts} readOnly={readOnly} onChange={state.setRules} />
             <PlaybookToolsField disabled={form.disabled_tools} readOnly={readOnly} onChange={state.setDisabledTools} />
+            <PlaybookKnowledgeField
+              available={knowledgeTags}
+              selected={form.knowledge_tags}
+              readOnly={readOnly}
+              onChange={state.setKnowledgeTags}
+            />
             {playbook.draft_preview && (
               <details className="rounded-lg border border-border p-3 text-sm">
                 <summary className="cursor-pointer font-medium">{t("botsInboxes.playbook.preview")}</summary>

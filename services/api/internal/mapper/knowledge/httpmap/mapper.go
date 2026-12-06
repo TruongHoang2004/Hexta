@@ -12,8 +12,15 @@ func Document(value types.KnowledgeDocument) dto.KnowledgeDocument {
 	if state == types.KnowledgeSyncLeased {
 		state = types.KnowledgeSyncPending
 	}
-	return dto.KnowledgeDocument{ID: value.ID, Title: value.Title, Body: value.Body, Version: value.Version, SyncState: state,
+	return dto.KnowledgeDocument{ID: value.ID, Title: value.Title, Body: value.Body, Tags: tags(value.Tags), Version: value.Version, SyncState: state,
 		SyncError: value.SyncError, CreatedBy: value.CreatedBy, UpdatedBy: value.UpdatedBy, CreatedAt: value.CreatedAt, UpdatedAt: value.UpdatedAt}
+}
+
+func tags(values []string) []string {
+	if values == nil {
+		return []string{}
+	}
+	return values
 }
 
 func Documents(value types.KnowledgeDocumentPage, page, size int) dto.KnowledgeDocumentsResponse {

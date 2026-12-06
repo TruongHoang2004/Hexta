@@ -18,6 +18,7 @@ func Content(value dto.PlaybookContentDTO) types.PlaybookContent {
 		Language: p.Language, Greeting: p.Greeting, Closing: p.Closing, Do: p.Do, Dont: p.Dont, Instructions: p.Instructions,
 		Examples: examples}}
 	result.DisabledTools = value.DisabledTools
+	result.KnowledgeTags = value.KnowledgeTags
 	if h := value.Hours; h != nil {
 		result.Hours = &types.PlaybookHours{Timezone: h.Timezone, Days: h.Days, Open: h.Open, Close: h.Close}
 	}
@@ -46,7 +47,8 @@ func ContentDTO(value types.PlaybookContent) dto.PlaybookContentDTO {
 	result := dto.PlaybookContentDTO{SchemaVersion: value.SchemaVersion, Persona: dto.PlaybookPersonaDTO{
 		SelfPronoun: p.SelfPronoun, CustomerPronoun: p.CustomerPronoun, Tone: p.Tone, Length: p.Length, Emoji: p.Emoji,
 		Language: p.Language, Greeting: p.Greeting, Closing: p.Closing, Do: list(p.Do), Dont: list(p.Dont),
-		Instructions: p.Instructions, Examples: examples}, Rules: []dto.PlaybookRuleDTO{}, DisabledTools: list(value.DisabledTools)}
+		Instructions: p.Instructions, Examples: examples}, Rules: []dto.PlaybookRuleDTO{}, DisabledTools: list(value.DisabledTools),
+		KnowledgeTags: list(value.KnowledgeTags)}
 	if h := value.Hours; h != nil {
 		days := h.Days
 		if days == nil {

@@ -129,6 +129,20 @@ type PlaybookContent struct {
 	// DisabledTools are the live read-only tools (BotToolNames) this bot may not use; empty means all of them
 	// (tenant bot customization P4). Go refuses a call to a disabled tool.
 	DisabledTools []string `json:"disabled_tools"`
+	// KnowledgeTags limit the bot's knowledge to sources with one of these tags plus untagged (shared) sources;
+	// empty means all knowledge (tenant bot customization P5, owner decision B5). Matched by KnowledgeTagKey.
+	KnowledgeTags []string `json:"knowledge_tags"`
+}
+
+// PlaybookKnowledgeTagsMax bounds a playbook's knowledge tags.
+const PlaybookKnowledgeTagsMax = 20
+
+// KnowledgeTagKeys returns the playbook's knowledge tag keys; nil content (a bot without a playbook) has none.
+func (c *PlaybookContent) KnowledgeTagKeys() []string {
+	if c == nil {
+		return []string{}
+	}
+	return KnowledgeTagKeys(c.KnowledgeTags)
 }
 
 // Live tool names (the AI service's tools.proto contract) a playbook can turn off.
@@ -266,6 +280,14 @@ func (c PlaybookContent) Normalize() (PlaybookContent, *PlaybookProblem) {
 		}
 	}
 	sort.Strings(result.DisabledTools)
+	tags, ok := NormalizeKnowledgeTags(c.KnowledgeTags, PlaybookKnowledgeTagsMax)
+	if !ok && problem == nil {
+		problem = &PlaybookProblem{"knowledge_tags", fmt.Sprintf("must have at most %d tags of at most %d characters", PlaybookKnowledgeTagsMax, KnowledgeTagMaxLength)}
+	}
+	if tags == nil {
+		tags = []string{}
+	}
+	result.KnowledgeTags = tags
 	if c.Hours != nil {
 		hours, hoursProblem := normalizeHours(*c.Hours)
 		result.Hours = &hours

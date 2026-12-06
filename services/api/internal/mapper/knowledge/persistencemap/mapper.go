@@ -31,7 +31,11 @@ func micros(values ...*time.Time) int64 {
 }
 
 func Document(row knowledgemodel.Document) types.KnowledgeDocument {
-	return types.KnowledgeDocument{ID: row.ID, TenantID: row.TenantID, Title: row.Title, Body: row.Body, Version: row.Version,
+	tags := row.Tags
+	if tags == nil {
+		tags = []string{}
+	}
+	return types.KnowledgeDocument{ID: row.ID, TenantID: row.TenantID, Title: row.Title, Body: row.Body, Tags: tags, Version: row.Version,
 		CreatedBy: row.CreatedBy, UpdatedBy: row.UpdatedBy, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, DeletedAt: row.DeletedAt}
 }
 
@@ -42,7 +46,11 @@ func DocumentWithSync(row knowledgemodel.DocumentSync) types.KnowledgeDocument {
 }
 
 func DocumentRow(value types.KnowledgeDocument) knowledgemodel.Document {
-	return knowledgemodel.Document{ID: value.ID, TenantID: value.TenantID, Title: value.Title, Body: value.Body, Version: value.Version,
+	tags := value.Tags
+	if tags == nil {
+		tags = []string{}
+	}
+	return knowledgemodel.Document{ID: value.ID, TenantID: value.TenantID, Title: value.Title, Body: value.Body, Tags: tags, Version: value.Version,
 		CreatedBy: value.CreatedBy, UpdatedBy: value.UpdatedBy, CreatedAt: value.CreatedAt, UpdatedAt: value.UpdatedAt, DeletedAt: value.DeletedAt}
 }
 

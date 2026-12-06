@@ -287,6 +287,8 @@ type AIRunRequest struct {
 	Constraints []string
 	// DisabledTools are the live tools the bot's playbook turns off for this run (empty: all are offered).
 	DisabledTools []string
+	// KnowledgeTags are the knowledge tag keys the bot's playbook limits knowledge to (empty: all knowledge).
+	KnowledgeTags []string
 }
 
 // AIRun is the AI service's run state. Every field is untrusted candidate data.

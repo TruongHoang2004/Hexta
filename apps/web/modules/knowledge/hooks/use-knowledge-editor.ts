@@ -3,7 +3,7 @@
 import { useReducer } from "react";
 import { isConflict, useErrorText } from "@/lib/errors";
 import { knowledgeDocuments } from "../services/knowledge-documents";
-import type { KnowledgeDocument, KnowledgeDocumentInput } from "../types";
+import { cleanKnowledgeTags, knowledgeLimits, type KnowledgeDocument, type KnowledgeDocumentInput } from "../types";
 
 export type KnowledgeNotice = "created" | "updated" | "deleted" | null;
 
@@ -29,7 +29,7 @@ type Action =
   | { type: "fail"; error: string; conflict: boolean }
   | { type: "reset" };
 
-const empty: KnowledgeDocumentInput = { title: "", body: "" };
+const empty: KnowledgeDocumentInput = { title: "", body: "", tags: [] };
 
 const initial: State = { editing: null, form: empty, deleting: null, busy: false, error: "", conflict: false, notice: null };
 
@@ -39,7 +39,7 @@ function reducer(state: State, action: Action): State {
       return {
         ...state,
         editing: action.document,
-        form: action.document === "new" ? empty : { title: action.document.title, body: action.document.body },
+        form: action.document === "new" ? empty : { title: action.document.title, body: action.document.body, tags: action.document.tags ?? [] },
         error: "",
         conflict: false,
         notice: null,
@@ -85,7 +85,7 @@ export function useKnowledgeEditor(tenantID: string, onSaved: () => void) {
   function save() {
     const editing = state.editing;
     if (!editing) return;
-    const input = { title: state.form.title.trim(), body: state.form.body.trim() };
+    const input = { title: state.form.title.trim(), body: state.form.body.trim(), tags: cleanKnowledgeTags(state.form.tags) };
     void run(
       () => (editing === "new" ? knowledgeDocuments.create(tenantID, input) : knowledgeDocuments.update(tenantID, editing, input)),
       editing === "new" ? "created" : "updated",
@@ -100,7 +100,11 @@ export function useKnowledgeEditor(tenantID: string, onSaved: () => void) {
 
   return {
     ...state,
-    valid: state.form.title.trim().length > 0 && state.form.body.trim().length > 0,
+    valid:
+      state.form.title.trim().length > 0 &&
+      state.form.body.trim().length > 0 &&
+      cleanKnowledgeTags(state.form.tags).length <= knowledgeLimits.tags &&
+      state.form.tags.every((tag) => tag.trim().length <= knowledgeLimits.tag),
     open: (document: KnowledgeDocument | "new") => dispatch({ type: "open", document }),
     close: () => dispatch({ type: "close" }),
     change: (patch: Partial<KnowledgeDocumentInput>) => dispatch({ type: "change", patch }),

@@ -1,6 +1,7 @@
-h1:Ft6YnDviuM4WDDlLAiC7qc25AEfJERmNYIdedtXSsN8=
+h1:WDngxH0Mil47p3fn1zQoj9LNYj5kNFYtdnF8S8Yioc0=
 20261020100000_durable_runs.sql h1:OIn2jBuncqnDDn7OhE9SdZtkUJ8dSQqES4VuneN+jiI=
 20261125223600_enable_pgvector.sql h1:2J1QH0Ow2ZsbDGE+7ibMh6ohYHeXkQu/a+mNAGecQ4s=
 20261125223601_knowledge_store.sql h1:5bn0onwjlrmZSK4A6FY6TQHJ/CGRWmkniy4m3eVTE8k=
 20261201190833_session_summaries.sql h1:ksY+6N1Xcpem10JMeI5K3+dB09Fuj6bon5YTs+bb6rY=
 20261204065051_knowledge_review_sources.sql h1:11056jrO5DBvt/zok5ZGZYDJfLh/Dz05Atl7u5Prw8M=
+20261206040031_knowledge_source_tags.sql h1:Qlx1MPp2/7/bsA2ICMzc7b7W6Ns0ThOsYs3gwY7uVgQ=

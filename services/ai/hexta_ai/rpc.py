@@ -149,7 +149,7 @@ class AIService(rpc.AIServiceServicer):
             for item in request.documents:
                 documents.append(KnowledgeInput(
                     source_type=item.source_type, source_id=item.source_id, source_revision=item.source_revision,
-                    title=item.title, body=item.body, attributes=dict(item.attributes)))
+                    title=item.title, body=item.body, attributes=dict(item.attributes), tags=list(item.tags)))
         except ValidationError:
             await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "Invalid knowledge document")
         if not 1 <= len(documents) <= 20 or len({d.key for d in documents}) != len(documents):

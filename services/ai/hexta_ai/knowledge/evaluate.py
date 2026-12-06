@@ -139,10 +139,10 @@ class FixtureKnowledge:
         self.case = None
         self.queries: dict[str, list[str]] = {}
 
-    async def catalog(self, tenant, *, active_script_ids):
+    async def catalog(self, tenant, *, active_script_ids, tags=None):
         return None  # Cases pin what was "retrieved", so the eval always takes the search path.
 
-    async def retrieve(self, tenant, query, *, active_script_ids, context_query=None):
+    async def retrieve(self, tenant, query, *, active_script_ids, context_query=None, tags=None):
         self.queries.setdefault(self.case["id"], []).append(query)
         ids = self.case.get("retrieved", list(self.items))
         return [KnowledgeItem(**self.items[i]) for i in ids]

@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -57,6 +58,11 @@ func normalizeDocument(ctx context.Context, input *types.KnowledgeDocumentInput)
 	if n := utf8.RuneCountInString(input.Body); n < 1 || n > types.KnowledgeDocumentMaxBody {
 		return apperrors.ErrBadRequest(ctx).SetDetail("body must be 1-20000 characters")
 	}
+	tags, ok := types.NormalizeKnowledgeTags(input.Tags, types.KnowledgeTagsMax)
+	if !ok {
+		return apperrors.ErrBadRequest(ctx).SetDetail("tags must be at most 10, each at most 100 characters")
+	}
+	input.Tags = tags
 	return nil
 }
 
@@ -82,6 +88,22 @@ func (s *KnowledgeService) List(ctx context.Context, tenant, actor string, page,
 	return result, err
 }
 
+// Tags lists the knowledge tags a bot playbook can name (active members): product categories and document tags,
+// one spelling per tag key, sorted.
+func (s *KnowledgeService) Tags(ctx context.Context, tenant, actor string) ([]string, *apperrors.Error) {
+	var result []string
+	err := s.within(ctx, tenant, actor, false, func(r repository.KnowledgeDocumentStore, _ types.MessagingScope) *apperrors.Error {
+		values, err := r.KnowledgeTags(ctx, tenant)
+		if err != nil {
+			return err
+		}
+		slices.Sort(values)
+		result, _ = types.NormalizeKnowledgeTags(values, len(values))
+		return nil
+	})
+	return result, err
+}
+
 // Create adds a document as the tenant owner.
 func (s *KnowledgeService) Create(ctx context.Context, tenant, actor string, input types.KnowledgeDocumentInput) (*types.KnowledgeDocument, *apperrors.Error) {
 	if err := normalizeDocument(ctx, &input); err != nil {
@@ -90,7 +112,7 @@ func (s *KnowledgeService) Create(ctx context.Context, tenant, actor string, inp
 	var result *types.KnowledgeDocument
 	err := s.within(ctx, tenant, actor, true, func(r repository.KnowledgeDocumentStore, _ types.MessagingScope) *apperrors.Error {
 		now := s.now()
-		document := types.KnowledgeDocument{ID: uuid.NewString(), TenantID: tenant, Title: input.Title, Body: input.Body, Version: 1,
+		document := types.KnowledgeDocument{ID: uuid.NewString(), TenantID: tenant, Title: input.Title, Body: input.Body, Tags: input.Tags, Version: 1,
 			CreatedBy: actor, UpdatedBy: actor, CreatedAt: now, UpdatedAt: now}
 		if err := r.InsertDocument(ctx, document); err != nil {
 			return err
@@ -122,11 +144,12 @@ func (s *KnowledgeService) Update(ctx context.Context, tenant, actor, id string,
 		if document.Version != input.ExpectedVersion {
 			return apperrors.ErrConflict(ctx, "knowledge document", "changed; refresh before retrying")
 		}
-		if document.Title == input.Title && document.Body == input.Body {
+		if document.Title == input.Title && document.Body == input.Body && slices.Equal(document.Tags, input.Tags) {
 			result = document
 			return nil
 		}
 		now := s.now()
+		document.Tags = input.Tags
 		document.Title, document.Body, document.Version, document.UpdatedBy, document.UpdatedAt = input.Title, input.Body, document.Version+1, actor, now
 		if err := r.SaveDocument(ctx, *document); err != nil {
 			return err

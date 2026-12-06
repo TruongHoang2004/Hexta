@@ -6,7 +6,7 @@ completed: false
 date: 2026-12-06
 ---
 
-# Tenant bot customization: design, P1, P2, P3 and P4
+# Tenant bot customization: design, P1–P5
 
 ## Scope
 
@@ -92,4 +92,24 @@ Verification:
 - Known flake: `TestKnowledgeSyncQueueAgainstPostgres` occasionally fails in the full suite and passes alone (unrelated).
 - NOT_RUN: browser acceptance of P1–P4; a real AI preview call; intent eval cases.
 
-Next: P5 (tag-scoped knowledge per bot, B5), intent eval cases, browser check, then review/merge of PR #187.
+Next (after P4): P5 tag-scoped knowledge per bot (B5).
+
+## Follow-up: P5 (same day)
+
+Owner detailed B5 (2026-12-06): untagged knowledge is shared by every bot; tags come from product categories plus new
+knowledge-document tags; `search_products` follows the bot's scope. Implemented on `claude/bot-playbook` (design
+section 14): document tags + `/knowledge-tags`, playbook `knowledge_tags`, proto `KnowledgeDocument.tags` (7) and
+`StartRunRequest.knowledge_tags` (14), AI store tags with scoped catalog/search, scoped product search, web fields.
+
+Verification:
+- Migrations generated with Atlas (`20261206180005_knowledge_document_tags`, `20261206040031_knowledge_source_tags`);
+  `atlas migrate validate` pass for api and ai; AI migrations applied to a disposable pgvector database.
+- Go: gofmt, `go vet ./...`, full `go test ./... -count=1` in `services/api` against a disposable PG17 container — pass
+  (new: document tags and tag list against Postgres, scoped product search, playbook tag validation, sync tags,
+  run/preview client mapping). Swagger regenerated with `swag@v1.16.6` (only `/knowledge-tags` and new fields).
+- Python: `uv run pytest -q` with `AI_TEST_DATABASE_URL` on the disposable database — 516 passed, none skipped (new:
+  pgvector scope test, tag decide test, graph scope test, run mapper).
+- Web: `pnpm --filter web lint`, `tsc --noEmit` and `build` pass.
+- NOT_RUN: browser acceptance of P1–P5; a real AI preview call; `make knowledge-resync all=1` on a real environment.
+
+Next: browser check, intent eval cases, review/merge of PR #187; after deploy run `make knowledge-resync all=1`.

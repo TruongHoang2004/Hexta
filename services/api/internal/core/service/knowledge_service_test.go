@@ -356,3 +356,56 @@ func TestKnowledgeResyncAndStatusAgainstPostgres(t *testing.T) {
 		t.Fatalf("status after re-sync: %+v %v", status, err)
 	}
 }
+
+// Document tags scope knowledge per bot (tenant bot customization P5): normalized on save, a tag-only change is a new
+// version that is synced again, and the tag list merges product categories with document tags.
+func TestKnowledgeDocumentTagsAndTenantTagList(t *testing.T) {
+	f := salesTestFixture(t)
+	ctx := context.Background()
+	repo := repository.NewKnowledgeRepository(f.db)
+	svc := NewKnowledgeService(repo)
+
+	tooMany := make([]string, types.KnowledgeTagsMax+1)
+	for i := range tooMany {
+		tooMany[i] = strings.Repeat("t", i+1)
+	}
+	_, err := svc.Create(ctx, f.tenant, f.owner, types.KnowledgeDocumentInput{Title: "x", Body: "y", Tags: tooMany})
+	requireSalesStatus(t, err, http.StatusBadRequest)
+
+	doc, err := svc.Create(ctx, f.tenant, f.owner, types.KnowledgeDocumentInput{Title: "Đổi trả", Body: "7 ngày",
+		Tags: []string{" Giày ", "giày", "", "Chính  sách"}})
+	if err != nil || strings.Join(doc.Tags, "|") != "Giày|Chính sách" {
+		t.Fatalf("create: %+v %v", doc, err)
+	}
+	stored, err := repo.KnowledgeDocument(ctx, f.tenant, doc.ID)
+	if err != nil || strings.Join(stored.Tags, "|") != "Giày|Chính sách" {
+		t.Fatalf("stored tags: %+v %v", stored, err)
+	}
+	updated, err := svc.Update(ctx, f.tenant, f.owner, doc.ID, types.KnowledgeDocumentInput{Title: "Đổi trả", Body: "7 ngày",
+		Tags: []string{"Giày"}, ExpectedVersion: 1})
+	if err != nil || updated.Version != 2 || syncRow(t, f, types.KnowledgeSourceDocument, doc.ID).Fence != 2 {
+		t.Fatalf("a tag change is a new synced version: %+v %v", updated, err)
+	}
+	if source := documentKnowledge(updated); strings.Join(source.Upsert.Tags, "|") != "giày" {
+		t.Fatalf("the AI receives tag keys: %+v", source.Upsert)
+	}
+
+	now := time.Now().UTC()
+	for _, product := range []struct{ id, tenant, category, status string }{
+		{"00000000-0000-7000-8000-0000000000a1", f.tenant, "GIÀY", "active"},
+		{"00000000-0000-7000-8000-0000000000a2", f.tenant, "Áo", "active"},
+		{"00000000-0000-7000-8000-0000000000a3", f.tenant, "Ngừng bán", "inactive"},
+		{"00000000-0000-7000-8000-0000000000a4", f.other, "Đối thủ", "active"},
+	} {
+		if err := f.db.Exec(`INSERT INTO products (id, tenant_id, name, category, status, created_at, updated_at) VALUES (?, ?, 'p', ?, ?, ?, ?)`,
+			product.id, product.tenant, product.category, product.status, now, now).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	tags, err := svc.Tags(ctx, f.tenant, f.sale)
+	if err != nil || strings.Join(tags, "|") != "GIÀY|Áo" {
+		t.Fatalf("tags: active categories and document tags, one spelling per key, tenant only: %q %v", tags, err)
+	}
+	_, err = svc.Tags(ctx, f.other, f.sale)
+	requireSalesStatus(t, err, http.StatusForbidden)
+}

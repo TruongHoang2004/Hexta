@@ -155,6 +155,7 @@ export function useBotPlaybook(tenantID: string, botID: string) {
     setRules: (rules: PlaybookRule[]) => dispatch({ type: "edit", form: { ...form, rules } }),
     setHours: (hours: PlaybookHours | null) => dispatch({ type: "edit", form: { ...form, hours } }),
     setDisabledTools: (disabled_tools: LiveTool[]) => dispatch({ type: "edit", form: { ...form, disabled_tools } }),
+    setKnowledgeTags: (knowledge_tags: string[]) => dispatch({ type: "edit", form: { ...form, knowledge_tags } }),
     applyPreset: (preset: PlaybookPreset) => dispatch({ type: "edit", form: structuredClone(preset.content) }),
     discard: () => dispatch({ type: "discard" }),
     saveDraft: () =>

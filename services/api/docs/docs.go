@@ -3860,7 +3860,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Tenant owner only. title 1-200 and body 1-20000 characters after trimming. The document is indexed for the bot asynchronously (sync_state pending).",
+                "description": "Tenant owner only. title 1-200 and body 1-20000 characters after trimming; at most 10 tags (≤ 100 characters) limit it to bots whose playbook names one. The document is indexed for the bot asynchronously (sync_state pending).",
                 "consumes": [
                     "application/json"
                 ],
@@ -4069,6 +4069,58 @@ const docTemplate = `{
                     },
                     "409": {
                         "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenantID}/knowledge-tags": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Active tenant membership required. Tags a bot playbook can limit knowledge to (knowledge_tags): the categories of active products and the tags of knowledge documents, one spelling per tag (case and spacing ignored), sorted.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Knowledge"
+                ],
+                "summary": "List knowledge tags",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenantID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_KnowledgeTagsResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
                         "schema": {
                             "$ref": "#/definitions/errors.ErrorResponse"
                         }
@@ -9472,6 +9524,13 @@ const docTemplate = `{
                     "type": "string",
                     "maxLength": 20000
                 },
+                "tags": {
+                    "type": "array",
+                    "maxItems": 10,
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "title": {
                     "type": "string",
                     "maxLength": 200
@@ -9667,6 +9726,12 @@ const docTemplate = `{
                         "failed"
                     ]
                 },
+                "tags": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "title": {
                     "type": "string"
                 },
@@ -9712,6 +9777,17 @@ const docTemplate = `{
                 },
                 "total": {
                     "type": "integer"
+                }
+            }
+        },
+        "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.KnowledgeTagsResponse": {
+            "type": "object",
+            "properties": {
+                "tags": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },
@@ -10729,6 +10805,13 @@ const docTemplate = `{
                 },
                 "hours": {
                     "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlaybookHoursDTO"
+                },
+                "knowledge_tags": {
+                    "description": "KnowledgeTags (at most 20; see GET /knowledge-tags) limit the bot's knowledge to sources with one of these\ntags plus untagged sources; empty: all knowledge. Product search is limited the same way.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "persona": {
                     "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlaybookPersonaDTO"
@@ -12391,6 +12474,13 @@ const docTemplate = `{
                     "type": "integer",
                     "minimum": 1
                 },
+                "tags": {
+                    "type": "array",
+                    "maxItems": 10,
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "title": {
                     "type": "string",
                     "maxLength": 200
@@ -12914,6 +13004,15 @@ const docTemplate = `{
             "properties": {
                 "data": {
                     "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.KnowledgeDocumentsResponse"
+                },
+                "meta": {}
+            }
+        },
+        "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_KnowledgeTagsResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.KnowledgeTagsResponse"
                 },
                 "meta": {}
             }

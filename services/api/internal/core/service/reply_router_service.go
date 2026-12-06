@@ -341,6 +341,7 @@ func (s *ReplyRouterService) aiRequest(ctx context.Context, job types.ReplyPropo
 	request := buildAIRequest(job, message, sessionHistory(previous), versions, instructions)
 	if style.playbook != nil {
 		request.DisabledTools = append([]string(nil), style.playbook.DisabledTools...)
+		request.KnowledgeTags = style.playbook.KnowledgeTagKeys()
 	}
 	return request, nil
 }

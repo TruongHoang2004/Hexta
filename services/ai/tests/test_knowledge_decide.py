@@ -23,3 +23,14 @@ def test_same_revision_with_more_attributes_updates_them():
     # Changed text still needs a newer revision.
     assert decide(stored, doc(body="Áo thun cotton."), "m") == "stale"
     assert decide(stored, doc(revision=4, variant="x"), "m") == "stale"
+
+
+def test_tags_are_normalized_and_a_tag_change_updates_without_reembedding():
+    tagged = KnowledgeInput(source_type="document", source_id="d", source_revision=1, title="Đổi trả", body="7 ngày.",
+                            tags=["Giày ", "chính  Sách", "giày", ""])
+    assert tagged.tags == ["chính sách", "giày"]
+    stored = row(doc()) | {"tags": []}
+    assert decide(stored, doc().model_copy(update={"tags": ["giày"]}), "m") == "attributes_updated"
+    assert decide(stored | {"tags": ["giày"]}, doc().model_copy(update={"tags": ["giày"]}), "m") == "unchanged"
+    # Rows written before tags existed have none.
+    assert decide(row(doc()), doc(), "m") == "unchanged"

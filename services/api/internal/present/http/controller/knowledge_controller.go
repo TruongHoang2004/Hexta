@@ -64,9 +64,32 @@ func (ctrl *KnowledgeController) ListKnowledgeDocuments(c *gin.Context) {
 	ctrl.Success(c, httpmap.Documents(result, page, size))
 }
 
+// ListKnowledgeTags
+// @Summary List knowledge tags
+// @Description Active tenant membership required. Tags a bot playbook can limit knowledge to (knowledge_tags): the categories of active products and the tags of knowledge documents, one spelling per tag (case and spacing ignored), sorted.
+// @Tags Knowledge
+// @Produce json
+// @Security BearerAuth
+// @Param tenantID path string true "Tenant ID"
+// @Success 200 {object} response.Response[dto.KnowledgeTagsResponse]
+// @Failure 400,401,403 {object} apperrors.ErrorResponse
+// @Router /api/v1/tenants/{tenantID}/knowledge-tags [get]
+func (ctrl *KnowledgeController) ListKnowledgeTags(c *gin.Context) {
+	if !ctrl.messagingResourceIDs(c) {
+		return
+	}
+	tenant, actor := salesScope(c)
+	result, err := ctrl.knowledge.Tags(c.Request.Context(), tenant, actor)
+	if err != nil {
+		ctrl.ErrorData(c, err)
+		return
+	}
+	ctrl.Success(c, dto.KnowledgeTagsResponse{Tags: result})
+}
+
 // CreateKnowledgeDocument
 // @Summary Add a knowledge document
-// @Description Tenant owner only. title 1-200 and body 1-20000 characters after trimming. The document is indexed for the bot asynchronously (sync_state pending).
+// @Description Tenant owner only. title 1-200 and body 1-20000 characters after trimming; at most 10 tags (≤ 100 characters) limit it to bots whose playbook names one. The document is indexed for the bot asynchronously (sync_state pending).
 // @Tags Knowledge
 // @Accept json
 // @Produce json
@@ -82,7 +105,7 @@ func (ctrl *KnowledgeController) CreateKnowledgeDocument(c *gin.Context) {
 		return
 	}
 	tenant, actor := salesScope(c)
-	result, err := ctrl.knowledge.Create(c.Request.Context(), tenant, actor, types.KnowledgeDocumentInput{Title: input.Title, Body: input.Body})
+	result, err := ctrl.knowledge.Create(c.Request.Context(), tenant, actor, types.KnowledgeDocumentInput{Title: input.Title, Body: input.Body, Tags: input.Tags})
 	if err != nil {
 		ctrl.ErrorData(c, err)
 		return
@@ -109,7 +132,7 @@ func (ctrl *KnowledgeController) UpdateKnowledgeDocument(c *gin.Context) {
 		return
 	}
 	tenant, actor := salesScope(c)
-	result, err := ctrl.knowledge.Update(c.Request.Context(), tenant, actor, c.Param("id"), types.KnowledgeDocumentInput{Title: input.Title, Body: input.Body, ExpectedVersion: input.ExpectedVersion})
+	result, err := ctrl.knowledge.Update(c.Request.Context(), tenant, actor, c.Param("id"), types.KnowledgeDocumentInput{Title: input.Title, Body: input.Body, Tags: input.Tags, ExpectedVersion: input.ExpectedVersion})
 	if err != nil {
 		ctrl.ErrorData(c, err)
 		return

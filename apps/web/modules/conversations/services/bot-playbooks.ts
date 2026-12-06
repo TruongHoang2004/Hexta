@@ -96,6 +96,33 @@ export interface PlaybookContent {
   rules: PlaybookRule[];
   /** Live tools this bot may not use (tenant bot customization P4); empty means all of them. */
   disabled_tools: LiveTool[];
+  /**
+   * Knowledge tags this bot is limited to (tenant bot customization P5): products in these categories, documents with
+   * these tags, plus everything untagged. Empty means all knowledge. Product search follows the same scope.
+   */
+  knowledge_tags: string[];
+}
+
+/** At most this many knowledge tags per playbook (API limit). */
+export const playbookKnowledgeTagsMax = 20;
+
+/** The comparison form of a knowledge tag, as the API matches it: lower case, single spaces. */
+export function knowledgeTagKey(tag: string): string {
+  return tag.trim().split(/\s+/).join(" ").toLowerCase();
+}
+
+/** Trims tags and drops empty ones and later duplicates (case and spacing ignored), as the API stores them. */
+export function normalizeKnowledgeTags(tags: string[]): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const tag of tags) {
+    const value = tag.trim().split(/\s+/).join(" ");
+    const key = knowledgeTagKey(value);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    result.push(value);
+  }
+  return result;
 }
 
 export const liveTools = ["search_products", "get_stock", "get_order_status"] as const;
@@ -152,6 +179,7 @@ export function emptyPlaybook(): PlaybookContent {
     hours: null,
     rules: [],
     disabled_tools: [],
+    knowledge_tags: [],
   };
 }
 
@@ -162,6 +190,11 @@ export const botPlaybooks = {
   async get(tenant: string, bot: string, signal?: AbortSignal): Promise<BotPlaybook> {
     const res = await sdk.client.get<{ data: BotPlaybook }>(base(tenant, bot), { signal });
     return res.data.data;
+  },
+  /** Tags a playbook can limit knowledge to: active product categories and knowledge document tags. */
+  async knowledgeTags(tenant: string, signal?: AbortSignal): Promise<string[]> {
+    const res = await sdk.client.get<{ data: { tags: string[] } }>(`/api/v1/tenants/${tenant}/knowledge-tags`, { signal });
+    return res.data.data.tags;
   },
   async presets(tenant: string, signal?: AbortSignal): Promise<PlaybookPreset[]> {
     const res = await sdk.client.get<{ data: PlaybookPreset[] }>(`/api/v1/tenants/${tenant}/bot-playbook-presets`, { signal });
@@ -212,6 +245,7 @@ export function normalizePlaybook(content: PlaybookContent): PlaybookContent {
     },
     hours: content.hours ? { ...content.hours, days: [...content.hours.days].sort((a, b) => a - b) } : null,
     disabled_tools: liveTools.filter((tool) => (content.disabled_tools ?? []).includes(tool)),
+    knowledge_tags: normalizeKnowledgeTags(content.knowledge_tags ?? []),
     rules: (content.rules ?? []).map((rule) => ({
       ...rule,
       name: rule.name.trim(),

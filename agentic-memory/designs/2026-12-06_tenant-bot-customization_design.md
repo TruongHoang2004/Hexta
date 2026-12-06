@@ -242,7 +242,7 @@ customization does not raise wrong automatic replies or missed handoffs.
 | B2 | Paraphrased answers? | DECIDED: allowed. Every number and identifier the reply relies on must match the cited knowledge/tool records (existing number check), **but internal identifiers (source/citation IDs, record IDs) must never appear in the message sent to the customer**; citations stay in `cited_source_ids` for staff only. Add an output-validator check (TARGET). |
 | B3 | Live data tools transport | RESOLVED by `main` before this design: Python calls Go `AIToolService` with run-scoped authorization (plan 2026-12-04 ai-live-tools). Remaining: per-bot tool selection in the playbook (P4). |
 | B4 | Who edits a playbook | DECIDED: tenant owner by default, plus a delegated `bot.configure` member permission (like script permissions). P1 is owner-only; delegation IMPLEMENTED in P4 (section 13). |
-| B5 | Knowledge per bot | DECIDED: shared tenant knowledge filtered by tags/categories per bot. TARGET. |
+| B5 | Knowledge per bot | DECIDED: shared tenant knowledge filtered by tags/categories per bot. **Detailed 2026-12-06 (P5):** tags are product categories plus new knowledge-document tags; untagged knowledge (general policies, uncategorized products, scripts) is shared by every bot; `search_products` follows the same scope. IMPLEMENTED in P5 (section 14). |
 | B6 | Model per bot | DECIDED: not now; the service plan decides the model. |
 | B7 | Tests gate publish? | DECIDED: publishing does not require tests, except that enabling auto-send requires the published playbook to pass the bot's test cases (P3). |
 
@@ -289,3 +289,19 @@ customization does not raise wrong automatic replies or missed handoffs.
 | `bot.configure` (B4) | Table `bot_configure_grants` (`tenant_id`, `user_id` → `tenant_members`, cascade), migration `20261206180004_bot_configure_grants`. The owner, or a granted member, may edit and publish playbooks, use the playground and manage/run test cases; bot, inbox and reply-mode settings stay owner-only, so the B7 gate is unchanged. Endpoints `GET /tenants/{t}/bot-permissions/me`, `GET /bot-permissions`, `PUT /bot-permissions/{userID}` (owner only, audited as `bot_configure.grant_changed`). |
 | Web | Tool switches in the playbook editor; "Who can configure bots" section for the owner; the editor, playground and test panels use the new access endpoint instead of `isOwner`. |
 | Not in P4 | Tag-scoped knowledge per bot (B5, planned for P5), intent eval cases, browser acceptance of P1–P4, a real AI preview call. |
+
+## 14. P5 as implemented (branch `claude/bot-playbook`, 2026-12-06)
+
+P5 implements owner decision B5 (knowledge per bot). **Deviation from section 8:** section 8 named P5 "write tools as
+proposed actions"; those move to a later phase.
+
+| Part | Implementation |
+| --- | --- |
+| Tags | A product's tag is its `category`; knowledge documents gain `tags` (≤ 10, ≤ 100 characters each; JSONB column, migration `20261206180005_knowledge_document_tags`). Scripts and review examples have none. Matching uses the tag key (lower case, single spaces), so "Áo  Khoác" and "áo khoác" are one tag. `GET /tenants/{t}/knowledge-tags` (members) lists active product categories and document tags, one spelling per key. |
+| Playbook | Content gains `knowledge_tags` (≤ 20; empty = all knowledge). Validated in `core/types/bot_playbook.go`. Editable by the owner or a `bot.configure` member like the rest of the playbook. |
+| Contract | `KnowledgeDocument.tags` (7): Go sends tag keys with each knowledge upsert. `StartRunRequest.knowledge_tags` (14): the bot worker sends the published playbook's keys; the playground sends the keys of the playbook under test (preview JSON `knowledge_tags`). Old callers send neither and keep all knowledge. |
+| AI store | `ai_runtime.knowledge_sources.tags text[]` (migration `20261206040031_knowledge_source_tags`). Tags are not embedded: a tag-only change at the same revision is `attributes_updated` (no re-embedding); a deletion clears them. Catalog and vector search keep a source when the scope is empty, the source is untagged, or its tags overlap the scope. Review examples are never scoped. |
+| Live tools | `search_products` skips products whose category key is set and outside the bot's scope (uncategorized products stay shared). `get_stock` and `get_order_status` are unchanged (owner decision). |
+| Web | Playbook editor: "Knowledge this bot answers from" (checkboxes from `/knowledge-tags`; a selected tag no longer in use stays listed so it can be cleared). Knowledge documents: comma-separated tags in the form, tag chips in the list. |
+| Rollout | Sources synced before P5 carry no tags in the AI store until re-synced: after deploying, run `make knowledge-resync all=1` (same revision + new tags → `attributes_updated`, no embedding cost). Until then, scoped bots treat those sources as shared. |
+| Not in P5 | Intent eval cases, browser acceptance of P1–P5, a real AI preview call, scoping scripts or `get_stock` by tag. |

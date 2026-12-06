@@ -34,6 +34,8 @@ CREATE TABLE ai_runtime.knowledge_sources (
     content_hash bytea NOT NULL,
     title text NOT NULL DEFAULT '',
     attributes jsonb NOT NULL DEFAULT '{}'::jsonb,
+    -- Knowledge tag keys scoping the source per bot (tenant bot customization P5); empty: shared by every bot.
+    tags text[] NOT NULL DEFAULT '{}'::text[],
     embedding_model text NOT NULL,
     chunk_count integer NOT NULL DEFAULT 0,
     deleted boolean NOT NULL DEFAULT false,
@@ -43,6 +45,7 @@ CREATE TABLE ai_runtime.knowledge_sources (
     CONSTRAINT knowledge_sources_type_check CHECK (source_type IN ('product', 'document', 'script', 'review')),
     CONSTRAINT knowledge_sources_revision_check CHECK (source_revision >= 0),
     CONSTRAINT knowledge_sources_attributes_check CHECK (jsonb_typeof(attributes) = 'object'),
+    CONSTRAINT knowledge_sources_tags_check CHECK (cardinality(tags) <= 10),
     CONSTRAINT knowledge_sources_chunks_check CHECK (chunk_count >= 0 AND (NOT deleted OR chunk_count = 0))
 );
 CREATE TABLE ai_runtime.knowledge_chunks (

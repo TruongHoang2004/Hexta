@@ -99,6 +99,9 @@ func TestKnowledgeSyncBuildsProductDocumentWithAttributes(t *testing.T) {
 	if !reflect.DeepEqual(got.Attributes, want) {
 		t.Fatalf("attributes: price only when provided, stock only with inventory: %v", got.Attributes)
 	}
+	if !reflect.DeepEqual(got.Tags, []string{"áo"}) {
+		t.Fatalf("the product category is its tag key: %q", got.Tags)
+	}
 	if got.Title != "Áo thun basic" || got.Revision != 1700000000000001 || got.Body != "Danh mục: Áo\nMô tả: Cotton 100%\nPhân loại: Size M (SKU AO-1)\nPhân loại: Size L (SKU AO-2)" {
 		t.Fatalf("unexpected document %+v", got)
 	}
@@ -136,15 +139,17 @@ func TestKnowledgeSyncActiveScriptCarriesVersionAndDocumentBody(t *testing.T) {
 	if _, err := NewKnowledgeSyncService(store, ai).SyncOne(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if got := ai.upserts[0]; got.Revision != 4 || got.Attributes["version_id"] != "v3" || got.Body != "Khách hỏi: phí ship; ship bao nhiêu\nTrả lời: Phí ship 30k ạ" {
+	if got := ai.upserts[0]; len(got.Tags) != 0 || got.Revision != 4 || got.Attributes["version_id"] != "v3" || got.Body != "Khách hỏi: phí ship; ship bao nhiêu\nTrả lời: Phí ship 30k ạ" {
 		t.Fatalf("unexpected script document %+v", got)
 	}
-	store = &fakeSyncStore{job: syncJob(types.KnowledgeSourceDocument), document: &types.KnowledgeDocument{ID: "s1", Title: "Đổi trả", Body: "Đổi trả trong 7 ngày", Version: 2}}
+	store = &fakeSyncStore{job: syncJob(types.KnowledgeSourceDocument), document: &types.KnowledgeDocument{ID: "s1", Title: "Đổi trả", Body: "Đổi trả trong 7 ngày",
+		Tags: []string{"Chính Sách", "Giày"}, Version: 2}}
 	ai = &fakeKnowledgeAI{}
 	if _, err := NewKnowledgeSyncService(store, ai).SyncOne(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if got := ai.upserts[0]; got.SourceType != types.KnowledgeSourceDocument || got.Revision != 2 || got.Title != "Đổi trả" || got.Body != "Đổi trả trong 7 ngày" {
+	if got := ai.upserts[0]; got.SourceType != types.KnowledgeSourceDocument || got.Revision != 2 || got.Title != "Đổi trả" || got.Body != "Đổi trả trong 7 ngày" ||
+		!reflect.DeepEqual(got.Tags, []string{"chính sách", "giày"}) {
 		t.Fatalf("unexpected knowledge document %+v", got)
 	}
 }

@@ -5,6 +5,7 @@ import json
 import re
 
 import pytest
+from pydantic import ValidationError
 
 from hexta_ai.graph import PreviewRequest, build_graph, price_template
 from hexta_ai.knowledge.models import KnowledgeItem
@@ -379,7 +380,7 @@ def test_catalog_over_the_input_budget_falls_back_to_search():
     other = {"id": "product:jean", "title": "Quần Jean", "text": "Quần Jean.", "attributes": {"price": "450.000đ"}}
 
     class Both(MemoryKnowledge):
-        async def retrieve(self, tenant, query, *, active_script_ids, context_query=None):
+        async def retrieve(self, tenant, query, *, active_script_ids, context_query=None, tags=None):
             self.queries.append(query)
             return [KnowledgeItem(**PRODUCT)]
 
@@ -668,3 +669,17 @@ def test_classifier_context_has_no_shop_instructions():
     graph = build_graph(provider, knowledge=MemoryKnowledge([PRODUCT]))
     asyncio.run(graph.ainvoke({"request": request(constraints=["Luôn xưng em."])}))
     assert provider.seen and all("constraints" not in c for c in provider.seen)
+
+
+def test_the_bot_knowledge_scope_reaches_catalog_and_search():
+    catalog = MemoryKnowledge([PRODUCT], full=True)
+    run(AnswerProvider(good()), request(knowledge_tags=["Giày ", "giày", "Áo"]), knowledge=catalog)
+    assert catalog.tags == [["giày", "áo"]]
+    search = MemoryKnowledge([PRODUCT])
+    run(AnswerProvider(good()), request(knowledge_tags=["giày"]), knowledge=search)
+    assert search.tags[-1] == ["giày"] and all(t == ["giày"] for t in search.tags)
+    unscoped = MemoryKnowledge([PRODUCT], full=True)
+    run(AnswerProvider(good()), request(), knowledge=unscoped)
+    assert unscoped.tags == [[]]
+    with pytest.raises(ValidationError):
+        request(knowledge_tags=[f"tag {i}" for i in range(21)])

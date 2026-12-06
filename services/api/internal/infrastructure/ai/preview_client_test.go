@@ -29,9 +29,11 @@ func TestPreviewClientTransportAndMapping(t *testing.T) {
 	client, err := NewPreviewClient(cfg)
 	require.NoError(t, err)
 	run, err := client.Preview(context.Background(), types.AIRunRequest{TenantID: "tenant", Message: "còn không", AllowKnowledgeAnswer: true,
-		Scripts: []types.AIScript{{ID: "v1", Trigger: "ship", Text: "30k"}}, History: []types.AIHistoryItem{{Role: "user", Text: "hi"}}, Constraints: []string{"Xưng em"}})
+		Scripts: []types.AIScript{{ID: "v1", Trigger: "ship", Text: "30k"}}, History: []types.AIHistoryItem{{Role: "user", Text: "hi"}}, Constraints: []string{"Xưng em"},
+		KnowledgeTags: []string{"giày"}})
 	require.NoError(t, err)
 	require.Equal(t, "tenant", seen.TenantID)
+	require.Equal(t, []string{"giày"}, seen.KnowledgeTags)
 	require.True(t, seen.Scripts[0].Active)
 	require.Equal(t, []previewMessage{{Role: "user", Text: "hi"}}, seen.History)
 	require.Equal(t, types.AIRunSucceeded, run.Status)

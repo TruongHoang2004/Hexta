@@ -67,6 +67,7 @@ type previewRequest struct {
 	AllowGeneration      bool             `json:"allow_generation"`
 	AllowKnowledgeAnswer bool             `json:"allow_knowledge_answer"`
 	TenantID             string           `json:"tenant_id"`
+	KnowledgeTags        []string         `json:"knowledge_tags"`
 }
 
 type previewResult struct {
@@ -94,7 +95,8 @@ func (c *PreviewClient) Preview(ctx context.Context, input types.AIRunRequest) (
 		return types.AIRun{}, types.ErrAIUnavailable
 	}
 	body := previewRequest{Message: input.Message, Constraints: input.Constraints, AllowGeneration: input.AllowGeneration,
-		AllowKnowledgeAnswer: input.AllowKnowledgeAnswer, TenantID: input.TenantID, Scripts: []previewScript{}, History: []previewMessage{}}
+		AllowKnowledgeAnswer: input.AllowKnowledgeAnswer, TenantID: input.TenantID, Scripts: []previewScript{}, History: []previewMessage{},
+		KnowledgeTags: append([]string{}, input.KnowledgeTags...)}
 	for _, script := range input.Scripts {
 		body.Scripts = append(body.Scripts, previewScript{ID: script.ID, Trigger: script.Trigger, Text: script.Text, Active: true})
 	}

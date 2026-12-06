@@ -53,7 +53,8 @@ def decide(row: dict | None, document: KnowledgeInput, model: str) -> str:
     if row["deleted"]:
         return "created" if document.source_revision > stored else "stale"
     same_text = bytes(row["content_hash"]) == document.content_hash()
-    same_attributes = (row["attributes"] or {}) == document.attributes
+    # Tags, like attributes, are not embedded: a tag change updates the source without re-embedding.
+    same_attributes = (row["attributes"] or {}) == document.attributes and sorted(row.get("tags") or []) == document.tags
     same_model = row["embedding_model"] == model
     if document.source_revision == stored:
         if not same_text:
@@ -108,12 +109,13 @@ class KnowledgeService:
                 continue
         raise Retry()
 
-    async def catalog(self, tenant: str, *, active_script_ids: set[str]) -> list[KnowledgeItem] | None:
+    async def catalog(self, tenant: str, *, active_script_ids: set[str],
+                      tags: list[str] | None = None) -> list[KnowledgeItem] | None:
         """All of the tenant's knowledge in a stable order (so the answer prompt prefix can be cached), or None when its
         rendered size exceeds full_catalog_max_tokens and the caller should search instead. Same script eligibility as
-        retrieve."""
+        retrieve. tags (the bot's knowledge scope) keep sources with one of them plus untagged ones; empty: all."""
         limit = self.config.full_catalog_max_tokens
-        rows = await self.store.catalog(tenant, max_tokens=limit) if limit > 0 else None
+        rows = await self.store.catalog(tenant, max_tokens=limit, tags=tags or []) if limit > 0 else None
         if rows is None:
             return None
         items: dict[str, KnowledgeItem] = {}
@@ -134,7 +136,7 @@ class KnowledgeService:
         return list(items.values())
 
     async def retrieve(self, tenant: str, query: str, *, active_script_ids: set[str],
-                       context_query: str | None = None) -> list[KnowledgeItem]:
+                       context_query: str | None = None, tags: list[str] | None = None) -> list[KnowledgeItem]:
         """Top-k tenant chunks above the similarity floor, merged per source, within the context budget.
 
         context_query (the message with the latest customer messages) is searched as well, so a follow-up that only
@@ -143,7 +145,8 @@ class KnowledgeService:
         rows_by_chunk: dict[tuple, dict] = {}
         for text in queries:
             vector = await self.embeddings.embed_query(text)
-            for row in await self.store.search(tenant, vector, model=self.embeddings.model, limit=self.config.top_k * 2):
+            for row in await self.store.search(tenant, vector, model=self.embeddings.model, limit=self.config.top_k * 2,
+                                               tags=tags or []):
                 key = (row["source_type"], row["source_id"], row["content"])
                 if key not in rows_by_chunk or row["similarity"] > rows_by_chunk[key]["similarity"]:
                     rows_by_chunk[key] = row

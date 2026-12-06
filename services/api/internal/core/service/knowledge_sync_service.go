@@ -167,7 +167,8 @@ func productKnowledge(product *types.KnowledgeProduct) types.KnowledgeSource {
 		body = body[:types.KnowledgeDocumentMaxBody]
 	}
 	return types.KnowledgeSource{Revision: product.Revision, Upsert: &types.KnowledgeUpsert{SourceType: types.KnowledgeSourceProduct,
-		SourceID: product.ID, Revision: product.Revision, Title: product.Name, Body: string(body), Attributes: attributes}}
+		SourceID: product.ID, Revision: product.Revision, Title: product.Name, Body: string(body), Attributes: attributes,
+		Tags: types.KnowledgeTagKeys([]string{product.Category})}}
 }
 
 // scriptKnowledge ingests only an active script's active version; version_id lets the AI service keep using a
@@ -184,7 +185,8 @@ func scriptKnowledge(script *types.KnowledgeScript) types.KnowledgeSource {
 		body = "Khách hỏi: " + strings.Join(script.Triggers, "; ") + "\n" + body
 	}
 	return types.KnowledgeSource{Revision: script.Revision, Upsert: &types.KnowledgeUpsert{SourceType: types.KnowledgeSourceScript,
-		SourceID: script.ID, Revision: script.Revision, Title: script.Name, Body: body, Attributes: map[string]string{"version_id": script.ActiveVersionID}}}
+		SourceID: script.ID, Revision: script.Revision, Title: script.Name, Body: body, Attributes: map[string]string{"version_id": script.ActiveVersionID},
+		Tags: []string{}}}
 }
 
 func documentKnowledge(document *types.KnowledgeDocument) types.KnowledgeSource {
@@ -195,5 +197,6 @@ func documentKnowledge(document *types.KnowledgeDocument) types.KnowledgeSource 
 		return types.KnowledgeSource{Revision: document.Version}
 	}
 	return types.KnowledgeSource{Revision: document.Version, Upsert: &types.KnowledgeUpsert{SourceType: types.KnowledgeSourceDocument,
-		SourceID: document.ID, Revision: document.Version, Title: document.Title, Body: document.Body, Attributes: map[string]string{}}}
+		SourceID: document.ID, Revision: document.Version, Title: document.Title, Body: document.Body, Attributes: map[string]string{},
+		Tags: types.KnowledgeTagKeys(document.Tags)}}
 }

@@ -59,17 +59,20 @@ class MemoryKnowledge:
         self.full = full  # True: the whole catalog fits, so catalog() answers and retrieve() is never called.
         self.queries = []
         self.catalogs = []
+        self.tags = []  # The knowledge scope of each catalog/retrieve call.
 
-    async def catalog(self, tenant, *, active_script_ids):
+    async def catalog(self, tenant, *, active_script_ids, tags=None):
         self.catalogs.append((tenant, set(active_script_ids)))
+        self.tags.append(tags)
         if self.error:
             raise self.error
         if not self.full:
             return None
         return [KnowledgeItem(**i) for i in self.items] if tenant == self.tenant else []
 
-    async def retrieve(self, tenant, query, *, active_script_ids, context_query=None):
+    async def retrieve(self, tenant, query, *, active_script_ids, context_query=None, tags=None):
         self.queries.append((tenant, query, set(active_script_ids)))
+        self.tags.append(tags)
         if self.error:
             raise self.error
         return [KnowledgeItem(**i) for i in self.items] if tenant == self.tenant else []

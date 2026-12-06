@@ -31,6 +31,8 @@ type KnowledgeDocumentStore interface {
 	InsertDocument(context.Context, types.KnowledgeDocument) *apperrors.Error
 	// SaveDocument updates the document only if it is still at value.Version-1.
 	SaveDocument(context.Context, types.KnowledgeDocument) *apperrors.Error
+	// KnowledgeTags lists the tenant's active product categories and live document tags (raw spellings).
+	KnowledgeTags(ctx context.Context, tenant string) ([]string, *apperrors.Error)
 	EnqueueKnowledgeSync(ctx context.Context, tenant, sourceType, sourceID string, at time.Time) *apperrors.Error
 	Audit(context.Context, string, string, string, string, string, any) *apperrors.Error
 	// Review examples (staff reviews of AI answers). See review_example_repository.go.
@@ -165,7 +167,7 @@ func (r *KnowledgeRepository) SaveDocument(ctx context.Context, value types.Know
 	row := persistencemap.DocumentRow(value)
 	result := r.db.WithContext(ctx).Model(&knowledgemodel.Document{}).
 		Where("tenant_id = ? AND id = ? AND version = ? AND deleted_at IS NULL", value.TenantID, value.ID, value.Version-1).
-		Select("title", "body", "version", "updated_by", "updated_at", "deleted_at").Updates(&row)
+		Select("title", "body", "tags", "version", "updated_by", "updated_at", "deleted_at").Updates(&row)
 	if result.Error != nil {
 		return salesDBError(ctx, result.Error)
 	}
@@ -173,6 +175,18 @@ func (r *KnowledgeRepository) SaveDocument(ctx context.Context, value types.Know
 		return apperrors.ErrConflict(ctx, "knowledge document", "changed; refresh before retrying")
 	}
 	return nil
+}
+
+func (r *KnowledgeRepository) KnowledgeTags(ctx context.Context, tenant string) ([]string, *apperrors.Error) {
+	tags := []string{}
+	err := r.db.WithContext(ctx).Raw(`SELECT DISTINCT category FROM products
+			WHERE tenant_id = ? AND status = 'active' AND deleted_at IS NULL AND btrim(coalesce(category, '')) <> ''
+		UNION SELECT DISTINCT jsonb_array_elements_text(tags) FROM knowledge_documents WHERE tenant_id = ? AND deleted_at IS NULL
+		LIMIT 500`, tenant, tenant).Scan(&tags).Error
+	if err != nil {
+		return nil, salesDBError(ctx, err)
+	}
+	return tags, nil
 }
 
 func knowledgeJobError(ctx context.Context) *apperrors.Error {

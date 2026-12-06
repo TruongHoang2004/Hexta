@@ -964,6 +964,7 @@ CREATE TABLE "knowledge_documents" (
   "tenant_id" character varying(36) NOT NULL,
   "title" character varying(200) NOT NULL,
   "body" text NOT NULL,
+  "tags" jsonb NOT NULL DEFAULT '[]',
   "version" bigint NOT NULL,
   "created_by" character varying(255) NOT NULL,
   "updated_by" character varying(255) NOT NULL,
@@ -975,7 +976,9 @@ CREATE TABLE "knowledge_documents" (
   CONSTRAINT "knowledge_documents_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "knowledge_documents_title_check" CHECK ((char_length((title)::text) >= 1) AND (char_length((title)::text) <= 200)),
   CONSTRAINT "knowledge_documents_body_check" CHECK ((char_length(body) >= 1) AND (char_length(body) <= 20000)),
-  CONSTRAINT "knowledge_documents_version_check" CHECK (version > 0)
+  CONSTRAINT "knowledge_documents_version_check" CHECK (version > 0),
+  -- Tags scope the document per bot (tenant bot customization P5): a JSON array of at most 10 strings.
+  CONSTRAINT "knowledge_documents_tags_check" CHECK ((jsonb_typeof(tags) = 'array') AND (jsonb_array_length(tags) <= 10))
 );
 -- Live documents of a tenant, newest change first.
 CREATE INDEX "idx_knowledge_documents_tenant_updated" ON "knowledge_documents" ("tenant_id", "updated_at" DESC, "id") WHERE (deleted_at IS NULL);

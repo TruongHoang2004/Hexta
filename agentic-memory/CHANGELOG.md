@@ -1,5 +1,10 @@
 # Consolidated Project Changelog
 
+## 2026-12-06 — Knowledge per bot by tags (P5, branch `claude/bot-playbook`, EPIC-009)
+
+- Owner decision B5: a bot's playbook can limit its knowledge to tags (product categories, new knowledge-document tags); untagged knowledge stays shared and product search follows the same scope.
+- Contract: `KnowledgeDocument.tags` (7) and `StartRunRequest.knowledge_tags` (14); AI store filters catalog and search, a tag change does not re-embed. `GET /knowledge-tags`; migrations `20261206180005_knowledge_document_tags` (API) and `20261206040031_knowledge_source_tags` (AI). After deploy run `make knowledge-resync all=1`. Details: [design §14](designs/2026-12-06_tenant-bot-customization_design.md).
+
 ## 2026-12-06 — Per-bot tools, decision trace and bot configure permission (P4, branch `claude/bot-playbook`, EPIC-009)
 
 - A bot's playbook can turn off live tools (product search, stock, order status): `StartRunRequest.disabled_tools` (proto field 13) keeps Python from offering them; Go refuses a call to a turned-off tool.

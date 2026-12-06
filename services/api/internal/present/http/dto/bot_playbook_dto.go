@@ -67,6 +67,9 @@ type PlaybookContentDTO struct {
 	Rules         []PlaybookRuleDTO  `json:"rules"`
 	// DisabledTools are live tools (search_products, get_stock, get_order_status) the bot may not use; empty: all.
 	DisabledTools []string `json:"disabled_tools"`
+	// KnowledgeTags (at most 20; see GET /knowledge-tags) limit the bot's knowledge to sources with one of these
+	// tags plus untagged sources; empty: all knowledge. Product search is limited the same way.
+	KnowledgeTags []string `json:"knowledge_tags"`
 }
 
 // PlaybookVersionResponse is one playbook version; published_at is null for the draft.

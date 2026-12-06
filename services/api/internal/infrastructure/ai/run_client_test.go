@@ -163,3 +163,13 @@ func TestStartRunRequestCarriesDisabledTools(t *testing.T) {
 		t.Fatal("every tool stays offered by default")
 	}
 }
+
+func TestStartRunRequestCarriesKnowledgeTags(t *testing.T) {
+	request := startRunRequest(types.AIRunRequest{TenantID: "t", RunID: "r", Message: "hi", KnowledgeTags: []string{"giày"}})
+	if len(request.GetKnowledgeTags()) != 1 || request.GetKnowledgeTags()[0] != "giày" {
+		t.Fatalf("knowledge tags: %v", request.GetKnowledgeTags())
+	}
+	if len(startRunRequest(types.AIRunRequest{TenantID: "t", RunID: "r", Message: "hi"}).GetKnowledgeTags()) != 0 {
+		t.Fatal("all knowledge by default")
+	}
+}

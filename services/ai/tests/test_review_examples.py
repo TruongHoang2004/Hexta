@@ -30,7 +30,7 @@ class FakeStore:
     def __init__(self, rows):
         self.rows, self.calls = rows, []
 
-    async def search(self, tenant, embedding, *, model, limit, reviews=False):
+    async def search(self, tenant, embedding, *, model, limit, reviews=False, tags=None):
         self.calls.append((tenant, reviews, limit))
         return self.rows if reviews else []
 

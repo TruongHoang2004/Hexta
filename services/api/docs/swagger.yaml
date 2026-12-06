@@ -888,6 +888,11 @@ definitions:
       body:
         maxLength: 20000
         type: string
+      tags:
+        items:
+          type: string
+        maxItems: 10
+        type: array
       title:
         maxLength: 200
         type: string
@@ -1024,6 +1029,10 @@ definitions:
         - done
         - failed
         type: string
+      tags:
+        items:
+          type: string
+        type: array
       title:
         type: string
       updated_at:
@@ -1054,6 +1063,13 @@ definitions:
         type: integer
       total:
         type: integer
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.KnowledgeTagsResponse:
+    properties:
+      tags:
+        items:
+          type: string
+        type: array
     type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ListConnectionsResponse:
     properties:
@@ -1774,6 +1790,13 @@ definitions:
         type: array
       hours:
         $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlaybookHoursDTO'
+      knowledge_tags:
+        description: |-
+          KnowledgeTags (at most 20; see GET /knowledge-tags) limit the bot's knowledge to sources with one of these
+          tags plus untagged sources; empty: all knowledge. Product search is limited the same way.
+        items:
+          type: string
+        type: array
       persona:
         $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlaybookPersonaDTO'
       rules:
@@ -2913,6 +2936,11 @@ definitions:
       expected_version:
         minimum: 1
         type: integer
+      tags:
+        items:
+          type: string
+        maxItems: 10
+        type: array
       title:
         maxLength: 200
         type: string
@@ -3273,6 +3301,12 @@ definitions:
   : properties:
       data:
         $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.KnowledgeDocumentsResponse'
+      meta: {}
+    type: object
+  ? github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_KnowledgeTagsResponse
+  : properties:
+      data:
+        $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.KnowledgeTagsResponse'
       meta: {}
     type: object
   ? github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_ListConnectionsResponse
@@ -6306,7 +6340,9 @@ paths:
       consumes:
       - application/json
       description: Tenant owner only. title 1-200 and body 1-20000 characters after
-        trimming. The document is indexed for the bot asynchronously (sync_state pending).
+        trimming; at most 10 tags (≤ 100 characters) limit it to bots whose playbook
+        names one. The document is indexed for the bot asynchronously (sync_state
+        pending).
       parameters:
       - description: Tenant ID
         in: path
@@ -6448,6 +6484,41 @@ paths:
       security:
       - BearerAuth: []
       summary: Edit a knowledge document
+      tags:
+      - Knowledge
+  /api/v1/tenants/{tenantID}/knowledge-tags:
+    get:
+      description: 'Active tenant membership required. Tags a bot playbook can limit
+        knowledge to (knowledge_tags): the categories of active products and the tags
+        of knowledge documents, one spelling per tag (case and spacing ignored), sorted.'
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_KnowledgeTagsResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List knowledge tags
       tags:
       - Knowledge
   /api/v1/tenants/{tenantID}/orders:
