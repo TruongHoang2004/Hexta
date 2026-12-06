@@ -1,5 +1,11 @@
 # Consolidated Project Changelog
 
+## 2026-12-06 — Faster CI
+
+- Backend CI split into parallel jobs (Go tests, Go & schema checks, Python AI tests); `-race` runs on main pushes only (owner decision 2026-12-06, a race may surface after merge); a main push runs only the race-enabled Go tests and the frontend workflow runs on pull requests only (the web image build covers main).
+- DB tests copy a template database migrated once per Atlas history (`testutil.Database`) instead of applying the whole history per test.
+- API image: binaries compiled on the runner with setup-go's build cache (`services/api/scripts/build-binaries.sh`, `BUILD_MODE=prebuilt`); local builds keep compiling in the image. Measured before: PR ≈ 5 min (backend 4m08s, API image 3m25s).
+
 ## 2026-12-06 — Per-bot AI answer opt-ins (EPIC-009)
 
 - Each AI bot has its own `auto_send_answers` / `auto_send_written_answers` opt-ins and its own readiness (staff reviews of that bot's answers); the daily cap stays per tenant. `PUT /bots/:id` changes them; the Reply mode screen keeps working on the default inbox's bot. Migration `20261206180000_bot_auto_answers` carries existing tenant opt-ins to the default bot. Details: [plan](plans/2026-12-04_channel-routing_plan.md) ("AI bot opt-ins").

@@ -3,6 +3,10 @@ package testutil
 
 import (
 	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"errors"
 	"net/url"
 	"os"
 	"os/exec"
@@ -10,6 +14,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -80,7 +85,16 @@ func database(t *testing.T, before string) (*gorm.DB, func()) {
 	adminSQL, _ := admin.DB()
 	t.Cleanup(func() { _ = adminSQL.Close() })
 	name := "hexta_test_" + strings.ReplaceAll(uuid.NewString(), "-", "")
-	if err := admin.Exec(`CREATE DATABASE "` + name + `"`).Error; err != nil {
+	// A full history is copied from a template migrated once per history (CI speed plan): applying the whole Atlas
+	// history for every test dominated the suite. A partial history (DatabaseBefore) still applies it directly.
+	template := ""
+	if before == "" {
+		template, err = migratedTemplate(admin, *parsed, dir)
+		if err != nil {
+			t.Fatal(err.Error())
+		}
+	}
+	if err := createDatabase(admin, name, template); err != nil {
 		t.Fatal("cannot create disposable Atlas test database")
 	}
 	t.Cleanup(func() {
@@ -105,7 +119,9 @@ func database(t *testing.T, before string) (*gorm.DB, func()) {
 			t.Fatal("Atlas failed to apply the API history to the disposable test database")
 		}
 	}
-	apply(amount)
+	if template == "" {
+		apply(amount)
+	}
 	db, err := gorm.Open(postgres.Open(parsed.String()), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
 	if err != nil {
 		t.Fatal("cannot connect to the migrated disposable test database")
@@ -113,4 +129,90 @@ func database(t *testing.T, before string) (*gorm.DB, func()) {
 	sqlDB, _ := db.DB()
 	t.Cleanup(func() { _ = sqlDB.Close() })
 	return db, func() { apply("") }
+}
+
+var templates sync.Map // template name -> *templateOnce
+
+type templateOnce struct {
+	once sync.Once
+	err  error
+}
+
+// migratedTemplate returns a template database holding the full API history, named after the history's atlas.sum, so
+// a changed history gets a new template. Test processes running in parallel share it: the first one creates it under
+// an advisory lock and marks it a template only once migrated; a template left unmarked by a crash is rebuilt.
+func migratedTemplate(admin *gorm.DB, server url.URL, dir string) (string, error) {
+	sum, err := os.ReadFile(filepath.Join(dir, "atlas.sum"))
+	if err != nil {
+		return "", errors.New("cannot read the API migration history checksum")
+	}
+	digest := sha256.Sum256(sum)
+	name := "hexta_tpl_" + hex.EncodeToString(digest[:8])
+	value, _ := templates.LoadOrStore(name, &templateOnce{})
+	entry := value.(*templateOnce)
+	entry.once.Do(func() { entry.err = buildTemplate(admin, server, dir, name) })
+	return name, entry.err
+}
+
+func buildTemplate(admin *gorm.DB, server url.URL, dir, name string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	sqlDB, err := admin.DB()
+	if err != nil {
+		return errors.New("cannot open the test PostgreSQL server")
+	}
+	conn, err := sqlDB.Conn(ctx)
+	if err != nil {
+		return errors.New("cannot connect to the test PostgreSQL server")
+	}
+	defer conn.Close()
+	if _, err := conn.ExecContext(ctx, `SELECT pg_advisory_lock(hashtext($1))`, name); err != nil {
+		return errors.New("cannot lock the test template database")
+	}
+	defer func() { _, _ = conn.ExecContext(context.Background(), `SELECT pg_advisory_unlock(hashtext($1))`, name) }()
+	var ready *bool
+	if err := conn.QueryRowContext(ctx, `SELECT datistemplate FROM pg_database WHERE datname = $1`, name).Scan(&ready); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return errors.New("cannot read the test template database")
+	}
+	if ready != nil && *ready {
+		return nil
+	}
+	if ready != nil {
+		if _, err := conn.ExecContext(ctx, `DROP DATABASE "`+name+`" WITH (FORCE)`); err != nil {
+			return errors.New("cannot drop an incomplete test template database")
+		}
+	}
+	if _, err := conn.ExecContext(ctx, `CREATE DATABASE "`+name+`"`); err != nil {
+		return errors.New("cannot create the test template database")
+	}
+	server.Path = "/" + name
+	query := server.Query()
+	query.Set("search_path", "public")
+	server.RawQuery = query.Encode()
+	// Do not print migration command arguments, database URLs or driver errors.
+	if err := exec.CommandContext(ctx, "atlas", "migrate", "apply", "--dir", "file://"+dir, "--url", server.String(),
+		"--revisions-schema", "atlas_schema_revisions").Run(); err != nil {
+		return errors.New("Atlas failed to apply the API history to the test template database")
+	}
+	if _, err := conn.ExecContext(ctx, `ALTER DATABASE "`+name+`" WITH IS_TEMPLATE true`); err != nil {
+		return errors.New("cannot mark the test template database")
+	}
+	return nil
+}
+
+// createDatabase creates an empty database, or a copy of template. A copy fails while another session is connected
+// to the template (briefly, e.g. a parallel process checking it), so it is retried.
+func createDatabase(admin *gorm.DB, name, template string) error {
+	statement := `CREATE DATABASE "` + name + `"`
+	if template != "" {
+		statement += ` TEMPLATE "` + template + `"`
+	}
+	var err error
+	for attempt := 0; attempt < 20; attempt++ {
+		if err = admin.Exec(statement).Error; err == nil || template == "" || !strings.Contains(err.Error(), "being accessed by other users") {
+			return err
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	return err
 }
