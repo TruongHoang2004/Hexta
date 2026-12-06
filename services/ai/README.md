@@ -115,7 +115,7 @@ Design: [agentic-memory/designs/2026-11-26_ai-jev-rag_design.md](../../agentic-m
   Retrieval is tenant- and embedding-model-filtered top-k (`AI_RAG_TOP_K`), similarity floor
   (`AI_RAG_MIN_SIMILARITY`) and context budget (`AI_RAG_MAX_CONTEXT_TOKENS`). Chunks stored under another
   embedding model are ignored until Go re-sends the source; after switching models run the API's
-  `knowledge-resync` command (`make knowledge-resync all=1`, production: README.deploy.md "AI settings").
+  `knowledge-resync` command (`make knowledge-resync all=1`, production: the `knowledge-resync` binary inside the ingress container).
 - **Answers.** The answer route needs the caller's `allow_knowledge_answer`. Claude (default
   `claude-sonnet-5-5`; any configured provider works) returns structured `kind/text/cited_source_ids/
   confidence/needs_human/price_question_product_id`, with a stable cache-marked system prompt followed by knowledge, conversation and

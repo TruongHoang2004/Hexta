@@ -1,4 +1,4 @@
-package localstack
+package e2e
 
 import (
 	"encoding/json"
@@ -19,7 +19,7 @@ func TestSeedEvidenceTenant(t *testing.T) {
 		t.Skip("set HEXTA_EVIDENCE_SEED=1 and HEXTA_EVIDENCE_DIR")
 	}
 	f := newTenant(t)
-	seed := map[string]any{"api": apiURL, "web": env("HEXTA_WEB_URL", "http://localhost:3000"), "email": f.owner.email,
+	seed := map[string]any{"api": apiURL, "web": webURL, "email": f.owner.email,
 		"password": testPassword, "tenant_id": f.tenantID, "bot_id": f.botID, "page_id": f.pageID}
 	threads := map[string]string{}
 

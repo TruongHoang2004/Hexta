@@ -26,8 +26,8 @@ This table is the canonical source for the thin Antigravity selectors generated 
 | sdk | `packages/sdk/**` | [SDK](../packages/sdk/AGENTS.md) |
 | shared | `packages/shared/**` | [Shared Go](../packages/shared/AGENTS.md) |
 | proto | `proto/**, services/api/internal/infrastructure/ai/rpc/**, services/ai/generated/**` | [AI protobuf](../proto/AGENTS.md) |
-| migrations | `migrations/**, atlas.hcl, atlas.sum, scripts/migrate.sh, Dockerfile.migrate, infrastructure/docker-compose.migrate.yml` | [Migrations](../migrations/AGENTS.md) |
-| infrastructure | `infrastructure/**, Dockerfile*, **/Dockerfile*, scripts/local.sh, scripts/debug-all.sh` | [Infrastructure](../infrastructure/AGENTS.md) |
+| migrations | `migrations/**, atlas.hcl, atlas.sum, scripts/migrate.sh, Dockerfile.migrate` | [Migrations](../migrations/AGENTS.md) |
+| infrastructure | `infrastructure/**, Dockerfile*, **/Dockerfile*, scripts/local.sh` | [Infrastructure](../infrastructure/AGENTS.md) |
 <!-- agent-scope-routes:end -->
 
 For frontend tasks, also read the target app's AGENTS (web adds business guidance; other apps currently retain generated Next.js instructions). Root pnpm manifests/lockfiles select affected frontend/SDK/UI owners from their dependency changes. Go workspace changes additionally select shared/test consumers where affected. Root Makefile Compose/migration targets select infrastructure/migrations. CI selects delivery and the owners of changed checks/builds. DB fixture provisioning selects migrations regardless of filename. Identity protobuf under packages/shared stays under shared ownership; the AI generator is not its generator.

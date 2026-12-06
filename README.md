@@ -116,14 +116,14 @@ You can choose between two development workflows depending on your requirements:
 Spin up the entire stack (Infrastructure + Backend API + RedisInsight) inside Docker with a single command:
 
 ```bash
-# 1. Start all containers in the background
-make local-up
+# 1. Build and start everything (scripts/local.sh + infrastructure/compose.demo.yml)
+make up
 
 # 2. View streaming logs
-docker compose -f infrastructure/local-all.yml logs -f
+make logs
 
 # 3. Teardown all containers when finished
-make local-down
+make down
 ```
 
 ---
@@ -134,11 +134,11 @@ This mode runs the data tier in Docker while running Go backend and Next.js fron
 #### Step 1: Start Infrastructure Services
 Start PostgreSQL, Redis, Elasticsearch, Kafka, and Qdrant in detached mode:
 ```bash
-make infra-up
+./scripts/local.sh up -d --wait postgres redis kafka
 ```
 Verify containers are healthy:
 ```bash
-docker compose -f infrastructure/docker-compose.yml ps
+make ps
 ```
 
 #### Step 2: Apply Database Migrations
@@ -163,10 +163,7 @@ make migrate-apply-local svc=api
    ```
    *The API will start and listen on `http://localhost:8080`.*
 
-3. *(Optional)* Run backend in debug mode with [Delve](https://github.com/go-delve/delve):
-   ```bash
-   make debug
-   ```
+3. *(Optional)* Debug with [Delve](https://github.com/go-delve/delve): `dlv debug ./cmd/main.go` from `services/api`.
 
 #### Step 4: Install Dependencies & Run Frontend Applications
 1. Install workspace dependencies from the monorepo root:
@@ -326,11 +323,10 @@ pnpm run --recursive lint
 
 ### 3. Resetting All Local Data & Volumes
 - **Issue**: Corrupt database state or stale Redis keys.
-- **Fix**: Run `make clean` to stop containers and wipe volume storage:
+- **Fix**: Run `make reset` to stop containers and wipe volume storage, then start again:
   ```bash
-  make clean
-  make infra-up
-  make migrate-apply svc=api
+  make reset
+  make up
   ```
 
 ### 4. Google OAuth Redirect Mismatch

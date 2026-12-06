@@ -41,6 +41,7 @@ Status records the last verified local/PR snapshot, not live GitHub state. Reche
 
 ## Sessions
 
+- [2026-12-06_test-infra-cleanup](sessions/2026-12-06_test-infra-cleanup.md) — in-review; Compose production deploy, legacy stack and stale scripts/tests removed; e2e is URL-only for a cluster; pre-commit hook for connector/Kafka/Redis tests.
 - [2026-12-06_meta-app-review-prep](sessions/2026-12-06_meta-app-review-prep.md) — in-review; final bilingual privacy policy, data deletion page, App Review kit, reviewer account; webhook verified on k3s; submission is owner work.
 - [2026-12-06 data host auth/TLS](sessions/2026-12-06_data-host-auth-tls.md) — in-review: optional Redis AUTH/TLS and Kafka SASL/TLS on every Go client for the remote data host (owner topology decision 2026-12-06); unit + local live container checks PASS, remote host NOT_RUN.
 - [2026-12-04_mock-test-console](sessions/2026-12-04_mock-test-console.md) — in-review; mock platform test console: tenant/channel picker, manual and bulk customer messages with live progress, server launcher and webhook spam scripts.

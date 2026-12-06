@@ -1,4 +1,4 @@
-package localstack
+package e2e
 
 import (
 	"bytes"
@@ -192,9 +192,12 @@ func upload(t *testing.T, f fixture, turnID, filename, contentType string, data 
 	return up.MediaID
 }
 
+// s3Host is the object store host presigned attachment URLs must use (HEXTA_E2E_S3_HOST; empty skips the check).
+var s3Host = os.Getenv("HEXTA_E2E_S3_HOST")
+
 func fixtureFile(t *testing.T, name string) []byte {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join(repo, "test/mockplatform/fixtures", name))
+	data, err := os.ReadFile(filepath.Join("..", "mockplatform", "fixtures", name))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -243,7 +246,7 @@ func TestStaffUploadsAreDeliveredToBothPlatforms(t *testing.T) {
 			got := map[string]string{}
 			for _, m := range sent {
 				if m.Attachment != nil {
-					if !m.Attachment.Fetched || m.Attachment.URLHost != "s3.localhost:59000" {
+					if !m.Attachment.Fetched || (s3Host != "" && m.Attachment.URLHost != s3Host) {
 						t.Fatalf("attachment fetch: %+v", m.Attachment)
 					}
 					got[m.Attachment.Kind] = m.Attachment.SHA256

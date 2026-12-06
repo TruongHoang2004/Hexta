@@ -1,6 +1,6 @@
 ---
 trigger: glob
-globs: "infrastructure/**, Dockerfile*, **/Dockerfile*, scripts/local.sh, scripts/debug-all.sh"
+globs: "infrastructure/**, Dockerfile*, **/Dockerfile*, scripts/local.sh"
 description: "Select Hexta infrastructure instructions for matching files."
 ---
 

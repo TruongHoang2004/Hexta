@@ -1,6 +1,6 @@
 ---
 trigger: glob
-globs: "migrations/**, atlas.hcl, atlas.sum, scripts/migrate.sh, Dockerfile.migrate, infrastructure/docker-compose.migrate.yml"
+globs: "migrations/**, atlas.hcl, atlas.sum, scripts/migrate.sh, Dockerfile.migrate"
 description: "Select Hexta migrations instructions for matching files."
 ---
 

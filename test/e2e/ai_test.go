@@ -1,4 +1,4 @@
-package localstack
+package e2e
 
 import (
 	"encoding/json"

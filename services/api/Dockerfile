@@ -50,7 +50,7 @@ COPY --from=binaries /app/bin/platform-operator .
 COPY --from=binaries /app/bin/ingress .
 # Conversation write side; the public API forwards claim/assign/handoff/reply routes here. Run with ./messaging-command.
 COPY --from=binaries /app/bin/messaging-command .
-# Operator CLI: enqueue all AI knowledge sources after an embedding model switch (README.deploy.md, AI section).
+# Operator CLI: enqueue all AI knowledge sources after an embedding model switch (services/ai/README.md).
 COPY --from=binaries /app/bin/knowledge-resync .
 # Bot runtime worker (agent conversation P8): agent event consumer; run with ./bot-worker.
 COPY --from=binaries /app/bin/bot-worker .

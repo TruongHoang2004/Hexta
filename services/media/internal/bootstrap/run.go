@@ -27,7 +27,7 @@ const (
 	defaultGRPCAddr   = "127.0.0.1:50052"
 	defaultHealthAddr = "127.0.0.1:8092"
 	defaultRetention  = 180
-	// minTokenLength matches the shared service token rule in infrastructure/prod/.env.example.
+	// minTokenLength is the minimum length of the shared service tokens (MEDIA_INTERNAL_TOKEN, MEDIA_URL_KEY).
 	minTokenLength = 24
 )
 

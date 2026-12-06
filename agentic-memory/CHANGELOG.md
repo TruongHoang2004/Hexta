@@ -1,5 +1,9 @@
 # Consolidated Project Changelog
 
+## 2026-12-06 — Test, script and Compose-deploy cleanup (branch `claude/test-infra-cleanup`, EPIC-008)
+
+- Removed the Compose production deployment and its release-PR job, the legacy local stack, seven scripts and the stale e2e/stress/mock/config code. `test/e2e` is now URL-only for a cluster environment (`HEXTA_E2E=1`, `HEXTA_*_URL`); `make hooks` enables a pre-commit hook for the connector, Kafka, Redis and mock platform tests that CI does not run. Details: [session](epics/EPIC-008-integrations-deployment/sessions/2026-12-06_test-infra-cleanup.md).
+
 ## 2026-12-06 — Meta App Review preparation (branch `claude/meta-app-review`, EPIC-008)
 
 - Final bilingual `/privacy` and new `/data-deletion` on hexta.org and app.hexta.org; `docs/meta-app-review.md` with app settings, use-case texts, reviewer steps and recording scripts. Production reviewer workspace created. Webhook verify/signature checks pass on k3s. Details: [session](epics/EPIC-008-integrations-deployment/sessions/2026-12-06_meta-app-review-prep.md).

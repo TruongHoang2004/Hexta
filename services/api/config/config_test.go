@@ -133,7 +133,7 @@ func TestDeployedConfigsKeepEveryEnvironmentSetting(t *testing.T) {
 	// Legacy in-process AI settings that no command reads (the Python service owns provider keys).
 	delete(base, "ai.api_key")
 	delete(base, "ai.model")
-	for _, mounted := range []string{"../../../infrastructure/prod/api.yaml", "../../../infrastructure/local/api.yaml"} {
+	for _, mounted := range []string{"../../../infrastructure/local/api.yaml"} {
 		v := viper.New()
 		v.SetConfigFile(mounted)
 		if err := v.ReadInConfig(); err != nil {
