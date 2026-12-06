@@ -1105,6 +1105,47 @@ CREATE TABLE "bots" (
   CONSTRAINT "bots_name_check" CHECK ((char_length((name)::text) >= 1) AND (char_length((name)::text) <= 80))
 );
 CREATE UNIQUE INDEX "uq_bots_tenant_default" ON "bots" ("tenant_id") WHERE is_default;
+-- Bot playbook (tenant bot customization P1, design 2026-12-06): how one bot answers customers (persona and style).
+-- The row holds the published version pointer and an optimistic version that every playbook change advances; it is
+-- created with the first draft. A bot without a published version answers with the tenant's AI instructions.
+CREATE TABLE "bot_playbooks" (
+  "tenant_id" character varying(36) NOT NULL,
+  "bot_id" uuid NOT NULL,
+  "active_version_id" uuid NULL,
+  "version" bigint NOT NULL,
+  "updated_by" character varying(255) NOT NULL,
+  "created_at" timestamptz NOT NULL,
+  "updated_at" timestamptz NOT NULL,
+  PRIMARY KEY ("tenant_id", "bot_id"),
+  CONSTRAINT "bot_playbooks_bot_fkey" FOREIGN KEY ("tenant_id", "bot_id") REFERENCES "bots" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE CASCADE,
+  CONSTRAINT "bot_playbooks_version_check" CHECK (version > 0)
+);
+-- Playbook versions: at most one draft (published_at NULL) per bot, edited in place; a published version is never
+-- changed again (the service writes only drafts). content is the validated playbook JSON (schema_version inside).
+CREATE TABLE "bot_playbook_versions" (
+  "id" uuid NOT NULL,
+  "tenant_id" character varying(36) NOT NULL,
+  "bot_id" uuid NOT NULL,
+  "number" bigint NOT NULL,
+  "content" jsonb NOT NULL,
+  "content_hash" character varying(64) NOT NULL,
+  "created_by" character varying(255) NOT NULL,
+  "updated_by" character varying(255) NOT NULL,
+  "created_at" timestamptz NOT NULL,
+  "updated_at" timestamptz NOT NULL,
+  "published_at" timestamptz NULL,
+  "published_by" character varying(255) NULL,
+  PRIMARY KEY ("id"),
+  CONSTRAINT "bot_playbook_versions_tenant_bot_id_key" UNIQUE ("tenant_id", "bot_id", "id"),
+  CONSTRAINT "bot_playbook_versions_number_key" UNIQUE ("tenant_id", "bot_id", "number"),
+  CONSTRAINT "bot_playbook_versions_playbook_fkey" FOREIGN KEY ("tenant_id", "bot_id") REFERENCES "bot_playbooks" ("tenant_id", "bot_id") ON UPDATE NO ACTION ON DELETE CASCADE,
+  CONSTRAINT "bot_playbook_versions_number_check" CHECK (number > 0),
+  CONSTRAINT "bot_playbook_versions_content_check" CHECK ((jsonb_typeof(content) = 'object'::text) AND (pg_column_size(content) <= 262144)),
+  CONSTRAINT "bot_playbook_versions_published_check" CHECK ((published_at IS NULL) = (published_by IS NULL))
+);
+CREATE UNIQUE INDEX "idx_bot_playbook_versions_one_draft" ON "bot_playbook_versions" ("tenant_id", "bot_id") WHERE (published_at IS NULL);
+-- The published pointer names a version of the same bot.
+ALTER TABLE "bot_playbooks" ADD CONSTRAINT "bot_playbooks_active_version_fkey" FOREIGN KEY ("tenant_id", "bot_id", "active_version_id") REFERENCES "bot_playbook_versions" ("tenant_id", "bot_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION;
 -- An agent is a tenant-scoped actor that can be assigned conversations. A human agent mirrors a tenant member:
 -- member_id is the member's user ID (tenant_members.user_id). It has no foreign key on purpose: a removed member's
 -- agent stays (disabled) so later assignment history keeps its author. A bot agent points at its bot.

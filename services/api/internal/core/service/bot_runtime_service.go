@@ -62,7 +62,7 @@ func NewBotRuntimeService(store repository.BotRuntimeStore, router *ReplyRouterS
 func decisionJob(d types.BotDecision) types.ReplyProposal {
 	return types.ReplyProposal{ID: d.ID, TenantID: d.TenantID, ThreadID: d.ThreadID, TurnID: d.TurnID, TriggerMessageID: d.TriggerMessageID,
 		ControlGeneration: d.ControlGeneration, ContextRevision: d.ContextRevision, Status: types.ProposalRouting, Attempts: d.Attempts,
-		RequestedBy: d.RequestedBy}
+		RequestedBy: d.RequestedBy, BotAgentID: d.BotAgentID}
 }
 
 // HandleEvent processes one agent event; everything but a customer message on a bot-held conversation is ignored.

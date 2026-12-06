@@ -33,6 +33,7 @@ func BuildService() fx.Option {
 		service.NewKnowledgeService,
 		service.NewQuickReplyService,
 		service.NewAIInstructionsService,
+		service.NewBotPlaybookService,
 		service.NewAgentService,
 		// Member emails are display data for the script permission screen, read from the DB repository.
 		func(r *repository.TenantRepository) service.ScriptMemberDirectory { return r },

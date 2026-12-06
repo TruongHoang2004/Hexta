@@ -79,6 +79,8 @@ func newBotRuntime(cfg *config.Config, db *gorm.DB) (*service.BotRuntimeService,
 	scripts := service.NewScriptService(repository.NewScriptRepository(db), repository.NewTenantDBRepository(db))
 	instructions := service.NewAIInstructionsService(repository.NewAIInstructionsRepository(db))
 	router := service.NewReplyRouterService(store, scripts, instructions, runs)
+	// Each AI bot words its replies with its own published playbook (tenant bot customization P1).
+	router.UsePlaybooks(service.NewBotPlaybookService(repository.NewBotPlaybookRepository(db)))
 	if addr := cfg.Messaging.RunCallbackAddress; addr != "" && !strings.Contains(addr, "${") {
 		// The AI service calls back to messaging-command, which wakes the bot worker's runs too (P8b).
 		router.UseRunCallback()

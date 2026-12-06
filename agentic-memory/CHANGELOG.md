@@ -1,5 +1,11 @@
 # Consolidated Project Changelog
 
+## 2026-12-06 — Per-bot reply style (bot playbook P1, branch `claude/bot-playbook`, EPIC-009)
+
+- Each AI bot has a versioned playbook (draft → publish → restore): pronouns, tone, length, emoji, language, greeting/closing, do/don't, guidance and sample replies, plus three presets. The bot worker sends the published playbook as the AI's style guidance; a bot without one keeps the tenant AI instructions. Facts, prices, policies and send decisions are unchanged.
+- Migration `20261206180001_bot_playbooks`; endpoints under `/tenants/{t}/bots/{id}/playbook` and `/bot-playbook-presets` (owner writes, members read); Settings › Bots & inboxes › "Phong cách trả lời".
+- [Design](designs/2026-12-06_tenant-bot-customization_design.md): owner decided B1–B7 (Jev also tags intent; no internal IDs in customer messages; delegated edit permission; tag-scoped knowledge; tests gate auto-send only). P2–P6 TARGET. Details: [session](epics/EPIC-009-agent-conversation/sessions/2026-12-06_bot-customization-design.md).
+
 ## 2026-12-06 — Test, script and Compose-deploy cleanup (branch `claude/test-infra-cleanup`, EPIC-008)
 
 - Removed the Compose production deployment and its release-PR job, the legacy local stack, seven scripts and the stale e2e/stress/mock/config code. `test/e2e` is now URL-only for a cluster environment (`HEXTA_E2E=1`, `HEXTA_*_URL`); `make hooks` enables a pre-commit hook for the connector, Kafka, Redis and mock platform tests that CI does not run. Details: [session](epics/EPIC-008-integrations-deployment/sessions/2026-12-06_test-infra-cleanup.md).
@@ -7,6 +13,7 @@
 ## 2026-12-06 — Meta App Review preparation (branch `claude/meta-app-review`, EPIC-008)
 
 - Final bilingual `/privacy` and new `/data-deletion` on hexta.org and app.hexta.org; `docs/meta-app-review.md` with app settings, use-case texts, reviewer steps and recording scripts. Production reviewer workspace created. Webhook verify/signature checks pass on k3s. Details: [session](epics/EPIC-008-integrations-deployment/sessions/2026-12-06_meta-app-review-prep.md).
+
 
 ## 2026-12-06 — Faster CI
 

@@ -1,0 +1,48 @@
+---
+epic: EPIC-009
+session: 2026-12-06_bot-customization-design
+status: in-progress
+completed: false
+date: 2026-12-06
+---
+
+# Tenant bot customization: design and P1
+
+## Scope
+
+Research and propose how each tenant configures how its bots answer customers (persona, style, rules, tools), with
+Hexta providing only context and tools. Related: [EPIC-002 AI runtime](../../EPIC-002-ai-runtime/README.md).
+
+## Starting evidence
+
+Design drafted from a stale checkout at `1eb8776`; P1 built from `origin/main` 52fac9b. Current levers: tenant-wide AI instructions (style-only, 2000 runes), scripts,
+knowledge, products; `bots.settings` unused; Python prompts hard-coded in `providers/base.py`.
+
+## Outcome and decisions
+
+Design PROPOSAL: [tenant bot customization](../../designs/2026-12-06_tenant-bot-customization_design.md) — per-bot
+versioned playbook (persona, rules, tools, knowledge scope), deterministic rules in Go, bounded tool-calling agent in
+Python, non-configurable platform floor, playground and test cases. Open questions B1–B7 await the owner.
+Nothing DECIDED or IMPLEMENTED.
+
+Follow-up (same day): the owner asked to apply the design. P1 implemented on branch `claude/bot-playbook` (worktree
+from `origin/main` 52fac9b); see design section 10. The design was corrected against `main` (live tools, bot kinds,
+per-bot opt-ins already landed).
+
+## Verification and evidence
+
+- `go build ./...`, `go vet ./internal/...`, gofmt clean (services/api).
+- Atlas: `make migrate-diff svc=api name=bot_playbooks`, `make migrate-validate svc=api` — pass.
+- New tests: `TestPlaybookNormalize`, `TestPlaybookInstructions`, `TestPlaybookPresetsAreValid`,
+  `TestBotPlaybookRulesWithoutDatabase`, `TestLargestPlaybookFitsTheAIConstraintBudget`,
+  `TestAIRequestUsesTheBotPlaybook`, `TestPublishedPlaybookReachesTheBotsAIRun` (DB) — pass.
+- Full `go test ./services/api/...` against a disposable pgvector/PG17 container: all packages pass except
+  `TestKnowledgeSyncQueueAgainstPostgres` once in the full run; it passes 3/3 alone and does not touch playbook code
+  (timing-sensitive, pre-existing).
+- Swagger regenerated with swag v1.16.6 (additions only).
+- `pnpm --filter web lint` and `pnpm --filter web build` — pass.
+- NOT_RUN: browser acceptance of the editor, live AI provider run with a playbook, Python tests (no Python change).
+
+## Remaining work and handoff
+
+P1 needs review, merge and browser acceptance. Owner answered B1–B7 (design section 9): Jev stays first and also tags intent (buying / after-sales / information); paraphrase allowed but no internal IDs in customer messages; delegated `bot.configure`; per-bot knowledge by tags; no per-bot model; tests gate only auto-send. Next: P2 (rules in Go + Jev intent tag), then P3 playground.
