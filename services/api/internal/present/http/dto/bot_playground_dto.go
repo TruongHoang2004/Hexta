@@ -82,7 +82,7 @@ type BotTestCaseResultResponse struct {
 	CaseID   string                   `json:"case_id"`
 	Name     string                   `json:"name"`
 	Passed   bool                     `json:"passed"`
-	Failures []string                 `json:"failures"`
+	Failures []BotTestFailureResponse `json:"failures"`
 	Result   PlaygroundResultResponse `json:"result"`
 }
 
@@ -94,4 +94,13 @@ type BotTestRunResponse struct {
 	Passed      bool                        `json:"passed"`
 	Recorded    bool                        `json:"recorded"`
 	Results     []BotTestCaseResultResponse `json:"results"`
+}
+
+// BotTestFailureResponse is one expectation a test case did not meet. code: route and intent (expected and actual
+// values; actual is empty when the result has none), rule (expected is the rule ID that did not apply),
+// missing_phrase or forbidden_phrase (expected is the phrase); rate_limited or run_error when the case could not run.
+type BotTestFailureResponse struct {
+	Code     string `json:"code" enums:"route,intent,rule,missing_phrase,forbidden_phrase,rate_limited,run_error"`
+	Expected string `json:"expected"`
+	Actual   string `json:"actual"`
 }

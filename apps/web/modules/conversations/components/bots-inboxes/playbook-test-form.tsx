@@ -34,17 +34,18 @@ export function PlaybookTestForm({ name, content, rules, problem, busy, onChange
       }}
     >
       <Field title={t("botsInboxes.playbook.tests.name")}>
-        <Input value={name} maxLength={80} disabled={busy} onChange={(e) => onChange({ name: e.target.value })} />
+        <Input aria-label={t("botsInboxes.playbook.tests.name")} value={name} maxLength={80} disabled={busy} onChange={(e) => onChange({ name: e.target.value })} />
       </Field>
       <PlaybookConversationField turns={content.conversation} readOnly={busy} onChange={(conversation) => onChange({ content: { ...content, conversation } })} />
       <Field title={t("botsInboxes.playbook.play.message")}>
-        <Input value={content.message} maxLength={1000} disabled={busy} onChange={(e) => onChange({ content: { ...content, message: e.target.value } })} />
+        <Input aria-label={t("botsInboxes.playbook.play.message")} value={content.message} maxLength={1000} disabled={busy} onChange={(e) => onChange({ content: { ...content, message: e.target.value } })} />
       </Field>
       <fieldset className="space-y-2">
         <legend className="text-sm font-medium">{t("botsInboxes.playbook.tests.expect")}</legend>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field title={t("botsInboxes.playbook.tests.route")}>
             <Picker
+              aria-label={t("botsInboxes.playbook.tests.route")}
               options={[{ value: any, label: t("botsInboxes.playbook.tests.any") }, ...testRoutes.map((route) => ({ value: route, label: t(`botsInboxes.playbook.route.${route}`) }))]}
               value={content.expect.route || any}
               disabled={busy}
@@ -53,6 +54,7 @@ export function PlaybookTestForm({ name, content, rules, problem, busy, onChange
           </Field>
           <Field title={t("botsInboxes.playbook.tests.intent")}>
             <Picker
+              aria-label={t("botsInboxes.playbook.tests.intent")}
               options={[{ value: any, label: t("botsInboxes.playbook.tests.any") }, ...customerIntents.map((intent) => ({ value: intent, label: t(`desk.intent.${intent}`) }))]}
               value={content.expect.intent || any}
               disabled={busy}
@@ -62,6 +64,7 @@ export function PlaybookTestForm({ name, content, rules, problem, busy, onChange
         </div>
         <Field title={t("botsInboxes.playbook.tests.rule")}>
           <Picker
+            aria-label={t("botsInboxes.playbook.tests.rule")}
             options={[{ value: any, label: t("botsInboxes.playbook.tests.any") }, ...rules.filter((rule) => rule.id).map((rule) => ({ value: rule.id, label: rule.name || rule.id }))]}
             value={content.expect.rule_id || any}
             disabled={busy}
@@ -69,10 +72,10 @@ export function PlaybookTestForm({ name, content, rules, problem, busy, onChange
           />
         </Field>
         <Field title={t("botsInboxes.playbook.tests.mustContain")}>
-          <Input value={content.expect.must_contain.join(",")} disabled={busy} onChange={(e) => expect({ must_contain: e.target.value.split(",") })} />
+          <Input aria-label={t("botsInboxes.playbook.tests.mustContain")} value={content.expect.must_contain.join(",")} disabled={busy} onChange={(e) => expect({ must_contain: e.target.value.split(",") })} />
         </Field>
         <Field title={t("botsInboxes.playbook.tests.mustNotContain")}>
-          <Input value={content.expect.must_not_contain.join(",")} disabled={busy} onChange={(e) => expect({ must_not_contain: e.target.value.split(",") })} />
+          <Input aria-label={t("botsInboxes.playbook.tests.mustNotContain")} value={content.expect.must_not_contain.join(",")} disabled={busy} onChange={(e) => expect({ must_not_contain: e.target.value.split(",") })} />
         </Field>
       </fieldset>
       {problem && (

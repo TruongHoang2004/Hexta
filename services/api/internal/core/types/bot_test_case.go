@@ -159,9 +159,28 @@ type PlaygroundResult struct {
 type BotTestCaseResult struct {
 	CaseID, Name string
 	Passed       bool
-	// Failures says what did not match, in plain words with the actual value.
-	Failures []string
+	// Failures says what did not match, with the expected and actual values (the web words them).
+	Failures []BotTestFailure
 	Result   PlaygroundResult
+}
+
+// Test failure codes: route and intent compare values, rule names the rule ID that did not apply, missing_phrase and
+// forbidden_phrase name the phrase.
+const (
+	BotTestFailureRoute           = "route"
+	BotTestFailureIntent          = "intent"
+	BotTestFailureRule            = "rule"
+	BotTestFailureMissingPhrase   = "missing_phrase"
+	BotTestFailureForbiddenPhrase = "forbidden_phrase"
+	// The case could not run: the playground limit was reached, or another error.
+	BotTestFailureRateLimited = "rate_limited"
+	BotTestFailureRunError    = "run_error"
+)
+
+// BotTestFailure is one expectation a test case's result did not meet. Actual is empty when the result has no value
+// (for example no customer intent).
+type BotTestFailure struct {
+	Code, Expected, Actual string
 }
 
 // BotTestRun is a run of the bot's test cases against one version of its playbook.

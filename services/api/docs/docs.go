@@ -9175,7 +9175,7 @@ const docTemplate = `{
                 "failures": {
                     "type": "array",
                     "items": {
-                        "type": "string"
+                        "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.BotTestFailureResponse"
                     }
                 },
                 "name": {
@@ -9211,6 +9211,29 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "rule_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.BotTestFailureResponse": {
+            "type": "object",
+            "properties": {
+                "actual": {
+                    "type": "string"
+                },
+                "code": {
+                    "type": "string",
+                    "enum": [
+                        "route",
+                        "intent",
+                        "rule",
+                        "missing_phrase",
+                        "forbidden_phrase",
+                        "rate_limited",
+                        "run_error"
+                    ]
+                },
+                "expected": {
                     "type": "string"
                 }
             }

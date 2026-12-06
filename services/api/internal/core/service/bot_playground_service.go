@@ -3,6 +3,8 @@ package service
 import (
 	"context"
 	"errors"
+	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -283,33 +285,47 @@ func (s *BotPlaygroundService) simulate(ctx context.Context, tenant string, play
 }
 
 // checkCase compares a result with a test case's expectation and lists what does not match.
-func checkCase(expect types.BotTestExpect, result types.PlaygroundResult) []string {
-	var failures []string
+func checkCase(expect types.BotTestExpect, result types.PlaygroundResult) []types.BotTestFailure {
+	failures := []types.BotTestFailure{}
 	if expect.Route != "" && result.Route != expect.Route {
-		failures = append(failures, "route: expected "+expect.Route+", got "+result.Route)
+		failures = append(failures, types.BotTestFailure{Code: types.BotTestFailureRoute, Expected: expect.Route, Actual: result.Route})
 	}
 	if expect.Intent != "" && result.CustomerIntent != expect.Intent {
-		got := result.CustomerIntent
-		if got == "" {
-			got = "none"
-		}
-		failures = append(failures, "intent: expected "+expect.Intent+", got "+got)
+		failures = append(failures, types.BotTestFailure{Code: types.BotTestFailureIntent, Expected: expect.Intent, Actual: result.CustomerIntent})
 	}
 	if expect.RuleID != "" && !slices.Contains(result.Rules, expect.RuleID) {
-		failures = append(failures, "rule "+expect.RuleID+" did not apply")
+		failures = append(failures, types.BotTestFailure{Code: types.BotTestFailureRule, Expected: expect.RuleID})
 	}
-	folded := foldSearch(result.Text)
+	folded := " " + foldPhrase(result.Text) + " "
 	for _, phrase := range expect.MustContain {
-		if !strings.Contains(" "+folded+" ", " "+foldSearch(phrase)+" ") {
-			failures = append(failures, "the reply does not contain \""+phrase+"\"")
+		if !strings.Contains(folded, " "+foldPhrase(phrase)+" ") {
+			failures = append(failures, types.BotTestFailure{Code: types.BotTestFailureMissingPhrase, Expected: phrase})
 		}
 	}
 	for _, phrase := range expect.MustNotContain {
-		if strings.Contains(" "+folded+" ", " "+foldSearch(phrase)+" ") {
-			failures = append(failures, "the reply contains \""+phrase+"\"")
+		if strings.Contains(folded, " "+foldPhrase(phrase)+" ") {
+			failures = append(failures, types.BotTestFailure{Code: types.BotTestFailureForbiddenPhrase, Expected: phrase})
 		}
 	}
 	return failures
+}
+
+var (
+	// groupedDigits matches a thousands separator between digits ("500.000", "1,250,000").
+	groupedDigits = regexp.MustCompile(`(\d)[.,](\d{3})`)
+	// digitLetter and letterDigit split a number from a unit written against it ("500000đ", "size41").
+	digitLetter = regexp.MustCompile(`(\d)(\pL)`)
+	letterDigit = regexp.MustCompile(`(\pL)(\d)`)
+)
+
+// foldPhrase is foldSearch for test phrases, with numbers compared as values: thousands separators are dropped and a
+// unit written against a number becomes its own word, so "500000", "500.000" and "500.000đ" all match "500000đ".
+func foldPhrase(value string) string {
+	for previous := ""; previous != value; {
+		previous, value = value, groupedDigits.ReplaceAllString(value, "$1$2")
+	}
+	value = letterDigit.ReplaceAllString(digitLetter.ReplaceAllString(value, "$1 $2"), "$1 $2")
+	return foldSearch(value)
 }
 
 // RunTests runs every test case of the bot against the chosen version of its playbook. A run in which every case
@@ -351,7 +367,11 @@ func (s *BotPlaygroundService) RunTests(ctx context.Context, tenant, actor, bot,
 			outcome := types.BotTestCaseResult{CaseID: testCase.ID, Name: testCase.Name}
 			result, simErr := s.simulate(ctx, tenant, content, testCase.Content.Conversation, testCase.Content.Message)
 			if simErr != nil {
-				outcome.Failures = []string{"the run could not complete: " + simErr.GetMessage()}
+				code := types.BotTestFailureRunError
+				if simErr.GetHttpStatus() == http.StatusTooManyRequests {
+					code = types.BotTestFailureRateLimited
+				}
+				outcome.Failures = []types.BotTestFailure{{Code: code}}
 			} else {
 				outcome.Result = result
 				outcome.Failures = checkCase(testCase.Content.Expect, result)

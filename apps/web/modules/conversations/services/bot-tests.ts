@@ -52,8 +52,19 @@ export interface TestCaseResult {
   case_id: string;
   name: string;
   passed: boolean;
-  failures: string[];
+  failures: TestFailure[];
   result: PlaygroundResult;
+}
+
+/**
+ * One expectation a test case did not meet. route/intent: expected and actual values (actual empty when the result has
+ * none); rule: expected is the rule ID; missing_phrase/forbidden_phrase: expected is the phrase; rate_limited/run_error:
+ * the case could not run.
+ */
+export interface TestFailure {
+  code: "route" | "intent" | "rule" | "missing_phrase" | "forbidden_phrase" | "rate_limited" | "run_error";
+  expected: string;
+  actual: string;
 }
 
 export interface TestRun {

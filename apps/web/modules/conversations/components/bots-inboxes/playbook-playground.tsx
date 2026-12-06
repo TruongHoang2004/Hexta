@@ -20,6 +20,7 @@ export function PlaybookPlayground({ tenantID, botID, hasActive }: { tenantID: s
       <p className="text-xs text-muted">{t("botsInboxes.playbook.play.hint")}</p>
       <Field title={t("botsInboxes.playbook.play.version")}>
         <Picker
+          aria-label={t("botsInboxes.playbook.play.version")}
           options={[
             { value: "draft", label: t("botsInboxes.playbook.play.draft") },
             ...(hasActive ? [{ value: "active", label: t("botsInboxes.playbook.play.active") }] : []),
@@ -31,7 +32,7 @@ export function PlaybookPlayground({ tenantID, botID, hasActive }: { tenantID: s
       </Field>
       <PlaybookConversationField turns={state.conversation} readOnly={state.busy} onChange={(conversation) => state.edit({ conversation })} />
       <Field title={t("botsInboxes.playbook.play.message")}>
-        <Input value={state.message} maxLength={1000} disabled={state.busy} onChange={(e) => state.edit({ message: e.target.value })} />
+        <Input aria-label={t("botsInboxes.playbook.play.message")} value={state.message} maxLength={1000} disabled={state.busy} onChange={(e) => state.edit({ message: e.target.value })} />
       </Field>
       <Button type="button" disabled={!state.canRun} onClick={() => void state.run()}>
         {state.busy ? t("botsInboxes.playbook.play.running") : t("botsInboxes.playbook.play.run")}

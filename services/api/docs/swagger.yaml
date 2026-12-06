@@ -649,7 +649,7 @@ definitions:
         type: string
       failures:
         items:
-          type: string
+          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.BotTestFailureResponse'
         type: array
       name:
         type: string
@@ -673,6 +673,23 @@ definitions:
       route:
         type: string
       rule_id:
+        type: string
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.BotTestFailureResponse:
+    properties:
+      actual:
+        type: string
+      code:
+        enum:
+        - route
+        - intent
+        - rule
+        - missing_phrase
+        - forbidden_phrase
+        - rate_limited
+        - run_error
+        type: string
+      expected:
         type: string
     type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.BotTestRunResponse:

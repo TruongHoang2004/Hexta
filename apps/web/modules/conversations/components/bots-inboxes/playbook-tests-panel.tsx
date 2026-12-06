@@ -6,6 +6,7 @@ import { useT } from "@/lib/i18n/provider";
 import { useBotTests } from "../../hooks/use-bot-tests";
 import type { BotPlaybook, PlaybookRule } from "../../services/bot-playbooks";
 import { PlaybookResultCard } from "./playbook-result-card";
+import { PlaybookTestFailures } from "./playbook-test-failures";
 import { PlaybookTestForm } from "./playbook-test-form";
 
 interface Props {
@@ -71,13 +72,7 @@ export function PlaybookTestsPanel({ tenantID, botID, playbook, rules, isOwner, 
                   )}
                 </div>
                 <p className="text-xs text-muted">{test.content.message}</p>
-                {result && !result.passed && (
-                  <ul className="list-disc pl-5 text-xs text-error">
-                    {result.failures.map((failure) => (
-                      <li key={failure}>{failure}</li>
-                    ))}
-                  </ul>
-                )}
+                {result && !result.passed && <PlaybookTestFailures failures={result.failures} rules={rules} />}
                 {result && <PlaybookResultCard result={result.result} />}
               </li>
             );

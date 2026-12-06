@@ -201,6 +201,7 @@ export const vi = {
         running: "Đang chạy test…",
         allPassed: "Tất cả test đều đạt.",
         someFailed: "Có test không đạt.",
+        failures: { none: "không có", route: "Kiểu trả lời: mong đợi “{expected}”, thực tế “{actual}”.", intent: "Ý định khách: mong đợi “{expected}”, thực tế “{actual}”.", rule: "Rule “{rule}” không được áp dụng.", missing_phrase: "Câu trả lời không có “{phrase}”.", forbidden_phrase: "Câu trả lời có “{phrase}” (không được có).", rate_limited: "Chưa chạy được: đã chạm giới hạn gọi AI, thử lại sau vài phút.", run_error: "Chưa chạy được test này, thử lại sau." },
         problems: { noMessage: "Cần tên và tin nhắn của khách.", noExpectation: "Cần ít nhất một điều mong đợi.", braces: "Không dùng dấu ngoặc nhọn { }." },
       },
       knowledgeTitle: "Bot trả lời từ kiến thức nào",

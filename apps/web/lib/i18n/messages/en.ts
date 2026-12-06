@@ -201,6 +201,7 @@ export const en: Messages = {
         running: "Running tests…",
         allPassed: "Every test passed.",
         someFailed: "Some tests failed.",
+        failures: { none: "none", route: "Reply type: expected “{expected}”, got “{actual}”.", intent: "Customer intent: expected “{expected}”, got “{actual}”.", rule: "Rule “{rule}” did not apply.", missing_phrase: "The reply does not contain “{phrase}”.", forbidden_phrase: "The reply contains “{phrase}” (not allowed).", rate_limited: "Not run: the AI call limit was reached; try again in a few minutes.", run_error: "This test could not run; try again later." },
         problems: { noMessage: "A name and the customer's message are required.", noExpectation: "At least one expectation is required.", braces: "Curly braces { } are not allowed." },
       },
       knowledgeTitle: "Knowledge this bot answers from",

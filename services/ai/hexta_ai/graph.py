@@ -97,6 +97,17 @@ def vnd(value) -> str | None:
     return f"{int(text):,}".replace(",", ".") + "đ"
 
 
+# A whole VND amount written without thousand separators ("500000đ", "1250000 VND", "500000 đồng"); amounts already
+# grouped ("500.000đ") and short numbers (sizes, quantities) never match.
+VND_AMOUNT = re.compile(r"(?<![\d.,])(\d{4,})\s?(đồng|vnđ|vnd|đ|₫)(?!\w)", re.IGNORECASE)
+
+
+def format_vnd_amounts(text: str) -> str:
+    """Groups VND amounts in model-written text with dots for readability: "500000đ" -> "500.000đ". The digits are
+    unchanged, so the number grounding check is unaffected."""
+    return VND_AMOUNT.sub(lambda m: f"{int(m.group(1)):,}".replace(",", ".") + ("đ" if m.group(2) in ("đ", "₫") else " " + m.group(2)), text)
+
+
 def price_template(product: dict | None) -> tuple[str, str] | None:
     """(reply, product label) for a price reply filled from the product's own data, or None when the data cannot back
     one: a product with a single variant whose name Go sends (so a pack such as "Combo 5 đôi" is never read as a unit
@@ -646,6 +657,11 @@ def build_graph(provider: BaseAIProvider, *, router=None, knowledge=None, simula
                 if not stripped:
                     output = output.model_copy(update={**invalid, "reason": "invalid_candidate_output",
                                                        "handoff_reason": "ai_error"})
+        if text and output.route in ("generate", "clarify"):
+            formatted = format_vnd_amounts(text)
+            if formatted != text:
+                text = formatted
+                output = output.model_copy(update={"text": formatted})
         if text and ("{" in text or "}" in text):
             output = output.model_copy(update={**invalid, "reason": "unresolved_script_variables",
                                                "handoff_reason": "ai_error"})

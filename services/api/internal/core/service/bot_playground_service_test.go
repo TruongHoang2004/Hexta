@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -33,12 +34,34 @@ func TestCheckCaseListsEveryMismatch(t *testing.T) {
 		t.Fatalf("expected a pass: %v", failures)
 	}
 	failures := checkCase(types.BotTestExpect{Route: "handoff", Intent: "after_sales", RuleID: "other", MustContain: []string{"freeship"}, MustNotContain: []string{"áo thun"}}, result)
-	if len(failures) != 5 {
-		t.Fatalf("every expectation fails: %v", failures)
+	want := []types.BotTestFailure{
+		{Code: types.BotTestFailureRoute, Expected: "handoff", Actual: "answer"},
+		{Code: types.BotTestFailureIntent, Expected: "after_sales", Actual: "purchase"},
+		{Code: types.BotTestFailureRule, Expected: "other"},
+		{Code: types.BotTestFailureMissingPhrase, Expected: "freeship"},
+		{Code: types.BotTestFailureForbiddenPhrase, Expected: "áo thun"},
+	}
+	if !slices.Equal(failures, want) {
+		t.Fatalf("every expectation fails, with codes the web words: %+v", failures)
 	}
 	// Whole words only: "gi" is not "giá".
 	if failures := checkCase(types.BotTestExpect{MustContain: []string{"gi"}}, result); len(failures) != 1 {
 		t.Fatalf("whole words: %v", failures)
+	}
+}
+
+// Numbers compare as values: thousands separators are ignored and a unit written against a number is its own word.
+func TestCheckCaseMatchesNumbersWithUnitsAndSeparators(t *testing.T) {
+	result := types.PlaygroundResult{Route: types.RouteAnswer, Text: "Giày sneaker giá 500000đ, combo 1.250.000 VND, size41."}
+	for _, phrase := range []string{"500000", "500.000", "500.000đ", "500000 đ", "1250000", "1,250,000 vnd", "size 41", "41"} {
+		if failures := checkCase(types.BotTestExpect{MustContain: []string{phrase}}, result); len(failures) != 0 {
+			t.Fatalf("%q should match: %+v", phrase, failures)
+		}
+	}
+	for _, phrase := range []string{"50000", "500", "125"} {
+		if failures := checkCase(types.BotTestExpect{MustContain: []string{phrase}}, result); len(failures) != 1 {
+			t.Fatalf("%q is another number: %+v", phrase, failures)
+		}
 	}
 }
 
@@ -240,7 +263,8 @@ func TestTestCasesRunAndGateAutomaticAIAnswers(t *testing.T) {
 		t.Fatal(err)
 	}
 	run, err = playground.RunTests(ctx, b.tenant, b.owner, bot, "active")
-	if err != nil || run.Passed || run.Recorded || len(run.Results[0].Failures) != 1 || !strings.Contains(run.Results[0].Failures[0], "route: expected script") {
+	if err != nil || run.Passed || run.Recorded || len(run.Results[0].Failures) != 1 || run.Results[0].Failures[0].Code != types.BotTestFailureRoute ||
+		run.Results[0].Failures[0].Expected != "script" {
 		t.Fatalf("failing run: %+v %v", run, err)
 	}
 	if read, _ := playbooks.Get(ctx, b.tenant, b.owner, bot); read.TestsContentHash != "" {

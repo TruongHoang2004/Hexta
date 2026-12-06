@@ -159,7 +159,7 @@ func TestRun(value types.BotTestRun) dto.BotTestRunResponse {
 	results := make([]dto.BotTestCaseResultResponse, 0, len(value.Results))
 	for _, result := range value.Results {
 		results = append(results, dto.BotTestCaseResultResponse{CaseID: result.CaseID, Name: result.Name, Passed: result.Passed,
-			Failures: list(result.Failures), Result: PlaygroundResult(result.Result)})
+			Failures: failures(result.Failures), Result: PlaygroundResult(result.Result)})
 	}
 	return dto.BotTestRunResponse{Which: value.Which, ContentHash: value.ContentHash, Passed: value.Passed, Recorded: value.Recorded, Results: results}
 }
@@ -171,4 +171,12 @@ func ConfigureGrants(values []types.BotConfigureGrant) dto.BotConfigureGrantsRes
 		items = append(items, dto.BotConfigureGrantResponse{UserID: value.UserID, GrantedBy: value.GrantedBy, CreatedAt: value.CreatedAt})
 	}
 	return dto.BotConfigureGrantsResponse{Items: items}
+}
+
+func failures(values []types.BotTestFailure) []dto.BotTestFailureResponse {
+	result := make([]dto.BotTestFailureResponse, 0, len(values))
+	for _, value := range values {
+		result = append(result, dto.BotTestFailureResponse{Code: value.Code, Expected: value.Expected, Actual: value.Actual})
+	}
+	return result
 }

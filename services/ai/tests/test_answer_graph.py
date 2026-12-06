@@ -683,3 +683,21 @@ def test_the_bot_knowledge_scope_reaches_catalog_and_search():
     assert unscoped.tags == [[]]
     with pytest.raises(ValidationError):
         request(knowledge_tags=[f"tag {i}" for i in range(21)])
+
+
+def test_vnd_amounts_in_model_text_are_grouped_with_dots():
+    from hexta_ai.graph import format_vnd_amounts
+
+    assert format_vnd_amounts("Giá 500000đ, combo 1250000 VND, gói 99000 đồng.") == \
+        "Giá 500.000đ, combo 1.250.000 VND, gói 99.000 đồng."
+    # Already grouped amounts, sizes, quantities and words starting with "đ" are left alone.
+    for text in ("Giá 500.000đ", "size 41, 2 cái", "năm 2026 đã giao", "Mã 1234 ạ"):
+        assert format_vnd_amounts(text) == text
+
+
+def test_generated_answer_prices_are_grouped_and_still_grounded():
+    item = {"id": "product:shoe", "title": "Giày sneaker", "text": "Giày sneaker trắng.", "attributes": {"price": "500000"}}
+    answer = good(text="Dạ Giày sneaker giá 500000đ ạ.", cited_source_ids=["product:shoe"])
+    result = run(AnswerProvider(answer), request(message="giày giá bao nhiêu", history=[]),
+                 knowledge=MemoryKnowledge([item], full=True))[0]
+    assert result.route == "generate" and result.text == "Dạ Giày sneaker giá 500.000đ ạ."

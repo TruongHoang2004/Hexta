@@ -134,7 +134,11 @@ Fixed during the check:
   and test panels now sit outside it; the save button targets the form by id.
 - Knowledge tags are sorted by the UI locale (Vietnamese order) instead of byte order.
 
-Open (not fixed): test phrase matching is whole-word, so "500000" does not match "500000đ"; per-case failure reasons
-come from the API in English inside the Vietnamese UI; playground/test inputs have no accessible names (labels not
-associated). Production (Hexta-infra) must also give the API `AI_CONSULT_URL` and `AI_INTERNAL_TOKEN` for the
+Then fixed (owner request): test phrases compare numbers as values (thousands separators ignored, a unit written
+against a number is its own word, so "500000" matches "500.000đ"); test failures are structured codes
+(`route`, `intent`, `rule`, `missing_phrase`, `forbidden_phrase`, `rate_limited`, `run_error`) with expected/actual
+values that the web words in Vietnamese or English; playground and test inputs carry explicit accessible names;
+model-written VND amounts are grouped with dots ("500000đ" → "500.000đ", digits unchanged so the number grounding check
+holds), and the offline fake quotes prices the same way. Verified in the browser after rebuilding api, ai and web; Go
+full suite, Python (504 passed), web lint/typecheck pass. Production (Hexta-infra) must also give the API `AI_CONSULT_URL` and `AI_INTERNAL_TOKEN` for the
 playground.

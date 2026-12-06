@@ -1,5 +1,11 @@
 # Consolidated Project Changelog
 
+## 2026-12-06 — Bot playground and test fixes from browser acceptance (P1–P5, branch `claude/bot-playbook`, EPIC-009)
+
+- Playground works locally (preview never sends null lists; demo compose gives the API the AI preview address) and saving a shop test no longer reloads the page.
+- Shop tests: numbers match as values ("500000" = "500.000đ"); failures are codes with expected/actual values, worded in the UI language (`failures[]` is now an object list).
+- Bot answers group VND amounts with dots ("500.000đ"); knowledge tags sort in UI order; playground/test inputs have accessible names.
+
 ## 2026-12-06 — Knowledge per bot by tags (P5, branch `claude/bot-playbook`, EPIC-009)
 
 - Owner decision B5: a bot's playbook can limit its knowledge to tags (product categories, new knowledge-document tags); untagged knowledge stays shared and product search follows the same scope.

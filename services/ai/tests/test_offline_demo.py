@@ -98,7 +98,7 @@ def test_offline_demo_answer_is_grounded_cited_and_pending_review():
     # Model-written text (here the offline extractive reply) always waits for staff review.
     assert result.cited_source_ids == ["product:polo"] and result.reason == "knowledge_answer_review"
     assert result.router == "deterministic" and result.router_model == "keyword-v1" and result.simulated
-    assert "299000đ" in result.text and "15" in result.text and "0912 345 678" in result.text
+    assert "299.000đ" in result.text and "15" in result.text and "0912 345 678" in result.text
     assert "{" not in result.text and result.text.startswith("Dạ, về Áo Polo Dry-Fit ạ: Chất liệu co giãn")
 
 
