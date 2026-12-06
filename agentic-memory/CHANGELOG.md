@@ -1,5 +1,9 @@
 # Consolidated Project Changelog
 
+## 2026-12-06 — Meta App Review preparation (branch `claude/meta-app-review`, EPIC-008)
+
+- Final bilingual `/privacy` and new `/data-deletion` on hexta.org and app.hexta.org; `docs/meta-app-review.md` with app settings, use-case texts, reviewer steps and recording scripts. Production reviewer workspace created. Webhook verify/signature checks pass on k3s. Details: [session](epics/EPIC-008-integrations-deployment/sessions/2026-12-06_meta-app-review-prep.md).
+
 ## 2026-12-06 — Faster CI
 
 - Backend CI split into parallel jobs (Go tests, Go & schema checks, Python AI tests); `-race` runs on main pushes only (owner decision 2026-12-06, a race may surface after merge); a main push runs only the race-enabled Go tests and the frontend workflow runs on pull requests only (the web image build covers main).
