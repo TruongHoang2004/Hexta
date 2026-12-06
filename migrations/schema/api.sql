@@ -496,6 +496,9 @@ CREATE TABLE "messaging_turns" (
  -- Handoff reason that raised needs_human; NULL when the flag was set without one (new turn, owner unassignment).
 -- bot_off: a customer wrote on a bot-handled turn after the owner turned the bot off.
  "needs_human_reason" character varying(32) NULL CHECK ("needs_human_reason" IN ('customer_requested_staff', 'insufficient_information', 'ai_error', 'business_review', 'staff_handoff', 'bot_off')),
+ -- What the customer wants, as the bot's router read it (tenant bot customization P2, owner decision B1); a label only,
+ -- written by the bot's send action without changing the turn version. NULL until a bot run reported one.
+ "customer_intent" character varying(16) NULL CHECK ("customer_intent" IN ('purchase', 'after_sales', 'information')),
  -- Set when the turn closes (24-hour inactivity expiry or manual close); a closed turn is never reopened.
  "closed_at" timestamptz NULL,
  -- A bot-handled turn whose live bot proposal waits for staff review (suggest safety): it counts as waiting for
@@ -961,6 +964,7 @@ CREATE TABLE "knowledge_documents" (
   "tenant_id" character varying(36) NOT NULL,
   "title" character varying(200) NOT NULL,
   "body" text NOT NULL,
+  "tags" jsonb NOT NULL DEFAULT '[]',
   "version" bigint NOT NULL,
   "created_by" character varying(255) NOT NULL,
   "updated_by" character varying(255) NOT NULL,
@@ -972,7 +976,9 @@ CREATE TABLE "knowledge_documents" (
   CONSTRAINT "knowledge_documents_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "knowledge_documents_title_check" CHECK ((char_length((title)::text) >= 1) AND (char_length((title)::text) <= 200)),
   CONSTRAINT "knowledge_documents_body_check" CHECK ((char_length(body) >= 1) AND (char_length(body) <= 20000)),
-  CONSTRAINT "knowledge_documents_version_check" CHECK (version > 0)
+  CONSTRAINT "knowledge_documents_version_check" CHECK (version > 0),
+  -- Tags scope the document per bot (tenant bot customization P5): a JSON array of at most 10 strings.
+  CONSTRAINT "knowledge_documents_tags_check" CHECK ((jsonb_typeof(tags) = 'array') AND (jsonb_array_length(tags) <= 10))
 );
 -- Live documents of a tenant, newest change first.
 CREATE INDEX "idx_knowledge_documents_tenant_updated" ON "knowledge_documents" ("tenant_id", "updated_at" DESC, "id") WHERE (deleted_at IS NULL);
@@ -1105,6 +1111,82 @@ CREATE TABLE "bots" (
   CONSTRAINT "bots_name_check" CHECK ((char_length((name)::text) >= 1) AND (char_length((name)::text) <= 80))
 );
 CREATE UNIQUE INDEX "uq_bots_tenant_default" ON "bots" ("tenant_id") WHERE is_default;
+-- Bot playbook (tenant bot customization P1, design 2026-12-06): how one bot answers customers (persona and style).
+-- The row holds the published version pointer and an optimistic version that every playbook change advances; it is
+-- created with the first draft. A bot without a published version answers with the tenant's AI instructions.
+CREATE TABLE "bot_playbooks" (
+  "tenant_id" character varying(36) NOT NULL,
+  "bot_id" uuid NOT NULL,
+  "active_version_id" uuid NULL,
+  "version" bigint NOT NULL,
+  "updated_by" character varying(255) NOT NULL,
+  "created_at" timestamptz NOT NULL,
+  "updated_at" timestamptz NOT NULL,
+  -- The content hash that last passed every test case of the bot (P3, owner decision B7) and when. Recording it does
+  -- not change the playbook version. Enabling automatic AI answers needs the published content to be this hash.
+  "tests_content_hash" character varying(64) NULL,
+  "tests_passed_at" timestamptz NULL,
+  PRIMARY KEY ("tenant_id", "bot_id"),
+  CONSTRAINT "bot_playbooks_tests_check" CHECK ((tests_content_hash IS NULL) = (tests_passed_at IS NULL)),
+  CONSTRAINT "bot_playbooks_bot_fkey" FOREIGN KEY ("tenant_id", "bot_id") REFERENCES "bots" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE CASCADE,
+  CONSTRAINT "bot_playbooks_version_check" CHECK (version > 0)
+);
+-- Playbook versions: at most one draft (published_at NULL) per bot, edited in place; a published version is never
+-- changed again (the service writes only drafts). content is the validated playbook JSON (schema_version inside).
+CREATE TABLE "bot_playbook_versions" (
+  "id" uuid NOT NULL,
+  "tenant_id" character varying(36) NOT NULL,
+  "bot_id" uuid NOT NULL,
+  "number" bigint NOT NULL,
+  "content" jsonb NOT NULL,
+  "content_hash" character varying(64) NOT NULL,
+  "created_by" character varying(255) NOT NULL,
+  "updated_by" character varying(255) NOT NULL,
+  "created_at" timestamptz NOT NULL,
+  "updated_at" timestamptz NOT NULL,
+  "published_at" timestamptz NULL,
+  "published_by" character varying(255) NULL,
+  PRIMARY KEY ("id"),
+  CONSTRAINT "bot_playbook_versions_tenant_bot_id_key" UNIQUE ("tenant_id", "bot_id", "id"),
+  CONSTRAINT "bot_playbook_versions_number_key" UNIQUE ("tenant_id", "bot_id", "number"),
+  CONSTRAINT "bot_playbook_versions_playbook_fkey" FOREIGN KEY ("tenant_id", "bot_id") REFERENCES "bot_playbooks" ("tenant_id", "bot_id") ON UPDATE NO ACTION ON DELETE CASCADE,
+  CONSTRAINT "bot_playbook_versions_number_check" CHECK (number > 0),
+  CONSTRAINT "bot_playbook_versions_content_check" CHECK ((jsonb_typeof(content) = 'object'::text) AND (pg_column_size(content) <= 262144)),
+  CONSTRAINT "bot_playbook_versions_published_check" CHECK ((published_at IS NULL) = (published_by IS NULL))
+);
+CREATE UNIQUE INDEX "idx_bot_playbook_versions_one_draft" ON "bot_playbook_versions" ("tenant_id", "bot_id") WHERE (published_at IS NULL);
+-- Members the tenant owner allowed to edit bot playbooks, use the playground and manage test cases (tenant bot
+-- customization P4, owner decision B4). The owner is implicit and has no row; removing a membership removes the grant.
+-- Only the owner changes grants, and a grant never lets a member change bot, inbox or reply-mode settings.
+CREATE TABLE "bot_configure_grants" (
+  "tenant_id" character varying(36) NOT NULL,
+  "user_id" character varying(255) NOT NULL,
+  "granted_by" character varying(255) NOT NULL,
+  "created_at" timestamptz NOT NULL,
+  PRIMARY KEY ("tenant_id", "user_id"),
+  CONSTRAINT "bot_configure_grants_member_fkey" FOREIGN KEY ("tenant_id", "user_id") REFERENCES "tenant_members" ("tenant_id", "user_id") ON UPDATE NO ACTION ON DELETE CASCADE
+);
+-- Shop-written test cases of a bot's playbook (P3): a sample conversation and what the bot should do. content is the
+-- validated case JSON; at most 10 per bot (service rule).
+CREATE TABLE "bot_test_cases" (
+  "id" uuid NOT NULL,
+  "tenant_id" character varying(36) NOT NULL,
+  "bot_id" uuid NOT NULL,
+  "name" character varying(80) NOT NULL,
+  "content" jsonb NOT NULL,
+  "version" bigint NOT NULL,
+  "created_by" character varying(255) NOT NULL,
+  "created_at" timestamptz NOT NULL,
+  "updated_at" timestamptz NOT NULL,
+  PRIMARY KEY ("id"),
+  CONSTRAINT "bot_test_cases_bot_fkey" FOREIGN KEY ("tenant_id", "bot_id") REFERENCES "bots" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE CASCADE,
+  CONSTRAINT "bot_test_cases_name_check" CHECK ((char_length((name)::text) >= 1) AND (char_length((name)::text) <= 80)),
+  CONSTRAINT "bot_test_cases_content_check" CHECK ((jsonb_typeof(content) = 'object'::text) AND (pg_column_size(content) <= 32768)),
+  CONSTRAINT "bot_test_cases_version_check" CHECK (version > 0)
+);
+CREATE INDEX "idx_bot_test_cases_bot" ON "bot_test_cases" ("tenant_id", "bot_id", "created_at", "id");
+-- The published pointer names a version of the same bot.
+ALTER TABLE "bot_playbooks" ADD CONSTRAINT "bot_playbooks_active_version_fkey" FOREIGN KEY ("tenant_id", "bot_id", "active_version_id") REFERENCES "bot_playbook_versions" ("tenant_id", "bot_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION;
 -- An agent is a tenant-scoped actor that can be assigned conversations. A human agent mirrors a tenant member:
 -- member_id is the member's user ID (tenant_members.user_id). It has no foreign key on purpose: a removed member's
 -- agent stays (disabled) so later assignment history keeps its author. A bot agent points at its bot.

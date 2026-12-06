@@ -164,8 +164,15 @@ type StartRunRequest struct {
 	// Opt-in to knowledge-grounded generated answers. They are always proposals that need staff review
 	// (Run.requires_review); callers that do not set this never receive them.
 	AllowKnowledgeAnswer bool `protobuf:"varint,12,opt,name=allow_knowledge_answer,json=allowKnowledgeAnswer,proto3" json:"allow_knowledge_answer,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	// Live tools (tools.proto: search_products, get_stock, get_order_status) the bot's playbook turns off for this run
+	// (tenant bot customization P4). Empty means every tool is offered, as for callers that predate it. Go also refuses
+	// a call to a disabled tool, so this only keeps the model from asking for one.
+	DisabledTools []string `protobuf:"bytes,13,rep,name=disabled_tools,json=disabledTools,proto3" json:"disabled_tools,omitempty"`
+	// Knowledge tags (normalized: lower case, single spaces) the bot's playbook limits knowledge to (tenant bot
+	// customization P5, owner decision B5). Empty means all knowledge. Untagged knowledge is shared and always included.
+	KnowledgeTags []string `protobuf:"bytes,14,rep,name=knowledge_tags,json=knowledgeTags,proto3" json:"knowledge_tags,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *StartRunRequest) Reset() {
@@ -280,6 +287,20 @@ func (x *StartRunRequest) GetAllowKnowledgeAnswer() bool {
 		return x.AllowKnowledgeAnswer
 	}
 	return false
+}
+
+func (x *StartRunRequest) GetDisabledTools() []string {
+	if x != nil {
+		return x.DisabledTools
+	}
+	return nil
+}
+
+func (x *StartRunRequest) GetKnowledgeTags() []string {
+	if x != nil {
+		return x.KnowledgeTags
+	}
+	return nil
 }
 
 type ConversationMessage struct {
@@ -486,8 +507,12 @@ type Run struct {
 	RouteProbability float64 `protobuf:"fixed64,27,opt,name=route_probability,json=routeProbability,proto3" json:"route_probability,omitempty"`
 	// Safe category explaining why the primary router was not used (for example jev_disabled, jev_timeout).
 	RouterFallbackReason string `protobuf:"bytes,28,opt,name=router_fallback_reason,json=routerFallbackReason,proto3" json:"router_fallback_reason,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	// The router's reading of what the customer wants (tenant bot customization P2, owner decision B1): purchase,
+	// after_sales (an order or product already bought) or information; empty when the router is unsure or not used.
+	// Untrusted: Go validates the value and decides what to store.
+	CustomerIntent string `protobuf:"bytes,29,opt,name=customer_intent,json=customerIntent,proto3" json:"customer_intent,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *Run) Reset() {
@@ -716,6 +741,13 @@ func (x *Run) GetRouterFallbackReason() string {
 	return ""
 }
 
+func (x *Run) GetCustomerIntent() string {
+	if x != nil {
+		return x.CustomerIntent
+	}
+	return ""
+}
+
 type KnowledgeDocument struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// product | document | script
@@ -727,7 +759,10 @@ type KnowledgeDocument struct {
 	// Embedded text.
 	Body string `protobuf:"bytes,5,opt,name=body,proto3" json:"body,omitempty"`
 	// Current facts shown to the model but not embedded (price, stock, sku, version_id).
-	Attributes    map[string]string `protobuf:"bytes,6,rep,name=attributes,proto3" json:"attributes,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Attributes map[string]string `protobuf:"bytes,6,rep,name=attributes,proto3" json:"attributes,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// Normalized tags (lower case, single spaces; at most 10) used to scope knowledge per bot: a product's category,
+	// a document's tags. Not embedded or shown to the model; a tag change at the same revision updates the source.
+	Tags          []string `protobuf:"bytes,7,rep,name=tags,proto3" json:"tags,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -800,6 +835,13 @@ func (x *KnowledgeDocument) GetBody() string {
 func (x *KnowledgeDocument) GetAttributes() map[string]string {
 	if x != nil {
 		return x.Attributes
+	}
+	return nil
+}
+
+func (x *KnowledgeDocument) GetTags() []string {
+	if x != nil {
+		return x.Tags
 	}
 	return nil
 }
@@ -1091,7 +1133,7 @@ const file_hexta_ai_v1_service_proto_rawDesc = "" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n" +
 	"\atrigger\x18\x02 \x01(\tR\atrigger\x12\x12\n" +
 	"\x04text\x18\x03 \x01(\tR\x04text\x12\x16\n" +
-	"\x06active\x18\x04 \x01(\bR\x06active\"\xef\x03\n" +
+	"\x06active\x18\x04 \x01(\bR\x06active\"\xbd\x04\n" +
 	"\x0fStartRunRequest\x12\x1b\n" +
 	"\ttenant_id\x18\x01 \x01(\tR\btenantId\x12\x15\n" +
 	"\x06run_id\x18\x02 \x01(\tR\x05runId\x12\x17\n" +
@@ -1105,7 +1147,9 @@ const file_hexta_ai_v1_service_proto_rawDesc = "" +
 	"\vconstraints\x18\n" +
 	" \x03(\tR\vconstraints\x12)\n" +
 	"\x10allow_generation\x18\v \x01(\bR\x0fallowGeneration\x124\n" +
-	"\x16allow_knowledge_answer\x18\f \x01(\bR\x14allowKnowledgeAnswer\"M\n" +
+	"\x16allow_knowledge_answer\x18\f \x01(\bR\x14allowKnowledgeAnswer\x12%\n" +
+	"\x0edisabled_tools\x18\r \x03(\tR\rdisabledTools\x12%\n" +
+	"\x0eknowledge_tags\x18\x0e \x03(\tR\rknowledgeTags\"M\n" +
 	"\x13ConversationMessage\x12\x12\n" +
 	"\x04role\x18\x01 \x01(\tR\x04role\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\x12\x0e\n" +
@@ -1117,7 +1161,7 @@ const file_hexta_ai_v1_service_proto_rawDesc = "" +
 	"\n" +
 	"RunRequest\x12\x1b\n" +
 	"\ttenant_id\x18\x01 \x01(\tR\btenantId\x12\x15\n" +
-	"\x06run_id\x18\x02 \x01(\tR\x05runId\"\xb1\a\n" +
+	"\x06run_id\x18\x02 \x01(\tR\x05runId\"\xda\a\n" +
 	"\x03Run\x12\x1b\n" +
 	"\ttenant_id\x18\x01 \x01(\tR\btenantId\x12\x15\n" +
 	"\x06run_id\x18\x02 \x01(\tR\x05runId\x12\x17\n" +
@@ -1151,7 +1195,8 @@ const file_hexta_ai_v1_service_proto_rawDesc = "" +
 	"\x06router\x18\x19 \x01(\tR\x06router\x12!\n" +
 	"\frouter_model\x18\x1a \x01(\tR\vrouterModel\x12+\n" +
 	"\x11route_probability\x18\x1b \x01(\x01R\x10routeProbability\x124\n" +
-	"\x16router_fallback_reason\x18\x1c \x01(\tR\x14routerFallbackReason\"\xb3\x02\n" +
+	"\x16router_fallback_reason\x18\x1c \x01(\tR\x14routerFallbackReason\x12'\n" +
+	"\x0fcustomer_intent\x18\x1d \x01(\tR\x0ecustomerIntent\"\xc7\x02\n" +
 	"\x11KnowledgeDocument\x12\x1f\n" +
 	"\vsource_type\x18\x01 \x01(\tR\n" +
 	"sourceType\x12\x1b\n" +
@@ -1161,7 +1206,8 @@ const file_hexta_ai_v1_service_proto_rawDesc = "" +
 	"\x04body\x18\x05 \x01(\tR\x04body\x12N\n" +
 	"\n" +
 	"attributes\x18\x06 \x03(\v2..hexta.ai.v1.KnowledgeDocument.AttributesEntryR\n" +
-	"attributes\x1a=\n" +
+	"attributes\x12\x12\n" +
+	"\x04tags\x18\a \x03(\tR\x04tags\x1a=\n" +
 	"\x0fAttributesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"s\n" +

@@ -122,7 +122,9 @@ def test_old_callers_keep_old_semantics_and_wire_format():
     assert pb.StartRunRequest.FromString(old.SerializeToString()).allow_knowledge_answer is False
     assert b"\x60" not in old.SerializeToString()
     preview = preview_request(old)
-    assert preview.allow_knowledge_answer is False and preview.tenant_id == "t1"
+    assert preview.allow_knowledge_answer is False and preview.tenant_id == "t1" and preview.knowledge_tags == []
+    scoped = preview_request(pb.StartRunRequest(tenant_id="t1", message="x", knowledge_tags=["giày"]))
+    assert scoped.knowledge_tags == ["giày"]
     run = completed_run(pb.Run(tenant_id="t1", run_id="r1"), PreviewResult(route="script", text="x", script_id="s1",
                                                                             reason="r", steps=[]))
     # Fields an old Go client does not know are skipped by its decoder; known fields keep their meaning.

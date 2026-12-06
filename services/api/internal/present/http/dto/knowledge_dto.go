@@ -9,6 +9,7 @@ type KnowledgeDocument struct {
 	ID        string    `json:"id"`
 	Title     string    `json:"title"`
 	Body      string    `json:"body"`
+	Tags      []string  `json:"tags"`
 	Version   int64     `json:"version"`
 	SyncState string    `json:"sync_state" enums:"pending,done,failed"`
 	SyncError string    `json:"sync_error,omitempty"`
@@ -29,16 +30,26 @@ type KnowledgeDocumentsResponse struct {
 }
 
 // CreateKnowledgeDocumentRequest adds a document. Length limits count characters after trimming.
+// tags (at most 10, each at most 100 characters; case and spacing are ignored when matching) limit the document to
+// bots whose playbook names one of them; without tags every bot may use it.
 type CreateKnowledgeDocumentRequest struct {
-	Title string `json:"title" validate:"required,max=200"`
-	Body  string `json:"body" validate:"required,max=20000"`
+	Title string   `json:"title" validate:"required,max=200"`
+	Body  string   `json:"body" validate:"required,max=20000"`
+	Tags  []string `json:"tags" validate:"omitempty,max=10,dive,max=100"`
 }
 
 // UpdateKnowledgeDocumentRequest rewrites a document; expected_version is the version last read.
 type UpdateKnowledgeDocumentRequest struct {
-	Title           string `json:"title" validate:"required,max=200"`
-	Body            string `json:"body" validate:"required,max=20000"`
-	ExpectedVersion int64  `json:"expected_version" validate:"min=1"`
+	Title           string   `json:"title" validate:"required,max=200"`
+	Body            string   `json:"body" validate:"required,max=20000"`
+	Tags            []string `json:"tags" validate:"omitempty,max=10,dive,max=100"`
+	ExpectedVersion int64    `json:"expected_version" validate:"min=1"`
+}
+
+// KnowledgeTagsResponse lists the tags a bot playbook can limit knowledge to: product categories and document tags
+// of the tenant, sorted, one spelling per tag.
+type KnowledgeTagsResponse struct {
+	Tags []string `json:"tags"`
 }
 
 // KnowledgeDocumentDeleteQuery carries the version last read.

@@ -71,10 +71,10 @@ def test_whole_session_reaches_the_answer_as_summary_plus_recent_window():
         def __init__(self):
             self.calls = []
 
-        async def catalog(self, tenant, *, active_script_ids):
+        async def catalog(self, tenant, *, active_script_ids, tags=None):
             return None
 
-        async def retrieve(self, tenant, query, *, active_script_ids, context_query=None):
+        async def retrieve(self, tenant, query, *, active_script_ids, context_query=None, tags=None):
             self.calls.append((query, context_query))
             return [KnowledgeItem(id="product:polo", title="Áo polo", text="Áo polo xanh giá 250000.", attributes={})]
 
@@ -286,7 +286,7 @@ def test_retrieval_merges_the_history_query_keeping_the_higher_similarity():
         def __init__(self):
             self.vectors = []
 
-        async def search(self, tenant, vector, *, model, limit):
+        async def search(self, tenant, vector, *, model, limit, tags=None):
             self.vectors.append(vector)
             # The plain follow-up finds nothing useful; the history query finds the product named earlier.
             return [row("shirt", 0.6)] if vector == [1.0] else [row("polo", 0.9), row("shirt", 0.7)]

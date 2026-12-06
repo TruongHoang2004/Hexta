@@ -87,22 +87,22 @@ func TestAIRequestCarriesTenantInstructions(t *testing.T) {
 	message := types.MessagingMessage{ID: "m1", Body: "giá bao nhiêu"}
 
 	router := NewReplyRouterService(noHistory{}, nil, stubInstructions{text: "Xưng em\nGọi khách là anh/chị"}, &fakeAI{})
-	request, err := router.aiRequest(ctx, job, message, nil)
+	request, err := router.aiRequest(ctx, job, message, nil, replyStyle{})
 	if err != nil || !slices.Equal(request.Constraints, []string{"Xưng em\nGọi khách là anh/chị"}) {
 		t.Fatalf("constraints: %q %v", request.Constraints, err)
 	}
 	router = NewReplyRouterService(noHistory{}, nil, stubInstructions{}, &fakeAI{})
-	if request, err := router.aiRequest(ctx, job, message, nil); err != nil || request.Constraints != nil {
+	if request, err := router.aiRequest(ctx, job, message, nil, replyStyle{}); err != nil || request.Constraints != nil {
 		t.Fatalf("no instructions, no constraints: %q %v", request.Constraints, err)
 	}
 
 	// A failed read fails the attempt: the run is never started without the instructions.
 	ai := &fakeAI{}
 	router = NewReplyRouterService(nil, nil, stubInstructions{err: apperrors.ErrSystemError(ctx, "read failed")}, ai)
-	if _, err := router.aiRequest(ctx, job, message, nil); err == nil {
+	if _, err := router.aiRequest(ctx, job, message, nil, replyStyle{}); err == nil {
 		t.Fatal("a failed instructions read must be returned")
 	}
-	if _, _, err := router.askAI(ctx, job, message, nil); err == nil || len(ai.started) != 0 {
+	if _, _, err := router.askAI(ctx, job, message, nil, replyStyle{}); err == nil || len(ai.started) != 0 {
 		t.Fatalf("no run starts when the instructions cannot be read: %v %d", err, len(ai.started))
 	}
 }

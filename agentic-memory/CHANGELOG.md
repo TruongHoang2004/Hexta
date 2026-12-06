@@ -1,5 +1,38 @@
 # Consolidated Project Changelog
 
+## 2026-12-06 — Bot playground and test fixes from browser acceptance (P1–P5, branch `claude/bot-playbook`, EPIC-009)
+
+- Playground works locally (preview never sends null lists; demo compose gives the API the AI preview address) and saving a shop test no longer reloads the page.
+- Shop tests: numbers match as values ("500000" = "500.000đ"); failures are codes with expected/actual values, worded in the UI language (`failures[]` is now an object list).
+- Bot answers group VND amounts with dots ("500.000đ"); knowledge tags sort in UI order; playground/test inputs have accessible names.
+
+## 2026-12-06 — Knowledge per bot by tags (P5, branch `claude/bot-playbook`, EPIC-009)
+
+- Owner decision B5: a bot's playbook can limit its knowledge to tags (product categories, new knowledge-document tags); untagged knowledge stays shared and product search follows the same scope.
+- Contract: `KnowledgeDocument.tags` (7) and `StartRunRequest.knowledge_tags` (14); AI store filters catalog and search, a tag change does not re-embed. `GET /knowledge-tags`; migrations `20261206180005_knowledge_document_tags` (API) and `20261206040031_knowledge_source_tags` (AI). After deploy run `make knowledge-resync all=1`. Details: [design §14](designs/2026-12-06_tenant-bot-customization_design.md).
+
+## 2026-12-06 — Per-bot tools, decision trace and bot configure permission (P4, branch `claude/bot-playbook`, EPIC-009)
+
+- A bot's playbook can turn off live tools (product search, stock, order status): `StartRunRequest.disabled_tools` (proto field 13) keeps Python from offering them; Go refuses a call to a turned-off tool.
+- Each bot send's audit records the playbook content hash and the rules applied (`playbook_hash`, `playbook_rules`).
+- Owner decision B4: the owner can let members configure bots (playbook, playground, tests) without bot/inbox/reply-mode rights. Endpoints `/bot-permissions`, `/bot-permissions/me`, `PUT /bot-permissions/{userID}`; migration `20261206180004_bot_configure_grants`. Details: [design §13](designs/2026-12-06_tenant-bot-customization_design.md).
+
+## 2026-12-06 — Bot playground, test cases and the tests gate (P3, branch `claude/bot-playbook`, EPIC-009)
+
+- Owner playground: try a message on the draft or published playbook (route, text, intent, rules applied) through the AI service's preview, nothing sent; 40 AI calls per workspace per 10 minutes (new `ErrTooManyRequests`, 429). Shop test cases (≤ 10 per bot) with expectations and a runner; a passing run records the tested content hash.
+- Owner decision B7: automatic AI answers (bot update and reply-mode screen) need the published playbook to have passed its tests, and while they are on a new version must pass before it is published. Endpoints `/bots/{id}/playground`, `/tests`, `/tests/run`; migration `20261206180003_bot_playbook_tests` adds `bot_test_cases` and `bot_playbooks.tests_*`. Details: [design §12](designs/2026-12-06_tenant-bot-customization_design.md).
+
+## 2026-12-06 — Bot playbook rules and customer intent (P2, branch `claude/bot-playbook`, EPIC-009)
+
+- Playbook rules (when keywords / outside opening hours / first message / photo / customer intent → answer with an active script, hand over, add AI guidance, require review), checked by the bot worker before the AI and on its answer; opening hours per bot.
+- Jev also reads the customer's intent (buying / after-sales / information): `Run.customer_intent` (proto field 29) → `messaging_turns.customer_intent`, shown in the inbox. Owner decision B2: internal identifiers are removed from AI text (Python) and rechecked by Go; such replies always wait for review.
+- Migration `20261206180002_turn_customer_intent`. Details: [design §11](designs/2026-12-06_tenant-bot-customization_design.md).
+
+## 2026-12-06 — Per-bot reply style (bot playbook P1, branch `claude/bot-playbook`, EPIC-009)
+
+- Each AI bot has a versioned playbook (draft → publish → restore): pronouns, tone, length, emoji, language, greeting/closing, do/don't, guidance and sample replies, plus three presets. The bot worker sends the published playbook as the AI's style guidance; a bot without one keeps the tenant AI instructions. Facts, prices, policies and send decisions are unchanged.
+- Migration `20261206180001_bot_playbooks`; endpoints under `/tenants/{t}/bots/{id}/playbook` and `/bot-playbook-presets` (owner writes, members read); Settings › Bots & inboxes › "Phong cách trả lời".
+- [Design](designs/2026-12-06_tenant-bot-customization_design.md): owner decided B1–B7 (Jev also tags intent; no internal IDs in customer messages; delegated edit permission; tag-scoped knowledge; tests gate auto-send only). P2–P6 TARGET. Details: [session](epics/EPIC-009-agent-conversation/sessions/2026-12-06_bot-customization-design.md).
 ## 2026-12-06 — Jev vs no-Jev comparison bench (branch `claude/rq3-jev-bench`, EPIC-002)
 
 - `python -m hexta_ai.bench.jev_compare` runs the routing fixture through the graph with Jev and with the provider classifier and reports accuracy, missed handoffs, wrong automatic replies, paid calls, tokens, estimated cost, latency and PII per destination (JSON, record, HTML; no message text). Live mode needs `--live --confirm-paid-calls`, a real provider and `TYPESAFE_API_KEY`.
@@ -12,6 +45,7 @@
 ## 2026-12-06 — Meta App Review preparation (branch `claude/meta-app-review`, EPIC-008)
 
 - Final bilingual `/privacy` and new `/data-deletion` on hexta.org and app.hexta.org; `docs/meta-app-review.md` with app settings, use-case texts, reviewer steps and recording scripts. Production reviewer workspace created. Webhook verify/signature checks pass on k3s. Details: [session](epics/EPIC-008-integrations-deployment/sessions/2026-12-06_meta-app-review-prep.md).
+
 
 ## 2026-12-06 — Faster CI
 

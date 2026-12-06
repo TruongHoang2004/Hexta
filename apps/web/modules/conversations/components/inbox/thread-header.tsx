@@ -72,6 +72,7 @@ export function ThreadHeader({
             {turn.needs_human && turn.lifecycle === "open" && (
               <StatusChip tone="warning">{t("desk.needsHuman")}</StatusChip>
             )}
+            {turn.customer_intent && <StatusChip tone="neutral">{t(`desk.intent.${turn.customer_intent}`)}</StatusChip>}
           </div>
         )}
       </div>

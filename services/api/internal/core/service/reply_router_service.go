@@ -33,6 +33,19 @@ type AIInstructionsSource interface {
 	TenantInstructions(context.Context, string) (string, *apperrors.Error)
 }
 
+// BotPlaybookSource is the bot playbook read the router uses (BotPlaybookService.BotInstructions): the published
+// playbook of the bot behind a bot agent rendered as style guidance; found is false when the bot has none.
+type BotPlaybookSource interface {
+	BotPlaybook(ctx context.Context, tenant, botAgent string) (*types.PlaybookContent, *apperrors.Error)
+}
+
+// replyStyle is what shapes an AI request beyond the conversation: the bot's published playbook (nil: the tenant AI
+// instructions apply) and guidance from the playbook's instruct rules for this message.
+type replyStyle struct {
+	playbook *types.PlaybookContent
+	extra    []string
+}
+
 const (
 	// replyAIPollFirst is the first poll delay of an accepted AI run; it doubles up to replyAIPollDelay, so a fast run
 	// is picked up within about a second instead of after a fixed 2 s.
@@ -75,8 +88,10 @@ type ReplyRouterService struct {
 	store        repository.ReplyRouterStore
 	scripts      ReplyScriptSource
 	instructions AIInstructionsSource
-	ai           IReplyAIClient
-	now          func() time.Time
+	// playbooks is optional: without it (or for a decision without a bot agent) the tenant AI instructions apply.
+	playbooks BotPlaybookSource
+	ai        IReplyAIClient
+	now       func() time.Time
 	// callback is set when the AI service calls back on run completion (P8b): polling becomes a sparse fallback.
 	callback bool
 }
@@ -87,6 +102,10 @@ func NewReplyRouterService(store repository.ReplyRouterStore, scripts ReplyScrip
 
 // UseRunCallback switches AI polling to the sparse fallback used when the AI service calls back on completion.
 func (s *ReplyRouterService) UseRunCallback() { s.callback = true }
+
+// UsePlaybooks makes the router word a bot's AI replies with that bot's published playbook (tenant bot
+// customization P1); a bot without one keeps the tenant AI instructions.
+func (s *ReplyRouterService) UsePlaybooks(source BotPlaybookSource) { s.playbooks = source }
 
 // Wake makes the bot worker's waiting AI run due now (the run ID is the decision ID), after the AI service reported
 // that the run ended (P8b callback). The report carries no result and is not trusted: the worker reads the run with
@@ -115,24 +134,45 @@ func (s *ReplyRouterService) pollDelay(attempts int) time.Duration {
 // with a script match, else the AI; a script bot answers only with a script match and hands anything else to staff
 // without ever starting an AI run.
 func (s *ReplyRouterService) decide(ctx context.Context, job types.ReplyProposal, message types.MessagingMessage, kind string) (*types.ReplyCandidate, bool, *apperrors.Error) {
-	// The bot reads text only: media (stored or not) goes to staff.
-	if message.ContentType == types.ContentUnsupportedMedia || message.ContentType == types.ContentMedia || strings.TrimSpace(message.Body) == "" {
-		return handoffCandidate("insufficient_information", "unsupported_media"), false, nil
+	// An AI bot's published playbook adds its rules and style (tenant bot customization P1/P2).
+	var playbook *types.PlaybookContent
+	if kind == types.BotKindAI && s.playbooks != nil && job.BotAgentID != "" {
+		value, err := s.playbooks.BotPlaybook(ctx, job.TenantID, job.BotAgentID)
+		if err != nil {
+			return nil, false, err
+		}
+		playbook = value
 	}
+	media := message.ContentType == types.ContentUnsupportedMedia || message.ContentType == types.ContentMedia || strings.TrimSpace(message.Body) == ""
 	versions, err := s.scripts.ActiveScriptVersions(ctx, job.TenantID)
 	if err != nil {
 		return nil, false, err
 	}
-	if version, ok := MatchScript(message.Body, versions); ok {
-		return &types.ReplyCandidate{Route: types.RouteScript, Source: types.SourceScript, ScriptVersionID: version.VersionID, Text: version.Content.Answer, Reason: "script_trigger_match"}, false, nil
-	}
-	if kind != types.BotKindAI {
-		return handoffCandidate("insufficient_information", ReasonBotNoScript), false, nil
-	}
-	return s.askAI(ctx, job, message, versions)
+	facts := ruleFacts{text: message.Body, media: media, now: s.now(), first: s.firstCustomerMessage(ctx, job, message)}
+	plan, err := planReply(playbook, facts, message, versions, kind, func(style replyStyle) (*types.ReplyCandidate, bool, *apperrors.Error) {
+		return s.askAI(ctx, job, message, versions, style)
+	})
+	return plan.candidate, plan.wait, err
 }
 
-func (s *ReplyRouterService) askAI(ctx context.Context, job types.ReplyProposal, message types.MessagingMessage, versions []types.ActiveScriptVersion) (*types.ReplyCandidate, bool, *apperrors.Error) {
+// firstCustomerMessage lazily reports whether the message is the turn's first customer message (a read failure
+// counts as not first: the rule simply does not fire).
+func (s *ReplyRouterService) firstCustomerMessage(ctx context.Context, job types.ReplyProposal, message types.MessagingMessage) func() bool {
+	return func() bool {
+		previous, err := s.store.RecentMessages(ctx, job.TenantID, job.TurnID, message.ID, replySessionLimit)
+		if err != nil {
+			return false
+		}
+		for _, item := range previous {
+			if item.Direction == "inbound" {
+				return false
+			}
+		}
+		return true
+	}
+}
+
+func (s *ReplyRouterService) askAI(ctx context.Context, job types.ReplyProposal, message types.MessagingMessage, versions []types.ActiveScriptVersion, style replyStyle) (*types.ReplyCandidate, bool, *apperrors.Error) {
 	last := job.Attempts+1 >= s.maxAttempts()
 	var run types.AIRun
 	var callErr error
@@ -142,7 +182,7 @@ func (s *ReplyRouterService) askAI(ctx context.Context, job types.ReplyProposal,
 	// The first attempt starts the run. A later attempt starts it again when the AI service has no such run, i.e. an
 	// earlier StartRun failed before the service committed it; StartRun is idempotent on the run ID (the job ID).
 	if job.Attempts == 0 || errors.Is(callErr, types.ErrAIRunNotFound) {
-		request, err := s.aiRequest(ctx, job, message, versions)
+		request, err := s.aiRequest(ctx, job, message, versions, style)
 		if err != nil {
 			return nil, false, err
 		}
@@ -171,7 +211,10 @@ func (s *ReplyRouterService) askAI(ctx context.Context, job types.ReplyProposal,
 	default:
 		return handoffCandidate("ai_error", "ai_failed"), false, nil
 	}
-	return aiCandidate(job, run, versions), false, nil
+	candidate := aiCandidate(job, run, versions)
+	// The router's reading of the customer's intent only labels the conversation (owner decision B1).
+	candidate.CustomerIntent = types.ValidCustomerIntent(run.CustomerIntent)
+	return candidate, false, nil
 }
 
 // aiCandidate turns an untrusted AI run into a router decision. Script choices must name a currently active
@@ -284,10 +327,10 @@ func safeReason(value string) string {
 	return value
 }
 
-func (s *ReplyRouterService) aiRequest(ctx context.Context, job types.ReplyProposal, message types.MessagingMessage, versions []types.ActiveScriptVersion) (types.AIRunRequest, *apperrors.Error) {
+func (s *ReplyRouterService) aiRequest(ctx context.Context, job types.ReplyProposal, message types.MessagingMessage, versions []types.ActiveScriptVersion, style replyStyle) (types.AIRunRequest, *apperrors.Error) {
 	// The owner's AI instructions shape the wording of the AI candidate. A failed read fails the attempt (the job
 	// stays due and is retried) rather than starting a run without them.
-	instructions, err := s.instructions.TenantInstructions(ctx, job.TenantID)
+	instructions, err := s.replyInstructions(ctx, job, style)
 	if err != nil {
 		return types.AIRunRequest{}, err
 	}
@@ -295,7 +338,17 @@ func (s *ReplyRouterService) aiRequest(ctx context.Context, job types.ReplyPropo
 	if err != nil {
 		return types.AIRunRequest{}, err
 	}
-	history := sessionHistory(previous)
+	request := buildAIRequest(job, message, sessionHistory(previous), versions, instructions)
+	if style.playbook != nil {
+		request.DisabledTools = append([]string(nil), style.playbook.DisabledTools...)
+		request.KnowledgeTags = style.playbook.KnowledgeTagKeys()
+	}
+	return request, nil
+}
+
+// buildAIRequest assembles an AI run request from the decision, its message, the session history, the active
+// scripts and the style guidance (shared by the bot worker and the playbook playground).
+func buildAIRequest(job types.ReplyProposal, message types.MessagingMessage, history []types.AIHistoryItem, versions []types.ActiveScriptVersion, instructions string) types.AIRunRequest {
 	// The active scripts are the authorized snapshot for the OPEN model-based script evaluation: the AI service
 	// may pick one (route script), and Go then uses that version's stored content.
 	scripts := make([]types.AIScript, 0, min(len(versions), replyAIScriptLimit))
@@ -318,7 +371,32 @@ func (s *ReplyRouterService) aiRequest(ctx context.Context, job types.ReplyPropo
 	// pending proposal for staff unless the tenant's AI answer opt-in and autoAnswerEligible allow sending it.
 	return types.AIRunRequest{TenantID: job.TenantID, RunID: job.ID, TurnID: job.TurnID, ContextRevision: job.ContextRevision,
 		ControlGeneration: job.ControlGeneration, Message: string(body), Scripts: scripts, History: history, AllowGeneration: true,
-		AllowKnowledgeAnswer: true, Constraints: instructionConstraints(instructions)}, nil
+		AllowKnowledgeAnswer: true, Constraints: instructionConstraints(instructions)}
+}
+
+// replyInstructions is the style guidance of the decision's bot: its published playbook, else the tenant's AI
+// instructions, followed by the guidance of the playbook's instruct rules for this message. A failed read fails the
+// attempt (retried) rather than starting a run with the wrong style.
+func (s *ReplyRouterService) replyInstructions(ctx context.Context, job types.ReplyProposal, style replyStyle) (string, *apperrors.Error) {
+	return styleInstructions(ctx, s.instructions, job.TenantID, style)
+}
+
+// styleInstructions renders the style guidance of a request (see replyInstructions).
+func styleInstructions(ctx context.Context, tenantInstructions AIInstructionsSource, tenant string, style replyStyle) (string, *apperrors.Error) {
+	text := ""
+	if style.playbook != nil {
+		text = style.playbook.Instructions()
+	} else {
+		value, err := tenantInstructions.TenantInstructions(ctx, tenant)
+		if err != nil {
+			return "", err
+		}
+		text = value
+	}
+	for _, extra := range style.extra {
+		text = strings.TrimSpace(text + "\nFor this message: " + extra)
+	}
+	return text, nil
 }
 
 // instructionConstraints splits the owner's AI instructions into AI run constraints: consecutive lines are merged

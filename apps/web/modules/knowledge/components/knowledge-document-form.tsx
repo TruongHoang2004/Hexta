@@ -53,6 +53,18 @@ export function KnowledgeDocumentForm({ creating, form, valid, busy, onChange, o
           {t("knowledge.form.bodyHint", { count: form.body.length, max: knowledgeLimits.body })}
         </span>
       </Field>
+      <Field title={t("knowledge.form.tags")}>
+        <Input
+          value={form.tags.join(",")}
+          disabled={busy}
+          placeholder={t("knowledge.form.tagsPlaceholder")}
+          aria-describedby="knowledge-tags-hint"
+          onChange={(event) => onChange({ tags: event.target.value.split(",") })}
+        />
+        <span id="knowledge-tags-hint" className="block text-xs font-normal text-muted">
+          {t("knowledge.form.tagsHint", { max: knowledgeLimits.tags })}
+        </span>
+      </Field>
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={busy || !valid}>
           {busy ? t("knowledge.form.saving") : t("common.save")}

@@ -121,7 +121,7 @@ func (c *RunClient) UpsertKnowledge(ctx context.Context, tenant string, document
 	defer cancel()
 	response, err := c.client.UpsertKnowledge(call, &aiv1.UpsertKnowledgeRequest{TenantId: tenant, Documents: []*aiv1.KnowledgeDocument{{
 		SourceType: document.SourceType, SourceId: document.SourceID, SourceRevision: document.Revision,
-		Title: document.Title, Body: document.Body, Attributes: document.Attributes,
+		Title: document.Title, Body: document.Body, Attributes: document.Attributes, Tags: document.Tags,
 	}}})
 	if err != nil {
 		return "", knowledgeError(err)
@@ -169,7 +169,8 @@ func safeOutcome(value string) string {
 func startRunRequest(input types.AIRunRequest) *aiv1.StartRunRequest {
 	request := &aiv1.StartRunRequest{TenantId: input.TenantID, RunId: input.RunID, TurnId: input.TurnID, ContextRevision: input.ContextRevision,
 		ControlGeneration: input.ControlGeneration, Message: input.Message, AllowGeneration: input.AllowGeneration,
-		AllowKnowledgeAnswer: input.AllowKnowledgeAnswer, Constraints: append([]string(nil), input.Constraints...)}
+		AllowKnowledgeAnswer: input.AllowKnowledgeAnswer, Constraints: append([]string(nil), input.Constraints...),
+		DisabledTools: append([]string(nil), input.DisabledTools...), KnowledgeTags: append([]string(nil), input.KnowledgeTags...)}
 	for _, script := range input.Scripts {
 		request.Scripts = append(request.Scripts, &aiv1.Script{Id: script.ID, Trigger: script.Trigger, Text: script.Text, Active: true})
 	}
@@ -184,7 +185,7 @@ func runResult(run *aiv1.Run) types.AIRun {
 		ErrorCode: run.GetErrorCode(), ContextRevision: run.GetContextRevision(), ControlGeneration: run.GetControlGeneration(),
 		CandidateKind: run.GetCandidateKind(), CitedSourceIDs: append([]string(nil), run.GetCitedSourceIds()...), NeedsHuman: run.GetNeedsHuman(),
 		HandoffReason: run.GetHandoffReason(), RequiresReview: run.GetRequiresReview(), Router: run.GetRouter(), RouterModel: run.GetRouterModel(),
-		RouteProbability: run.GetRouteProbability(), RouterFallbackReason: run.GetRouterFallbackReason(), Confidence: run.GetConfidence(), Simulated: run.GetSimulated()}
+		RouteProbability: run.GetRouteProbability(), RouterFallbackReason: run.GetRouterFallbackReason(), CustomerIntent: run.GetCustomerIntent(), Confidence: run.GetConfidence(), Simulated: run.GetSimulated()}
 	switch run.GetStatus() {
 	case aiv1.RunStatus_RUN_STATUS_QUEUED:
 		result.Status = types.AIRunQueued

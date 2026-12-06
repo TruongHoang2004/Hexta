@@ -9,6 +9,7 @@ type Document struct {
 	TenantID  string
 	Title     string
 	Body      string
+	Tags      []string `gorm:"serializer:json"`
 	Version   int64
 	CreatedBy string
 	UpdatedBy string

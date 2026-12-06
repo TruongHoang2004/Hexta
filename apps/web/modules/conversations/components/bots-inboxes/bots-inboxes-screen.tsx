@@ -7,10 +7,12 @@ import { useWorkspace } from "@/components/layout/workspace-context";
 import { useT } from "@/lib/i18n/provider";
 import { useBotsInboxes } from "../../hooks/use-bots-inboxes";
 import { useBotsInboxesEditor } from "../../hooks/use-bots-inboxes-editor";
+import { BotConfigurePermissions } from "./bot-configure-permissions";
 import { BotForm } from "./bot-form";
 import { BotList } from "./bot-list";
 import { InboxForm } from "./inbox-form";
 import { InboxList } from "./inbox-list";
+import { PlaybookEditor } from "./playbook-editor";
 import { TeamForm } from "./team-form";
 import { TeamList } from "./team-list";
 
@@ -24,7 +26,10 @@ export function BotsInboxesScreen() {
   const t = useT();
   const tenantID = tenant?.id ?? "";
   const [revision, setRevision] = useState(0);
+  // The AI bot whose reply style (playbook) is open; it edits on its own, apart from the bot/inbox/team forms.
+  const [playbookBotID, setPlaybookBotID] = useState("");
   const { data, loading, error } = useBotsInboxes(tenantID, revision);
+  const playbookBot = data.bots.find((bot) => bot.id === playbookBotID && bot.brain === "ai");
   const editor = useBotsInboxesEditor(tenantID, () => setRevision((value) => value + 1));
   const defaultTeam = data.teams.find((team) => team.is_default)?.id ?? data.teams[0]?.id ?? "";
   const editing = editor.editing;
@@ -101,13 +106,15 @@ export function BotsInboxesScreen() {
                 onCancel={editor.close}
               />
             )}
+            {playbookBot && <PlaybookEditor key={playbookBot.id} bot={playbookBot} onClose={() => setPlaybookBotID("")} />}
             <BotList
               bots={data.bots}
               inboxes={data.inboxes}
               teams={data.teams}
-              canManage={isOwner && !editing}
+              canManage={isOwner && !editing && !playbookBot}
               busy={editor.busy}
               onEdit={editor.openBot}
+              onPlaybook={editing || playbookBot ? undefined : (bot) => setPlaybookBotID(bot.id)}
             />
           </section>
           <section aria-labelledby="teams-heading" className="space-y-3">
@@ -134,6 +141,7 @@ export function BotsInboxesScreen() {
             )}
             <TeamList teams={data.teams} people={people} canManage={isOwner && !editing} busy={editor.busy} onEdit={editor.openTeam} />
           </section>
+          {isOwner && <BotConfigurePermissions />}
         </>
       )}
     </div>

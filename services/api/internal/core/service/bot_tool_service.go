@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -20,9 +21,9 @@ import (
 // customer it reads; Go takes both from the run (the bot decision's tenant and conversation thread), and customer
 // personal data (name, phone, email, address) never goes to the AI.
 const (
-	BotToolSearchProducts = "search_products"
-	BotToolGetStock       = "get_stock"
-	BotToolOrderStatus    = "get_order_status"
+	BotToolSearchProducts = types.BotToolSearchProducts
+	BotToolGetStock       = types.BotToolGetStock
+	BotToolOrderStatus    = types.BotToolOrderStatus
 )
 
 // Bounds of a tool call: arguments, catalog scan, records and text sizes.
@@ -70,7 +71,13 @@ type BotToolCatalog interface {
 type BotToolService struct {
 	decisions BotToolDecisions
 	catalog   BotToolCatalog
+	// playbooks is optional: when set, a tool the decision's bot playbook turns off is refused (tenant bot
+	// customization P4). Python also stops offering it, so this is the authoritative check.
+	playbooks BotPlaybookSource
 }
+
+// UsePlaybooks makes the service refuse tools the bot's published playbook turns off.
+func (s *BotToolService) UsePlaybooks(source BotPlaybookSource) { s.playbooks = source }
 
 func NewBotToolService(decisions BotToolDecisions, catalog BotToolCatalog) *BotToolService {
 	return &BotToolService{decisions: decisions, catalog: catalog}
@@ -96,6 +103,19 @@ func (s *BotToolService) Execute(ctx context.Context, tenant, runID, tool, argum
 	if workspace == nil || workspace.Status != model.TenantStatusActive {
 		return nil, apperrors.ErrForbidden(ctx).SetDetail("workspace is not active")
 	}
+	// scope is the bot's knowledge tag keys (tenant bot customization P5): product search returns only products
+	// whose category is one of them, or that have no category. Empty: the whole catalog.
+	scope := []string{}
+	if s.playbooks != nil && decision.BotAgentID != "" {
+		playbook, err := s.playbooks.BotPlaybook(ctx, tenant, decision.BotAgentID)
+		if err != nil {
+			return nil, err
+		}
+		if playbook.ToolDisabled(tool) {
+			return nil, apperrors.ErrForbidden(ctx).SetDetail("this tool is turned off for the bot")
+		}
+		scope = playbook.KnowledgeTagKeys()
+	}
 	switch tool {
 	case BotToolSearchProducts:
 		var args struct {
@@ -105,7 +125,7 @@ func (s *BotToolService) Execute(ctx context.Context, tenant, runID, tool, argum
 		if !decodeToolArgs(arguments, &args) || !validToolText(args.Query, botToolMaxQuery) {
 			return nil, apperrors.ErrBadRequest(ctx).SetDetail("invalid search_products arguments")
 		}
-		return s.searchProducts(ctx, tenant, args.Query, args.Limit)
+		return s.searchProducts(ctx, tenant, args.Query, args.Limit, scope)
 	case BotToolGetStock:
 		var args struct {
 			SKU string `json:"sku"`
@@ -139,7 +159,7 @@ func validToolText(value string, limit int) bool {
 	return value != "" && utf8.ValidString(value) && utf8.RuneCountInString(value) <= limit
 }
 
-func (s *BotToolService) searchProducts(ctx context.Context, tenant, query string, limit int) (*BotToolResult, *apperrors.Error) {
+func (s *BotToolService) searchProducts(ctx context.Context, tenant, query string, limit int, scope []string) (*BotToolResult, *apperrors.Error) {
 	if limit < 1 || limit > botToolMaxProducts {
 		limit = botToolMaxProducts
 	}
@@ -163,6 +183,9 @@ func (s *BotToolService) searchProducts(ctx context.Context, tenant, query strin
 	}
 	matches := []scored{}
 	for _, product := range products {
+		if category := types.KnowledgeTagKey(product.Category); len(scope) > 0 && category != "" && !slices.Contains(scope, category) {
+			continue
+		}
 		names := []string{product.Name, product.Category}
 		for _, variant := range product.Variants {
 			names = append(names, variant.VariantName, variant.SKU)

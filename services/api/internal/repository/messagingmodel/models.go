@@ -40,6 +40,8 @@ type Turn struct {
 	// maps, never from this struct, and TurnRow leaves both nil.
 	AssigneeAgentID *string
 	TeamID          *string
+	// Read here, written only by SetTurnCustomerIntent.
+	CustomerIntent *string
 }
 
 func (Turn) TableName() string { return "messaging_turns" }

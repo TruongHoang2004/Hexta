@@ -60,6 +60,9 @@ type MessagingStore interface {
 	SaveSessionOutcome(context.Context, types.MessagingTurn) *apperrors.Error
 	ScriptVersionActive(context.Context, string, string) (bool, *apperrors.Error)
 	ScriptVersionAnswer(ctx context.Context, tenant, version string) (string, bool, *apperrors.Error)
+	// SetTurnCustomerIntent labels the turn with the customer's intent (one of types.CustomerIntents) without
+	// changing its version: a label never conflicts with an action.
+	SetTurnCustomerIntent(ctx context.Context, tenant, thread, turn, intent string) *apperrors.Error
 	AIAnswerStats(context.Context, string, string, time.Time, time.Time) (types.AIAnswerStats, *apperrors.Error)
 	// Agent action lookups (agent conversation P5). See messaging_agents.go.
 	Agent(ctx context.Context, tenant, id string) (*types.Agent, *apperrors.Error)

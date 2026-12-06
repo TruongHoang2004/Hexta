@@ -153,3 +153,23 @@ func TestRunClientUnconfiguredAndInvalidConfig(t *testing.T) {
 	}
 	_ = configured.Close()
 }
+
+func TestStartRunRequestCarriesDisabledTools(t *testing.T) {
+	request := startRunRequest(types.AIRunRequest{TenantID: "t", RunID: "r", Message: "hi", DisabledTools: []string{"get_stock"}})
+	if len(request.GetDisabledTools()) != 1 || request.GetDisabledTools()[0] != "get_stock" {
+		t.Fatalf("disabled tools: %v", request.GetDisabledTools())
+	}
+	if len(startRunRequest(types.AIRunRequest{TenantID: "t", RunID: "r", Message: "hi"}).GetDisabledTools()) != 0 {
+		t.Fatal("every tool stays offered by default")
+	}
+}
+
+func TestStartRunRequestCarriesKnowledgeTags(t *testing.T) {
+	request := startRunRequest(types.AIRunRequest{TenantID: "t", RunID: "r", Message: "hi", KnowledgeTags: []string{"giày"}})
+	if len(request.GetKnowledgeTags()) != 1 || request.GetKnowledgeTags()[0] != "giày" {
+		t.Fatalf("knowledge tags: %v", request.GetKnowledgeTags())
+	}
+	if len(startRunRequest(types.AIRunRequest{TenantID: "t", RunID: "r", Message: "hi"}).GetKnowledgeTags()) != 0 {
+		t.Fatal("all knowledge by default")
+	}
+}

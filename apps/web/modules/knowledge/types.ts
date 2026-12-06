@@ -11,6 +11,8 @@ export interface KnowledgeDocument {
   id: string;
   title: string;
   body: string;
+  /** Limits the document to bots whose playbook names one of these tags; untagged documents serve every bot. */
+  tags: string[];
   version: number;
   sync_state: KnowledgeSyncState;
   sync_error?: string;
@@ -32,10 +34,25 @@ export interface KnowledgeDocumentPage {
 export interface KnowledgeDocumentInput {
   title: string;
   body: string;
+  tags: string[];
 }
 
 /** API limits; the server trims and enforces them again. */
-export const knowledgeLimits = { title: 200, body: 20000 } as const;
+export const knowledgeLimits = { title: 200, body: 20000, tags: 10, tag: 100 } as const;
+
+/** Trims tags and drops empty ones and later duplicates (case and spacing ignored), as the API stores them. */
+export function cleanKnowledgeTags(tags: string[]): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const tag of tags) {
+    const value = tag.trim().split(/\s+/).join(" ");
+    const key = value.toLowerCase();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    result.push(value);
+  }
+  return result;
+}
 
 /** How staff decided an AI answer: sent unedited, edited then sent, or discarded. */
 export type ReviewOutcome = "sent" | "edited" | "discarded";

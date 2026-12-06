@@ -44,8 +44,10 @@ def compose_answer(item: dict) -> str:
         parts.append(quoted)
     if attributes.get("price"):
         price = attributes["price"].strip()
+        # Go stores whole VND amounts ("500000"); quote them grouped as a shop would ("500.000đ").
+        grouped = f"{int(price):,}".replace(",", ".") + "đ" if price.isdigit() else None
         currency = "đ" if re.fullmatch(r"[\d.,]+", price) else ""
-        parts.append(f"Giá: {price}{currency}.")
+        parts.append(f"Giá: {grouped or price + currency}.")
     stock = attributes.get("stock", "").strip()
     if stock == "0":
         parts.append("Hiện sản phẩm đang hết hàng.")

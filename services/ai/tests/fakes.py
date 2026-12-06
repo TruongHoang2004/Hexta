@@ -9,9 +9,12 @@ JEV = JevConfig(enabled=True, api_key="test-only-typesafe-key")
 
 
 def jev_response(intent="answer", probability=0.9, wants_human=0.1, script=None, script_probability=0.9,
-                 script_fits=0.9, others=None, price_only=None):
+                 script_fits=0.9, others=None, price_only=None, customer_intent=None, customer_intent_probability=0.9):
     probabilities = {intent: probability, **(others or {})}
     choices = {"intent": SimpleNamespace(choice=intent, confidence=probability, probabilities=probabilities)}
+    if customer_intent is not None:
+        choices["customer_intent"] = SimpleNamespace(choice=customer_intent, confidence=customer_intent_probability,
+                                                     probabilities={customer_intent: customer_intent_probability})
     nouls = {"wants_human": SimpleNamespace(noul=wants_human)}
     if price_only is not None:
         nouls["price_only"] = SimpleNamespace(noul=price_only)
@@ -56,17 +59,20 @@ class MemoryKnowledge:
         self.full = full  # True: the whole catalog fits, so catalog() answers and retrieve() is never called.
         self.queries = []
         self.catalogs = []
+        self.tags = []  # The knowledge scope of each catalog/retrieve call.
 
-    async def catalog(self, tenant, *, active_script_ids):
+    async def catalog(self, tenant, *, active_script_ids, tags=None):
         self.catalogs.append((tenant, set(active_script_ids)))
+        self.tags.append(tags)
         if self.error:
             raise self.error
         if not self.full:
             return None
         return [KnowledgeItem(**i) for i in self.items] if tenant == self.tenant else []
 
-    async def retrieve(self, tenant, query, *, active_script_ids, context_query=None):
+    async def retrieve(self, tenant, query, *, active_script_ids, context_query=None, tags=None):
         self.queries.append((tenant, query, set(active_script_ids)))
+        self.tags.append(tags)
         if self.error:
             raise self.error
         return [KnowledgeItem(**i) for i in self.items] if tenant == self.tenant else []

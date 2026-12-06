@@ -202,7 +202,13 @@ type ProposalSendInput struct {
 // BotSendInput is a bot agent's candidate at the turn version it saw. RequestID identifies the bot's decision
 // (idempotent: a retry returns the first outcome); it becomes the proposal ID. Every field is untrusted.
 type BotSendInput struct {
-	ExpectedVersion                                                      int64
+	ExpectedVersion int64
+	// CustomerIntent is the bot's reading of what the customer wants; an unknown value is ignored.
+	CustomerIntent string
+	// PlaybookHash and RuleIDs trace the playbook content and rules behind the candidate (audit only; malformed
+	// values are dropped).
+	PlaybookHash                                                         string
+	RuleIDs                                                              []string
 	RequestID                                                            string
 	Route, Source, ScriptVersionID, AIRunID, Text, Reason, HandoffReason string
 	CitedSourceIDs                                                       []string
@@ -230,6 +236,12 @@ type DraftApproveInput struct {
 // ReplyCandidate is the router decision for one customer message. It is untrusted until Go applies its gates.
 type ReplyCandidate struct {
 	Route, Source, ScriptVersionID, AIRunID, Text string
+	// CustomerIntent labels the conversation (one of CustomerIntents, or empty); it never changes the decision.
+	CustomerIntent string
+	// PlaybookHash and RuleIDs trace which published playbook content and which of its rules shaped the decision
+	// (tenant bot customization P4). They only go into the audit log.
+	PlaybookHash string
+	RuleIDs      []string
 	// HandoffReason is a messaging handoff reason code when Route is handoff.
 	HandoffReason string
 	// Reason is a safe decision category kept on the proposal for review.
@@ -273,12 +285,18 @@ type AIRunRequest struct {
 	// Constraints carry the tenant owner's AI instructions (wording guidance only), already within the AI
 	// contract's limits.
 	Constraints []string
+	// DisabledTools are the live tools the bot's playbook turns off for this run (empty: all are offered).
+	DisabledTools []string
+	// KnowledgeTags are the knowledge tag keys the bot's playbook limits knowledge to (empty: all knowledge).
+	KnowledgeTags []string
 }
 
 // AIRun is the AI service's run state. Every field is untrusted candidate data.
 type AIRun struct {
 	RunID, Status, Route, Text, ScriptID, Reason, ErrorCode string
-	ContextRevision, ControlGeneration                      int64
+	// CustomerIntent is the router's untrusted reading of what the customer wants (validated with ValidCustomerIntent).
+	CustomerIntent                     string
+	ContextRevision, ControlGeneration int64
 	// CandidateKind is script, generated, clarify or handoff (empty from older AI services).
 	CandidateKind string
 	// CitedSourceIDs are the knowledge sources the candidate relies on (product:<id>, document:<id>, script:<id>,

@@ -40,6 +40,7 @@ func (ctrl *MessagingCommandController) BotSend(c *gin.Context) {
 		ScriptVersionID: input.ScriptVersionID, AIRunID: input.AIRunID, Text: input.Text, Reason: input.Reason, HandoffReason: input.HandoffReason,
 		CitedSourceIDs: input.CitedSourceIDs, RequiresReview: input.RequiresReview, Simulated: input.Simulated, Router: input.Router,
 		RouterFallbackReason: input.RouterFallbackReason, RouteProbability: input.RouteProbability, Confidence: input.Confidence,
+		CustomerIntent: input.CustomerIntent, PlaybookHash: input.PlaybookHash, RuleIDs: input.RuleIDs,
 	})
 	if err != nil {
 		ctrl.actionError(c, err)

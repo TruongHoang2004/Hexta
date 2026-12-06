@@ -136,3 +136,39 @@ func TestBotHandoffAction(t *testing.T) {
 	_, err = b.messaging.BotHandoff(ctx, b.tenant, refs.bot, turn.ID, handed.Version, "ai_error")
 	requirePlainStatus(t, "already handed off", err, 403)
 }
+
+// Owner decisions B1/B2 (2026-12-06): the bot's customer intent labels the turn without changing its version, an
+// unknown intent is ignored, and AI text that shows an internal identifier always waits for staff review.
+func TestBotSendIntentLabelAndInternalIDs(t *testing.T) {
+	b, refs := actionsFixture(t, types.ReplyModeAutoSend)
+	message := b.customer(t, "c1", "còn mẫu nào không")
+	turn := b.turnOf(t, message.ThreadID)
+
+	question := types.BotSendInput{Route: types.RouteClarify, Source: types.SourceAI, Text: "Dạ anh/chị tìm mẫu nào ạ?", CustomerIntent: "refund"}
+	if _, err := botSend(b, refs.bot, turn, question); err != nil {
+		t.Fatal(err)
+	}
+	if labeled := b.turnOf(t, message.ThreadID); labeled.CustomerIntent != "" {
+		t.Fatalf("unknown intent stored: %+v", labeled)
+	}
+
+	other := b.customer(t, "c2", "đơn của em đâu rồi")
+	turn = b.turnOf(t, other.ThreadID)
+	leak := types.BotSendInput{Route: types.RouteClarify, Source: types.SourceAI, Text: "Dạ đơn order:abc12345 đang giao ạ",
+		CitedSourceIDs: []string{"tool:order:abc12345"}, CustomerIntent: types.CustomerIntentAfterSales}
+	result, err := botSend(b, refs.bot, turn, leak)
+	if err != nil || result.Status != types.ProposalPending || result.Reason != ReasonInternalIDInText {
+		t.Fatalf("internal id must wait for review: %+v %v", result, err)
+	}
+	labeled := b.turnOf(t, other.ThreadID)
+	if labeled.CustomerIntent != types.CustomerIntentAfterSales || len(outbound(b.detail(t, other.ThreadID))) != 0 {
+		t.Fatalf("label and nothing sent: %+v", labeled)
+	}
+
+	if !containsInternalID("Mã đơn 7f3c2a10-1b2c-4d5e-8f90-a1b2c3d4e5f6", nil) || !containsInternalID("xem SP abcdef123456 nhé", []string{"product:abcdef123456"}) {
+		t.Fatal("UUIDs and cited ids are internal")
+	}
+	if containsInternalID("Size 42 giá 350000đ, ship 30k", []string{"product:42"}) {
+		t.Fatal("prices and sizes are not identifiers")
+	}
+}

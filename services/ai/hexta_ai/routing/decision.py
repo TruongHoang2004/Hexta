@@ -6,6 +6,9 @@ from pydantic import BaseModel, ConfigDict, Field
 
 # Go handoff vocabulary (messaging_command_service): Python only proposes one of these categories.
 HANDOFF_REASONS = ("customer_requested_staff", "insufficient_information", "ai_error", "business_review")
+# What the customer wants (owner decision B1, 2026-12-06): buying, about an order or product already bought, or only
+# information. "" means the router is unsure or was not used. Go validates the value before storing it.
+CUSTOMER_INTENTS = ("purchase", "after_sales", "information")
 
 
 class RouteDecision(BaseModel):
@@ -18,6 +21,18 @@ class RouteDecision(BaseModel):
     reason: str = ""
     handoff_reason: Literal["", *HANDOFF_REASONS] = ""
     fallback_reason: str = ""
+    customer_intent: Literal["", *CUSTOMER_INTENTS] = ""
+
+
+class UncertainRoute:
+    """A router's answer when it cannot choose a route but knows the customer's intent: the caller falls back as for
+    None and keeps the intent."""
+
+    def __init__(self, customer_intent: str):
+        self.customer_intent = customer_intent
+
+    def __eq__(self, other):
+        return isinstance(other, UncertainRoute) and other.customer_intent == self.customer_intent
 
 
 def exact_script_match(message: str, scripts: list[dict]) -> str | None:

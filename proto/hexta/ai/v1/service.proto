@@ -36,6 +36,13 @@ message StartRunRequest {
   // Opt-in to knowledge-grounded generated answers. They are always proposals that need staff review
   // (Run.requires_review); callers that do not set this never receive them.
   bool allow_knowledge_answer = 12;
+  // Live tools (tools.proto: search_products, get_stock, get_order_status) the bot's playbook turns off for this run
+  // (tenant bot customization P4). Empty means every tool is offered, as for callers that predate it. Go also refuses
+  // a call to a disabled tool, so this only keeps the model from asking for one.
+  repeated string disabled_tools = 13;
+  // Knowledge tags (normalized: lower case, single spaces) the bot's playbook limits knowledge to (tenant bot
+  // customization P5, owner decision B5). Empty means all knowledge. Untagged knowledge is shared and always included.
+  repeated string knowledge_tags = 14;
 }
 
 message ConversationMessage {
@@ -102,6 +109,10 @@ message Run {
   double route_probability = 27;
   // Safe category explaining why the primary router was not used (for example jev_disabled, jev_timeout).
   string router_fallback_reason = 28;
+  // The router's reading of what the customer wants (tenant bot customization P2, owner decision B1): purchase,
+  // after_sales (an order or product already bought) or information; empty when the router is unsure or not used.
+  // Untrusted: Go validates the value and decides what to store.
+  string customer_intent = 29;
 }
 
 message KnowledgeDocument {
@@ -115,6 +126,9 @@ message KnowledgeDocument {
   string body = 5;
   // Current facts shown to the model but not embedded (price, stock, sku, version_id).
   map<string, string> attributes = 6;
+  // Normalized tags (lower case, single spaces; at most 10) used to scope knowledge per bot: a product's category,
+  // a document's tags. Not embedded or shown to the model; a tag change at the same revision updates the source.
+  repeated string tags = 7;
 }
 
 message UpsertKnowledgeRequest {

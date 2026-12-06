@@ -15,8 +15,10 @@ from hexta_ai.context import SessionContext, SessionContextBuilder
 from hexta_ai.providers.base import BaseAIProvider, Classification, ProviderError, ToolCallError, Usage
 from hexta_ai.providers.fake import FakeProvider
 from hexta_ai.redaction import contact_values, redact_pii
-from hexta_ai.routing.decision import HANDOFF_REASONS, RouteDecision, deterministic_decision
+from hexta_ai.routing.decision import CUSTOMER_INTENTS, HANDOFF_REASONS, RouteDecision, deterministic_decision
 from hexta_ai.routing.jev import JevUnavailable
+from hexta_ai.knowledge.models import tag_keys
+from hexta_ai.tools import TOOL_NAMES
 
 log = logging.getLogger(__name__)
 
@@ -95,6 +97,17 @@ def vnd(value) -> str | None:
     return f"{int(text):,}".replace(",", ".") + "đ"
 
 
+# A whole VND amount written without thousand separators ("500000đ", "1250000 VND", "500000 đồng"); amounts already
+# grouped ("500.000đ") and short numbers (sizes, quantities) never match.
+VND_AMOUNT = re.compile(r"(?<![\d.,])(\d{4,})\s?(đồng|vnđ|vnd|đ|₫)(?!\w)", re.IGNORECASE)
+
+
+def format_vnd_amounts(text: str) -> str:
+    """Groups VND amounts in model-written text with dots for readability: "500000đ" -> "500.000đ". The digits are
+    unchanged, so the number grounding check is unaffected."""
+    return VND_AMOUNT.sub(lambda m: f"{int(m.group(1)):,}".replace(",", ".") + ("đ" if m.group(2) in ("đ", "₫") else " " + m.group(2)), text)
+
+
 def price_template(product: dict | None) -> tuple[str, str] | None:
     """(reply, product label) for a price reply filled from the product's own data, or None when the data cannot back
     one: a product with a single variant whose name Go sends (so a pack such as "Combo 5 đôi" is never read as a unit
@@ -111,6 +124,26 @@ def price_template(product: dict | None) -> tuple[str, str] | None:
         return None
     name = title if variant.lower() in {title.lower(), *DEFAULT_VARIANTS} else f"{title} ({variant})"
     return f"Dạ {name} giá {price} ạ.", name
+
+# Internal identifiers never reach a customer (owner decision B2, 2026-12-06): citation labels (product:<id>,
+# tool:order:<id>, ...) and UUIDs. Citations stay in cited_source_ids for staff.
+INTERNAL_ID = re.compile(
+    r"[\[(]?\b(?:tool:)?(?:product|document|script|fact|order):[A-Za-z0-9_-]+[\])]?"
+    r"|[\[(]?\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b[\])]?")
+# The reason of a candidate whose text had internal identifiers removed: like a masked contact, it is never sent
+# automatically (Go's auto-send gates accept only knowledge_answer / knowledge_answer_review).
+INTERNAL_ID_REASON = "knowledge_answer_id_removed"
+
+
+def strip_internal_ids(text: str, ids: list[str]) -> str:
+    """Removes citation labels, UUIDs and the cited records' own ids (8+ characters, so prices and sizes survive)."""
+    cleaned = INTERNAL_ID.sub("", text)
+    for value in ids:
+        raw = value.rsplit(":", 1)[-1]
+        if len(raw) >= 8:
+            cleaned = cleaned.replace(raw, "")
+    return re.sub(r"[ \t]{2,}", " ", re.sub(r"\s+([,.;:!?])", r"\1", cleaned)).strip()
+
 
 def numbers(text: str) -> set[str]:
     """Digit sequences with thousand/decimal separators removed ("1.250.000" -> "1250000")."""
@@ -152,6 +185,10 @@ class PreviewRequest(InputModel):
     history: list[ConversationMessage] = Field(default_factory=list, max_length=400)
     facts: list[DomainFact] = Field(default_factory=list, max_length=50)
     constraints: list[str] = Field(default_factory=list, max_length=20)
+    # Live tools the bot's playbook turns off for this run (tenant bot customization P4); unknown names are rejected.
+    disabled_tools: list[str] = Field(default_factory=list, max_length=10)
+    # Knowledge tag keys the bot's playbook limits knowledge to (tenant bot customization P5); empty: all knowledge.
+    knowledge_tags: list[str] = Field(default_factory=list, max_length=20)
     allow_generation: bool = False
     allow_knowledge_answer: bool = False
     tenant_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,100}$")
@@ -161,6 +198,18 @@ class PreviewRequest(InputModel):
     run_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,100}$")
     context_revision: int = Field(default=0, ge=0)
     control_generation: int = Field(default=0, ge=0)
+
+    @field_validator("knowledge_tags")
+    @classmethod
+    def clean_knowledge_tags(cls, values):
+        return tag_keys(values, limit=20)
+
+    @field_validator("disabled_tools")
+    @classmethod
+    def known_tools(cls, values):
+        if any(value not in TOOL_NAMES for value in values):
+            raise ValueError("Invalid disabled tool")
+        return list(dict.fromkeys(values))
 
     @field_validator("constraints")
     @classmethod
@@ -198,6 +247,8 @@ class PreviewResult(BaseModel):
     router_model: str = ""
     route_probability: float = Field(default=0, ge=0, le=1)
     router_fallback_reason: str = ""
+    # The router's reading of what the customer wants (owner decision B1); "" when unknown.
+    customer_intent: Literal["", *CUSTOMER_INTENTS] = ""
     # Session context of the run (not part of the gRPC contract): messages received, how many were folded into the
     # summary, and the L1 cache outcome (none, hit, extended, rebuilt, miss, degraded).
     context_messages: int = 0
@@ -262,7 +313,7 @@ def build_graph(provider: BaseAIProvider, *, router=None, knowledge=None, simula
         # The shop's own AI instructions (constraints) only shape the wording of knowledge answers: the routing classifier
         # and the verbatim candidate generator never see them.
         context = request.model_dump(exclude={"tenant_id", "session_id", "run_id", "allow_knowledge_answer",
-                                              "constraints"})
+                                              "constraints", "disabled_tools", "knowledge_tags"})
         # The prompt gets the recent window verbatim and the rest of the session as a summary (bounded size).
         context["history"] = [{"role": h["role"], "text": h["text"]} for h in session.recent]
         context["conversation_summary"] = redact(session.summary)
@@ -303,10 +354,12 @@ def build_graph(provider: BaseAIProvider, *, router=None, knowledge=None, simula
             reason = getattr(router, "uncertain_reason", "jev_low_probability")
         except JevUnavailable as error:
             decision, reason = None, error.code
-        if decision is None:
-            # Never fall back to a paid model call: unique exact match or human.
+        if not isinstance(decision, RouteDecision):
+            # Never fall back to a paid model call: unique exact match or human. An uncertain router may still know
+            # the customer's intent (UncertainRoute), which the fallback keeps.
+            intent = getattr(decision, "customer_intent", "")
             decision = deterministic_decision(request.message, scripts, reason)
-            decision = decision.model_copy(update={"router_model": router.model})
+            decision = decision.model_copy(update={"router_model": router.model, "customer_intent": intent})
         elif decision.route == "answer" and not (request.allow_knowledge_answer
                                                  and (knowledge is not None or tools is not None)):
             decision = decision.model_copy(update={
@@ -326,7 +379,8 @@ def build_graph(provider: BaseAIProvider, *, router=None, knowledge=None, simula
         values = {"candidate_kind": {"script": "script", "generate": "generated", "clarify": "clarify",
                                      "human": "handoff"}[route],
                   "router": decision.router, "router_model": decision.router_model,
-                  "route_probability": decision.probability, "router_fallback_reason": decision.fallback_reason}
+                  "route_probability": decision.probability, "router_fallback_reason": decision.fallback_reason,
+                  "customer_intent": decision.customer_intent}
         if route == "human":
             values.update(needs_human=True, handoff_reason=decision.handoff_reason or "insufficient_information")
         if route == "generate":
@@ -378,7 +432,8 @@ def build_graph(provider: BaseAIProvider, *, router=None, knowledge=None, simula
         try:
             # Small tenants: the whole catalog (cacheable, sees every product); larger ones fall back to search. The
             # offline fake answers from the first record, so it always searches.
-            found = None if provider.simulated else await knowledge.catalog(request.tenant_id, active_script_ids=active)
+            found = None if provider.simulated else await knowledge.catalog(
+                request.tenant_id, active_script_ids=active, tags=request.knowledge_tags)
             source = "catalog" if found is not None else "search"
             if found is None:
                 found = await search(state)
@@ -414,7 +469,7 @@ def build_graph(provider: BaseAIProvider, *, router=None, knowledge=None, simula
         context_query = redact_pii(" ".join([*earlier, request.message])) if earlier else None
         return await knowledge.retrieve(request.tenant_id, redact_pii(request.message),
                                         active_script_ids={s.id for s in request.scripts if s.active},
-                                        context_query=context_query)
+                                        context_query=context_query, tags=request.knowledge_tags)
 
     async def live_tools(state):
         """Records from Go's live tools (search_products, get_stock, get_order_status) for this run; ([], Usage())
@@ -422,6 +477,10 @@ def build_graph(provider: BaseAIProvider, *, router=None, knowledge=None, simula
         knowledge, so it stays cheap; the answer step then sees knowledge and tool records together."""
         request = state["request"]
         if tools is None or not (request.tenant_id and request.run_id):
+            return [], Usage()
+        # The playbook may turn tools off for this bot; with none left there is no tool phase (and no paid call).
+        specs = [spec for spec in tools.specs if spec["name"] not in request.disabled_tools]
+        if not specs:
             return [], Usage()
         session = state["session"]
         # Owner rule 2026-12-04: no customer personal data in the tool phase (phones, emails and addresses masked).
@@ -435,7 +494,7 @@ def build_graph(provider: BaseAIProvider, *, router=None, knowledge=None, simula
             return [r for r in found if r["id"].startswith("tool:")]
 
         async with asyncio.timeout(tools.config.budget_seconds):
-            return await provider.gather(context, tools.specs, call_tool, tools.config.max_rounds)
+            return await provider.gather(context, specs, call_tool, tools.config.max_rounds)
 
     async def answer_candidate(state):
         steps = [*state["steps"], "answer_candidate"]
@@ -526,8 +585,9 @@ def build_graph(provider: BaseAIProvider, *, router=None, knowledge=None, simula
                 output = handoff(state, "insufficient_information", "low_answer_confidence")
             elif not text or len(text) > ANSWER_MAX_CHARS:
                 output = handoff(state, "ai_error", "invalid_answer_output")
-            elif not numbers(text) <= numbers(sources) | numbers(request.message):
-                # Every price, stock count or other number must come from the cited records.
+            elif not numbers(strip_internal_ids(text, cited)) <= numbers(sources) | numbers(request.message):
+                # Every price, stock count or other number must come from the cited records (identifiers, which are
+                # removed before sending, are not numbers the customer reads).
                 output = handoff(state, "insufficient_information", "ungrounded_number")
             else:
                 template = await confirmed_price_template(state, answer, cited, known) \
@@ -585,6 +645,23 @@ def build_graph(provider: BaseAIProvider, *, router=None, knowledge=None, simula
         text = output.text
         invalid = {"route": "human", "text": None, "script_id": None, "candidate_kind": "handoff",
                    "cited_source_ids": [], "requires_review": False, "needs_human": True}
+        if text and output.route in ("generate", "clarify"):
+            # Script text is the shop's own (Go sends the stored version); model-written text is checked.
+            ids = [*output.cited_source_ids, *(item.get("id", "") for item in state.get("knowledge") or [])]
+            stripped = strip_internal_ids(text, ids)
+            if stripped != text.strip():
+                # Owner decision B2: identifiers are removed; the reply then always waits for staff review.
+                text = stripped
+                output = output.model_copy(update={"text": stripped or None, "requires_review": True,
+                                                   "reason": INTERNAL_ID_REASON})
+                if not stripped:
+                    output = output.model_copy(update={**invalid, "reason": "invalid_candidate_output",
+                                                       "handoff_reason": "ai_error"})
+        if text and output.route in ("generate", "clarify"):
+            formatted = format_vnd_amounts(text)
+            if formatted != text:
+                text = formatted
+                output = output.model_copy(update={"text": formatted})
         if text and ("{" in text or "}" in text):
             output = output.model_copy(update={**invalid, "reason": "unresolved_script_variables",
                                                "handoff_reason": "ai_error"})

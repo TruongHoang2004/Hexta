@@ -84,6 +84,8 @@ One session per phase (other parallel sessions add their own files here).
   repository-level outbox emission on every turn/message write.
 - [2026-12-04 channel routing](sessions/2026-12-04_channel-routing.md) — merged: Bot definition, bot kinds,
   any-kind inboxes, script bots, accountability, channel type registry (#168–#175).
+- [2026-12-06 bot customization](sessions/2026-12-06_bot-customization-design.md) — in-progress: design
+  (B1–B7 decided 2026-12-06), P1 per-bot playbook, P2 rules / customer intent / internal-ID guard and P3 playground / test cases / B7 gate P4 per-bot tools / decision trace / `bot.configure` and P5 tag-scoped knowledge per bot (persona/style) on `claude/bot-playbook` (PR #187).
 
 ## Remaining work and next handoff
 

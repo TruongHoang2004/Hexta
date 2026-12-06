@@ -131,3 +131,26 @@ def test_full_catalog_is_ordered_tenant_isolated_script_filtered_and_bounded():
         off = KnowledgeService(service.store, service.embeddings, RagConfig(full_catalog_max_tokens=0))
         assert await off.catalog(tenant, active_script_ids=set()) is None
     scenario(body)
+
+
+def test_bot_knowledge_scope_keeps_tagged_matches_and_shared_sources():
+    async def body(service, _, tenant, __):
+        await service.upsert(tenant, doc("polo", body="Áo Polo Dry-Fit màu đen.", tags=["Áo"]))
+        await service.upsert(tenant, doc("sneaker", title="Giày sneaker", body="Giày sneaker trắng.", tags=["giày"]))
+        await service.upsert(tenant, doc("policy", source_type="document", title="Đổi trả", body="Đổi trả trong 7 ngày."))
+        everything = ["document:policy", "product:polo", "product:sneaker"]
+        assert [i.id for i in await service.catalog(tenant, active_script_ids=set())] == everything
+        assert [i.id for i in await service.catalog(tenant, active_script_ids=set(), tags=[])] == everything
+        assert [i.id for i in await service.catalog(tenant, active_script_ids=set(), tags=["giày"])] == [
+            "document:policy", "product:sneaker"]
+        found = await service.retrieve(tenant, "áo polo màu đen", active_script_ids=set(), tags=["giày"])
+        assert "product:polo" not in [i.id for i in found]
+        found = await service.retrieve(tenant, "áo polo màu đen", active_script_ids=set(), tags=["áo"])
+        assert found[0].id == "product:polo"
+        # A tag change at the same revision updates the scope without re-embedding.
+        assert (await service.upsert(tenant, doc("polo", body="Áo Polo Dry-Fit màu đen.", tags=["giày"])))[0] == "attributes_updated"
+        assert "product:polo" in [i.id for i in await service.catalog(tenant, active_script_ids=set(), tags=["giày"])]
+        # A deleted source keeps no tags.
+        await service.delete(tenant, "product", "sneaker", 2)
+        assert (await service.store.source(tenant, "product", "sneaker"))["tags"] == []
+    scenario(body)

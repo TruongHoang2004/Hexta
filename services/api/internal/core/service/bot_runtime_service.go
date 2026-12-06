@@ -62,7 +62,7 @@ func NewBotRuntimeService(store repository.BotRuntimeStore, router *ReplyRouterS
 func decisionJob(d types.BotDecision) types.ReplyProposal {
 	return types.ReplyProposal{ID: d.ID, TenantID: d.TenantID, ThreadID: d.ThreadID, TurnID: d.TurnID, TriggerMessageID: d.TriggerMessageID,
 		ControlGeneration: d.ControlGeneration, ContextRevision: d.ContextRevision, Status: types.ProposalRouting, Attempts: d.Attempts,
-		RequestedBy: d.RequestedBy}
+		RequestedBy: d.RequestedBy, BotAgentID: d.BotAgentID}
 }
 
 // HandleEvent processes one agent event; everything but a customer message on a bot-held conversation is ignored.
@@ -162,7 +162,8 @@ func (s *BotRuntimeService) advance(ctx context.Context, d types.BotDecision, me
 		ScriptVersionID: candidate.ScriptVersionID, AIRunID: candidate.AIRunID, Text: candidate.Text, Reason: candidate.Reason,
 		HandoffReason: candidate.HandoffReason, CitedSourceIDs: candidate.CitedSourceIDs, RequiresReview: candidate.RequiresReview,
 		Simulated: candidate.Simulated, Router: candidate.Router, RouterFallbackReason: candidate.RouterFallbackReason,
-		RouteProbability: candidate.RouteProbability, Confidence: candidate.Confidence, RequestedBy: d.RequestedBy}
+		RouteProbability: candidate.RouteProbability, Confidence: candidate.Confidence, RequestedBy: d.RequestedBy,
+		CustomerIntent: candidate.CustomerIntent, PlaybookHash: candidate.PlaybookHash, RuleIDs: candidate.RuleIDs}
 	status, sendErr := s.actions.Send(ctx, d.TenantID, d.BotAgentID, d.TurnID, input)
 	switch {
 	case sendErr == nil:

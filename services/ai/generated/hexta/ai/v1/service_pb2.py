@@ -24,7 +24,7 @@ _sym_db = _symbol_database.Default()
 
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x19hexta/ai/v1/service.proto\x12\x0bhexta.ai.v1\"C\n\x06Script\x12\n\n\x02id\x18\x01 \x01(\t\x12\x0f\n\x07trigger\x18\x02 \x01(\t\x12\x0c\n\x04text\x18\x03 \x01(\t\x12\x0e\n\x06\x61\x63tive\x18\x04 \x01(\x08\"\xdc\x02\n\x0fStartRunRequest\x12\x11\n\ttenant_id\x18\x01 \x01(\t\x12\x0e\n\x06run_id\x18\x02 \x01(\t\x12\x0f\n\x07turn_id\x18\x03 \x01(\t\x12\x18\n\x10\x63ontext_revision\x18\x04 \x01(\x03\x12\x1a\n\x12\x63ontrol_generation\x18\x05 \x01(\x03\x12\x0f\n\x07message\x18\x06 \x01(\t\x12$\n\x07scripts\x18\x07 \x03(\x0b\x32\x13.hexta.ai.v1.Script\x12\x31\n\x07history\x18\x08 \x03(\x0b\x32 .hexta.ai.v1.ConversationMessage\x12&\n\x05\x66\x61\x63ts\x18\t \x03(\x0b\x32\x17.hexta.ai.v1.DomainFact\x12\x13\n\x0b\x63onstraints\x18\n \x03(\t\x12\x18\n\x10\x61llow_generation\x18\x0b \x01(\x08\x12\x1e\n\x16\x61llow_knowledge_answer\x18\x0c \x01(\x08\"=\n\x13\x43onversationMessage\x12\x0c\n\x04role\x18\x01 \x01(\t\x12\x0c\n\x04text\x18\x02 \x01(\t\x12\n\n\x02id\x18\x03 \x01(\t\"&\n\nDomainFact\x12\n\n\x02id\x18\x01 \x01(\t\x12\x0c\n\x04text\x18\x02 \x01(\t\"/\n\nRunRequest\x12\x11\n\ttenant_id\x18\x01 \x01(\t\x12\x0e\n\x06run_id\x18\x02 \x01(\t\"\xe1\x04\n\x03Run\x12\x11\n\ttenant_id\x18\x01 \x01(\t\x12\x0e\n\x06run_id\x18\x02 \x01(\t\x12\x0f\n\x07turn_id\x18\x03 \x01(\t\x12\x18\n\x10\x63ontext_revision\x18\x04 \x01(\x03\x12\x1a\n\x12\x63ontrol_generation\x18\x05 \x01(\x03\x12&\n\x06status\x18\x06 \x01(\x0e\x32\x16.hexta.ai.v1.RunStatus\x12\x11\n\tsimulated\x18\x07 \x01(\x08\x12\r\n\x05route\x18\x08 \x01(\t\x12\x0c\n\x04text\x18\t \x01(\t\x12\x11\n\tscript_id\x18\n \x01(\t\x12\x0e\n\x06reason\x18\x0b \x01(\t\x12\r\n\x05steps\x18\x0c \x03(\t\x12\x12\n\nerror_code\x18\r \x01(\t\x12\x10\n\x08provider\x18\x0e \x01(\t\x12\r\n\x05model\x18\x0f \x01(\t\x12\x12\n\nconfidence\x18\x10 \x01(\x01\x12\x14\n\x0cinput_tokens\x18\x11 \x01(\x03\x12\x15\n\routput_tokens\x18\x12 \x01(\x03\x12\x17\n\x0fusage_estimated\x18\x13 \x01(\x08\x12\x16\n\x0e\x63\x61ndidate_kind\x18\x14 \x01(\t\x12\x18\n\x10\x63ited_source_ids\x18\x15 \x03(\t\x12\x13\n\x0bneeds_human\x18\x16 \x01(\x08\x12\x16\n\x0ehandoff_reason\x18\x17 \x01(\t\x12\x17\n\x0frequires_review\x18\x18 \x01(\x08\x12\x0e\n\x06router\x18\x19 \x01(\t\x12\x14\n\x0crouter_model\x18\x1a \x01(\t\x12\x19\n\x11route_probability\x18\x1b \x01(\x01\x12\x1e\n\x16router_fallback_reason\x18\x1c \x01(\t\"\xe8\x01\n\x11KnowledgeDocument\x12\x13\n\x0bsource_type\x18\x01 \x01(\t\x12\x11\n\tsource_id\x18\x02 \x01(\t\x12\x17\n\x0fsource_revision\x18\x03 \x01(\x03\x12\r\n\x05title\x18\x04 \x01(\t\x12\x0c\n\x04\x62ody\x18\x05 \x01(\t\x12\x42\n\nattributes\x18\x06 \x03(\x0b\x32..hexta.ai.v1.KnowledgeDocument.AttributesEntry\x1a\x31\n\x0f\x41ttributesEntry\x12\x0b\n\x03key\x18\x01 \x01(\t\x12\r\n\x05value\x18\x02 \x01(\t:\x02\x38\x01\"^\n\x16UpsertKnowledgeRequest\x12\x11\n\ttenant_id\x18\x01 \x01(\t\x12\x31\n\tdocuments\x18\x02 \x03(\x0b\x32\x1e.hexta.ai.v1.KnowledgeDocument\"_\n\x0fKnowledgeResult\x12\x13\n\x0bsource_type\x18\x01 \x01(\t\x12\x11\n\tsource_id\x18\x02 \x01(\t\x12\x0f\n\x07outcome\x18\x03 \x01(\t\x12\x13\n\x0b\x63hunk_count\x18\x04 \x01(\x05\"H\n\x17UpsertKnowledgeResponse\x12-\n\x07results\x18\x01 \x03(\x0b\x32\x1c.hexta.ai.v1.KnowledgeResult\"l\n\x16\x44\x65leteKnowledgeRequest\x12\x11\n\ttenant_id\x18\x01 \x01(\t\x12\x13\n\x0bsource_type\x18\x02 \x01(\t\x12\x11\n\tsource_id\x18\x03 \x01(\t\x12\x17\n\x0fsource_revision\x18\x04 \x01(\x03\"*\n\x17\x44\x65leteKnowledgeResponse\x12\x0f\n\x07outcome\x18\x01 \x01(\t*\xa1\x01\n\tRunStatus\x12\x1a\n\x16RUN_STATUS_UNSPECIFIED\x10\x00\x12\x15\n\x11RUN_STATUS_QUEUED\x10\x01\x12\x16\n\x12RUN_STATUS_RUNNING\x10\x02\x12\x18\n\x14RUN_STATUS_SUCCEEDED\x10\x03\x12\x15\n\x11RUN_STATUS_FAILED\x10\x04\x12\x18\n\x14RUN_STATUS_CANCELLED\x10\x05\x32\xf0\x02\n\tAIService\x12:\n\x08StartRun\x12\x1c.hexta.ai.v1.StartRunRequest\x1a\x10.hexta.ai.v1.Run\x12\x33\n\x06GetRun\x12\x17.hexta.ai.v1.RunRequest\x1a\x10.hexta.ai.v1.Run\x12\x36\n\tCancelRun\x12\x17.hexta.ai.v1.RunRequest\x1a\x10.hexta.ai.v1.Run\x12\\\n\x0fUpsertKnowledge\x12#.hexta.ai.v1.UpsertKnowledgeRequest\x1a$.hexta.ai.v1.UpsertKnowledgeResponse\x12\\\n\x0f\x44\x65leteKnowledge\x12#.hexta.ai.v1.DeleteKnowledgeRequest\x1a$.hexta.ai.v1.DeleteKnowledgeResponseBSZQgithub.com/TruongHoang2004/Hexta/services/api/internal/infrastructure/ai/rpc;aiv1b\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x19hexta/ai/v1/service.proto\x12\x0bhexta.ai.v1\"C\n\x06Script\x12\n\n\x02id\x18\x01 \x01(\t\x12\x0f\n\x07trigger\x18\x02 \x01(\t\x12\x0c\n\x04text\x18\x03 \x01(\t\x12\x0e\n\x06\x61\x63tive\x18\x04 \x01(\x08\"\x8c\x03\n\x0fStartRunRequest\x12\x11\n\ttenant_id\x18\x01 \x01(\t\x12\x0e\n\x06run_id\x18\x02 \x01(\t\x12\x0f\n\x07turn_id\x18\x03 \x01(\t\x12\x18\n\x10\x63ontext_revision\x18\x04 \x01(\x03\x12\x1a\n\x12\x63ontrol_generation\x18\x05 \x01(\x03\x12\x0f\n\x07message\x18\x06 \x01(\t\x12$\n\x07scripts\x18\x07 \x03(\x0b\x32\x13.hexta.ai.v1.Script\x12\x31\n\x07history\x18\x08 \x03(\x0b\x32 .hexta.ai.v1.ConversationMessage\x12&\n\x05\x66\x61\x63ts\x18\t \x03(\x0b\x32\x17.hexta.ai.v1.DomainFact\x12\x13\n\x0b\x63onstraints\x18\n \x03(\t\x12\x18\n\x10\x61llow_generation\x18\x0b \x01(\x08\x12\x1e\n\x16\x61llow_knowledge_answer\x18\x0c \x01(\x08\x12\x16\n\x0e\x64isabled_tools\x18\r \x03(\t\x12\x16\n\x0eknowledge_tags\x18\x0e \x03(\t\"=\n\x13\x43onversationMessage\x12\x0c\n\x04role\x18\x01 \x01(\t\x12\x0c\n\x04text\x18\x02 \x01(\t\x12\n\n\x02id\x18\x03 \x01(\t\"&\n\nDomainFact\x12\n\n\x02id\x18\x01 \x01(\t\x12\x0c\n\x04text\x18\x02 \x01(\t\"/\n\nRunRequest\x12\x11\n\ttenant_id\x18\x01 \x01(\t\x12\x0e\n\x06run_id\x18\x02 \x01(\t\"\xfa\x04\n\x03Run\x12\x11\n\ttenant_id\x18\x01 \x01(\t\x12\x0e\n\x06run_id\x18\x02 \x01(\t\x12\x0f\n\x07turn_id\x18\x03 \x01(\t\x12\x18\n\x10\x63ontext_revision\x18\x04 \x01(\x03\x12\x1a\n\x12\x63ontrol_generation\x18\x05 \x01(\x03\x12&\n\x06status\x18\x06 \x01(\x0e\x32\x16.hexta.ai.v1.RunStatus\x12\x11\n\tsimulated\x18\x07 \x01(\x08\x12\r\n\x05route\x18\x08 \x01(\t\x12\x0c\n\x04text\x18\t \x01(\t\x12\x11\n\tscript_id\x18\n \x01(\t\x12\x0e\n\x06reason\x18\x0b \x01(\t\x12\r\n\x05steps\x18\x0c \x03(\t\x12\x12\n\nerror_code\x18\r \x01(\t\x12\x10\n\x08provider\x18\x0e \x01(\t\x12\r\n\x05model\x18\x0f \x01(\t\x12\x12\n\nconfidence\x18\x10 \x01(\x01\x12\x14\n\x0cinput_tokens\x18\x11 \x01(\x03\x12\x15\n\routput_tokens\x18\x12 \x01(\x03\x12\x17\n\x0fusage_estimated\x18\x13 \x01(\x08\x12\x16\n\x0e\x63\x61ndidate_kind\x18\x14 \x01(\t\x12\x18\n\x10\x63ited_source_ids\x18\x15 \x03(\t\x12\x13\n\x0bneeds_human\x18\x16 \x01(\x08\x12\x16\n\x0ehandoff_reason\x18\x17 \x01(\t\x12\x17\n\x0frequires_review\x18\x18 \x01(\x08\x12\x0e\n\x06router\x18\x19 \x01(\t\x12\x14\n\x0crouter_model\x18\x1a \x01(\t\x12\x19\n\x11route_probability\x18\x1b \x01(\x01\x12\x1e\n\x16router_fallback_reason\x18\x1c \x01(\t\x12\x17\n\x0f\x63ustomer_intent\x18\x1d \x01(\t\"\xf6\x01\n\x11KnowledgeDocument\x12\x13\n\x0bsource_type\x18\x01 \x01(\t\x12\x11\n\tsource_id\x18\x02 \x01(\t\x12\x17\n\x0fsource_revision\x18\x03 \x01(\x03\x12\r\n\x05title\x18\x04 \x01(\t\x12\x0c\n\x04\x62ody\x18\x05 \x01(\t\x12\x42\n\nattributes\x18\x06 \x03(\x0b\x32..hexta.ai.v1.KnowledgeDocument.AttributesEntry\x12\x0c\n\x04tags\x18\x07 \x03(\t\x1a\x31\n\x0f\x41ttributesEntry\x12\x0b\n\x03key\x18\x01 \x01(\t\x12\r\n\x05value\x18\x02 \x01(\t:\x02\x38\x01\"^\n\x16UpsertKnowledgeRequest\x12\x11\n\ttenant_id\x18\x01 \x01(\t\x12\x31\n\tdocuments\x18\x02 \x03(\x0b\x32\x1e.hexta.ai.v1.KnowledgeDocument\"_\n\x0fKnowledgeResult\x12\x13\n\x0bsource_type\x18\x01 \x01(\t\x12\x11\n\tsource_id\x18\x02 \x01(\t\x12\x0f\n\x07outcome\x18\x03 \x01(\t\x12\x13\n\x0b\x63hunk_count\x18\x04 \x01(\x05\"H\n\x17UpsertKnowledgeResponse\x12-\n\x07results\x18\x01 \x03(\x0b\x32\x1c.hexta.ai.v1.KnowledgeResult\"l\n\x16\x44\x65leteKnowledgeRequest\x12\x11\n\ttenant_id\x18\x01 \x01(\t\x12\x13\n\x0bsource_type\x18\x02 \x01(\t\x12\x11\n\tsource_id\x18\x03 \x01(\t\x12\x17\n\x0fsource_revision\x18\x04 \x01(\x03\"*\n\x17\x44\x65leteKnowledgeResponse\x12\x0f\n\x07outcome\x18\x01 \x01(\t*\xa1\x01\n\tRunStatus\x12\x1a\n\x16RUN_STATUS_UNSPECIFIED\x10\x00\x12\x15\n\x11RUN_STATUS_QUEUED\x10\x01\x12\x16\n\x12RUN_STATUS_RUNNING\x10\x02\x12\x18\n\x14RUN_STATUS_SUCCEEDED\x10\x03\x12\x15\n\x11RUN_STATUS_FAILED\x10\x04\x12\x18\n\x14RUN_STATUS_CANCELLED\x10\x05\x32\xf0\x02\n\tAIService\x12:\n\x08StartRun\x12\x1c.hexta.ai.v1.StartRunRequest\x1a\x10.hexta.ai.v1.Run\x12\x33\n\x06GetRun\x12\x17.hexta.ai.v1.RunRequest\x1a\x10.hexta.ai.v1.Run\x12\x36\n\tCancelRun\x12\x17.hexta.ai.v1.RunRequest\x1a\x10.hexta.ai.v1.Run\x12\\\n\x0fUpsertKnowledge\x12#.hexta.ai.v1.UpsertKnowledgeRequest\x1a$.hexta.ai.v1.UpsertKnowledgeResponse\x12\\\n\x0f\x44\x65leteKnowledge\x12#.hexta.ai.v1.DeleteKnowledgeRequest\x1a$.hexta.ai.v1.DeleteKnowledgeResponseBSZQgithub.com/TruongHoang2004/Hexta/services/api/internal/infrastructure/ai/rpc;aiv1b\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -34,34 +34,34 @@ if not _descriptor._USE_C_DESCRIPTORS:
   _globals['DESCRIPTOR']._serialized_options = b'ZQgithub.com/TruongHoang2004/Hexta/services/api/internal/infrastructure/ai/rpc;aiv1'
   _globals['_KNOWLEDGEDOCUMENT_ATTRIBUTESENTRY']._loaded_options = None
   _globals['_KNOWLEDGEDOCUMENT_ATTRIBUTESENTRY']._serialized_options = b'8\001'
-  _globals['_RUNSTATUS']._serialized_start=1883
-  _globals['_RUNSTATUS']._serialized_end=2044
+  _globals['_RUNSTATUS']._serialized_start=1970
+  _globals['_RUNSTATUS']._serialized_end=2131
   _globals['_SCRIPT']._serialized_start=42
   _globals['_SCRIPT']._serialized_end=109
   _globals['_STARTRUNREQUEST']._serialized_start=112
-  _globals['_STARTRUNREQUEST']._serialized_end=460
-  _globals['_CONVERSATIONMESSAGE']._serialized_start=462
-  _globals['_CONVERSATIONMESSAGE']._serialized_end=523
-  _globals['_DOMAINFACT']._serialized_start=525
-  _globals['_DOMAINFACT']._serialized_end=563
-  _globals['_RUNREQUEST']._serialized_start=565
-  _globals['_RUNREQUEST']._serialized_end=612
-  _globals['_RUN']._serialized_start=615
-  _globals['_RUN']._serialized_end=1224
-  _globals['_KNOWLEDGEDOCUMENT']._serialized_start=1227
-  _globals['_KNOWLEDGEDOCUMENT']._serialized_end=1459
-  _globals['_KNOWLEDGEDOCUMENT_ATTRIBUTESENTRY']._serialized_start=1410
-  _globals['_KNOWLEDGEDOCUMENT_ATTRIBUTESENTRY']._serialized_end=1459
-  _globals['_UPSERTKNOWLEDGEREQUEST']._serialized_start=1461
-  _globals['_UPSERTKNOWLEDGEREQUEST']._serialized_end=1555
-  _globals['_KNOWLEDGERESULT']._serialized_start=1557
-  _globals['_KNOWLEDGERESULT']._serialized_end=1652
-  _globals['_UPSERTKNOWLEDGERESPONSE']._serialized_start=1654
-  _globals['_UPSERTKNOWLEDGERESPONSE']._serialized_end=1726
-  _globals['_DELETEKNOWLEDGEREQUEST']._serialized_start=1728
-  _globals['_DELETEKNOWLEDGEREQUEST']._serialized_end=1836
-  _globals['_DELETEKNOWLEDGERESPONSE']._serialized_start=1838
-  _globals['_DELETEKNOWLEDGERESPONSE']._serialized_end=1880
-  _globals['_AISERVICE']._serialized_start=2047
-  _globals['_AISERVICE']._serialized_end=2415
+  _globals['_STARTRUNREQUEST']._serialized_end=508
+  _globals['_CONVERSATIONMESSAGE']._serialized_start=510
+  _globals['_CONVERSATIONMESSAGE']._serialized_end=571
+  _globals['_DOMAINFACT']._serialized_start=573
+  _globals['_DOMAINFACT']._serialized_end=611
+  _globals['_RUNREQUEST']._serialized_start=613
+  _globals['_RUNREQUEST']._serialized_end=660
+  _globals['_RUN']._serialized_start=663
+  _globals['_RUN']._serialized_end=1297
+  _globals['_KNOWLEDGEDOCUMENT']._serialized_start=1300
+  _globals['_KNOWLEDGEDOCUMENT']._serialized_end=1546
+  _globals['_KNOWLEDGEDOCUMENT_ATTRIBUTESENTRY']._serialized_start=1497
+  _globals['_KNOWLEDGEDOCUMENT_ATTRIBUTESENTRY']._serialized_end=1546
+  _globals['_UPSERTKNOWLEDGEREQUEST']._serialized_start=1548
+  _globals['_UPSERTKNOWLEDGEREQUEST']._serialized_end=1642
+  _globals['_KNOWLEDGERESULT']._serialized_start=1644
+  _globals['_KNOWLEDGERESULT']._serialized_end=1739
+  _globals['_UPSERTKNOWLEDGERESPONSE']._serialized_start=1741
+  _globals['_UPSERTKNOWLEDGERESPONSE']._serialized_end=1813
+  _globals['_DELETEKNOWLEDGEREQUEST']._serialized_start=1815
+  _globals['_DELETEKNOWLEDGEREQUEST']._serialized_end=1923
+  _globals['_DELETEKNOWLEDGERESPONSE']._serialized_start=1925
+  _globals['_DELETEKNOWLEDGERESPONSE']._serialized_end=1967
+  _globals['_AISERVICE']._serialized_start=2134
+  _globals['_AISERVICE']._serialized_end=2502
 # @@protoc_insertion_point(module_scope)

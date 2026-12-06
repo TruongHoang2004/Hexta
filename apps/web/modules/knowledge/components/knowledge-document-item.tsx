@@ -32,6 +32,15 @@ export function KnowledgeDocumentItem({ document, canManage, busy, onEdit, onDel
         </div>
         <KnowledgeSyncChip state={document.sync_state} error={document.sync_error} />
       </div>
+      {(document.tags ?? []).length > 0 && (
+        <ul aria-label={t("knowledge.form.tags")} className="flex flex-wrap gap-1">
+          {document.tags.map((tag) => (
+            <li key={tag} className="rounded-full border border-border px-2 py-0.5 text-xs text-muted">
+              {tag}
+            </li>
+          ))}
+        </ul>
+      )}
       <p className="line-clamp-3 whitespace-pre-line break-words text-sm">{document.body}</p>
       {canManage && (
         <div className="flex flex-wrap gap-2">

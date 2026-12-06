@@ -13,6 +13,7 @@ export function BotList({
   canManage,
   busy,
   onEdit,
+  onPlaybook,
 }: {
   bots: Bot[];
   inboxes: Inbox[];
@@ -20,6 +21,8 @@ export function BotList({
   canManage: boolean;
   busy: boolean;
   onEdit: (bot: Bot) => void;
+  /** Opens an AI bot's reply style; absent while another form is open. */
+  onPlaybook?: (bot: Bot) => void;
 }) {
   const t = useT();
   const inboxName = (id: string) => inboxes.find((inbox) => inbox.id === id)?.name ?? id;
@@ -50,11 +53,18 @@ export function BotList({
                 : t("botsInboxes.bot.unused")}
             </p>
           </div>
-          {canManage && (
-            <Button type="button" variant="outline" disabled={busy} onClick={() => onEdit(bot)}>
-              {t("botsInboxes.edit")}
-            </Button>
-          )}
+          <div className="flex flex-wrap gap-2">
+            {bot.brain === "ai" && onPlaybook && (
+              <Button type="button" variant="outline" disabled={busy} onClick={() => onPlaybook(bot)}>
+                {t("botsInboxes.playbook.open")}
+              </Button>
+            )}
+            {canManage && (
+              <Button type="button" variant="outline" disabled={busy} onClick={() => onEdit(bot)}>
+                {t("botsInboxes.edit")}
+              </Button>
+            )}
+          </div>
         </li>
       ))}
     </ul>

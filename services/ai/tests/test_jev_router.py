@@ -32,7 +32,7 @@ def test_questions_carry_only_redacted_text_and_local_script_labels():
         assert private not in sent
     assert "[PHONE]" in sent and "[ADDRESS]" in sent and "[EMAIL]" in sent
     questions = client.calls[0]["questions"]
-    assert set(questions) == {"intent", "wants_human", "script", "script_fits"}
+    assert set(questions) == {"intent", "wants_human", "customer_intent", "script", "script_fits"}
     assert set(questions["script"]["criteria"]) == {"s1", "s2"}
     # A short session reaches Jev whole, oldest first, with no digest.
     state = client.calls[0]["state"]

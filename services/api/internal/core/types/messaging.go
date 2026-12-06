@@ -40,6 +40,29 @@ type MessagingTurn struct {
 	// conversation migration P3). They are read-only here: every turn write derives them from the legacy fields above.
 	// Nil when the turn is unassigned (or a reference did not resolve).
 	AssigneeAgentID, TeamID *string
+	// CustomerIntent is the bot's latest reading of what the customer wants (one of CustomerIntents), empty until a
+	// bot run reported one. A label only: written by the bot's send action without changing the turn version.
+	CustomerIntent string
+}
+
+// Customer intents a bot may report (owner decision B1, 2026-12-06) and the turn's customer_intent check.
+const (
+	CustomerIntentPurchase    = "purchase"
+	CustomerIntentAfterSales  = "after_sales"
+	CustomerIntentInformation = "information"
+)
+
+// CustomerIntents lists the valid customer intents.
+var CustomerIntents = []string{CustomerIntentPurchase, CustomerIntentAfterSales, CustomerIntentInformation}
+
+// ValidCustomerIntent keeps a known intent and turns anything else into "" (unknown).
+func ValidCustomerIntent(value string) string {
+	for _, intent := range CustomerIntents {
+		if value == intent {
+			return value
+		}
+	}
+	return ""
 }
 
 // A conversation session is a turn: it ends by the fixed 24-hour inactivity expiry or a manual close.

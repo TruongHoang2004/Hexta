@@ -20,7 +20,7 @@ from types import SimpleNamespace
 
 from pydantic import SecretStr
 
-from hexta_ai.routing.decision import deterministic_decision
+from hexta_ai.routing.decision import RouteDecision, deterministic_decision
 from hexta_ai.routing.jev import JevConfig, JevRouter, JevUnavailable, jev_config_from_env
 
 FIXTURE = Path(__file__).resolve().parents[2] / "evals" / "jev_routing_vi.json"
@@ -108,7 +108,8 @@ async def evaluate(data: dict, router: JevRouter, client) -> dict:
         recorded = getattr(client, "last", None)
         if recorded is not None:
             recordings[case["id"]] = recorded
-        if decision is None:
+        if not isinstance(decision, RouteDecision):
+            # None or an UncertainRoute (the route is unsure even when the customer's intent is known).
             decision = deterministic_decision(case["message"], scripts, error or "jev_low_probability")
         actual = decision.route
         ok = actual == case["expected"] and (actual != "script" or decision.script_id == case.get("script_id"))

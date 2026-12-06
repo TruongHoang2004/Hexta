@@ -468,6 +468,51 @@ definitions:
       updated_at:
         type: string
     type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.BotConfigureAccessResponse:
+    properties:
+      can_configure:
+        type: boolean
+      owner:
+        type: boolean
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.BotConfigureGrantResponse:
+    properties:
+      created_at:
+        type: string
+      granted_by:
+        type: string
+      user_id:
+        type: string
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.BotConfigureGrantsResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.BotConfigureGrantResponse'
+        type: array
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.BotPlaybookResponse:
+    properties:
+      active:
+        $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlaybookVersionResponse'
+      bot_id:
+        type: string
+      draft:
+        $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlaybookVersionResponse'
+      draft_preview:
+        type: string
+      tests_content_hash:
+        description: |-
+          TestsContentHash is the content hash that last passed all of the bot's test cases (empty when none did);
+          compare with the content_hash of active or draft.
+        type: string
+      tests_passed_at:
+        type: string
+      updated_at:
+        type: string
+      version:
+        type: integer
+    type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.BotSendActionRequest:
     properties:
       ai_run_id:
@@ -482,11 +527,23 @@ definitions:
         maximum: 1
         minimum: 0
         type: number
+      customer_intent:
+        description: CustomerIntent is the bot's reading of what the customer wants;
+          it only labels the conversation.
+        enum:
+        - purchase
+        - after_sales
+        - information
+        type: string
       expected_turn_version:
         minimum: 1
         type: integer
       handoff_reason:
         maxLength: 64
+        type: string
+      playbook_hash:
+        description: PlaybookHash and RuleIDs trace the playbook content and rules
+          behind the candidate; audit only.
         type: string
       reason:
         maxLength: 64
@@ -512,6 +569,11 @@ definitions:
       router_fallback_reason:
         maxLength: 64
         type: string
+      rule_ids:
+        items:
+          type: string
+        maxItems: 20
+        type: array
       script_version_id:
         maxLength: 36
         type: string
@@ -549,6 +611,111 @@ definitions:
         type: string
       turn:
         $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.MessagingTurn'
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.BotTestCaseContentDTO:
+    properties:
+      conversation:
+        items:
+          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.BotTestTurnDTO'
+        type: array
+      expect:
+        $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.BotTestExpectDTO'
+      message:
+        type: string
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.BotTestCaseListResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.BotTestCaseResponse'
+        type: array
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.BotTestCaseResponse:
+    properties:
+      content:
+        $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.BotTestCaseContentDTO'
+      id:
+        type: string
+      name:
+        type: string
+      updated_at:
+        type: string
+      version:
+        type: integer
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.BotTestCaseResultResponse:
+    properties:
+      case_id:
+        type: string
+      failures:
+        items:
+          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.BotTestFailureResponse'
+        type: array
+      name:
+        type: string
+      passed:
+        type: boolean
+      result:
+        $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlaygroundResultResponse'
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.BotTestExpectDTO:
+    properties:
+      intent:
+        type: string
+      must_contain:
+        items:
+          type: string
+        type: array
+      must_not_contain:
+        items:
+          type: string
+        type: array
+      route:
+        type: string
+      rule_id:
+        type: string
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.BotTestFailureResponse:
+    properties:
+      actual:
+        type: string
+      code:
+        enum:
+        - route
+        - intent
+        - rule
+        - missing_phrase
+        - forbidden_phrase
+        - rate_limited
+        - run_error
+        type: string
+      expected:
+        type: string
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.BotTestRunResponse:
+    properties:
+      content_hash:
+        type: string
+      passed:
+        type: boolean
+      recorded:
+        type: boolean
+      results:
+        items:
+          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.BotTestCaseResultResponse'
+        type: array
+      which:
+        type: string
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.BotTestTurnDTO:
+    properties:
+      role:
+        enum:
+        - customer
+        - shop
+        type: string
+      text:
+        type: string
     type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.BotTransferActionRequest:
     properties:
@@ -738,6 +905,11 @@ definitions:
       body:
         maxLength: 20000
         type: string
+      tags:
+        items:
+          type: string
+        maxItems: 10
+        type: array
       title:
         maxLength: 200
         type: string
@@ -874,6 +1046,10 @@ definitions:
         - done
         - failed
         type: string
+      tags:
+        items:
+          type: string
+        type: array
       title:
         type: string
       updated_at:
@@ -904,6 +1080,13 @@ definitions:
         type: integer
       total:
         type: integer
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.KnowledgeTagsResponse:
+    properties:
+      tags:
+        items:
+          type: string
+        type: array
     type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ListConnectionsResponse:
     properties:
@@ -1216,6 +1399,14 @@ definitions:
         type: string
       control_generation:
         type: integer
+      customer_intent:
+        description: CustomerIntent is the bot's latest reading of what the customer
+          wants; omitted until a bot run reported one.
+        enum:
+        - purchase
+        - after_sales
+        - information
+        type: string
       handling_state:
         description: HandlingState is who handles an open turn; CLOSED once the turn
           (session) is closed.
@@ -1606,6 +1797,221 @@ definitions:
       operator:
         type: boolean
     type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlaybookContentDTO:
+    properties:
+      disabled_tools:
+        description: 'DisabledTools are live tools (search_products, get_stock, get_order_status)
+          the bot may not use; empty: all.'
+        items:
+          type: string
+        type: array
+      hours:
+        $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlaybookHoursDTO'
+      knowledge_tags:
+        description: |-
+          KnowledgeTags (at most 20; see GET /knowledge-tags) limit the bot's knowledge to sources with one of these
+          tags plus untagged sources; empty: all knowledge. Product search is limited the same way.
+        items:
+          type: string
+        type: array
+      persona:
+        $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlaybookPersonaDTO'
+      rules:
+        items:
+          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlaybookRuleDTO'
+        type: array
+      schema_version:
+        type: integer
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlaybookExampleDTO:
+    properties:
+      customer:
+        type: string
+      reply:
+        type: string
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlaybookHoursDTO:
+    properties:
+      close:
+        type: string
+      days:
+        items:
+          type: integer
+        type: array
+      open:
+        type: string
+      timezone:
+        type: string
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlaybookPersonaDTO:
+    properties:
+      closing:
+        type: string
+      customer_pronoun:
+        type: string
+      do:
+        items:
+          type: string
+        type: array
+      dont:
+        items:
+          type: string
+        type: array
+      emoji:
+        type: string
+      examples:
+        items:
+          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlaybookExampleDTO'
+        type: array
+      greeting:
+        type: string
+      instructions:
+        type: string
+      language:
+        type: string
+      length:
+        type: string
+      self_pronoun:
+        type: string
+      tone:
+        type: string
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlaybookPresetResponse:
+    properties:
+      content:
+        $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlaybookContentDTO'
+      description:
+        type: string
+      id:
+        type: string
+      name:
+        type: string
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlaybookRuleDTO:
+    properties:
+      enabled:
+        type: boolean
+      id:
+        type: string
+      name:
+        type: string
+      then:
+        $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlaybookRuleThenDTO'
+      when:
+        $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlaybookRuleWhenDTO'
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlaybookRuleThenDTO:
+    properties:
+      action:
+        enum:
+        - reply_script
+        - handoff
+        - instruct
+        - require_review
+        type: string
+      script_id:
+        type: string
+      text:
+        type: string
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlaybookRuleWhenDTO:
+    properties:
+      first_message:
+        type: boolean
+      has_media:
+        type: boolean
+      intents:
+        items:
+          enum:
+          - purchase
+          - after_sales
+          - information
+          type: string
+        type: array
+      keywords:
+        items:
+          type: string
+        type: array
+      outside_hours:
+        type: boolean
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlaybookVersionRequest:
+    properties:
+      expected_version:
+        minimum: 0
+        type: integer
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlaybookVersionResponse:
+    properties:
+      content:
+        $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlaybookContentDTO'
+      content_hash:
+        type: string
+      id:
+        type: string
+      number:
+        type: integer
+      published_at:
+        type: string
+      updated_at:
+        type: string
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlaygroundRequest:
+    properties:
+      conversation:
+        items:
+          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.BotTestTurnDTO'
+        maxItems: 20
+        type: array
+      message:
+        maxLength: 4000
+        type: string
+      which:
+        enum:
+        - draft
+        - active
+        type: string
+    required:
+    - message
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlaygroundResultResponse:
+    properties:
+      cited_source_ids:
+        items:
+          type: string
+        type: array
+      content_hash:
+        type: string
+      customer_intent:
+        enum:
+        - purchase
+        - after_sales
+        - information
+        type: string
+      handoff_reason:
+        type: string
+      reason:
+        type: string
+      requires_review:
+        type: boolean
+      route:
+        enum:
+        - script
+        - answer
+        - clarify
+        - handoff
+        type: string
+      rules:
+        items:
+          type: string
+        type: array
+      script_version_id:
+        type: string
+      simulated:
+        type: boolean
+      text:
+        type: string
+    type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ProposalCitation:
     properties:
       kind:
@@ -1811,6 +2217,14 @@ definitions:
         type: integer
       total:
         type: integer
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.RunBotTestsRequest:
+    properties:
+      which:
+        enum:
+        - draft
+        - active
+        type: string
     type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.SalesArchiveResponse:
     properties:
@@ -2046,6 +2460,30 @@ definitions:
       total:
         type: integer
     type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.SaveBotTestCaseRequest:
+    properties:
+      content:
+        $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.BotTestCaseContentDTO'
+      expected_version:
+        minimum: 0
+        type: integer
+      name:
+        maxLength: 200
+        type: string
+    required:
+    - content
+    - name
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.SavePlaybookDraftRequest:
+    properties:
+      content:
+        $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlaybookContentDTO'
+      expected_version:
+        minimum: 0
+        type: integer
+    required:
+    - content
+    type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.SaveScriptDraftRequest:
     properties:
       answer:
@@ -2194,6 +2632,13 @@ definitions:
         type: string
       page_name:
         type: string
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.SetBotConfigureGrantRequest:
+    properties:
+      granted:
+        type: boolean
+    required:
+    - granted
     type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.StartFacebookOAuthRequest:
     properties:
@@ -2508,6 +2953,11 @@ definitions:
       expected_version:
         minimum: 1
         type: integer
+      tags:
+        items:
+          type: string
+        maxItems: 10
+        type: array
       title:
         maxLength: 200
         type: string
@@ -2714,6 +3164,14 @@ definitions:
       total:
         type: integer
     type: object
+  ? github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-array_github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_PlaybookPresetResponse
+  : properties:
+      data:
+        items:
+          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlaybookPresetResponse'
+        type: array
+      meta: {}
+    type: object
   ? github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-array_github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_TenantMemberResponse
   : properties:
       data:
@@ -2754,10 +3212,46 @@ definitions:
         $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.Bot'
       meta: {}
     type: object
+  ? github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_BotConfigureAccessResponse
+  : properties:
+      data:
+        $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.BotConfigureAccessResponse'
+      meta: {}
+    type: object
+  ? github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_BotConfigureGrantsResponse
+  : properties:
+      data:
+        $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.BotConfigureGrantsResponse'
+      meta: {}
+    type: object
+  ? github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_BotPlaybookResponse
+  : properties:
+      data:
+        $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.BotPlaybookResponse'
+      meta: {}
+    type: object
   ? github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_BotSendActionResponse
   : properties:
       data:
         $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.BotSendActionResponse'
+      meta: {}
+    type: object
+  ? github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_BotTestCaseListResponse
+  : properties:
+      data:
+        $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.BotTestCaseListResponse'
+      meta: {}
+    type: object
+  ? github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_BotTestCaseResponse
+  : properties:
+      data:
+        $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.BotTestCaseResponse'
+      meta: {}
+    type: object
+  ? github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_BotTestRunResponse
+  : properties:
+      data:
+        $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.BotTestRunResponse'
       meta: {}
     type: object
   ? github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_BotsResponse
@@ -2824,6 +3318,12 @@ definitions:
   : properties:
       data:
         $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.KnowledgeDocumentsResponse'
+      meta: {}
+    type: object
+  ? github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_KnowledgeTagsResponse
+  : properties:
+      data:
+        $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.KnowledgeTagsResponse'
       meta: {}
     type: object
   ? github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_ListConnectionsResponse
@@ -2914,6 +3414,12 @@ definitions:
   : properties:
       data:
         $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlatformAccessResponse'
+      meta: {}
+    type: object
+  ? github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_PlaygroundResultResponse
+  : properties:
+      data:
+        $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlaygroundResultResponse'
       meta: {}
     type: object
   ? github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_QuickRepliesResponse
@@ -3909,6 +4415,161 @@ paths:
       summary: List the tenant's agents
       tags:
       - Agents
+  /api/v1/tenants/{tenantID}/bot-permissions:
+    get:
+      description: Tenant owner only. The owner is implicit and not listed.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_BotConfigureGrantsResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List the members allowed to configure bots
+      tags:
+      - Messaging
+  /api/v1/tenants/{tenantID}/bot-permissions/{userID}:
+    put:
+      consumes:
+      - application/json
+      description: Tenant owner only. A grant lets the member edit and publish bot
+        playbooks, use the playground and manage test cases; it never lets them change
+        bots, inboxes, teams or the reply mode. Idempotent; the member must belong
+        to the workspace to be allowed.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Member user ID
+        in: path
+        name: userID
+        required: true
+        type: string
+      - description: Grant
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.SetBotConfigureGrantRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_BotConfigureGrantsResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Allow or stop a member from configuring bots
+      tags:
+      - Messaging
+  /api/v1/tenants/{tenantID}/bot-permissions/me:
+    get:
+      description: Active tenant membership required. can_configure is true for the
+        tenant owner and for a member the owner allowed to configure bots (edit playbooks,
+        use the playground, manage test cases); the screens use it to show the editors.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_BotConfigureAccessResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Read what the caller may do with bot playbooks
+      tags:
+      - Messaging
+  /api/v1/tenants/{tenantID}/bot-playbook-presets:
+    get:
+      description: Active tenant membership required (checked by the tenant middleware).
+        Ready-made persona and style settings the owner copies into a bot's draft.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-array_github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_PlaybookPresetResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List Hexta's starting playbooks
+      tags:
+      - Messaging
   /api/v1/tenants/{tenantID}/bots:
     get:
       description: Active tenant membership required (agent conversation P7b). Each
@@ -4044,6 +4705,553 @@ paths:
       summary: Replace a bot's name and state
       tags:
       - Agents
+  /api/v1/tenants/{tenantID}/bots/{id}/playbook:
+    get:
+      description: 'Active tenant membership required. The bot''s persona and style:
+        the published version it answers with (null: the tenant AI instructions apply)
+        and the unpublished draft. version 0 means the playbook was never changed.
+        Only an AI bot has a playbook (400 otherwise).'
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Bot ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_BotPlaybookResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Read an AI bot's playbook
+      tags:
+      - Messaging
+  /api/v1/tenants/{tenantID}/bots/{id}/playbook/draft:
+    put:
+      consumes:
+      - application/json
+      description: 'Tenant owner only. Replaces the draft (created when there is none);
+        customers never see a draft. Texts are trimmed, without control characters
+        other than newline and tab and without curly braces; limits: pronouns 30,
+        greeting/closing 300, do/don''t 10 items of 200, instructions 4000, 8 examples
+        (customer 300, reply 600). The playbook shapes wording only: it never changes
+        prices, policies, facts or which replies are sent. A stale expected_version
+        is 409; unchanged content keeps the version.'
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Bot ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Draft
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.SavePlaybookDraftRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_BotPlaybookResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Save an AI bot's playbook draft
+      tags:
+      - Messaging
+  /api/v1/tenants/{tenantID}/bots/{id}/playbook/publish:
+    post:
+      consumes:
+      - application/json
+      description: Tenant owner only. The draft becomes the version the bot answers
+        with from its next reply. 400 without a draft; a stale expected_version is
+        409.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Bot ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Expected version
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlaybookVersionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_BotPlaybookResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Publish an AI bot's playbook draft
+      tags:
+      - Messaging
+  /api/v1/tenants/{tenantID}/bots/{id}/playbook/versions/{versionID}/restore:
+    post:
+      consumes:
+      - application/json
+      description: Tenant owner only. The copy still has to be published. A stale
+        expected_version is 409.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Bot ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Playbook version ID
+        in: path
+        name: versionID
+        required: true
+        type: string
+      - description: Expected version
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlaybookVersionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_BotPlaybookResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Copy a published playbook version into the draft
+      tags:
+      - Messaging
+  /api/v1/tenants/{tenantID}/bots/{id}/playground:
+    post:
+      consumes:
+      - application/json
+      description: 'Tenant owner only. Shows what the bot would do for one sample
+        message (after earlier sample messages) with the draft (default; the published
+        version when there is no draft) or the published playbook: route, text, customer
+        intent, whether it would wait for review and which rules applied. Nothing
+        is sent or stored. It calls the AI service''s preview, which has no live tools
+        (stock, orders); each workspace gets a limited number of previews per 10 minutes
+        (429).'
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Bot ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Sample
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlaygroundRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_PlaygroundResultResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Try a message on an AI bot's playbook
+      tags:
+      - Messaging
+  /api/v1/tenants/{tenantID}/bots/{id}/tests:
+    get:
+      description: Active tenant membership required. At most 10 sample conversations
+        with what the shop expects the bot to do.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Bot ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_BotTestCaseListResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List an AI bot's test cases
+      tags:
+      - Messaging
+    post:
+      consumes:
+      - application/json
+      description: Tenant owner only. A sample conversation (at most 20 earlier messages),
+        the customer's latest message and at least one expectation (route, intent,
+        phrases the reply must or must not contain, a rule that must apply). A bot
+        has at most 10 test cases.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Bot ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Test case
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.SaveBotTestCaseRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_BotTestCaseResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Add a test case to an AI bot
+      tags:
+      - Messaging
+  /api/v1/tenants/{tenantID}/bots/{id}/tests/{testID}:
+    delete:
+      description: Tenant owner only. expected_version (query) is the case's version
+        last read; a stale version is 409.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Bot ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Test case ID
+        in: path
+        name: testID
+        required: true
+        type: string
+      - description: Version last read
+        in: query
+        name: expected_version
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_BotTestCaseListResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Delete a test case
+      tags:
+      - Messaging
+    put:
+      consumes:
+      - application/json
+      description: Tenant owner only. expected_version is the case's version last
+        read; a stale version is 409.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Bot ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Test case ID
+        in: path
+        name: testID
+        required: true
+        type: string
+      - description: Test case
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.SaveBotTestCaseRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_BotTestCaseResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Replace a test case
+      tags:
+      - Messaging
+  /api/v1/tenants/{tenantID}/bots/{id}/tests/run:
+    post:
+      consumes:
+      - application/json
+      description: Tenant owner only. Runs every test case on the draft (default)
+        or the published playbook without sending anything and reports each case.
+        A run in which every case passes records the content as tested, which automatic
+        AI answers need (a failing run of the recorded content clears it). Cases that
+        reach the AI use the playground's preview and its per-workspace limit (a case
+        that hits it fails). The request can take a minute or two.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Bot ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Version to test
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.RunBotTestsRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_BotTestRunResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Run an AI bot's test cases
+      tags:
+      - Messaging
   /api/v1/tenants/{tenantID}/channels/facebook/connections:
     post:
       consumes:
@@ -5149,7 +6357,9 @@ paths:
       consumes:
       - application/json
       description: Tenant owner only. title 1-200 and body 1-20000 characters after
-        trimming. The document is indexed for the bot asynchronously (sync_state pending).
+        trimming; at most 10 tags (≤ 100 characters) limit it to bots whose playbook
+        names one. The document is indexed for the bot asynchronously (sync_state
+        pending).
       parameters:
       - description: Tenant ID
         in: path
@@ -5291,6 +6501,41 @@ paths:
       security:
       - BearerAuth: []
       summary: Edit a knowledge document
+      tags:
+      - Knowledge
+  /api/v1/tenants/{tenantID}/knowledge-tags:
+    get:
+      description: 'Active tenant membership required. Tags a bot playbook can limit
+        knowledge to (knowledge_tags): the categories of active products and the tags
+        of knowledge documents, one spelling per tag (case and spacing ignored), sorted.'
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_KnowledgeTagsResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List knowledge tags
       tags:
       - Knowledge
   /api/v1/tenants/{tenantID}/orders:
