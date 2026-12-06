@@ -94,7 +94,12 @@ export interface PlaybookContent {
   hours: PlaybookHours | null;
   /** Checked in order (tenant bot customization P2). */
   rules: PlaybookRule[];
+  /** Live tools this bot may not use (tenant bot customization P4); empty means all of them. */
+  disabled_tools: LiveTool[];
 }
+
+export const liveTools = ["search_products", "get_stock", "get_order_status"] as const;
+export type LiveTool = (typeof liveTools)[number];
 
 export interface PlaybookVersion {
   id: string;
@@ -146,6 +151,7 @@ export function emptyPlaybook(): PlaybookContent {
     },
     hours: null,
     rules: [],
+    disabled_tools: [],
   };
 }
 
@@ -205,6 +211,7 @@ export function normalizePlaybook(content: PlaybookContent): PlaybookContent {
         .filter((example) => example.customer || example.reply),
     },
     hours: content.hours ? { ...content.hours, days: [...content.hours.days].sort((a, b) => a - b) } : null,
+    disabled_tools: liveTools.filter((tool) => (content.disabled_tools ?? []).includes(tool)),
     rules: (content.rules ?? []).map((rule) => ({
       ...rule,
       name: rule.name.trim(),
@@ -267,3 +274,33 @@ export function playbookProblem(content: PlaybookContent): PlaybookProblem | nul
   }
   return null;
 }
+
+/** Who may edit bot playbooks, use the playground and manage test cases (owner decision B4). */
+export interface BotConfigureAccess {
+  can_configure: boolean;
+  owner: boolean;
+}
+
+export interface BotConfigureGrant {
+  user_id: string;
+  granted_by: string;
+  created_at: string;
+}
+
+const permissionBase = (tenant: string) => `/api/v1/tenants/${tenant}/bot-permissions`;
+
+/** Delegated bot configure permission; every member reads their own access, only the owner lists and changes grants. */
+export const botConfigurePermissions = {
+  async me(tenant: string, signal?: AbortSignal): Promise<BotConfigureAccess> {
+    const res = await sdk.client.get<{ data: BotConfigureAccess }>(`${permissionBase(tenant)}/me`, { signal });
+    return res.data.data;
+  },
+  async list(tenant: string, signal?: AbortSignal): Promise<BotConfigureGrant[]> {
+    const res = await sdk.client.get<{ data: { items: BotConfigureGrant[] } }>(permissionBase(tenant), { signal });
+    return res.data.data.items;
+  },
+  async set(tenant: string, userID: string, granted: boolean): Promise<BotConfigureGrant[]> {
+    const res = await sdk.client.put<{ data: { items: BotConfigureGrant[] } }>(`${permissionBase(tenant)}/${encodeURIComponent(userID)}`, { granted });
+    return res.data.data.items;
+  },
+};

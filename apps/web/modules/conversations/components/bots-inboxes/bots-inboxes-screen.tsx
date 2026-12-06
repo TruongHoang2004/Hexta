@@ -7,6 +7,7 @@ import { useWorkspace } from "@/components/layout/workspace-context";
 import { useT } from "@/lib/i18n/provider";
 import { useBotsInboxes } from "../../hooks/use-bots-inboxes";
 import { useBotsInboxesEditor } from "../../hooks/use-bots-inboxes-editor";
+import { BotConfigurePermissions } from "./bot-configure-permissions";
 import { BotForm } from "./bot-form";
 import { BotList } from "./bot-list";
 import { InboxForm } from "./inbox-form";
@@ -140,6 +141,7 @@ export function BotsInboxesScreen() {
             )}
             <TeamList teams={data.teams} people={people} canManage={isOwner && !editing} busy={editor.busy} onEdit={editor.openTeam} />
           </section>
+          {isOwner && <BotConfigurePermissions />}
         </>
       )}
     </div>

@@ -241,7 +241,7 @@ customization does not raise wrong automatic replies or missed handoffs.
 | B1 | Jev before the agent loop? | DECIDED: keep Jev first (handoff / script / answer). **Extended:** Jev also classifies the customer's intent into a tag, at least: buying (hỏi mua), after-sales about an order already bought (hỏi về đơn/sản phẩm đã mua) and information only (xin thông tin). The tag is set on the conversation through the agent action `set_tag` and can drive rules (P2) and the answer prompt. Taxonomy and eval cases: TARGET (extend `evals/jev_routing_vi.json`). |
 | B2 | Paraphrased answers? | DECIDED: allowed. Every number and identifier the reply relies on must match the cited knowledge/tool records (existing number check), **but internal identifiers (source/citation IDs, record IDs) must never appear in the message sent to the customer**; citations stay in `cited_source_ids` for staff only. Add an output-validator check (TARGET). |
 | B3 | Live data tools transport | RESOLVED by `main` before this design: Python calls Go `AIToolService` with run-scoped authorization (plan 2026-12-04 ai-live-tools). Remaining: per-bot tool selection in the playbook (P4). |
-| B4 | Who edits a playbook | DECIDED: tenant owner by default, plus a delegated `bot.configure` member permission (like script permissions). P1 is owner-only; delegation is TARGET. |
+| B4 | Who edits a playbook | DECIDED: tenant owner by default, plus a delegated `bot.configure` member permission (like script permissions). P1 is owner-only; delegation IMPLEMENTED in P4 (section 13). |
 | B5 | Knowledge per bot | DECIDED: shared tenant knowledge filtered by tags/categories per bot. TARGET. |
 | B6 | Model per bot | DECIDED: not now; the service plan decides the model. |
 | B7 | Tests gate publish? | DECIDED: publishing does not require tests, except that enabling auto-send requires the published playbook to pass the bot's test cases (P3). |
@@ -279,3 +279,13 @@ customization does not raise wrong automatic replies or missed handoffs.
 | B7 gate | Turning on an automatic AI answer opt-in (bot update and the legacy reply-mode screen) needs the published content hash to equal the tested hash when the bot has a published playbook; while an opt-in is on, publishing a draft needs the draft's hash to equal the tested hash. A bot without a published playbook is not gated. |
 | Web | Under the playbook editor: "Try before publishing" (owner) and "The shop's tests" (list, add/edit/delete, run on draft/published, pass/fail per case, tested-status chips). |
 | Not in P3 | A durable test-run history (only the tested hash is kept), asynchronous runs for large suites, a cross-instance playground limit, live tools in the playground, a test-case import from real conversations. |
+
+## 13. P4 as implemented (branch `claude/bot-playbook`, 2026-12-06)
+
+| Part | Implementation |
+| --- | --- |
+| Per-bot tools (B3 remainder) | Playbook content gains `disabled_tools` (any of `search_products`, `get_stock`, `get_order_status`; empty = all offered; unknown names rejected on save). The bot worker sends them in `StartRunRequest.disabled_tools` (13); Python offers the model only the remaining tools and skips the tool phase when none remain. Go `BotToolService` is the authoritative check: a call to a tool the decision's bot playbook turns off is refused (403). |
+| Decision trace | `ReplyCandidate` / `BotSendInput` carry the published playbook content hash and the IDs of the rules that shaped the decision; the bot send audit records them as `playbook_hash` and `playbook_rules` (malformed values dropped, ≤ 20 rules). Audit only, never a decision input. |
+| `bot.configure` (B4) | Table `bot_configure_grants` (`tenant_id`, `user_id` → `tenant_members`, cascade), migration `20261206180004_bot_configure_grants`. The owner, or a granted member, may edit and publish playbooks, use the playground and manage/run test cases; bot, inbox and reply-mode settings stay owner-only, so the B7 gate is unchanged. Endpoints `GET /tenants/{t}/bot-permissions/me`, `GET /bot-permissions`, `PUT /bot-permissions/{userID}` (owner only, audited as `bot_configure.grant_changed`). |
+| Web | Tool switches in the playbook editor; "Who can configure bots" section for the owner; the editor, playground and test panels use the new access endpoint instead of `isOwner`. |
+| Not in P4 | Tag-scoped knowledge per bot (B5, planned for P5), intent eval cases, browser acceptance of P1–P4, a real AI preview call. |

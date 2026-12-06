@@ -203,6 +203,16 @@ export const vi = {
         someFailed: "Có test không đạt.",
         problems: { noMessage: "Cần tên và tin nhắn của khách.", noExpectation: "Cần ít nhất một điều mong đợi.", braces: "Không dùng dấu ngoặc nhọn { }." },
       },
+      toolsTitle: "Công cụ tra cứu của bot",
+      toolsHint: "Bot tra dữ liệu thật của shop khi trả lời. Tắt công cụ nào thì bot không được dùng công cụ đó (Hexta chặn ở phía máy chủ).",
+      tools: {
+        search_products: "Tìm sản phẩm",
+        search_productsHint: "Tên, danh mục, biến thể, giá và tồn kho của sản phẩm đang bán.",
+        get_stock: "Xem tồn kho theo SKU",
+        get_stockHint: "Tồn kho và giá của một biến thể cụ thể.",
+        get_order_status: "Tra tình trạng đơn hàng",
+        get_order_statusHint: "Chỉ đơn của chính khách đang nhắn; bot không bao giờ thấy thông tin liên hệ của khách.",
+      },
       preview: "Bot nhận phong cách này như thế nào",
       saveDraft: "Lưu nháp",
       publish: "Xuất bản",
@@ -217,6 +227,11 @@ export const vi = {
         tooMany: "Tối đa {max} dòng mỗi danh sách và {examples} ví dụ.",
         halfExample: "Mỗi ví dụ cần cả câu khách hỏi và câu shop trả lời.",
       },
+    },
+    permissions: {
+      title: "Ai được chỉnh bot",
+      hint: "Chủ workspace luôn được. Thành viên được chọn có thể sửa và xuất bản phong cách trả lời, thử trong playground và quản lý bộ test của bot AI; họ không đổi được bot, hộp thư, nhóm hay chế độ trả lời.",
+      none: "Chưa có thành viên nào khác.",
     },
     team: {
       add: "Thêm nhóm",

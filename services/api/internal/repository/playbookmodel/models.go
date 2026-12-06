@@ -48,3 +48,12 @@ type TestCase struct {
 }
 
 func (TestCase) TableName() string { return "bot_test_cases" }
+
+type Grant struct {
+	TenantID  string
+	UserID    string
+	GrantedBy string
+	CreatedAt time.Time
+}
+
+func (Grant) TableName() string { return "bot_configure_grants" }

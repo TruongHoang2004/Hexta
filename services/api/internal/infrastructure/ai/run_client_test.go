@@ -153,3 +153,13 @@ func TestRunClientUnconfiguredAndInvalidConfig(t *testing.T) {
 	}
 	_ = configured.Close()
 }
+
+func TestStartRunRequestCarriesDisabledTools(t *testing.T) {
+	request := startRunRequest(types.AIRunRequest{TenantID: "t", RunID: "r", Message: "hi", DisabledTools: []string{"get_stock"}})
+	if len(request.GetDisabledTools()) != 1 || request.GetDisabledTools()[0] != "get_stock" {
+		t.Fatalf("disabled tools: %v", request.GetDisabledTools())
+	}
+	if len(startRunRequest(types.AIRunRequest{TenantID: "t", RunID: "r", Message: "hi"}).GetDisabledTools()) != 0 {
+		t.Fatal("every tool stays offered by default")
+	}
+}

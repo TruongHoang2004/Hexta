@@ -91,8 +91,14 @@ func (s *BotPlaygroundService) access(ctx context.Context, r repository.BotPlayb
 	if !scope.Active || !scope.Member {
 		return apperrors.ErrForbidden(ctx).SetDetail("active tenant membership required")
 	}
-	if owner && !scope.Owner {
-		return apperrors.ErrForbidden(ctx).SetDetail("only the tenant owner can use the playground and change tests")
+	if owner {
+		allowed, err := mayConfigure(ctx, r, tenant, actor, scope)
+		if err != nil {
+			return err
+		}
+		if !allowed {
+			return apperrors.ErrForbidden(ctx).SetDetail("only the tenant owner or a member allowed to configure bots can use the playground and change tests")
+		}
 	}
 	brain, err := r.BotBrain(ctx, tenant, bot)
 	if err != nil {

@@ -1,4 +1,4 @@
-h1:T+XsaoMB3qvM/VlId/rjwGlGvTjmgH4lZYgju+Df0Dg=
+h1:vIFp+vBdkQR7R2S5BKtVLDKqxxwDR5hZrnzL5QpHEfc=
 20260220100303_init.sql h1:3mrrsr6I3qwGgyLmb2B1MG8H9gBz3AqVqp0N6wILozY=
 20260912083721_fix_identities_provider_unique_index.sql h1:FxTqqoD+3fmcLRIzvGQvYV+9h439t7soY5YzOdHOGB4=
 20260912160000_create_tenants.sql h1:gdVoZsjwEkuNmhQRMI6NbiXqUbCzSfxT1XGNXw28HZo=
@@ -53,3 +53,4 @@ h1:T+XsaoMB3qvM/VlId/rjwGlGvTjmgH4lZYgju+Df0Dg=
 20261206180001_bot_playbooks.sql h1:kent8vAtuYsWx3mbY9xnAhMArrao7eZuzdjXaF3Au60=
 20261206180002_turn_customer_intent.sql h1:tTeDahNkCwwwisiDOzY259DnliA89GAHnOtiDQU333w=
 20261206180003_bot_playbook_tests.sql h1:RRI4Ne0pvaSvINS+wbkeJpc8RIUKZsNYixcwmugjKUk=
+20261206180004_bot_configure_grants.sql h1:DhuD8GUMO1PVSt1cYHhALLoTFJI8iF3GUyFNyFE+soI=

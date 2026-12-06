@@ -6,7 +6,7 @@ completed: false
 date: 2026-12-06
 ---
 
-# Tenant bot customization: design, P1, P2 and P3
+# Tenant bot customization: design, P1, P2, P3 and P4
 
 ## Scope
 
@@ -76,3 +76,20 @@ Verification:
 - NOT_RUN: browser acceptance; a real AI preview call (no live provider); Python tests were not re-run (no Python change in P3).
 
 Next: browser check, then P4 (per-bot tool selection, tag-scoped knowledge, `bot.configure` permission, decision trace) or `/ship`.
+
+## Follow-up: P4 (same day)
+
+Implemented on `claude/bot-playbook` (design section 13): per-bot live tool selection (`disabled_tools`, proto field 13,
+Go refusal in `BotToolService`), playbook hash and rule IDs in the bot send audit, delegated `bot.configure` (B4)
+with `bot_configure_grants` and `/bot-permissions` endpoints, web tool switches and grant management.
+
+Verification:
+- Go: full `go test ./... -count=1` in `services/api` against a disposable PG17 container — pass; migration
+  `20261206180004_bot_configure_grants` validated with Atlas; Swagger regenerated with `swag@v1.16.6` (only the three
+  `/bot-permissions` paths added).
+- Python: `uv run pytest -q` — 500 passed, 13 skipped (bindings regenerated for field 13).
+- Web: `pnpm --filter web lint` and `build` pass.
+- Known flake: `TestKnowledgeSyncQueueAgainstPostgres` occasionally fails in the full suite and passes alone (unrelated).
+- NOT_RUN: browser acceptance of P1–P4; a real AI preview call; intent eval cases.
+
+Next: P5 (tag-scoped knowledge per bot, B5), intent eval cases, browser check, then review/merge of PR #187.

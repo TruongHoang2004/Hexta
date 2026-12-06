@@ -204,7 +204,11 @@ type ProposalSendInput struct {
 type BotSendInput struct {
 	ExpectedVersion int64
 	// CustomerIntent is the bot's reading of what the customer wants; an unknown value is ignored.
-	CustomerIntent                                                       string
+	CustomerIntent string
+	// PlaybookHash and RuleIDs trace the playbook content and rules behind the candidate (audit only; malformed
+	// values are dropped).
+	PlaybookHash                                                         string
+	RuleIDs                                                              []string
 	RequestID                                                            string
 	Route, Source, ScriptVersionID, AIRunID, Text, Reason, HandoffReason string
 	CitedSourceIDs                                                       []string
@@ -234,6 +238,10 @@ type ReplyCandidate struct {
 	Route, Source, ScriptVersionID, AIRunID, Text string
 	// CustomerIntent labels the conversation (one of CustomerIntents, or empty); it never changes the decision.
 	CustomerIntent string
+	// PlaybookHash and RuleIDs trace which published playbook content and which of its rules shaped the decision
+	// (tenant bot customization P4). They only go into the audit log.
+	PlaybookHash string
+	RuleIDs      []string
 	// HandoffReason is a messaging handoff reason code when Route is handoff.
 	HandoffReason string
 	// Reason is a safe decision category kept on the proposal for review.
@@ -277,6 +285,8 @@ type AIRunRequest struct {
 	// Constraints carry the tenant owner's AI instructions (wording guidance only), already within the AI
 	// contract's limits.
 	Constraints []string
+	// DisabledTools are the live tools the bot's playbook turns off for this run (empty: all are offered).
+	DisabledTools []string
 }
 
 // AIRun is the AI service's run state. Every field is untrusted candidate data.

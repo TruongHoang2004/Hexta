@@ -53,7 +53,10 @@ func registerRunCallback(lc fx.Lifecycle, cfg *config.Config, router *service.Re
 	aiv1.RegisterAIRunCallbackServiceServer(server, apigrpc.NewRunCallbackServer(token, router))
 	router.UseRunCallback()
 	// The bot answer model's live read-only tools share this internal endpoint and token (plan 2026-12-04).
-	aiv1.RegisterAIToolServiceServer(server, apigrpc.NewToolServer(token, service.NewBotToolService(messaging, repository.NewSalesRepository(db))))
+	tools := service.NewBotToolService(messaging, repository.NewSalesRepository(db))
+	// A tool the bot's published playbook turns off is refused here, whatever the model asks for.
+	tools.UsePlaybooks(service.NewBotPlaybookService(repository.NewBotPlaybookRepository(db)))
+	aiv1.RegisterAIToolServiceServer(server, apigrpc.NewToolServer(token, tools))
 	lc.Append(fx.Hook{
 		OnStart: func(context.Context) error {
 			listener, err := net.Listen("tcp", address)

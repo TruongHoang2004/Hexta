@@ -280,6 +280,9 @@ type BotSendActionRequest struct {
 	Confidence           float64  `json:"confidence" validate:"min=0,max=1"`
 	// CustomerIntent is the bot's reading of what the customer wants; it only labels the conversation.
 	CustomerIntent string `json:"customer_intent" validate:"omitempty,oneof=purchase after_sales information"`
+	// PlaybookHash and RuleIDs trace the playbook content and rules behind the candidate; audit only.
+	PlaybookHash string   `json:"playbook_hash" validate:"omitempty,len=64,hexadecimal"`
+	RuleIDs      []string `json:"rule_ids" validate:"omitempty,max=20,dive,max=32"`
 }
 
 // BotSendActionResponse is the outcome Go decided for a bot candidate: status pending (a draft waits for review),

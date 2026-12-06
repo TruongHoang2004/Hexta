@@ -4,6 +4,7 @@ import { Button } from "@hexta/ui";
 import { ConflictBanner, Notice, Picker, StatusChip } from "@/components/primitives";
 import { useWorkspace } from "@/components/layout/workspace-context";
 import { useT } from "@/lib/i18n/provider";
+import { useBotConfigureAccess } from "../../hooks/use-bot-configure-access";
 import { useActiveScripts } from "../../hooks/use-active-scripts";
 import { useBotPlaybook } from "../../hooks/use-bot-playbook";
 import type { Bot } from "../../services/bots-inboxes";
@@ -14,6 +15,7 @@ import { PlaybookPlayground } from "./playbook-playground";
 import { PlaybookTestsPanel } from "./playbook-tests-panel";
 import { PlaybookRulesFields } from "./playbook-rules-fields";
 import { PlaybookRulesList } from "./playbook-rules-list";
+import { PlaybookToolsField } from "./playbook-tools-field";
 import { PlaybookStyleFields } from "./playbook-style-fields";
 
 /**
@@ -22,7 +24,9 @@ import { PlaybookStyleFields } from "./playbook-style-fields";
  */
 export function PlaybookEditor({ bot, onClose }: { bot: Bot; onClose: () => void }) {
   const t = useT();
-  const { tenant, isOwner } = useWorkspace();
+  const { tenant } = useWorkspace();
+  // The owner and members the owner allowed to configure bots edit; everyone else reads (owner decision B4).
+  const isOwner = useBotConfigureAccess(tenant?.id ?? "").can_configure;
   const state = useBotPlaybook(tenant?.id ?? "", bot.id);
   const scripts = useActiveScripts(tenant?.id ?? "");
   const { playbook, form, problem } = state;
@@ -83,6 +87,7 @@ export function PlaybookEditor({ bot, onClose }: { bot: Bot; onClose: () => void
             <PlaybookExamplesField examples={form.persona.examples} readOnly={readOnly} onChange={(examples) => state.edit({ examples })} />
             <PlaybookHoursField hours={form.hours} readOnly={readOnly} onChange={state.setHours} />
             <PlaybookRulesList rules={form.rules} scripts={scripts} readOnly={readOnly} onChange={state.setRules} />
+            <PlaybookToolsField disabled={form.disabled_tools} readOnly={readOnly} onChange={state.setDisabledTools} />
             {playbook.draft_preview && (
               <details className="rounded-lg border border-border p-3 text-sm">
                 <summary className="cursor-pointer font-medium">{t("botsInboxes.playbook.preview")}</summary>

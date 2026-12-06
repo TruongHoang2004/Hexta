@@ -338,7 +338,11 @@ func (s *ReplyRouterService) aiRequest(ctx context.Context, job types.ReplyPropo
 	if err != nil {
 		return types.AIRunRequest{}, err
 	}
-	return buildAIRequest(job, message, sessionHistory(previous), versions, instructions), nil
+	request := buildAIRequest(job, message, sessionHistory(previous), versions, instructions)
+	if style.playbook != nil {
+		request.DisabledTools = append([]string(nil), style.playbook.DisabledTools...)
+	}
+	return request, nil
 }
 
 // buildAIRequest assembles an AI run request from the decision, its message, the session history, the active

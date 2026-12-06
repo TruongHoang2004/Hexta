@@ -20,9 +20,9 @@ import (
 // customer it reads; Go takes both from the run (the bot decision's tenant and conversation thread), and customer
 // personal data (name, phone, email, address) never goes to the AI.
 const (
-	BotToolSearchProducts = "search_products"
-	BotToolGetStock       = "get_stock"
-	BotToolOrderStatus    = "get_order_status"
+	BotToolSearchProducts = types.BotToolSearchProducts
+	BotToolGetStock       = types.BotToolGetStock
+	BotToolOrderStatus    = types.BotToolOrderStatus
 )
 
 // Bounds of a tool call: arguments, catalog scan, records and text sizes.
@@ -70,7 +70,13 @@ type BotToolCatalog interface {
 type BotToolService struct {
 	decisions BotToolDecisions
 	catalog   BotToolCatalog
+	// playbooks is optional: when set, a tool the decision's bot playbook turns off is refused (tenant bot
+	// customization P4). Python also stops offering it, so this is the authoritative check.
+	playbooks BotPlaybookSource
 }
+
+// UsePlaybooks makes the service refuse tools the bot's published playbook turns off.
+func (s *BotToolService) UsePlaybooks(source BotPlaybookSource) { s.playbooks = source }
 
 func NewBotToolService(decisions BotToolDecisions, catalog BotToolCatalog) *BotToolService {
 	return &BotToolService{decisions: decisions, catalog: catalog}
@@ -95,6 +101,15 @@ func (s *BotToolService) Execute(ctx context.Context, tenant, runID, tool, argum
 	}
 	if workspace == nil || workspace.Status != model.TenantStatusActive {
 		return nil, apperrors.ErrForbidden(ctx).SetDetail("workspace is not active")
+	}
+	if s.playbooks != nil && decision.BotAgentID != "" {
+		playbook, err := s.playbooks.BotPlaybook(ctx, tenant, decision.BotAgentID)
+		if err != nil {
+			return nil, err
+		}
+		if playbook.ToolDisabled(tool) {
+			return nil, apperrors.ErrForbidden(ctx).SetDetail("this tool is turned off for the bot")
+		}
 	}
 	switch tool {
 	case BotToolSearchProducts:

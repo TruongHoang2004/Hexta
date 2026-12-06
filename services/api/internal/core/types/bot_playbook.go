@@ -126,6 +126,24 @@ type PlaybookContent struct {
 	// Hours is required by outside_hours rules; nil when not set.
 	Hours *PlaybookHours `json:"hours"`
 	Rules []PlaybookRule `json:"rules"`
+	// DisabledTools are the live read-only tools (BotToolNames) this bot may not use; empty means all of them
+	// (tenant bot customization P4). Go refuses a call to a disabled tool.
+	DisabledTools []string `json:"disabled_tools"`
+}
+
+// Live tool names (the AI service's tools.proto contract) a playbook can turn off.
+const (
+	BotToolSearchProducts = "search_products"
+	BotToolGetStock       = "get_stock"
+	BotToolOrderStatus    = "get_order_status"
+)
+
+// BotToolNames lists the live tools.
+var BotToolNames = []string{BotToolSearchProducts, BotToolGetStock, BotToolOrderStatus}
+
+// ToolDisabled reports whether the playbook turns the tool off. A nil playbook (a bot without one) disables nothing.
+func (c *PlaybookContent) ToolDisabled(tool string) bool {
+	return c != nil && contains(c.DisabledTools, tool)
 }
 
 // PlaybookVersion is a stored playbook version; PublishedAt is nil for the draft.
@@ -235,7 +253,19 @@ func (c PlaybookContent) Normalize() (PlaybookContent, *PlaybookProblem) {
 	if len(out.Examples) > PlaybookExamplesMax && problem == nil {
 		problem = &PlaybookProblem{"persona.examples", fmt.Sprintf("must have at most %d examples", PlaybookExamplesMax)}
 	}
-	result := PlaybookContent{SchemaVersion: PlaybookSchemaVersion, Persona: out, Rules: []PlaybookRule{}}
+	result := PlaybookContent{SchemaVersion: PlaybookSchemaVersion, Persona: out, Rules: []PlaybookRule{}, DisabledTools: []string{}}
+	for _, tool := range c.DisabledTools {
+		tool = strings.TrimSpace(tool)
+		switch {
+		case !contains(BotToolNames, tool):
+			if problem == nil {
+				problem = &PlaybookProblem{"disabled_tools", "must be one of " + strings.Join(BotToolNames, ", ")}
+			}
+		case !contains(result.DisabledTools, tool):
+			result.DisabledTools = append(result.DisabledTools, tool)
+		}
+	}
+	sort.Strings(result.DisabledTools)
 	if c.Hours != nil {
 		hours, hoursProblem := normalizeHours(*c.Hours)
 		result.Hours = &hours

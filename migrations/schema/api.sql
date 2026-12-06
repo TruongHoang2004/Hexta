@@ -1152,6 +1152,17 @@ CREATE TABLE "bot_playbook_versions" (
   CONSTRAINT "bot_playbook_versions_published_check" CHECK ((published_at IS NULL) = (published_by IS NULL))
 );
 CREATE UNIQUE INDEX "idx_bot_playbook_versions_one_draft" ON "bot_playbook_versions" ("tenant_id", "bot_id") WHERE (published_at IS NULL);
+-- Members the tenant owner allowed to edit bot playbooks, use the playground and manage test cases (tenant bot
+-- customization P4, owner decision B4). The owner is implicit and has no row; removing a membership removes the grant.
+-- Only the owner changes grants, and a grant never lets a member change bot, inbox or reply-mode settings.
+CREATE TABLE "bot_configure_grants" (
+  "tenant_id" character varying(36) NOT NULL,
+  "user_id" character varying(255) NOT NULL,
+  "granted_by" character varying(255) NOT NULL,
+  "created_at" timestamptz NOT NULL,
+  PRIMARY KEY ("tenant_id", "user_id"),
+  CONSTRAINT "bot_configure_grants_member_fkey" FOREIGN KEY ("tenant_id", "user_id") REFERENCES "tenant_members" ("tenant_id", "user_id") ON UPDATE NO ACTION ON DELETE CASCADE
+);
 -- Shop-written test cases of a bot's playbook (P3): a sample conversation and what the bot should do. content is the
 -- validated case JSON; at most 10 per bot (service rule).
 CREATE TABLE "bot_test_cases" (

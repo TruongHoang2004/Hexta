@@ -9,6 +9,7 @@ import {
   playbookProblem,
   type BotPlaybook,
   type PlaybookContent,
+  type LiveTool,
   type PlaybookHours,
   type PlaybookPersona,
   type PlaybookRule,
@@ -153,6 +154,7 @@ export function useBotPlaybook(tenantID: string, botID: string) {
     edit: (patch: Partial<PlaybookPersona>) => dispatch({ type: "edit", form: { ...form, persona: { ...form.persona, ...patch } } }),
     setRules: (rules: PlaybookRule[]) => dispatch({ type: "edit", form: { ...form, rules } }),
     setHours: (hours: PlaybookHours | null) => dispatch({ type: "edit", form: { ...form, hours } }),
+    setDisabledTools: (disabled_tools: LiveTool[]) => dispatch({ type: "edit", form: { ...form, disabled_tools } }),
     applyPreset: (preset: PlaybookPreset) => dispatch({ type: "edit", form: structuredClone(preset.content) }),
     discard: () => dispatch({ type: "discard" }),
     saveDraft: () =>

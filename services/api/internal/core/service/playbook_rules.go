@@ -144,6 +144,16 @@ type replyPlan struct {
 	candidate *types.ReplyCandidate
 	wait      bool
 	rules     []string
+	// hash is the content hash of the playbook that was applied; empty without one.
+	hash string
+}
+
+// traced records the playbook content and the rules behind the candidate (audit only).
+func (p replyPlan) traced() replyPlan {
+	if p.hash != "" && p.candidate != nil {
+		p.candidate.PlaybookHash, p.candidate.RuleIDs = p.hash, p.rules
+	}
+	return p
 }
 
 // planReply is the decision core shared by the bot worker and the playbook playground: rules before the AI, the
@@ -153,13 +163,16 @@ func planReply(playbook *types.PlaybookContent, facts ruleFacts, message types.M
 	ask func(replyStyle) (*types.ReplyCandidate, bool, *apperrors.Error)) (replyPlan, *apperrors.Error) {
 	before := matchRules(playbook, facts, false, "")
 	plan := replyPlan{rules: append([]string{}, before.fired...)}
+	if playbook != nil {
+		plan.hash = playbook.Hash()
+	}
 	reviewed := func(candidate *types.ReplyCandidate, review bool) replyPlan {
 		// A rule may only make the reply stricter: it then waits for staff review.
 		if review && candidate.Route != types.RouteHandoff {
 			candidate.RequiresReview = true
 		}
 		plan.candidate = candidate
-		return plan
+		return plan.traced()
 	}
 	if candidate, id := firstTerminal(before.terminal, versions); candidate != nil {
 		plan.rules = append(plan.rules, id)
@@ -168,14 +181,14 @@ func planReply(playbook *types.PlaybookContent, facts ruleFacts, message types.M
 	// The bot reads text only: media (stored or not) goes to staff.
 	if facts.media {
 		plan.candidate = handoffCandidate("insufficient_information", "unsupported_media")
-		return plan, nil
+		return plan.traced(), nil
 	}
 	if version, ok := MatchScript(message.Body, versions); ok {
 		return reviewed(&types.ReplyCandidate{Route: types.RouteScript, Source: types.SourceScript, ScriptVersionID: version.VersionID, Text: version.Content.Answer, Reason: "script_trigger_match"}, before.review), nil
 	}
 	if kind != types.BotKindAI {
 		plan.candidate = handoffCandidate("insufficient_information", ReasonBotNoScript)
-		return plan, nil
+		return plan.traced(), nil
 	}
 	candidate, wait, err := ask(replyStyle{playbook: playbook, extra: before.instructions})
 	if err != nil || wait {

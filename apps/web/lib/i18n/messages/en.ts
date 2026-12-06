@@ -203,6 +203,16 @@ export const en: Messages = {
         someFailed: "Some tests failed.",
         problems: { noMessage: "A name and the customer's message are required.", noExpectation: "At least one expectation is required.", braces: "Curly braces { } are not allowed." },
       },
+      toolsTitle: "The bot's lookup tools",
+      toolsHint: "The bot looks up the shop's real data when it answers. A tool you turn off cannot be used by this bot (Hexta also blocks it on the server).",
+      tools: {
+        search_products: "Search products",
+        search_productsHint: "Name, category, variants, price and stock of products on sale.",
+        get_stock: "Check stock by SKU",
+        get_stockHint: "Stock and price of one specific variant.",
+        get_order_status: "Look up order status",
+        get_order_statusHint: "Only the orders of the customer in the conversation; the bot never sees the customer's contact details.",
+      },
       preview: "How the bot receives this style",
       saveDraft: "Save draft",
       publish: "Publish",
@@ -217,6 +227,11 @@ export const en: Messages = {
         tooMany: "At most {max} lines per list and {examples} examples.",
         halfExample: "Each example needs both the customer message and the shop reply.",
       },
+    },
+    permissions: {
+      title: "Who can configure bots",
+      hint: "The workspace owner always can. Members you choose can edit and publish reply styles, use the playground and manage the tests of AI bots; they cannot change bots, inboxes, teams or the reply mode.",
+      none: "There are no other members yet.",
     },
     team: {
       add: "Add team",

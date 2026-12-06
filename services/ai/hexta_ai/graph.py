@@ -17,6 +17,7 @@ from hexta_ai.providers.fake import FakeProvider
 from hexta_ai.redaction import contact_values, redact_pii
 from hexta_ai.routing.decision import CUSTOMER_INTENTS, HANDOFF_REASONS, RouteDecision, deterministic_decision
 from hexta_ai.routing.jev import JevUnavailable
+from hexta_ai.tools import TOOL_NAMES
 
 log = logging.getLogger(__name__)
 
@@ -172,6 +173,8 @@ class PreviewRequest(InputModel):
     history: list[ConversationMessage] = Field(default_factory=list, max_length=400)
     facts: list[DomainFact] = Field(default_factory=list, max_length=50)
     constraints: list[str] = Field(default_factory=list, max_length=20)
+    # Live tools the bot's playbook turns off for this run (tenant bot customization P4); unknown names are rejected.
+    disabled_tools: list[str] = Field(default_factory=list, max_length=10)
     allow_generation: bool = False
     allow_knowledge_answer: bool = False
     tenant_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,100}$")
@@ -181,6 +184,13 @@ class PreviewRequest(InputModel):
     run_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,100}$")
     context_revision: int = Field(default=0, ge=0)
     control_generation: int = Field(default=0, ge=0)
+
+    @field_validator("disabled_tools")
+    @classmethod
+    def known_tools(cls, values):
+        if any(value not in TOOL_NAMES for value in values):
+            raise ValueError("Invalid disabled tool")
+        return list(dict.fromkeys(values))
 
     @field_validator("constraints")
     @classmethod
@@ -284,7 +294,7 @@ def build_graph(provider: BaseAIProvider, *, router=None, knowledge=None, simula
         # The shop's own AI instructions (constraints) only shape the wording of knowledge answers: the routing classifier
         # and the verbatim candidate generator never see them.
         context = request.model_dump(exclude={"tenant_id", "session_id", "run_id", "allow_knowledge_answer",
-                                              "constraints"})
+                                              "constraints", "disabled_tools"})
         # The prompt gets the recent window verbatim and the rest of the session as a summary (bounded size).
         context["history"] = [{"role": h["role"], "text": h["text"]} for h in session.recent]
         context["conversation_summary"] = redact(session.summary)
@@ -448,6 +458,10 @@ def build_graph(provider: BaseAIProvider, *, router=None, knowledge=None, simula
         request = state["request"]
         if tools is None or not (request.tenant_id and request.run_id):
             return [], Usage()
+        # The playbook may turn tools off for this bot; with none left there is no tool phase (and no paid call).
+        specs = [spec for spec in tools.specs if spec["name"] not in request.disabled_tools]
+        if not specs:
+            return [], Usage()
         session = state["session"]
         # Owner rule 2026-12-04: no customer personal data in the tool phase (phones, emails and addresses masked).
         context = {"conversation_summary": redact_pii(session.summary),
@@ -460,7 +474,7 @@ def build_graph(provider: BaseAIProvider, *, router=None, knowledge=None, simula
             return [r for r in found if r["id"].startswith("tool:")]
 
         async with asyncio.timeout(tools.config.budget_seconds):
-            return await provider.gather(context, tools.specs, call_tool, tools.config.max_rounds)
+            return await provider.gather(context, specs, call_tool, tools.config.max_rounds)
 
     async def answer_candidate(state):
         steps = [*state["steps"], "answer_candidate"]

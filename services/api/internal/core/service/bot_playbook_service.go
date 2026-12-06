@@ -43,8 +43,14 @@ func (s *BotPlaybookService) within(ctx context.Context, tenant, actor, bot stri
 		if !scope.Active || !scope.Member {
 			return apperrors.ErrForbidden(ctx).SetDetail("active tenant membership required")
 		}
-		if owner && !scope.Owner {
-			return apperrors.ErrForbidden(ctx).SetDetail("only the tenant owner can change a bot playbook")
+		if owner {
+			allowed, err := mayConfigure(ctx, r, tenant, actor, scope)
+			if err != nil {
+				return err
+			}
+			if !allowed {
+				return apperrors.ErrForbidden(ctx).SetDetail("only the tenant owner or a member allowed to configure bots can change a bot playbook")
+			}
 		}
 		brain, err := r.BotBrain(ctx, tenant, bot)
 		if err != nil {
@@ -55,6 +61,84 @@ func (s *BotPlaybookService) within(ctx context.Context, tenant, actor, bot stri
 			return apperrors.ErrBadRequest(ctx).SetDetail("only an AI bot has a playbook")
 		}
 		return fn(r)
+	})
+}
+
+// mayConfigure reports whether the caller may change bot playbooks, use the playground and manage test cases: the
+// tenant owner, or a member the owner granted (owner decision B4). Bot, inbox and reply-mode settings stay owner-only.
+func mayConfigure(ctx context.Context, r repository.BotPlaybookStore, tenant, actor string, scope types.MessagingScope) (bool, *apperrors.Error) {
+	if scope.Owner {
+		return true, nil
+	}
+	return r.CanConfigureBots(ctx, tenant, actor)
+}
+
+// Access tells an active member what they may do with bot playbooks, so the screens show or hide their editors.
+func (s *BotPlaybookService) Access(ctx context.Context, tenant, actor string) (types.BotConfigureAccess, *apperrors.Error) {
+	var result types.BotConfigureAccess
+	err := s.withScope(ctx, tenant, actor, false, func(r repository.BotPlaybookStore, scope types.MessagingScope) *apperrors.Error {
+		allowed, err := mayConfigure(ctx, r, tenant, actor, scope)
+		result = types.BotConfigureAccess{CanConfigure: allowed, Owner: scope.Owner}
+		return err
+	})
+	return result, err
+}
+
+// Grants lists the members allowed to configure bots (owner only).
+func (s *BotPlaybookService) Grants(ctx context.Context, tenant, actor string) ([]types.BotConfigureGrant, *apperrors.Error) {
+	var result []types.BotConfigureGrant
+	err := s.withScope(ctx, tenant, actor, true, func(r repository.BotPlaybookStore, _ types.MessagingScope) *apperrors.Error {
+		value, err := r.ConfigureGrants(ctx, tenant)
+		result = value
+		return err
+	})
+	return result, err
+}
+
+// SetGrant allows or stops a member from configuring bots (owner only). The owner needs no grant; the target must be
+// a member of the workspace. Both directions are idempotent.
+func (s *BotPlaybookService) SetGrant(ctx context.Context, tenant, actor, user string, granted bool) *apperrors.Error {
+	user = strings.TrimSpace(user)
+	if user == "" || len(user) > 255 {
+		return apperrors.ErrBadRequest(ctx).SetDetail("valid user ID required")
+	}
+	return s.withScope(ctx, tenant, actor, true, func(r repository.BotPlaybookStore, _ types.MessagingScope) *apperrors.Error {
+		if granted {
+			member, err := r.MemberIsActive(ctx, tenant, user)
+			if err != nil {
+				return err
+			}
+			if !member {
+				return apperrors.ErrNotFound(ctx, "member", "not found")
+			}
+		}
+		if err := r.SetConfigureGrant(ctx, tenant, user, actor, granted, s.now()); err != nil {
+			return err
+		}
+		return r.Audit(ctx, tenant, actor, "bot_configure.grant_changed", "tenant_member", user, map[string]any{"granted": granted})
+	})
+}
+
+// withScope runs fn for an active member (the owner when owner is true) of the tenant, in one transaction.
+func (s *BotPlaybookService) withScope(ctx context.Context, tenant, actor string, owner bool, fn func(repository.BotPlaybookStore, types.MessagingScope) *apperrors.Error) *apperrors.Error {
+	if actor == "" {
+		return apperrors.ErrUnauthorized(ctx)
+	}
+	if _, err := uuid.Parse(tenant); err != nil {
+		return apperrors.ErrBadRequest(ctx).SetDetail("valid tenant ID required")
+	}
+	return s.store.WithinBotPlaybooks(ctx, func(r repository.BotPlaybookStore) *apperrors.Error {
+		scope, err := r.Scope(ctx, tenant, actor)
+		if err != nil {
+			return err
+		}
+		if !scope.Active || !scope.Member {
+			return apperrors.ErrForbidden(ctx).SetDetail("active tenant membership required")
+		}
+		if owner && !scope.Owner {
+			return apperrors.ErrForbidden(ctx).SetDetail("only the tenant owner can change who may configure bots")
+		}
+		return fn(r, scope)
 	})
 }
 

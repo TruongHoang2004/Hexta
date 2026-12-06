@@ -65,6 +65,8 @@ type PlaybookContentDTO struct {
 	Persona       PlaybookPersonaDTO `json:"persona"`
 	Hours         *PlaybookHoursDTO  `json:"hours"`
 	Rules         []PlaybookRuleDTO  `json:"rules"`
+	// DisabledTools are live tools (search_products, get_stock, get_order_status) the bot may not use; empty: all.
+	DisabledTools []string `json:"disabled_tools"`
 }
 
 // PlaybookVersionResponse is one playbook version; published_at is null for the draft.
@@ -110,4 +112,28 @@ type PlaybookPresetResponse struct {
 	Name        string             `json:"name"`
 	Description string             `json:"description"`
 	Content     PlaybookContentDTO `json:"content"`
+}
+
+// BotConfigureAccessResponse tells the caller what they may do with bot playbooks, the playground and test cases:
+// owner is the tenant owner, can_configure is true for the owner and for a member the owner allowed.
+type BotConfigureAccessResponse struct {
+	CanConfigure bool `json:"can_configure"`
+	Owner        bool `json:"owner"`
+}
+
+// BotConfigureGrantResponse is a member allowed to configure bots.
+type BotConfigureGrantResponse struct {
+	UserID    string    `json:"user_id"`
+	GrantedBy string    `json:"granted_by"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// BotConfigureGrantsResponse lists the members allowed to configure bots (the owner is implicit).
+type BotConfigureGrantsResponse struct {
+	Items []BotConfigureGrantResponse `json:"items"`
+}
+
+// SetBotConfigureGrantRequest allows (true) or stops (false) a member from configuring bots.
+type SetBotConfigureGrantRequest struct {
+	Granted *bool `json:"granted" validate:"required"`
 }

@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -102,6 +103,30 @@ func botCandidate(ctx context.Context, r repository.MessagingStore, tenant, requ
 	default:
 		return nil, apperrors.ErrBadRequest(ctx).SetDetail("route must be script, answer, clarify or handoff")
 	}
+}
+
+var (
+	traceHashPattern   = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	traceRuleIDPattern = regexp.MustCompile(`^[a-z0-9_-]{1,32}$`)
+)
+
+// traceHash keeps a well-formed content hash; the trace is a label for the audit log, never an input to a decision.
+func traceHash(value string) string {
+	if traceHashPattern.MatchString(value) {
+		return value
+	}
+	return ""
+}
+
+// traceRuleIDs keeps well-formed, distinct rule IDs (at most 20).
+func traceRuleIDs(values []string) []string {
+	result := []string{}
+	for _, value := range values {
+		if traceRuleIDPattern.MatchString(value) && !slices.Contains(result, value) && len(result) < 20 {
+			result = append(result, value)
+		}
+	}
+	return result
 }
 
 // ReasonInternalIDInText marks a bot candidate whose text shows an internal identifier (owner decision B2).
@@ -230,6 +255,8 @@ func (s *MessagingCommandService) BotSend(ctx context.Context, tenant, agent, tu
 		return r.Audit(ctx, tenant, types.BotActorID, "messaging.bot_action_send", "messaging_turn", turnID, map[string]any{
 			"bot_agent_id": agent, "proposal_id": job.ID, "status": job.Status, "route": job.Route, "source": job.Source,
 			"draft_message_id": job.DraftMessageID, "sent_message_id": job.SentMessageID,
+			// Which playbook content and rules shaped the candidate (tenant bot customization P4).
+			"playbook_hash": traceHash(input.PlaybookHash), "playbook_rules": traceRuleIDs(input.RuleIDs),
 		})
 	})
 	return result, err

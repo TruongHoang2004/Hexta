@@ -1,5 +1,11 @@
 # Consolidated Project Changelog
 
+## 2026-12-06 — Per-bot tools, decision trace and bot configure permission (P4, branch `claude/bot-playbook`, EPIC-009)
+
+- A bot's playbook can turn off live tools (product search, stock, order status): `StartRunRequest.disabled_tools` (proto field 13) keeps Python from offering them; Go refuses a call to a turned-off tool.
+- Each bot send's audit records the playbook content hash and the rules applied (`playbook_hash`, `playbook_rules`).
+- Owner decision B4: the owner can let members configure bots (playbook, playground, tests) without bot/inbox/reply-mode rights. Endpoints `/bot-permissions`, `/bot-permissions/me`, `PUT /bot-permissions/{userID}`; migration `20261206180004_bot_configure_grants`. Details: [design §13](designs/2026-12-06_tenant-bot-customization_design.md).
+
 ## 2026-12-06 — Bot playground, test cases and the tests gate (P3, branch `claude/bot-playbook`, EPIC-009)
 
 - Owner playground: try a message on the draft or published playbook (route, text, intent, rules applied) through the AI service's preview, nothing sent; 40 AI calls per workspace per 10 minutes (new `ErrTooManyRequests`, 429). Shop test cases (≤ 10 per bot) with expectations and a runner; a passing run records the tested content hash.

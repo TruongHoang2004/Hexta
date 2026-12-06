@@ -174,3 +174,14 @@ type BotTestRun struct {
 	// Recorded is true when this run's content hash is now the bot's tested hash (a passed run).
 	Recorded bool
 }
+
+// BotConfigureGrant lets a member edit bot playbooks, use the playground and manage test cases (owner decision B4).
+type BotConfigureGrant struct {
+	UserID, GrantedBy string
+	CreatedAt         time.Time
+}
+
+// BotConfigureAccess is what the caller may do with bot playbooks: the owner always may; a member with a grant may.
+type BotConfigureAccess struct {
+	CanConfigure, Owner bool
+}

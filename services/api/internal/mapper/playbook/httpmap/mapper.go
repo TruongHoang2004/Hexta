@@ -17,6 +17,7 @@ func Content(value dto.PlaybookContentDTO) types.PlaybookContent {
 		SelfPronoun: p.SelfPronoun, CustomerPronoun: p.CustomerPronoun, Tone: p.Tone, Length: p.Length, Emoji: p.Emoji,
 		Language: p.Language, Greeting: p.Greeting, Closing: p.Closing, Do: p.Do, Dont: p.Dont, Instructions: p.Instructions,
 		Examples: examples}}
+	result.DisabledTools = value.DisabledTools
 	if h := value.Hours; h != nil {
 		result.Hours = &types.PlaybookHours{Timezone: h.Timezone, Days: h.Days, Open: h.Open, Close: h.Close}
 	}
@@ -45,7 +46,7 @@ func ContentDTO(value types.PlaybookContent) dto.PlaybookContentDTO {
 	result := dto.PlaybookContentDTO{SchemaVersion: value.SchemaVersion, Persona: dto.PlaybookPersonaDTO{
 		SelfPronoun: p.SelfPronoun, CustomerPronoun: p.CustomerPronoun, Tone: p.Tone, Length: p.Length, Emoji: p.Emoji,
 		Language: p.Language, Greeting: p.Greeting, Closing: p.Closing, Do: list(p.Do), Dont: list(p.Dont),
-		Instructions: p.Instructions, Examples: examples}, Rules: []dto.PlaybookRuleDTO{}}
+		Instructions: p.Instructions, Examples: examples}, Rules: []dto.PlaybookRuleDTO{}, DisabledTools: list(value.DisabledTools)}
 	if h := value.Hours; h != nil {
 		days := h.Days
 		if days == nil {
@@ -159,4 +160,13 @@ func TestRun(value types.BotTestRun) dto.BotTestRunResponse {
 			Failures: list(result.Failures), Result: PlaygroundResult(result.Result)})
 	}
 	return dto.BotTestRunResponse{Which: value.Which, ContentHash: value.ContentHash, Passed: value.Passed, Recorded: value.Recorded, Results: results}
+}
+
+// ConfigureGrants maps the members allowed to configure bots.
+func ConfigureGrants(values []types.BotConfigureGrant) dto.BotConfigureGrantsResponse {
+	items := make([]dto.BotConfigureGrantResponse, 0, len(values))
+	for _, value := range values {
+		items = append(items, dto.BotConfigureGrantResponse{UserID: value.UserID, GrantedBy: value.GrantedBy, CreatedAt: value.CreatedAt})
+	}
+	return dto.BotConfigureGrantsResponse{Items: items}
 }

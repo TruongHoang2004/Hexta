@@ -336,3 +336,35 @@ def test_order_tool_takes_no_customer_identity():
     spec = next(s for s in TOOL_SPECS if s["name"] == "get_order_status")
     assert spec["parameters"]["required"] == [] and set(spec["parameters"]["properties"]) == {"order_number"}
     assert spec["parameters"]["additionalProperties"] is False
+
+
+# --- Per-bot tool selection (tenant bot customization P4) ----------------------------------------------------------------
+
+class RecordingProvider(ToolAnswerProvider):
+    def __init__(self, answer):
+        super().__init__(answer)
+        self.offered = []
+
+    async def gather(self, context, tools, call_tool, max_rounds):
+        self.offered.append([spec["name"] for spec in tools])
+        return await call_tool("search_products", {"query": "áo thun"}), Usage()
+
+
+def test_disabled_tools_are_not_offered_to_the_model():
+    model = RecordingProvider(answer())
+    result = run(model, FakeTools(), disabled_tools=["get_stock"])
+    assert model.offered == [["search_products", "get_order_status"]]
+    assert result.route == "generate"
+
+
+def test_with_every_tool_disabled_there_is_no_tool_phase():
+    tools, model = FakeTools(), RecordingProvider(answer())
+    result = run(model, tools, disabled_tools=["search_products", "get_stock", "get_order_status"])
+    assert model.offered == [] and tools.calls == []
+    assert result.route == "human" and result.reason == "knowledge_insufficient"
+
+
+def test_unknown_disabled_tool_names_are_rejected():
+    with pytest.raises(ValueError):
+        PreviewRequest(message="hi", disabled_tools=["delete_everything"])
+    assert PreviewRequest(message="hi", disabled_tools=["get_stock", "get_stock"]).disabled_tools == ["get_stock"]

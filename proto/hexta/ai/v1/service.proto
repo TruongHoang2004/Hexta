@@ -36,6 +36,10 @@ message StartRunRequest {
   // Opt-in to knowledge-grounded generated answers. They are always proposals that need staff review
   // (Run.requires_review); callers that do not set this never receive them.
   bool allow_knowledge_answer = 12;
+  // Live tools (tools.proto: search_products, get_stock, get_order_status) the bot's playbook turns off for this run
+  // (tenant bot customization P4). Empty means every tool is offered, as for callers that predate it. Go also refuses
+  // a call to a disabled tool, so this only keeps the model from asking for one.
+  repeated string disabled_tools = 13;
 }
 
 message ConversationMessage {

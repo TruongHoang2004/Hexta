@@ -241,3 +241,33 @@ func TestSaveDraftRejectsRulesNamingUnknownScripts(t *testing.T) {
 		t.Fatalf("unknown script: %v", err)
 	}
 }
+
+// The decision records which playbook content and rules shaped it (tenant bot customization P4).
+func TestPlanReplyTracesTheRulesAndPlaybook(t *testing.T) {
+	content := &types.PlaybookContent{SchemaVersion: 1, Rules: []types.PlaybookRule{
+		rule("hint", types.RuleActionInstruct, types.PlaybookRuleWhen{Keywords: []string{"ao"}}),
+		rule("after", types.RuleActionHandoff, types.PlaybookRuleWhen{Intents: []string{types.CustomerIntentAfterSales}}),
+	}}
+	message := types.MessagingMessage{ID: "m", Body: "áo em mua bị lỗi"}
+	facts := ruleFacts{text: message.Body, now: time.Now()}
+	ask := func(replyStyle) (*types.ReplyCandidate, bool, *apperrors.Error) {
+		return &types.ReplyCandidate{Route: types.RouteClarify, Source: types.SourceAI, Text: "Dạ?", CustomerIntent: types.CustomerIntentAfterSales}, false, nil
+	}
+	plan, err := planReply(content, facts, message, nil, types.BotKindAI, ask)
+	if err != nil || plan.candidate.Route != types.RouteHandoff || plan.candidate.PlaybookHash != content.Hash() ||
+		len(plan.candidate.RuleIDs) != 2 || plan.candidate.RuleIDs[0] != "hint" || plan.candidate.RuleIDs[1] != "after" {
+		t.Fatalf("trace: %+v %v", plan.candidate, err)
+	}
+	// Without a playbook there is nothing to trace.
+	plan, err = planReply(nil, facts, message, nil, types.BotKindAI, ask)
+	if err != nil || plan.candidate.PlaybookHash != "" || len(plan.candidate.RuleIDs) != 0 {
+		t.Fatalf("no playbook: %+v %v", plan.candidate, err)
+	}
+	// The audit keeps only well-formed trace values.
+	if traceHash("nothex") != "" || traceHash(content.Hash()) != content.Hash() {
+		t.Fatal("hash check")
+	}
+	if got := traceRuleIDs([]string{"ok", "ok", "Bad ID", "r_2", "x'; drop"}); len(got) != 2 || got[0] != "ok" || got[1] != "r_2" {
+		t.Fatalf("rule ids: %v", got)
+	}
+}

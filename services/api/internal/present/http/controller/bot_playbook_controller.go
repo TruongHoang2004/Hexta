@@ -163,3 +163,80 @@ func (ctrl *BotPlaybookController) ListBotPlaybookPresets(c *gin.Context) {
 	}
 	ctrl.Success(c, httpmap.Presets(ctrl.playbooks.Presets()))
 }
+
+// GetBotConfigureAccess
+// @Summary Read what the caller may do with bot playbooks
+// @Description Active tenant membership required. can_configure is true for the tenant owner and for a member the owner allowed to configure bots (edit playbooks, use the playground, manage test cases); the screens use it to show the editors.
+// @Tags Messaging
+// @Produce json
+// @Security BearerAuth
+// @Param tenantID path string true "Tenant ID"
+// @Success 200 {object} response.Response[dto.BotConfigureAccessResponse]
+// @Failure 400,401,403 {object} apperrors.ErrorResponse
+// @Router /api/v1/tenants/{tenantID}/bot-permissions/me [get]
+func (ctrl *BotPlaybookController) GetBotConfigureAccess(c *gin.Context) {
+	if !ctrl.messagingResourceIDs(c) {
+		return
+	}
+	tenant, actor := salesScope(c)
+	result, err := ctrl.playbooks.Access(c.Request.Context(), tenant, actor)
+	if err != nil {
+		ctrl.ErrorData(c, err)
+		return
+	}
+	ctrl.Success(c, dto.BotConfigureAccessResponse{CanConfigure: result.CanConfigure, Owner: result.Owner})
+}
+
+// ListBotConfigureGrants
+// @Summary List the members allowed to configure bots
+// @Description Tenant owner only. The owner is implicit and not listed.
+// @Tags Messaging
+// @Produce json
+// @Security BearerAuth
+// @Param tenantID path string true "Tenant ID"
+// @Success 200 {object} response.Response[dto.BotConfigureGrantsResponse]
+// @Failure 400,401,403 {object} apperrors.ErrorResponse
+// @Router /api/v1/tenants/{tenantID}/bot-permissions [get]
+func (ctrl *BotPlaybookController) ListBotConfigureGrants(c *gin.Context) {
+	if !ctrl.messagingResourceIDs(c) {
+		return
+	}
+	tenant, actor := salesScope(c)
+	result, err := ctrl.playbooks.Grants(c.Request.Context(), tenant, actor)
+	if err != nil {
+		ctrl.ErrorData(c, err)
+		return
+	}
+	ctrl.Success(c, httpmap.ConfigureGrants(result))
+}
+
+// SetBotConfigureGrant
+// @Summary Allow or stop a member from configuring bots
+// @Description Tenant owner only. A grant lets the member edit and publish bot playbooks, use the playground and manage test cases; it never lets them change bots, inboxes, teams or the reply mode. Idempotent; the member must belong to the workspace to be allowed.
+// @Tags Messaging
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param tenantID path string true "Tenant ID"
+// @Param userID path string true "Member user ID"
+// @Param request body dto.SetBotConfigureGrantRequest true "Grant"
+// @Success 200 {object} response.Response[dto.BotConfigureGrantsResponse]
+// @Failure 400,401,403,404 {object} apperrors.ErrorResponse
+// @Router /api/v1/tenants/{tenantID}/bot-permissions/{userID} [put]
+func (ctrl *BotPlaybookController) SetBotConfigureGrant(c *gin.Context) {
+	var input dto.SetBotConfigureGrantRequest
+	if !ctrl.bind(c, &input) {
+		return
+	}
+	tenant, actor := salesScope(c)
+	if err := ctrl.playbooks.SetGrant(c.Request.Context(), tenant, actor, c.Param("userID"), *input.Granted); err != nil {
+		ctrl.ErrorData(c, err)
+		return
+	}
+	result, err := ctrl.playbooks.Grants(c.Request.Context(), tenant, actor)
+	if err != nil {
+		ctrl.ErrorData(c, err)
+		return
+	}
+	ctrl.Success(c, httpmap.ConfigureGrants(result))
+}

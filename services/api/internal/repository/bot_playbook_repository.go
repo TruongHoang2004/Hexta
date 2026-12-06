@@ -48,6 +48,13 @@ type BotPlaybookStore interface {
 	// RecordTests records the outcome of a test run on the playbook row without changing its version: a pass stores
 	// the content hash, a failure clears it when it is the same hash. A bot without a playbook row has none to record.
 	RecordTests(ctx context.Context, tenant, bot, hash string, passed bool, now time.Time) *apperrors.Error
+	// CanConfigureBots reports whether the member holds a bot configure grant (the owner is checked from the scope).
+	CanConfigureBots(ctx context.Context, tenant, user string) (bool, *apperrors.Error)
+	ConfigureGrants(ctx context.Context, tenant string) ([]types.BotConfigureGrant, *apperrors.Error)
+	// SetConfigureGrant adds or removes a member's grant; both are idempotent.
+	SetConfigureGrant(ctx context.Context, tenant, user, grantedBy string, granted bool, now time.Time) *apperrors.Error
+	// MemberIsActive reports whether the user is a member of the tenant.
+	MemberIsActive(ctx context.Context, tenant, user string) (bool, *apperrors.Error)
 	// AutoSendsAI reports whether the bot has an automatic AI answer opt-in on.
 	AutoSendsAI(ctx context.Context, tenant, bot string) (bool, *apperrors.Error)
 	// PublishedPlaybook is the bot runtime's read: the published content of the bot behind a bot agent, nil when the
@@ -350,6 +357,48 @@ func (r *BotPlaybookRepository) RecordTests(ctx context.Context, tenant, bot, ha
 		return playbookDBError(ctx)
 	}
 	return nil
+}
+
+func (r *BotPlaybookRepository) CanConfigureBots(ctx context.Context, tenant, user string) (bool, *apperrors.Error) {
+	var count int64
+	if err := r.db.WithContext(ctx).Model(&playbookmodel.Grant{}).Where("tenant_id = ? AND user_id = ?", tenant, user).Count(&count).Error; err != nil {
+		return false, playbookDBError(ctx)
+	}
+	return count > 0, nil
+}
+
+func (r *BotPlaybookRepository) ConfigureGrants(ctx context.Context, tenant string) ([]types.BotConfigureGrant, *apperrors.Error) {
+	var rows []playbookmodel.Grant
+	if err := r.db.WithContext(ctx).Where("tenant_id = ?", tenant).Order("created_at, user_id").Find(&rows).Error; err != nil {
+		return nil, playbookDBError(ctx)
+	}
+	result := make([]types.BotConfigureGrant, 0, len(rows))
+	for _, row := range rows {
+		result = append(result, types.BotConfigureGrant{UserID: row.UserID, GrantedBy: row.GrantedBy, CreatedAt: row.CreatedAt})
+	}
+	return result, nil
+}
+
+func (r *BotPlaybookRepository) SetConfigureGrant(ctx context.Context, tenant, user, grantedBy string, granted bool, now time.Time) *apperrors.Error {
+	if !granted {
+		if err := r.db.WithContext(ctx).Where("tenant_id = ? AND user_id = ?", tenant, user).Delete(&playbookmodel.Grant{}).Error; err != nil {
+			return playbookDBError(ctx)
+		}
+		return nil
+	}
+	row := playbookmodel.Grant{TenantID: tenant, UserID: user, GrantedBy: grantedBy, CreatedAt: now}
+	if err := r.db.WithContext(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create(&row).Error; err != nil {
+		return playbookDBError(ctx)
+	}
+	return nil
+}
+
+func (r *BotPlaybookRepository) MemberIsActive(ctx context.Context, tenant, user string) (bool, *apperrors.Error) {
+	member, err := r.Member(ctx, tenant, user)
+	if err != nil {
+		return false, err
+	}
+	return member != nil, nil
 }
 
 func (r *BotPlaybookRepository) AutoSendsAI(ctx context.Context, tenant, bot string) (bool, *apperrors.Error) {

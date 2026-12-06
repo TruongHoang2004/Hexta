@@ -164,8 +164,12 @@ type StartRunRequest struct {
 	// Opt-in to knowledge-grounded generated answers. They are always proposals that need staff review
 	// (Run.requires_review); callers that do not set this never receive them.
 	AllowKnowledgeAnswer bool `protobuf:"varint,12,opt,name=allow_knowledge_answer,json=allowKnowledgeAnswer,proto3" json:"allow_knowledge_answer,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	// Live tools (tools.proto: search_products, get_stock, get_order_status) the bot's playbook turns off for this run
+	// (tenant bot customization P4). Empty means every tool is offered, as for callers that predate it. Go also refuses
+	// a call to a disabled tool, so this only keeps the model from asking for one.
+	DisabledTools []string `protobuf:"bytes,13,rep,name=disabled_tools,json=disabledTools,proto3" json:"disabled_tools,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *StartRunRequest) Reset() {
@@ -280,6 +284,13 @@ func (x *StartRunRequest) GetAllowKnowledgeAnswer() bool {
 		return x.AllowKnowledgeAnswer
 	}
 	return false
+}
+
+func (x *StartRunRequest) GetDisabledTools() []string {
+	if x != nil {
+		return x.DisabledTools
+	}
+	return nil
 }
 
 type ConversationMessage struct {
@@ -1102,7 +1113,7 @@ const file_hexta_ai_v1_service_proto_rawDesc = "" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n" +
 	"\atrigger\x18\x02 \x01(\tR\atrigger\x12\x12\n" +
 	"\x04text\x18\x03 \x01(\tR\x04text\x12\x16\n" +
-	"\x06active\x18\x04 \x01(\bR\x06active\"\xef\x03\n" +
+	"\x06active\x18\x04 \x01(\bR\x06active\"\x96\x04\n" +
 	"\x0fStartRunRequest\x12\x1b\n" +
 	"\ttenant_id\x18\x01 \x01(\tR\btenantId\x12\x15\n" +
 	"\x06run_id\x18\x02 \x01(\tR\x05runId\x12\x17\n" +
@@ -1116,7 +1127,8 @@ const file_hexta_ai_v1_service_proto_rawDesc = "" +
 	"\vconstraints\x18\n" +
 	" \x03(\tR\vconstraints\x12)\n" +
 	"\x10allow_generation\x18\v \x01(\bR\x0fallowGeneration\x124\n" +
-	"\x16allow_knowledge_answer\x18\f \x01(\bR\x14allowKnowledgeAnswer\"M\n" +
+	"\x16allow_knowledge_answer\x18\f \x01(\bR\x14allowKnowledgeAnswer\x12%\n" +
+	"\x0edisabled_tools\x18\r \x03(\tR\rdisabledTools\"M\n" +
 	"\x13ConversationMessage\x12\x12\n" +
 	"\x04role\x18\x01 \x01(\tR\x04role\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\x12\x0e\n" +

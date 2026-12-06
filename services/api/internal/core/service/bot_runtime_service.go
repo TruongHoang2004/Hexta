@@ -163,7 +163,7 @@ func (s *BotRuntimeService) advance(ctx context.Context, d types.BotDecision, me
 		HandoffReason: candidate.HandoffReason, CitedSourceIDs: candidate.CitedSourceIDs, RequiresReview: candidate.RequiresReview,
 		Simulated: candidate.Simulated, Router: candidate.Router, RouterFallbackReason: candidate.RouterFallbackReason,
 		RouteProbability: candidate.RouteProbability, Confidence: candidate.Confidence, RequestedBy: d.RequestedBy,
-		CustomerIntent: candidate.CustomerIntent}
+		CustomerIntent: candidate.CustomerIntent, PlaybookHash: candidate.PlaybookHash, RuleIDs: candidate.RuleIDs}
 	status, sendErr := s.actions.Send(ctx, d.TenantID, d.BotAgentID, d.TurnID, input)
 	switch {
 	case sendErr == nil:

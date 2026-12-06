@@ -252,3 +252,65 @@ func TestSafeCitationsAcceptsOnlyKnownToolRecords(t *testing.T) {
 		t.Fatalf("safeCitations = %v, want %v", got, want)
 	}
 }
+
+// A playbook can turn live tools off for its bot (tenant bot customization P4); Go refuses them whatever the model asks.
+func TestBotToolServiceRefusesToolsTheBotPlaybookTurnsOff(t *testing.T) {
+	tools, decisions, _ := newToolFixture()
+	decisions[toolRun].BotAgentID = "bot-agent"
+	playbooks := &stubPlaybookContent{content: &types.PlaybookContent{DisabledTools: []string{BotToolGetStock}}}
+	tools.UsePlaybooks(playbooks)
+	ctx := context.Background()
+
+	_, err := tools.Execute(ctx, toolTenant, toolRun, BotToolGetStock, `{"sku":"AT-M"}`)
+	requirePlainStatus(t, "disabled tool", err, http.StatusForbidden)
+	if result, err := tools.Execute(ctx, toolTenant, toolRun, BotToolSearchProducts, `{"query":"ao thun"}`); err != nil || len(result.Records) == 0 {
+		t.Fatalf("other tools still work: %+v %v", result, err)
+	}
+	if len(playbooks.asked) != 2 || playbooks.asked[0] != "bot-agent" {
+		t.Fatalf("the decision's bot agent is read: %v", playbooks.asked)
+	}
+	// No published playbook, or a read failure the other way: nothing is disabled; a failed read fails the call.
+	playbooks.content = nil
+	if _, err := tools.Execute(ctx, toolTenant, toolRun, BotToolGetStock, `{"sku":"AT-M"}`); err != nil {
+		t.Fatalf("without a playbook every tool works: %v", err)
+	}
+	playbooks.err = apperrors.ErrSystemError(ctx, "read failed")
+	if _, err := tools.Execute(ctx, toolTenant, toolRun, BotToolGetStock, `{"sku":"AT-M"}`); err == nil {
+		t.Fatal("a failed playbook read must fail the tool call, never allow it")
+	}
+}
+
+type stubPlaybookContent struct {
+	content *types.PlaybookContent
+	err     *apperrors.Error
+	asked   []string
+}
+
+func (s *stubPlaybookContent) BotPlaybook(_ context.Context, _, botAgent string) (*types.PlaybookContent, *apperrors.Error) {
+	s.asked = append(s.asked, botAgent)
+	return s.content, s.err
+}
+
+func TestPlaybookDisabledToolsValidation(t *testing.T) {
+	content := types.PlaybookContent{SchemaVersion: 1, DisabledTools: []string{" get_stock ", "get_stock", "search_products"}}
+	out, problem := content.Normalize()
+	if problem != nil || len(out.DisabledTools) != 2 || out.DisabledTools[0] != "get_stock" || out.DisabledTools[1] != "search_products" {
+		t.Fatalf("normalized: %+v %v", out.DisabledTools, problem)
+	}
+	if !out.ToolDisabled("get_stock") || out.ToolDisabled("get_order_status") {
+		t.Fatal("ToolDisabled")
+	}
+	var none *types.PlaybookContent
+	if none.ToolDisabled("get_stock") {
+		t.Fatal("a bot without a playbook disables nothing")
+	}
+	if _, problem := (types.PlaybookContent{SchemaVersion: 1, DisabledTools: []string{"drop_table"}}).Normalize(); problem == nil {
+		t.Fatal("unknown tool names are rejected")
+	}
+	// Disabled tools reach the AI run request.
+	router := NewReplyRouterService(noHistory{}, nil, stubInstructions{}, &fakeAI{})
+	request, err := router.aiRequest(context.Background(), types.ReplyProposal{TenantID: "t", TurnID: "u"}, types.MessagingMessage{ID: "m", Body: "hi"}, nil, replyStyle{playbook: &out})
+	if err != nil || len(request.DisabledTools) != 2 || request.DisabledTools[0] != "get_stock" {
+		t.Fatalf("request: %+v %v", request.DisabledTools, err)
+	}
+}

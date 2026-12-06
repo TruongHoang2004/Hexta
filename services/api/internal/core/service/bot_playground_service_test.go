@@ -256,3 +256,69 @@ func mustTests(t *testing.T, playground *BotPlaygroundService, b botFixture, bot
 	}
 	return list
 }
+
+// Owner decision B4: the owner can allow a member to configure bots; the grant covers playbooks, the playground and
+// tests only, and it ends with the membership.
+func TestBotConfigureGrantLetsAMemberEditPlaybooks(t *testing.T) {
+	b := newBotFixture(t, types.ReplyModeSuggest)
+	ctx := context.Background()
+	preview := &stubPreview{run: types.AIRun{Route: "clarify", Text: "Dạ ạ?"}}
+	playground, playbooks, bot := playgroundFixture(t, b, preview)
+
+	if access, err := playbooks.Access(ctx, b.tenant, b.sale); err != nil || access.CanConfigure || access.Owner {
+		t.Fatalf("a plain member: %+v %v", access, err)
+	}
+	if access, err := playbooks.Access(ctx, b.tenant, b.owner); err != nil || !access.CanConfigure || !access.Owner {
+		t.Fatalf("the owner: %+v %v", access, err)
+	}
+	_, err := playbooks.SaveDraft(ctx, b.tenant, b.sale, bot, types.PlaybookDraftInput{Content: playbookDraft("em")})
+	requireSalesStatus(t, err, http.StatusForbidden)
+	requireSalesStatus(t, playbooks.SetGrant(ctx, b.tenant, b.sale, b.peer, true), http.StatusForbidden) // only the owner grants
+	requireSalesStatus(t, playbooks.SetGrant(ctx, b.tenant, b.owner, "stranger", true), http.StatusNotFound)
+
+	if err := playbooks.SetGrant(ctx, b.tenant, b.owner, b.sale, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := playbooks.SetGrant(ctx, b.tenant, b.owner, b.sale, true); err != nil {
+		t.Fatalf("granting twice is a no-op: %v", err)
+	}
+	if grants, err := playbooks.Grants(ctx, b.tenant, b.owner); err != nil || len(grants) != 1 || grants[0].UserID != b.sale || grants[0].GrantedBy != b.owner {
+		t.Fatalf("grants: %+v %v", grants, err)
+	}
+	if _, err := playbooks.Grants(ctx, b.tenant, b.sale); err == nil || err.HTTPStatus != http.StatusForbidden {
+		t.Fatalf("only the owner lists grants: %v", err)
+	}
+	if access, _ := playbooks.Access(ctx, b.tenant, b.sale); !access.CanConfigure || access.Owner {
+		t.Fatalf("a granted member: %+v", access)
+	}
+
+	saved, err := playbooks.SaveDraft(ctx, b.tenant, b.sale, bot, types.PlaybookDraftInput{Content: playbookDraft("em")})
+	if err != nil {
+		t.Fatalf("a granted member edits the draft: %v", err)
+	}
+	if _, err := playbooks.PublishDraft(ctx, b.tenant, b.sale, bot, saved.Version); err != nil {
+		t.Fatalf("and publishes it: %v", err)
+	}
+	if _, err := playground.Run(ctx, b.tenant, b.sale, bot, types.PlaygroundInput{Which: "active", Message: "có mẫu nào không"}); err != nil {
+		t.Fatalf("and uses the playground: %v", err)
+	}
+	// The grant does not reach bot, inbox or reply-mode settings.
+	if _, err := b.settings.UpdateBot(ctx, b.tenant, b.sale, bot, types.BotInput{Name: "X", Enabled: true, ReviewRequired: true}); err == nil || err.HTTPStatus != http.StatusForbidden {
+		t.Fatalf("bot settings stay owner-only: %v", err)
+	}
+	// Revoking ends it; so does losing the membership.
+	if err := playbooks.SetGrant(ctx, b.tenant, b.owner, b.sale, false); err != nil {
+		t.Fatal(err)
+	}
+	_, err = playbooks.SaveDraft(ctx, b.tenant, b.sale, bot, types.PlaybookDraftInput{Content: playbookDraft("mình"), ExpectedVersion: 3})
+	requireSalesStatus(t, err, http.StatusForbidden)
+	if err := playbooks.SetGrant(ctx, b.tenant, b.owner, b.peer, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.db.Exec(`DELETE FROM tenant_members WHERE tenant_id = ? AND user_id = ?`, b.tenant, b.peer).Error; err != nil {
+		t.Fatal(err)
+	}
+	if grants, _ := playbooks.Grants(ctx, b.tenant, b.owner); len(grants) != 0 {
+		t.Fatalf("a removed member loses the grant: %+v", grants)
+	}
+}

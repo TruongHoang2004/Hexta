@@ -21,12 +21,13 @@ type fakePlaybookStore struct {
 	playbooks map[string]types.Playbook       // bot -> pointer row (Active/Draft ignored)
 	versions  map[string]types.PlaybookVersion
 	active    map[string]string // bot -> published version (the pointer row's active_version_id)
+	grants    map[string]bool   // user -> bot configure grant
 	audits    []string
 }
 
 func newFakePlaybookStore() *fakePlaybookStore {
 	return &fakePlaybookStore{scopes: map[string]types.MessagingScope{}, brains: map[string]string{},
-		playbooks: map[string]types.Playbook{}, versions: map[string]types.PlaybookVersion{}, active: map[string]string{}}
+		playbooks: map[string]types.Playbook{}, versions: map[string]types.PlaybookVersion{}, active: map[string]string{}, grants: map[string]bool{}}
 }
 
 func (f *fakePlaybookStore) WithinBotPlaybooks(_ context.Context, fn func(repository.BotPlaybookStore) *apperrors.Error) *apperrors.Error {
@@ -126,6 +127,20 @@ func (f *fakePlaybookStore) DeleteTestCase(context.Context, string, string, stri
 }
 func (f *fakePlaybookStore) RecordTests(context.Context, string, string, string, bool, time.Time) *apperrors.Error {
 	return nil
+}
+func (f *fakePlaybookStore) CanConfigureBots(_ context.Context, _, user string) (bool, *apperrors.Error) {
+	return f.grants[user], nil
+}
+func (f *fakePlaybookStore) ConfigureGrants(context.Context, string) ([]types.BotConfigureGrant, *apperrors.Error) {
+	return nil, nil
+}
+func (f *fakePlaybookStore) SetConfigureGrant(_ context.Context, _, user, _ string, granted bool, _ time.Time) *apperrors.Error {
+	f.grants[user] = granted
+	return nil
+}
+func (f *fakePlaybookStore) MemberIsActive(_ context.Context, _, user string) (bool, *apperrors.Error) {
+	_, ok := f.scopes[user]
+	return ok, nil
 }
 func (f *fakePlaybookStore) AutoSendsAI(context.Context, string, string) (bool, *apperrors.Error) {
 	return false, nil

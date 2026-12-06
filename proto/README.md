@@ -21,6 +21,9 @@ Add compatible fields with new field numbers; reserve removed names/numbers. Int
 
 2026-11-26 additive changes: `StartRunRequest.allow_knowledge_answer` (12) opts into knowledge-grounded generated answers; `Run` fields 20–28 (`candidate_kind`, `cited_source_ids`, `needs_human`, `handoff_reason`, `requires_review`, `router`, `router_model`, `route_probability`, `router_fallback_reason`) and the `UpsertKnowledge` / `DeleteKnowledge` RPCs. Existing tags and RPCs are unchanged; old callers never receive generated answers.
 
+2026-12-06 additive change (tenant bot customization P4): `StartRunRequest.disabled_tools` (13) names live tools the
+bot's playbook turns off; Python does not offer them and Go refuses calls to them. Empty (old callers) offers every tool.
+
 2026-12-02 additive change: `ConversationMessage.id` (3) carries the message id (UUIDv7) of each history item, and
 `history` holds the whole session (the turn) up to Go's caps (400 messages, 200000 characters). The AI service keys its
 session summary cache by tenant, `turn_id` and these ids (design `2026-12-02_ai-session-context-cache`). Older callers
