@@ -118,3 +118,49 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=${{ matrix.name }}
           cache-to: type=gha,mode=${{ matrix.cache-mode || 'max' }},scope=${{ matrix.name }}
+
+  # GitOps release: dispatch the new sha-<7 hex> tag to TruongHoang2004/Hexta-infra (.github/workflows/release.yml),
+  # which validates the Helm chart and commits the updated tag directly to main for Argo CD (+ Compose rollback).
+  trigger-infra-release:
+    name: Dispatch Release to Hexta-infra
+    needs: docker-build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    concurrency:
+      group: hexta-infra-release
+      cancel-in-progress: false
+    steps:
+      - name: Trigger Hexta-infra release workflow
+        env:
+          GH_TOKEN: ${{ secrets.HEXTA_INFRA_DISPATCH_TOKEN }}
+        run: |
+          set -euo pipefail
+          short_tag="sha-${GITHUB_SHA::7}"
+          if [ -z "$GH_TOKEN" ]; then
+            {
+              echo "### Hexta-infra release dispatch skipped"
+              echo "Secret \`HEXTA_INFRA_DISPATCH_TOKEN\` is not set in this repository."
+              echo "Create a Fine-grained PAT scoped to \`TruongHoang2004/Hexta-infra\` with **Actions: Read and write**, add it as \`HEXTA_INFRA_DISPATCH_TOKEN\`, or run \`hexta/scripts/release.sh $short_tag\` manually in \`Hexta-infra\`."
+            } >>"$GITHUB_STEP_SUMMARY"
+            echo "::notice::HEXTA_INFRA_DISPATCH_TOKEN is not set; skipping automatic dispatch for $short_tag."
+            exit 0
+          fi
+          run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          gh workflow run release.yml \
+            -R TruongHoang2004/Hexta-infra \
+            --ref main \
+            -f app=hexta \
+            -f tag="$short_tag" \
+            -f source_sha="$GITHUB_SHA" \
+            -f source_run_url="$run_url" \
+            -f mode=direct \
+            -f verify_images=true
+          {
+            echo "### Dispatched \`$short_tag\` to \`TruongHoang2004/Hexta-infra\`"
+            echo "- Target workflow: \`release.yml\` (\`mode=direct\`)"
+            echo "- Source commit: \`$GITHUB_SHA\`"
+            echo "- Build run: $run_url"
+            echo "- Track progress: https://github.com/TruongHoang2004/Hexta-infra/actions/workflows/release.yml"
+          } >>"$GITHUB_STEP_SUMMARY"
