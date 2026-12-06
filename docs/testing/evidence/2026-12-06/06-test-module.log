@@ -1,0 +1,24 @@
+# Test module: provider mock (Meta/Telegram), bulk sender, loadgen/seed build (2026-12-06T05:49:09Z, commit fa41a1c)
+$ go test -race -count=1 -v ./mockplatform/...
+--- PASS: TestBulkSendDeliversSignedWebhooksAndReportsProgress (0.07s)
+--- PASS: TestBulkRejectsInvalidAndCancels (0.01s)
+--- PASS: TestTenantsWithoutDatabaseListMockAccounts (0.00s)
+--- PASS: TestBulkHistoryKeepsRunningJobs (0.11s)
+--- PASS: TestTelegramFilesProfilePhotosAndMediaSends (0.01s)
+--- PASS: TestTelegramCustomerMediaUpdates (0.00s)
+--- PASS: TestFacebookMediaWebhooksProfileAndAttachmentSends (0.01s)
+--- PASS: TestFacebookOAuthSubscribeAndSend (0.02s)
+--- PASS: TestFacebookCustomerWebhookIsSignedAndRequiresSubscription (0.00s)
+--- PASS: TestTelegramBotLifecycleAndCustomerUpdates (0.01s)
+--- PASS: TestFaultInjection (0.21s)
+--- PASS: TestPageTokensAreStableAcrossRestarts (0.00s)
+--- PASS: TestStateFileKeepsBotsAndWebhooks (0.01s)
+--- PASS: TestStateFileRejectsCorruptState (0.00s)
+--- PASS: TestTunnelBotAPIOnly (0.01s)
+--- PASS: TestTunnelModeGuardsAttachmentFetchAndBotCount (0.00s)
+PASS
+ok  	github.com/TruongHoang2004/Hexta/test/mockplatform	1.878s
+
+$ go vet ./... && go build ./cmd/...
+vet+build: ok
+EXIT 0

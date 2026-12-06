@@ -1,0 +1,100 @@
+# Frontend CI (2026-12-06T05:47:35Z, commit fa41a1c, node v24.15.0, pnpm 10.33.2)
+
+$ pnpm --filter "./packages/*" --if-present run build
+Scope: 2 of 5 workspace projects
+packages/sdk build$ tsup
+packages/sdk build: CLI Building entry: src/index.ts
+packages/sdk build: CLI Using tsconfig: tsconfig.json
+packages/sdk build: CLI tsup v8.5.1
+packages/sdk build: CLI Using tsup config: /Users/truonghoang/Documents/dev/personal/Hexta-evidence/packages/sdk/tsup.config.ts
+packages/sdk build: CLI Target: esnext
+packages/sdk build: CLI Cleaning output folder
+packages/sdk build: CJS Build start
+packages/sdk build: ESM Build start
+packages/sdk build: ESM dist/index.mjs     8.13 KB
+packages/sdk build: ESM dist/index.mjs.map 18.26 KB
+packages/sdk build: ESM ⚡️ Build success in 14ms
+packages/sdk build: CJS dist/index.js     10.01 KB
+packages/sdk build: CJS dist/index.js.map 18.38 KB
+packages/sdk build: CJS ⚡️ Build success in 14ms
+packages/sdk build: DTS Build start
+packages/sdk build: DTS ⚡️ Build success in 560ms
+packages/sdk build: DTS dist/index.d.ts  4.33 KB
+packages/sdk build: DTS dist/index.d.mts 4.33 KB
+packages/sdk build: Done
+=> exit 0
+
+$ pnpm --filter @hexta/sdk run lint
+
+> @hexta/sdk@1.0.0 lint /Users/truonghoang/Documents/dev/personal/Hexta-evidence/packages/sdk
+> node scripts/check-types.mjs
+
+SDK strict type checks and no-explicit-any check passed.
+=> exit 0
+
+$ pnpm --filter @hexta/sdk run test
+
+> @hexta/sdk@1.0.0 test /Users/truonghoang/Documents/dev/personal/Hexta-evidence/packages/sdk
+> vitest run
+
+
+ RUN  v5.0.0 /Users/truonghoang/Documents/dev/personal/Hexta-evidence/packages/sdk
+
+
+ Test Files  1 passed (1)
+      Tests  35 passed (35)
+   Start at  12:47:39
+   Duration  563ms (tests 69%, import 22%, transform 8%, worker 1%)
+
+=> exit 0
+
+$ pnpm --filter web run lint
+
+> web@0.1.0 lint /Users/truonghoang/Documents/dev/personal/Hexta-evidence/apps/web
+> eslint
+
+=> exit 0
+
+$ pnpm --filter web run build
+├ ○ /icon.png
+├ ƒ /invitations
+├ ƒ /login
+├ ƒ /orders
+├ ƒ /platform
+├ ƒ /privacy
+├ ƒ /products
+├ ƒ /register
+├ ƒ /security
+├ ƒ /tenant
+├ ƒ /tenants
+├ ƒ /tenants/[tenantId]/checkout
+├ ƒ /tenants/[tenantId]/customers
+├ ƒ /tenants/[tenantId]/inbox
+├ ƒ /tenants/[tenantId]/orders
+├ ƒ /tenants/[tenantId]/overview
+├ ƒ /tenants/[tenantId]/products
+├ ƒ /tenants/[tenantId]/scripts
+├ ƒ /tenants/[tenantId]/settings/channels
+├ ƒ /tenants/[tenantId]/settings/inboxes
+├ ƒ /tenants/[tenantId]/settings/knowledge
+├ ƒ /tenants/[tenantId]/settings/members
+├ ƒ /tenants/[tenantId]/settings/quick-replies
+├ ƒ /tenants/[tenantId]/settings/reply-mode
+├ ƒ /tenants/[tenantId]/settings/script-permissions
+├ ƒ /tenants/[tenantId]/settings/subscription
+├ ƒ /tenants/[tenantId]/storefront
+├ ƒ /tenants/[tenantId]/work
+├ ƒ /tenants/[tenantId]/workflows
+├ ƒ /tenants/new
+├ ƒ /tenants/register
+├ ƒ /terms
+└ ƒ /workspaces
+
+
+ƒ Proxy (Middleware)
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+
+=> exit 0
+EXIT 0
