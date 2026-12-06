@@ -136,7 +136,17 @@ func (s *BotRuntimeService) advance(ctx context.Context, d types.BotDecision, me
 			return s.store.SaveBotDecision(ctx, d)
 		}
 	}
-	candidate, wait, err := s.router.decide(ctx, decisionJob(d), message)
+	// The kind of the bot decides how it answers. A decision whose bot no longer takes the inbox's conversations (turned
+	// off, replaced, or of a kind the worker does not run) is dropped; the ingress and HandleEvent hand such turns over.
+	routing, err := s.store.ThreadRouting(ctx, d.TenantID, d.ThreadID)
+	if err != nil {
+		return err
+	}
+	if routing.BotAgentID != d.BotAgentID {
+		d.Status, d.Outcome, d.UpdatedAt = types.BotDecisionDone, "stale", s.clock()
+		return s.store.SaveBotDecision(ctx, d)
+	}
+	candidate, wait, err := s.router.decide(ctx, decisionJob(d), message, routing.BotKind)
 	if err != nil {
 		return err
 	}
@@ -160,7 +170,10 @@ func (s *BotRuntimeService) advance(ctx context.Context, d types.BotDecision, me
 	case errors.Is(sendErr, ErrBotActionStale):
 		d.Status, d.Outcome = types.BotDecisionDone, "stale"
 	case errors.Is(sendErr, ErrBotActionRefused):
+		// A failing bot ends with staff, never with silence (channel routing plan A5): when the bot still holds the
+		// turn at this version, it hands the message over; otherwise the handoff is refused too and changes nothing.
 		d.Status, d.Outcome = types.BotDecisionDone, "refused"
+		_ = s.actions.Handoff(ctx, d.TenantID, d.BotAgentID, d.TurnID, d.TurnVersion, "ai_error")
 	default:
 		// The API did not take it (network, 5xx): retry the same idempotent send a few times, then give up to staff.
 		d.Attempts++

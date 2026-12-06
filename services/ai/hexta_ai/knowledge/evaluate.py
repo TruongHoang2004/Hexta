@@ -31,7 +31,7 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from hexta_ai.routing.jev import JevConfig, JevUnavailable
-from hexta_ai.graph import REVIEW_ONLY_REASON, PreviewRequest, answer_min_confidence_from_env, build_graph, numbers
+from hexta_ai.graph import MASKED_REASON, REVIEW_ONLY_REASON, PreviewRequest, answer_min_confidence_from_env, build_graph, numbers
 from hexta_ai.knowledge.models import KnowledgeItem
 from hexta_ai.providers.base import BaseAIProvider, GroundedAnswer, ProviderError, Usage
 from hexta_ai.redaction import ADDRESS, EMAIL, PHONE
@@ -222,8 +222,9 @@ class RecordingProvider(CapturingProvider):
 def outcome(result) -> str:
     if result.route == "generate" and result.reason == "knowledge_answer":
         return "answer"
-    if result.route == "generate" and result.reason == REVIEW_ONLY_REASON:
-        # A grounded model-written answer: it waits for staff review (only the service-filled template auto-sends).
+    if result.route == "generate" and result.reason in (REVIEW_ONLY_REASON, MASKED_REASON):
+        # A grounded model-written answer: it waits for staff review unless the tenant opted in to written answers;
+        # one with a masked contact always waits.
         return "answer_review"
     return result.route if result.route in ("human", "clarify") else f"other:{result.route}"
 

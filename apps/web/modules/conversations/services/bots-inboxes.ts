@@ -1,14 +1,30 @@
 import { sdk } from "@/lib/sdk";
+import type { AIAnswerReadiness } from "./reply-mode";
+
+/** Bot kinds: a member (person), the AI runtime, the tenant's scripts, or a team of members. */
+export type BotKind = "person" | "ai" | "script" | "team";
+
+/** Bot brains the owner can create: an AI bot, a script bot or a team bot. */
+export type BotBrain = "ai" | "script" | "team";
 
 /** A bot of the tenant (agent conversation P7b): its agent's state applies to every inbox in inbox_ids. */
 export interface Bot {
   id: string;
   name: string;
-  brain: "ai" | "script";
+  brain: BotBrain;
+  /** The team of a team bot. */
+  team_id: string | null;
+  /** How the bot produces replies (channel routing plan A1); a bot that is not a person has kind = brain. */
+  kind: BotKind;
   is_default: boolean;
   agent_id: string;
   enabled: boolean;
   review_required: boolean;
+  /** An AI bot's opt-ins to sending price answers / its own written answers itself (only without review). */
+  auto_send_answers: boolean;
+  auto_send_written_answers: boolean;
+  /** Staff review of this bot's own AI answers against the bar an opt-in needs. */
+  ai_answers: AIAnswerReadiness;
   inbox_ids: string[];
 }
 
@@ -23,23 +39,51 @@ export interface Inbox {
   connection_ids: string[];
 }
 
+/** An agent of the tenant: a bot of one kind; a person agent is a member (member_id). */
+export interface AgentRow {
+  id: string;
+  kind: BotKind;
+  member_id: string | null;
+  status: "active" | "disabled";
+}
+
+/** Anything an inbox can name as its bot: a bot (ai, script) or a member (person), by agent id. */
+export interface Responder {
+  agent_id: string;
+  name: string;
+  kind: BotKind;
+  enabled: boolean;
+}
+
 export interface Team {
   id: string;
   name: string;
   is_default: boolean;
+  /** Agent ids of the members. */
+  agent_ids: string[];
+}
+
+export interface TeamInput {
+  name: string;
+  agent_ids: string[];
 }
 
 export interface BotInput {
   name: string;
-  brain: "ai" | "script";
+  brain: BotBrain;
+  /** The team of a team bot (empty for other bots). */
+  team_id: string;
   enabled: boolean;
   review_required: boolean;
+  /** AI bot opt-ins (update only; omitted keeps them). */
+  auto_send_answers?: boolean;
+  auto_send_written_answers?: boolean;
 }
 
 export interface InboxInput {
   name: string;
-  /** Empty: no bot, conversations go straight to the fallback team. */
-  bot_id: string;
+  /** Agent id of the bot of any kind that takes new conversations; empty: straight to the fallback team. */
+  first_agent_id: string;
   fallback_team_id: string;
   turn_inactivity_minutes: number;
 }
@@ -56,6 +100,10 @@ export const botsInboxes = {
     const res = await sdk.client.get<{ data: { items: Inbox[] } }>(`${base(tenant)}/inboxes`, { signal });
     return res.data.data.items;
   },
+  async agents(tenant: string, signal?: AbortSignal): Promise<AgentRow[]> {
+    const res = await sdk.client.get<{ data: { items: AgentRow[] } }>(`${base(tenant)}/agents`, { signal });
+    return res.data.data.items;
+  },
   async teams(tenant: string, signal?: AbortSignal): Promise<Team[]> {
     const res = await sdk.client.get<{ data: { items: Team[] } }>(`${base(tenant)}/teams`, { signal });
     return res.data.data.items;
@@ -67,6 +115,12 @@ export const botsInboxes = {
   async updateBot(tenant: string, id: string, input: Omit<BotInput, "brain">): Promise<Bot> {
     const res = await sdk.client.put<{ data: Bot }>(`${base(tenant)}/bots/${id}`, input);
     return res.data.data;
+  },
+  async createTeam(tenant: string, input: TeamInput): Promise<void> {
+    await sdk.client.post(`${base(tenant)}/teams`, input);
+  },
+  async updateTeam(tenant: string, id: string, input: TeamInput): Promise<void> {
+    await sdk.client.put(`${base(tenant)}/teams/${id}`, input);
   },
   async createInbox(tenant: string, input: InboxInput): Promise<void> {
     await sdk.client.post(`${base(tenant)}/inboxes`, input);

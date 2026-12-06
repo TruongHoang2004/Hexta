@@ -166,3 +166,51 @@ func TestWorkerConfigDoesNotRequireSigningKeys(t *testing.T) {
 		t.Fatal("worker configuration not loaded", AppConfig)
 	}
 }
+
+// Redis and Kafka security come from ${VAR} placeholders (AutomaticEnv cannot override nested keys); unset keeps
+// plaintext without authentication.
+func TestRedisAndKafkaSecuritySettings(t *testing.T) {
+	t.Chdir("..")
+	previous := AppConfig
+	t.Cleanup(func() { AppConfig = previous })
+	keys := []string{"REDIS_PASSWORD", "REDIS_TLS", "REDIS_TLS_CA_FILE", "KAFKA_SASL_MECHANISM", "KAFKA_SASL_USERNAME", "KAFKA_SASL_PASSWORD", "KAFKA_TLS", "KAFKA_TLS_CA_FILE"}
+	for _, key := range keys {
+		t.Setenv(key, "")
+	}
+	// load() uses the global viper, whose Set overrides from an earlier load would hide new environment values.
+	load := func() error {
+		viper.Reset()
+		return LoadWorkerConfig()
+	}
+	t.Cleanup(viper.Reset)
+	if err := load(); err != nil {
+		t.Fatal(err)
+	}
+	if r, k := AppConfig.Redis, AppConfig.Kafka; r.Password != "" || r.TLS || r.TLSCAFile != "" || k.SASLMechanism != "" || k.SASLUsername != "" || k.SASLPassword != "" || k.TLS || k.TLSCAFile != "" {
+		t.Fatal("unset variables must leave Redis and Kafka security empty")
+	}
+
+	t.Setenv("REDIS_PASSWORD", "fixture-redis-password-private")
+	t.Setenv("REDIS_TLS", "true")
+	t.Setenv("REDIS_TLS_CA_FILE", "/etc/hexta/redis-ca.pem")
+	t.Setenv("KAFKA_SASL_MECHANISM", "SCRAM-SHA-512")
+	t.Setenv("KAFKA_SASL_USERNAME", "hexta")
+	t.Setenv("KAFKA_SASL_PASSWORD", "fixture-kafka-password-private")
+	t.Setenv("KAFKA_TLS", "true")
+	t.Setenv("KAFKA_TLS_CA_FILE", "/etc/hexta/kafka-ca.pem")
+	if err := load(); err != nil {
+		t.Fatal(err)
+	}
+	r, k := AppConfig.Redis, AppConfig.Kafka
+	if r.Password != "fixture-redis-password-private" || !r.TLS || r.TLSCAFile != "/etc/hexta/redis-ca.pem" {
+		t.Fatal("redis security not loaded")
+	}
+	if k.SASLMechanism != "SCRAM-SHA-512" || k.SASLUsername != "hexta" || k.SASLPassword != "fixture-kafka-password-private" || !k.TLS || k.TLSCAFile != "/etc/hexta/kafka-ca.pem" {
+		t.Fatal("kafka security not loaded")
+	}
+
+	t.Setenv("KAFKA_TLS", "maybe")
+	if err := load(); err == nil {
+		t.Fatal("a non-boolean KAFKA_TLS must fail configuration loading")
+	}
+}

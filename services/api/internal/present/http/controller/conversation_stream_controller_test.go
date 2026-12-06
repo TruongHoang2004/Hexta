@@ -147,7 +147,10 @@ func TestStoredMessageReachesOpenStreamThroughRedis(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	bus := cache.NewRealtimeBusForAddr(addr)
+	bus, err := cache.NewRealtimeBusForSettings(cache.RedisSettings{Addr: addr})
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer bus.Close()
 	hub := service.NewConversationStreamHub()
 	ctx, cancel := context.WithCancel(context.Background())

@@ -3,6 +3,7 @@ package httpmap
 
 import (
 	"github.com/TruongHoang2004/Hexta/services/api/internal/core/types"
+	replyhttp "github.com/TruongHoang2004/Hexta/services/api/internal/mapper/reply/httpmap"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/present/http/dto"
 )
 
@@ -18,7 +19,7 @@ func ids(values []string) []string {
 }
 
 func Agent(value types.Agent) dto.Agent {
-	return dto.Agent{ID: value.ID, Type: value.Type, MemberID: optional(value.MemberID), BotID: optional(value.BotID), Status: value.Status,
+	return dto.Agent{ID: value.ID, Type: value.Type, Kind: value.Kind, MemberID: optional(value.MemberID), BotID: optional(value.BotID), Status: value.Status,
 		ReviewPolicy: value.ReviewPolicy, CreatedAt: value.CreatedAt, UpdatedAt: value.UpdatedAt}
 }
 
@@ -62,8 +63,9 @@ func InboxSettings(value types.InboxSettings) dto.InboxSettingsResponse {
 }
 
 func Bot(value types.Bot) dto.Bot {
-	return dto.Bot{ID: value.ID, Name: value.Name, Brain: value.Brain, IsDefault: value.Default, AgentID: value.AgentID, Enabled: value.Enabled,
-		ReviewRequired: value.ReviewRequired, InboxIDs: ids(value.InboxIDs), CreatedAt: value.CreatedAt, UpdatedAt: value.UpdatedAt}
+	return dto.Bot{ID: value.ID, Name: value.Name, Brain: value.Brain, Kind: value.Kind, TeamID: optional(value.TeamID), IsDefault: value.Default, AgentID: value.AgentID, Enabled: value.Enabled,
+		ReviewRequired: value.ReviewRequired, AutoSendAnswers: value.AutoSendAnswers, AutoSendWrittenAnswers: value.AutoSendWrittenAnswers,
+		AIAnswers: replyhttp.AIAnswerReadiness(value.Stats), InboxIDs: ids(value.InboxIDs), CreatedAt: value.CreatedAt, UpdatedAt: value.UpdatedAt}
 }
 
 func Bots(values []types.Bot) dto.BotsResponse {

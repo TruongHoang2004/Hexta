@@ -20,7 +20,7 @@ import (
 // Every write here runs inside the reply settings transaction, which holds the tenant's settings row lock (the lock
 // every routing rule change takes first).
 
-const botListSQL = `SELECT b.id, b.tenant_id, b.name, b.brain, b.is_default, a.id AS agent_id, a.status, a.review_policy, b.created_at, b.updated_at
+const botListSQL = `SELECT b.id, b.tenant_id, b.name, b.brain, a.kind, b.team_id, b.is_default, a.id AS agent_id, a.status, a.review_policy, b.auto_send_answers, b.auto_send_written_answers, b.created_at, b.updated_at
 	FROM bots b JOIN agents a ON a.tenant_id = b.tenant_id AND a.bot_id = b.id
 	WHERE b.tenant_id = ?`
 
@@ -36,6 +36,7 @@ func readBots(ctx context.Context, db *gorm.DB, tenant, id string) ([]types.Bot,
 		return nil, err
 	}
 	inboxes := map[string][]string{}
+	stats := map[string]types.AIAnswerStats{}
 	if len(rows) > 0 {
 		agents := make([]string, len(rows))
 		for i, row := range rows {
@@ -49,10 +50,56 @@ func readBots(ctx context.Context, db *gorm.DB, tenant, id string) ([]types.Bot,
 		for _, link := range links {
 			inboxes[link.FirstAgentID] = append(inboxes[link.FirstAgentID], link.ID)
 		}
+		var err error
+		if stats, err = aiAnswerStatsByAgent(ctx, db, tenant, agents, time.Now().UTC()); err != nil {
+			return nil, err
+		}
 	}
 	result := make([]types.Bot, len(rows))
 	for i, row := range rows {
-		result[i] = agentmap.Bot(row, inboxes[row.AgentID])
+		result[i] = agentmap.Bot(row, inboxes[row.AgentID], stats[row.AgentID])
+	}
+	return result, nil
+}
+
+// aiAnswerStatsSQL counts decided AI answers: reviewed and accepted since the window start for the bot agents named
+// (all of the tenant's when agentFilter is false), auto-sent in the last 24 hours for the whole tenant (the daily cap
+// is per tenant). Parameters: reviewedSince x2, agentFilter, agents, autoSince, tenant, the earliest of both times.
+const aiAnswerStatsSQL = `SELECT bot_agent_id::text AS agent_id,
+  count(*) FILTER (WHERE updated_at >= ? AND ((status = 'sent' AND edited IS NOT NULL) OR status = 'discarded')) AS reviewed,
+  count(*) FILTER (WHERE updated_at >= ? AND status = 'sent' AND edited = false) AS accepted,
+  count(*) FILTER (WHERE updated_at >= ? AND status = 'auto_sent') AS auto_sent
+FROM messaging_reply_proposals
+WHERE tenant_id = ? AND source = 'ai' AND route = 'answer' AND status IN ('sent', 'auto_sent', 'discarded') AND updated_at >= ?
+GROUP BY bot_agent_id`
+
+// aiAnswerStatsByAgent returns each named bot agent's readiness counts with the tenant's automatic answers of the
+// last 24 hours (the per-tenant daily cap). Agents without answers are absent; their zero value is correct.
+func aiAnswerStatsByAgent(ctx context.Context, db *gorm.DB, tenant string, agents []string, now time.Time) (map[string]types.AIAnswerStats, error) {
+	reviewedSince, autoSince := now.Add(-types.AutoAnswerWindow), now.Add(-24*time.Hour)
+	var rows []struct {
+		AgentID                      *string
+		Reviewed, Accepted, AutoSent int64
+	}
+	if err := db.WithContext(ctx).Raw(aiAnswerStatsSQL, reviewedSince, reviewedSince, autoSince, tenant, minTime(reviewedSince, autoSince)).Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	named := map[string]bool{}
+	for _, agent := range agents {
+		named[agent] = true
+	}
+	result := map[string]types.AIAnswerStats{}
+	var autoSent int64
+	for _, row := range rows {
+		autoSent += row.AutoSent
+		if row.AgentID != nil && named[*row.AgentID] {
+			result[*row.AgentID] = types.AIAnswerStats{Reviewed: row.Reviewed, Accepted: row.Accepted}
+		}
+	}
+	for _, agent := range agents {
+		value := result[agent]
+		value.AutoSent = autoSent
+		result[agent] = value
 	}
 	return result, nil
 }
@@ -102,11 +149,15 @@ func botAgentState(input types.BotInput) (status, policy string) {
 func (r *MessagingRepository) InsertBot(ctx context.Context, tenant string, input types.BotInput, now time.Time) (string, *apperrors.Error) {
 	id := uuid.NewString()
 	db := r.db.WithContext(ctx)
-	if err := db.Create(&agentmodel.Bot{ID: id, TenantID: tenant, Brain: input.Brain, Name: input.Name, Settings: "{}", CreatedAt: now, UpdatedAt: now}).Error; err != nil {
+	var team *string
+	if input.TeamID != "" {
+		team = &input.TeamID
+	}
+	if err := db.Create(&agentmodel.Bot{ID: id, TenantID: tenant, Brain: input.Brain, Name: input.Name, TeamID: team, Settings: "{}", CreatedAt: now, UpdatedAt: now}).Error; err != nil {
 		return "", salesDBError(ctx, err)
 	}
 	status, policy := botAgentState(input)
-	if err := db.Create(&agentmodel.Agent{ID: uuid.NewString(), TenantID: tenant, Type: types.AgentTypeBot, BotID: &id, Status: status, ReviewPolicy: policy,
+	if err := db.Create(&agentmodel.Agent{ID: uuid.NewString(), TenantID: tenant, Type: types.AgentTypeBot, Kind: input.Brain, BotID: &id, Status: status, ReviewPolicy: policy,
 		CreatedAt: now, UpdatedAt: now}).Error; err != nil {
 		return "", salesDBError(ctx, err)
 	}
@@ -116,12 +167,23 @@ func (r *MessagingRepository) InsertBot(ctx context.Context, tenant string, inpu
 // SaveBot replaces a bot's name and its agent's state (enabled, review policy).
 func (r *MessagingRepository) SaveBot(ctx context.Context, tenant, id string, input types.BotInput, now time.Time) *apperrors.Error {
 	db := r.db.WithContext(ctx)
-	result := db.Model(&agentmodel.Bot{}).Where("tenant_id = ? AND id = ?", tenant, id).Updates(map[string]any{"name": input.Name, "updated_at": now})
+	changes := map[string]any{"name": input.Name, "updated_at": now}
+	if input.TeamID != "" {
+		// Only a team bot has a team (bots_team_check); the service refuses a team for any other bot.
+		changes["team_id"] = input.TeamID
+	}
+	result := db.Model(&agentmodel.Bot{}).Where("tenant_id = ? AND id = ?", tenant, id).Updates(changes)
 	if result.Error != nil {
 		return salesDBError(ctx, result.Error)
 	}
 	if result.RowsAffected != 1 {
 		return apperrors.ErrNotFound(ctx, "bot", "not found")
+	}
+	if input.AutoSendAnswers != nil && input.AutoSendWrittenAnswers != nil {
+		if err := db.Model(&agentmodel.Bot{}).Where("tenant_id = ? AND id = ?", tenant, id).
+			Updates(map[string]any{"auto_send_answers": *input.AutoSendAnswers, "auto_send_written_answers": *input.AutoSendWrittenAnswers}).Error; err != nil {
+			return salesDBError(ctx, err)
+		}
 	}
 	status, policy := botAgentState(input)
 	if err := db.Model(&agentmodel.Agent{}).Where("tenant_id = ? AND bot_id = ? AND (status <> ? OR review_policy <> ?)", tenant, id, status, policy).
@@ -129,6 +191,30 @@ func (r *MessagingRepository) SaveBot(ctx context.Context, tenant, id string, in
 		return salesDBError(ctx, err)
 	}
 	return nil
+}
+
+// SaveBotAutoAnswers sets the AI answer opt-ins of the bot whose agent is agent (the reply-mode facade's bot). A bot
+// that is not an AI bot keeps none.
+func (r *MessagingRepository) SaveBotAutoAnswers(ctx context.Context, tenant, agent string, answers, written bool) *apperrors.Error {
+	if err := r.db.WithContext(ctx).Model(&agentmodel.Bot{}).
+		Where("tenant_id = ? AND brain = ? AND id = (SELECT bot_id FROM agents WHERE tenant_id = ? AND id = ?)", tenant, types.BotBrainAI, tenant, agent).
+		Updates(map[string]any{"auto_send_answers": answers, "auto_send_written_answers": written}).Error; err != nil {
+		return salesDBError(ctx, err)
+	}
+	return nil
+}
+
+// DefaultBotAgentID returns the agent of the tenant's default bot (empty without one).
+func (r *MessagingRepository) DefaultBotAgentID(ctx context.Context, tenant string) (string, *apperrors.Error) {
+	var ids []string
+	if err := r.db.WithContext(ctx).Raw(`SELECT a.id FROM bots b JOIN agents a ON a.tenant_id = b.tenant_id AND a.bot_id = b.id
+		WHERE b.tenant_id = ? AND b.is_default`, tenant).Scan(&ids).Error; err != nil {
+		return "", salesDBError(ctx, err)
+	}
+	if len(ids) == 0 {
+		return "", nil
+	}
+	return ids[0], nil
 }
 
 // InsertInbox creates a non-default inbox without connections.
@@ -236,4 +322,77 @@ func (r *MessagingRepository) RealignTurns(ctx context.Context, tenant, inbox, c
 		}
 	}
 	return len(rows), nil
+}
+
+// Team reads one team of the tenant with its members (agent IDs ordered by ID); another tenant's team is not found.
+func (r *MessagingRepository) Team(ctx context.Context, tenant, id string) (*types.Team, *apperrors.Error) {
+	var row agentmodel.Team
+	err := r.db.WithContext(ctx).Where("tenant_id = ? AND id = ?", tenant, id).First(&row).Error
+	if stderrors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, apperrors.ErrNotFound(ctx, "team", "not found")
+	}
+	if err != nil {
+		return nil, salesDBError(ctx, err)
+	}
+	var members []string
+	if err := r.db.WithContext(ctx).Model(&agentmodel.TeamAgent{}).Where("tenant_id = ? AND team_id = ?", tenant, id).
+		Order("agent_id").Pluck("agent_id", &members).Error; err != nil {
+		return nil, salesDBError(ctx, err)
+	}
+	value := agentmap.Team(row, members)
+	return &value, nil
+}
+
+// TeamCount counts the tenant's teams.
+func (r *MessagingRepository) TeamCount(ctx context.Context, tenant string) (int64, *apperrors.Error) {
+	var count int64
+	if err := r.db.WithContext(ctx).Model(&agentmodel.Team{}).Where("tenant_id = ?", tenant).Count(&count).Error; err != nil {
+		return 0, salesDBError(ctx, err)
+	}
+	return count, nil
+}
+
+// InsertTeam creates a non-default team with its members.
+func (r *MessagingRepository) InsertTeam(ctx context.Context, tenant string, input types.TeamInput, now time.Time) (string, *apperrors.Error) {
+	id := uuid.NewString()
+	if err := r.db.WithContext(ctx).Create(&agentmodel.Team{ID: id, TenantID: tenant, Name: input.Name, CreatedAt: now, UpdatedAt: now}).Error; err != nil {
+		return "", salesDBError(ctx, err)
+	}
+	return id, r.replaceTeamAgents(ctx, tenant, id, input.AgentIDs, now)
+}
+
+// SaveTeam replaces a team's name and members.
+func (r *MessagingRepository) SaveTeam(ctx context.Context, tenant, id string, input types.TeamInput, now time.Time) *apperrors.Error {
+	result := r.db.WithContext(ctx).Model(&agentmodel.Team{}).Where("tenant_id = ? AND id = ?", tenant, id).Updates(map[string]any{"name": input.Name, "updated_at": now})
+	if result.Error != nil {
+		return salesDBError(ctx, result.Error)
+	}
+	if result.RowsAffected != 1 {
+		return apperrors.ErrNotFound(ctx, "team", "not found")
+	}
+	return r.replaceTeamAgents(ctx, tenant, id, input.AgentIDs, now)
+}
+
+func (r *MessagingRepository) replaceTeamAgents(ctx context.Context, tenant, team string, agents []string, now time.Time) *apperrors.Error {
+	db := r.db.WithContext(ctx)
+	if err := db.Where("tenant_id = ? AND team_id = ? AND agent_id NOT IN ?", tenant, team, agents).Delete(&agentmodel.TeamAgent{}).Error; err != nil {
+		return salesDBError(ctx, err)
+	}
+	for _, agent := range agents {
+		if err := db.Exec(`INSERT INTO team_agents (tenant_id, team_id, agent_id, created_at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+			tenant, team, agent, now).Error; err != nil {
+			return salesDBError(ctx, err)
+		}
+	}
+	return nil
+}
+
+// ActivePersonAgents counts the given agent IDs that are active person agents of the tenant.
+func (r *MessagingRepository) ActivePersonAgents(ctx context.Context, tenant string, ids []string) (int64, *apperrors.Error) {
+	var count int64
+	if err := r.db.WithContext(ctx).Model(&agentmodel.Agent{}).Where("tenant_id = ? AND id IN ? AND kind = ? AND status = ?",
+		tenant, ids, types.BotKindPerson, types.AgentStatusActive).Count(&count).Error; err != nil {
+		return 0, salesDBError(ctx, err)
+	}
+	return count, nil
 }

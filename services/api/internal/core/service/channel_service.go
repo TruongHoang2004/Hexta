@@ -110,10 +110,12 @@ func (s *ChannelService) validRedirect(raw string) bool {
 // connectorError maps adapter failures to safe public errors.
 func connectorError(ctx context.Context, platform string, err error) *apperrors.Error {
 	switch {
-	case stderrors.Is(err, types.ErrConnectorCredential) && platform == types.ChannelPlatformTelegram:
-		return apperrors.ErrSystemError(ctx, "telegram rejected the bot token; rotate the token").SetHTTPStatus(http.StatusUnprocessableEntity)
 	case stderrors.Is(err, types.ErrConnectorCredential):
-		return apperrors.ErrSystemError(ctx, "facebook authorization expired; connect again").SetHTTPStatus(http.StatusUnprocessableEntity)
+		message := types.ChannelPlatforms[platform].CredentialRejectedMessage
+		if message == "" {
+			message = "the channel rejected its credential; connect again"
+		}
+		return apperrors.ErrSystemError(ctx, message).SetHTTPStatus(http.StatusUnprocessableEntity)
 	case stderrors.Is(err, types.ErrConnectorProvider):
 		return apperrors.ErrSystemError(ctx, platform+" is unavailable; try again").SetHTTPStatus(http.StatusBadGateway)
 	case stderrors.Is(err, types.ErrConnectorConflict):
@@ -279,14 +281,18 @@ func (s *ChannelService) UpdateConnection(ctx context.Context, tenant, actor, id
 	if action == types.ChannelActionRotateToken && !types.ChannelPlatforms[current.Platform].RotatesCredential {
 		return nil, apperrors.ErrBadRequest(ctx).SetDetail("this connection type does not support rotate_token")
 	}
-	switch current.Platform {
-	case types.ChannelPlatformTelegram:
+	switch types.ChannelPlatforms[current.Platform].Connect {
+	case types.ChannelConnectCredential:
 		return s.UpdateTelegramConnection(ctx, tenant, actor, id, action, credential)
-	case types.ChannelPlatformFacebook:
+	case types.ChannelConnectOAuth:
 		if strings.TrimSpace(credential) != "" {
 			return nil, apperrors.ErrBadRequest(ctx).SetDetail("bot_token is only accepted with rotate_token")
 		}
-		return s.UpdateFacebookConnection(ctx, tenant, actor, id, action)
+		// An OAuth type needs its configured app.
+		if err := s.configured(ctx); err != nil {
+			return nil, err
+		}
+		return s.updateConnection(ctx, current.Platform, tenant, actor, id, action)
 	default:
 		return nil, apperrors.ErrNotFound(ctx, "connection", "not found")
 	}
@@ -297,8 +303,8 @@ func (s *ChannelService) UpdateConnection(ctx context.Context, tenant, actor, id
 // (OAuth session, Bot Token, disconnect wipe).
 func (s *ChannelService) sync(ctx context.Context, c types.ChannelConnection, extra types.ConnectorConnection) *apperrors.Error {
 	app := s.settings.AppID
-	if c.Platform == types.ChannelPlatformTelegram {
-		app = types.ChannelAppTelegram
+	if fixed := types.ChannelPlatforms[c.Platform].ConnectorApp; fixed != "" {
+		app = fixed
 	}
 	call, cancel := context.WithTimeout(ctx, channelConnectorWait)
 	_, err := s.connector.Upsert(call, types.ConnectorConnection{ID: c.ID, TenantID: c.TenantID, Platform: c.Platform, AccountID: c.AccountID, AppID: app, Version: c.Version, Enabled: c.Enabled, OAuthSessionID: extra.OAuthSessionID, UnsubscribeOnDisable: extra.UnsubscribeOnDisable, BotToken: extra.BotToken})

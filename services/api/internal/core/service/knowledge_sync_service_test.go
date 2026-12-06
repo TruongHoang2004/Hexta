@@ -18,6 +18,7 @@ type fakeSyncStore struct {
 	product                   *types.KnowledgeProduct
 	script                    *types.KnowledgeScript
 	document                  *types.KnowledgeDocument
+	example                   *types.ReviewExample
 	readErr                   *apperrors.Error
 	finished, retried, failed int
 	revision                  int64
@@ -55,6 +56,10 @@ func (f *fakeSyncStore) KnowledgeScript(context.Context, string, string) (*types
 }
 func (f *fakeSyncStore) KnowledgeDocument(context.Context, string, string) (*types.KnowledgeDocument, *apperrors.Error) {
 	return f.document, f.readErr
+}
+
+func (f *fakeSyncStore) KnowledgeReviewExample(context.Context, string, string) (*types.ReviewExample, *apperrors.Error) {
+	return f.example, f.readErr
 }
 
 // fakeKnowledgeAI records ingest calls; err applies to every call.

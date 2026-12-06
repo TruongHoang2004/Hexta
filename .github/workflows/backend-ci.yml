@@ -32,6 +32,9 @@ concurrency:
   group: backend-ci-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
+# Three parallel jobs (CI speed plan, owner 2026-12-06): Go tests, static checks (format, vet, Atlas) and the
+# Python AI tests. The race detector runs on main pushes only (owner decision 2026-12-06: a race may surface after
+# merge); a main push runs only the race-enabled Go tests, the rest already passed on the pull request.
 jobs:
   backend-test:
     name: Test & Lint Backend (Go)
@@ -64,6 +67,36 @@ jobs:
           cache: true
           cache-dependency-path: go.work.sum
 
+      - name: Setup Atlas CLI
+        uses: ariga/setup-atlas@v0
+
+      - name: Provision the media fixture database (Atlas-migrated, disposable)
+        run: |
+          PGPASSWORD=test-only psql -h 127.0.0.1 -U atlas_test -d atlas_test -v ON_ERROR_STOP=1 -c 'CREATE DATABASE media_fixture'
+          MEDIA_DATABASE_URL="$MEDIA_TEST_DATABASE_URL" MIGRATE_TARGET=media sh scripts/migrate.sh apply
+
+      - name: Run Backend Tests
+        env:
+          RACE: ${{ github.event_name == 'push' && '-race' || '' }}
+        run: |
+          go test $RACE ./services/api/... ./services/media/... ./packages/shared/...
+
+  backend-checks:
+    name: Go & Schema Checks
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: 'go.work'
+          cache: true
+          cache-dependency-path: go.work.sum
+
       - name: Check Go Formatting
         run: sh scripts/check-gofmt.sh
 
@@ -75,15 +108,6 @@ jobs:
 
       - name: Run Go Vet
         run: go vet ./services/api/... ./services/media/... ./packages/shared/...
-
-      - name: Provision the media fixture database (Atlas-migrated, disposable)
-        run: |
-          PGPASSWORD=test-only psql -h 127.0.0.1 -U atlas_test -d atlas_test -v ON_ERROR_STOP=1 -c 'CREATE DATABASE media_fixture'
-          MEDIA_DATABASE_URL="$MEDIA_TEST_DATABASE_URL" MIGRATE_TARGET=media sh scripts/migrate.sh apply
-
-      - name: Run Backend Tests
-        run: |
-          go test -v -race ./services/api/... ./services/media/... ./packages/shared/...
 
       - name: Validate Atlas Migration Directory Integrity
         run: |
@@ -99,6 +123,15 @@ jobs:
           atlas migrate diff ci_schema_check --env ai
           atlas migrate diff ci_schema_check --env media
           test -z "$(git status --porcelain -- migrations)"
+
+  ai-test:
+    name: Python AI Tests
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
 
       - name: Verify Python AI with Atlas-managed test schema
         run: ./scripts/local.sh --profile test run --build --rm ai-tests

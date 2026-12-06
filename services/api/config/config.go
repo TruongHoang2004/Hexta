@@ -3,8 +3,10 @@ package config
 import (
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 
+	"github.com/TruongHoang2004/Hexta/services/api/internal/core/types"
 	"github.com/joho/godotenv"
 	"github.com/spf13/viper"
 )
@@ -26,8 +28,13 @@ type Config struct {
 		RefreshTokenSecret string `yaml:"refresh_token_secret" mapstructure:"refresh_token_secret"`
 		RefreshTokenExpire int    `yaml:"refresh_token_expire" mapstructure:"refresh_token_expire"`
 	} `yaml:"jwt" mapstructure:"jwt"`
+	// Redis connection. Password and TLS are optional; empty password and tls false connect in plaintext without AUTH.
 	Redis struct {
-		Addr string `yaml:"addr" mapstructure:"addr"`
+		Addr     string `yaml:"addr" mapstructure:"addr"`
+		Password string `yaml:"password" mapstructure:"password"`
+		TLS      bool   `yaml:"tls" mapstructure:"tls"`
+		// TLSCAFile is an optional PEM file of additional trusted CA certificates; it requires tls.
+		TLSCAFile string `yaml:"tls_ca_file" mapstructure:"tls_ca_file"`
 	} `yaml:"redis" mapstructure:"redis"`
 	OAuth struct {
 		Google struct {
@@ -53,6 +60,14 @@ type Config struct {
 	Kafka struct {
 		// Brokers is a comma-separated list; empty disables the outbox relay and events stay pending.
 		Brokers string `yaml:"brokers" mapstructure:"brokers"`
+		// Optional SASL: empty, PLAIN, SCRAM-SHA-256 or SCRAM-SHA-512, with a username and password. Empty mechanism,
+		// username and password with tls false connect in plaintext without authentication.
+		SASLMechanism string `yaml:"sasl_mechanism" mapstructure:"sasl_mechanism"`
+		SASLUsername  string `yaml:"sasl_username" mapstructure:"sasl_username"`
+		SASLPassword  string `yaml:"sasl_password" mapstructure:"sasl_password"`
+		TLS           bool   `yaml:"tls" mapstructure:"tls"`
+		// TLSCAFile is an optional PEM file of additional trusted CA certificates; it requires tls.
+		TLSCAFile string `yaml:"tls_ca_file" mapstructure:"tls_ca_file"`
 	} `yaml:"kafka" mapstructure:"kafka"`
 	// Connector is the private machine endpoint for channel credentials; empty URL disables channel management.
 	Connector struct {
@@ -73,6 +88,9 @@ type Config struct {
 		// messaging command process (P8b). Empty disables it: the reply router polls GetRun as before. The AI service
 		// authenticates with ai.internal_token and is configured with AI_RUN_CALLBACK_ADDRESS pointing here.
 		RunCallbackAddress string `yaml:"run_callback_address" mapstructure:"run_callback_address"`
+		// AutoAnswerMinReviewed overrides how many staff-reviewed AI answers automatic AI answers need (5–1000);
+		// empty keeps the default (30). A demo deployment lowers it; the accept rate bar is unchanged.
+		AutoAnswerMinReviewed string `yaml:"auto_answer_min_reviewed" mapstructure:"auto_answer_min_reviewed"`
 	} `yaml:"messaging" mapstructure:"messaging"`
 	// Media is the internal media service (attachments and avatars); an empty address disables media reads, so
 	// attachments read as unavailable and conversations show no avatar.
@@ -139,6 +157,12 @@ func load() (*Config, error) {
 	cfg := &Config{}
 	if err := viper.Unmarshal(cfg); err != nil {
 		return nil, err
+	}
+	if value := strings.TrimSpace(cfg.Messaging.AutoAnswerMinReviewed); value != "" {
+		n, err := strconv.ParseInt(value, 10, 64)
+		if err != nil || !types.SetAutoAnswerMinReviewed(n) {
+			return nil, fmt.Errorf("messaging.auto_answer_min_reviewed must be an integer from %d to %d", types.AutoAnswerMinReviewedFloor, types.AutoAnswerMinReviewedCeiling)
+		}
 	}
 	return cfg, nil
 }

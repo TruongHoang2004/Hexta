@@ -58,8 +58,6 @@ const (
 	MaxImageBytes = 10 << 20
 	MaxVideoBytes = 100 << 20
 	MaxFileBytes  = 100 << 20
-	// MaxTelegramURLFileBytes is the Bot API limit for a video or file sent by URL.
-	MaxTelegramURLFileBytes = 20 << 20
 )
 
 // AttachmentKind derives a staff upload's kind from its declared content type: the image formats the media service

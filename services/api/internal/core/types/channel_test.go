@@ -36,3 +36,24 @@ func TestEveryPlatformHasInboxAndExpiryCopy(t *testing.T) {
 		t.Fatal("thread platform")
 	}
 }
+
+func TestChannelTypesRegistry(t *testing.T) {
+	list := ChannelTypes()
+	if len(list) != len(ChannelPlatforms) {
+		t.Fatalf("every type is listed: %+v", list)
+	}
+	for i, item := range list {
+		if i > 0 && list[i-1].Type >= item.Type {
+			t.Fatalf("types are ordered: %+v", list)
+		}
+		if item.DisplayName == "" || item.Icon == "" || item.ThreadName == "" || item.AuthExpiredMessage == "" || item.CredentialRejectedMessage == "" {
+			t.Errorf("%s: incomplete descriptor %+v", item.Type, item)
+		}
+		if item.Connect != ChannelConnectOAuth && item.Connect != ChannelConnectCredential {
+			t.Errorf("%s: unknown connect method %q", item.Type, item.Connect)
+		}
+		if (item.Connect == ChannelConnectCredential) != (item.CredentialLabel != "") {
+			t.Errorf("%s: a credential connect names its credential", item.Type)
+		}
+	}
+}

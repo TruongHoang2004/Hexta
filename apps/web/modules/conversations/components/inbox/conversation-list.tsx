@@ -6,6 +6,7 @@ import { EmptyState, SegmentedFilter, secondaryClass } from "@/components/primit
 import { useT } from "@/lib/i18n/provider";
 import { useMemberName } from "@/lib/members";
 import type { useInboxConversations } from "../../hooks/use-inbox-conversations";
+import type { InboxSort } from "../../services/messaging";
 import type { DeskFilter } from "../../types";
 import { ConversationListItem } from "./conversation-list-item";
 
@@ -36,6 +37,8 @@ export function ConversationList({
   const t = useT();
   const memberName = useMemberName(members);
   const filters: { value: DeskFilter; label: string }[] = [
+    { value: "review", label: t("desk.filters.review") },
+    { value: "handoff", label: t("desk.filters.handoff") },
     { value: "bot", label: t("desk.filters.bot") },
     {
       value: "waiting",
@@ -47,12 +50,22 @@ export function ConversationList({
     { value: "mine", label: t("desk.filters.mine") },
     { value: "all", label: t("desk.filters.all") },
   ];
+  const sorts: { value: InboxSort; label: string }[] = [
+    { value: "priority", label: t("desk.sort.priority") },
+    { value: "newest", label: t("desk.sort.newest") },
+  ];
   return (
     <section
       className={`${className} min-w-0 flex-1 flex-col gap-3 rounded-xl border border-border bg-surface p-3 lg:h-full lg:w-80 lg:flex-none lg:overflow-y-auto`}
       aria-label={t("desk.listLabel")}
     >
       <SegmentedFilter label={t("desk.filterLabel")} options={filters} value={list.filter} onChange={list.setFilter} />
+      <SegmentedFilter
+        label={t("desk.sortLabel")}
+        options={sorts}
+        value={list.sort}
+        onChange={list.setSort}
+      />
       {error && (
         <p role="alert" className="text-sm text-error">
           {error}

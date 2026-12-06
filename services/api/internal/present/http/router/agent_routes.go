@@ -12,6 +12,8 @@ func RegisterAgentRoutes(params Params, agents *controller.AgentController, auth
 	resources := tenantResources(account.Group("/tenants"), tenants)
 	resources.GET("/agents", agents.ListAgents)
 	resources.GET("/teams", agents.ListTeams)
+	resources.POST("/teams", agents.CreateTeam)
+	resources.PUT("/teams/:id", agents.UpdateTeam)
 	resources.GET("/inboxes", agents.ListInboxes)
 	resources.POST("/inboxes", agents.CreateInbox)
 	resources.PUT("/inboxes/:id", agents.UpdateInbox)

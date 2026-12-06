@@ -9,6 +9,7 @@ import { useKnowledgeDocuments } from "../hooks/use-knowledge-documents";
 import { useKnowledgeEditor } from "../hooks/use-knowledge-editor";
 import { KnowledgeDocumentForm } from "./knowledge-document-form";
 import { KnowledgeDocumentList } from "./knowledge-document-list";
+import { ReviewExamplesSection } from "./review-examples-section";
 
 /**
  * Settings › Documents: the business FAQ and policy texts the bot may answer from. Every member reads them; only
@@ -55,6 +56,7 @@ export function KnowledgeDocumentsScreen() {
         />
       )}
       <KnowledgeDocumentList list={list} busy={editor.busy} onEdit={editor.open} onDelete={editor.askDelete} />
+      {tenantID && <ReviewExamplesSection tenantID={tenantID} />}
       <ConfirmDialog
         open={editor.deleting !== null}
         title={t("knowledge.confirmDelete.title")}

@@ -13,6 +13,7 @@ Centralized shared libraries, domain utilities, validation logic, observability 
 | **Telemetry** | [`pkg/telemetry`](pkg/telemetry) | OpenTelemetry (OTel) SDK initialization, OTLP gRPC export, and Gin tracing middleware. |
 | **Validator** | [`pkg/validator`](pkg/validator) | Custom validation rules (e.g., decimals, VAT tax patterns) for `go-playground/validator`. |
 | **Common Utilities** | [`pkg/common`](pkg/common) | Shared casting and utility helpers. |
+| **TLS client** | [`pkg/tlsclient`](pkg/tlsclient) | Verified client TLS configuration (TLS 1.2+, optional private CA file) for Kafka and Redis connections. |
 | **Protobuf Contracts** | [`proto`](proto) / [`gen/go`](gen/go) | Protocol Buffers definitions and generated Go code (e.g. Identity v1). |
 
 ---

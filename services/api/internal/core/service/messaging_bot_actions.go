@@ -180,7 +180,7 @@ func (s *MessagingCommandService) BotSend(ctx context.Context, tenant, agent, tu
 		job := types.ReplyProposal{
 			ID: input.RequestID, TenantID: tenant, ThreadID: turn.ThreadID, TurnID: turn.ID, TriggerMessageID: message.ID,
 			ControlGeneration: turn.ControlGeneration, ContextRevision: turn.ContextRevision, Status: types.ProposalRouting,
-			RequestedBy: input.RequestedBy, AvailableAt: now, Version: 1, CreatedAt: now, UpdatedAt: now,
+			RequestedBy: input.RequestedBy, BotAgentID: agent, AvailableAt: now, Version: 1, CreatedAt: now, UpdatedAt: now,
 		}
 		if err := r.InsertRouting(ctx, job); err != nil {
 			return err

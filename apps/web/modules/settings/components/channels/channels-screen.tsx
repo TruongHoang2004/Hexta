@@ -7,6 +7,7 @@ import { useT } from "@/lib/i18n/provider";
 import { useConnections } from "../../hooks/use-connections";
 import type { ChannelPlatform } from "../../types";
 import { channelPlatforms, platformLabel } from "../../utils";
+import { useChannelTypes } from "../../hooks/use-channel-types";
 import { AddConnectionDialog } from "./add-connection-dialog";
 import { ConnectionRow } from "./connection-row";
 import { ExpiredConnectionBanner } from "./expired-connection-banner";
@@ -16,6 +17,7 @@ export function ChannelsScreen() {
   const { tenant, isOwner } = useWorkspace();
   const t = useT();
   const list = useConnections(tenant?.id ?? "");
+  const channelTypes = useChannelTypes();
   const [adding, setAdding] = useState(false);
   const [filter, setFilter] = useState<ChannelPlatform | "all">("all");
   // The row whose rotate-token form is open; closing it unmounts the form and drops any typed token.
@@ -85,6 +87,7 @@ export function ChannelsScreen() {
       </section>
       {isOwner && (
         <AddConnectionDialog
+          types={channelTypes}
           open={adding}
           busy={busy}
           onClose={() => setAdding(false)}

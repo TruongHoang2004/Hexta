@@ -15,7 +15,7 @@ from hexta.ai.v1 import service_pb2 as pb
 from hexta.ai.v1 import service_pb2_grpc as rpc
 from hexta_ai.graph import PreviewRequest, PreviewResult, preview_graph
 from hexta_ai.knowledge.embeddings import EmbeddingError
-from hexta_ai.knowledge.models import KnowledgeInput
+from hexta_ai.knowledge.models import SOURCE_TYPES, KnowledgeInput
 from hexta_ai.knowledge.store import Retry
 from hexta_ai.providers.base import ProviderError
 from hexta_ai.run_mapper import completed_run, preview_request
@@ -168,7 +168,7 @@ class AIService(rpc.AIServiceServicer):
     async def DeleteKnowledge(self, request, context):
         await self.authorize(context)
         await self.validate_ids(context, request.tenant_id, request.source_id)
-        if request.source_type not in ("product", "document", "script") or request.source_revision < 0:
+        if request.source_type not in SOURCE_TYPES or request.source_revision < 0:
             await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "Invalid knowledge source")
         service = await self.knowledge_service(context)
         outcome = await self.knowledge_call(context, lambda: service.delete(

@@ -1,15 +1,15 @@
 "use client";
 
 import { Button, Input } from "@hexta/ui";
-import { Field, inputClass } from "@/components/primitives";
+import { Field, Picker, type PickerOption } from "@/components/primitives";
 import { useT } from "@/lib/i18n/provider";
 import type { InboxForm as InboxFormValue } from "../../hooks/use-bots-inboxes-editor";
 import { botInboxLimits } from "../../services/bot-inbox-forms";
-import type { Bot, Team } from "../../services/bots-inboxes";
+import type { Responder, Team } from "../../services/bots-inboxes";
 
 interface Props {
   form: InboxFormValue;
-  bots: Bot[];
+  responders: Responder[];
   teams: Team[];
   valid: boolean;
   busy: boolean;
@@ -19,8 +19,18 @@ interface Props {
 }
 
 /** Owner form for a new or edited inbox: name, the bot that replies on its channels, fallback team and inactivity window. */
-export function InboxForm({ form, bots, teams, valid, busy, onChange, onSave, onCancel }: Props) {
+export function InboxForm({ form, responders, teams, valid, busy, onChange, onSave, onCancel }: Props) {
   const t = useT();
+  // Bots of every kind an inbox can name; the kind is shown under each name.
+  const botOptions: PickerOption[] = [
+    { value: "", label: t("botsInboxes.inbox.noBot") },
+    // A member is named through a team bot (owner decision 2026-12-06); an inbox still naming a member keeps it.
+    ...responders.filter((item) => item.kind !== "person" || item.agent_id === form.first_agent_id).map((item) => ({
+      value: item.agent_id,
+      label: item.enabled ? item.name : t("botsInboxes.inbox.disabledBot", { name: item.name }),
+      description: item.kind === "person" ? t("botsInboxes.inbox.peopleGroup") : t(`botsInboxes.brain.${item.kind}`),
+    })),
+  ];
   return (
     <form
       aria-labelledby="inbox-form"
@@ -37,29 +47,20 @@ export function InboxForm({ form, bots, teams, valid, busy, onChange, onSave, on
         <Input value={form.name} maxLength={botInboxLimits.name} disabled={busy} required onChange={(e) => onChange({ name: e.target.value })} />
       </Field>
       <Field title={t("botsInboxes.inbox.bot")}>
-        <select className={inputClass} value={form.bot_id} disabled={busy} onChange={(e) => onChange({ bot_id: e.target.value })}>
-          <option value="">{t("botsInboxes.inbox.noBot")}</option>
-          {bots.map((bot) => (
-            <option key={bot.id} value={bot.id}>
-              {bot.enabled ? bot.name : t("botsInboxes.inbox.disabledBot", { name: bot.name })}
-            </option>
-          ))}
-        </select>
+        <Picker
+          options={botOptions}
+          value={form.first_agent_id}
+          disabled={busy}
+          onChange={(value) => onChange({ first_agent_id: value })}
+        />
       </Field>
       <Field title={t("botsInboxes.inbox.team")}>
-        <select
-          className={inputClass}
+        <Picker
+          options={teams.map((team) => ({ value: team.id, label: team.name }))}
           value={form.fallback_team_id}
           disabled={busy}
-          required
-          onChange={(e) => onChange({ fallback_team_id: e.target.value })}
-        >
-          {teams.map((team) => (
-            <option key={team.id} value={team.id}>
-              {team.name}
-            </option>
-          ))}
-        </select>
+          onChange={(value) => onChange({ fallback_team_id: value })}
+        />
       </Field>
       <Field title={t("botsInboxes.inbox.hours")}>
         <Input

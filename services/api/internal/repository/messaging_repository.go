@@ -60,11 +60,15 @@ type MessagingStore interface {
 	SaveSessionOutcome(context.Context, types.MessagingTurn) *apperrors.Error
 	ScriptVersionActive(context.Context, string, string) (bool, *apperrors.Error)
 	ScriptVersionAnswer(ctx context.Context, tenant, version string) (string, bool, *apperrors.Error)
-	AIAnswerStats(context.Context, string, time.Time, time.Time) (types.AIAnswerStats, *apperrors.Error)
+	AIAnswerStats(context.Context, string, string, time.Time, time.Time) (types.AIAnswerStats, *apperrors.Error)
 	// Agent action lookups (agent conversation P5). See messaging_agents.go.
 	Agent(ctx context.Context, tenant, id string) (*types.Agent, *apperrors.Error)
 	MemberAgent(ctx context.Context, tenant, member string) (*types.Agent, *apperrors.Error)
 	DefaultTeamID(ctx context.Context, tenant string) (string, *apperrors.Error)
+	// Staff review examples (owner decision 2026-12-04). See review_example_repository.go and bot_tool_repository.go.
+	InsertReviewExample(context.Context, types.ReviewExample) (bool, *apperrors.Error)
+	ThreadOrders(ctx context.Context, tenant, thread string, limit int) ([]model.Order, *apperrors.Error)
+	EnqueueKnowledgeSync(ctx context.Context, tenant, sourceType, sourceID string, at time.Time) *apperrors.Error
 }
 type MessagingRepository struct {
 	*SalesRepository

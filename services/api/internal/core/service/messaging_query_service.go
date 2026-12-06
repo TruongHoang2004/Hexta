@@ -47,13 +47,24 @@ func messagingQuery(ctx context.Context, q types.MessagingQuery) *apperrors.Erro
 	if q.Limit < 1 || q.Limit > 100 {
 		return apperrors.ErrBadRequest(ctx).SetDetail("limit must be between 1 and 100")
 	}
+	if q.Sort != "" && q.Sort != "newest" && q.Sort != "priority" {
+		return apperrors.ErrBadRequest(ctx).SetDetail("sort must be newest or priority")
+	}
 	if q.Cursor != "" {
-		if _, err := uuid.Parse(q.Cursor); err != nil {
+		cursor := q.Cursor
+		if q.Sort == "priority" {
+			if _, id, ok := types.ParseRankCursor(cursor); ok {
+				cursor = id
+			} else {
+				cursor = ""
+			}
+		}
+		if _, err := uuid.Parse(cursor); err != nil {
 			return apperrors.ErrBadRequest(ctx).SetDetail("invalid cursor")
 		}
 	}
 	switch q.Filter {
-	case "", "all", "mine", "unassigned", "needs_human", "waiting", "bot":
+	case "", "all", "mine", "unassigned", "needs_human", "waiting", "bot", "review", "handoff":
 		return nil
 	}
 	return apperrors.ErrBadRequest(ctx).SetDetail("invalid conversation filter")

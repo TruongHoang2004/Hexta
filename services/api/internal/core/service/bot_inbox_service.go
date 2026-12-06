@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	apperrors "github.com/TruongHoang2004/Hexta/packages/shared/pkg/errors"
@@ -59,7 +60,8 @@ func (s *ReplySettingsService) syncReplyMirror(ctx context.Context, r repository
 		return nil
 	}
 	answers := before.AutoSendAnswers && mode == types.ReplyModeAutoSend
-	next := types.ReplySettings{TenantID: tenant, Mode: mode, AutoSendAnswers: answers, Configured: true, Version: before.Version + 1, UpdatedBy: actor, UpdatedAt: s.now()}
+	written := before.AutoSendWrittenAnswers && mode == types.ReplyModeAutoSend
+	next := types.ReplySettings{TenantID: tenant, Mode: mode, AutoSendAnswers: answers, AutoSendWrittenAnswers: written, Configured: true, Version: before.Version + 1, UpdatedBy: actor, UpdatedAt: s.now()}
 	if err := r.SaveReplySettings(ctx, next, !before.Configured); err != nil {
 		return err
 	}
@@ -69,8 +71,15 @@ func (s *ReplySettingsService) syncReplyMirror(ctx context.Context, r repository
 		return err
 	}
 	if before.AutoSendAnswers != answers {
-		return r.Audit(ctx, tenant, actor, "messaging.auto_send_answers_changed", "tenant_reply_settings", tenant, map[string]any{
+		if err := r.Audit(ctx, tenant, actor, "messaging.auto_send_answers_changed", "tenant_reply_settings", tenant, map[string]any{
 			"before": before.AutoSendAnswers, "after": answers, "version": next.Version,
+		}); err != nil {
+			return err
+		}
+	}
+	if before.AutoSendWrittenAnswers != written {
+		return r.Audit(ctx, tenant, actor, "messaging.auto_send_written_answers_changed", "tenant_reply_settings", tenant, map[string]any{
+			"before": before.AutoSendWrittenAnswers, "after": written, "version": next.Version,
 		})
 	}
 	return nil
@@ -83,11 +92,19 @@ func (s *ReplySettingsService) CreateBot(ctx context.Context, tenant, actor stri
 		return types.Bot{}, err
 	}
 	input.Name = name
-	if input.Brain != types.BotBrainAI && input.Brain != types.BotBrainScript {
-		return types.Bot{}, apperrors.ErrBadRequest(ctx).SetDetail("brain must be ai or script")
+	if input.Brain != types.BotBrainAI && input.Brain != types.BotBrainScript && input.Brain != types.BotBrainTeam {
+		return types.Bot{}, apperrors.ErrBadRequest(ctx).SetDetail("brain must be ai, script or team")
 	}
+	if (input.AutoSendAnswers != nil && *input.AutoSendAnswers) || (input.AutoSendWrittenAnswers != nil && *input.AutoSendWrittenAnswers) {
+		// A new bot has no reviewed answers of its own, so it can never meet the readiness bar yet.
+		return types.Bot{}, apperrors.ErrConflict(ctx, "automatic AI answers", "are not ready: staff must first review enough of this bot's AI answers")
+	}
+	input.AutoSendAnswers, input.AutoSendWrittenAnswers = nil, nil
 	var result types.Bot
 	err = s.ownerChange(ctx, tenant, actor, "bot", func(r repository.ReplySettingsStore) *apperrors.Error {
+		if err := botTeam(ctx, r, tenant, input.Brain, input.TeamID); err != nil {
+			return err
+		}
 		count, err := r.BotCount(ctx, tenant)
 		if err != nil {
 			return err
@@ -105,7 +122,7 @@ func (s *ReplySettingsService) CreateBot(ctx context.Context, tenant, actor stri
 		}
 		result = *bot
 		return r.Audit(ctx, tenant, actor, "messaging.bot_created", "bot", id, map[string]any{
-			"name": bot.Name, "brain": bot.Brain, "enabled": bot.Enabled, "review_required": bot.ReviewRequired,
+			"name": bot.Name, "brain": bot.Brain, "team_id": bot.TeamID, "enabled": bot.Enabled, "review_required": bot.ReviewRequired,
 		})
 	})
 	return result, err
@@ -129,6 +146,16 @@ func (s *ReplySettingsService) UpdateBot(ctx context.Context, tenant, actor, id 
 		if err != nil {
 			return err
 		}
+		// A team bot keeps a team (the request may name another one); any other bot has none.
+		if before.Brain == types.BotBrainTeam && input.TeamID == "" {
+			input.TeamID = before.TeamID
+		}
+		if err := botTeam(ctx, r, tenant, before.Brain, input.TeamID); err != nil {
+			return err
+		}
+		if err := s.botAutoAnswers(ctx, r, tenant, *before, &input); err != nil {
+			return err
+		}
 		if err := r.SaveBot(ctx, tenant, id, input, s.now()); err != nil {
 			return err
 		}
@@ -140,9 +167,163 @@ func (s *ReplySettingsService) UpdateBot(ctx context.Context, tenant, actor, id 
 		return r.Audit(ctx, tenant, actor, "messaging.bot_updated", "bot", id, map[string]any{
 			"before_name": before.Name, "after_name": after.Name, "before_enabled": before.Enabled, "after_enabled": after.Enabled,
 			"before_review_required": before.ReviewRequired, "after_review_required": after.ReviewRequired,
+			"before_team_id": before.TeamID, "after_team_id": after.TeamID,
+			"before_auto_send_answers": before.AutoSendAnswers, "after_auto_send_answers": after.AutoSendAnswers,
+			"before_auto_send_written_answers": before.AutoSendWrittenAnswers, "after_auto_send_written_answers": after.AutoSendWrittenAnswers,
+			"reviewed": after.Stats.Reviewed, "accepted": after.Stats.Accepted,
 		})
 	})
 	return result, err
+}
+
+// botAutoAnswers resolves a bot update's AI answer opt-ins (channel routing plan B1; owner decisions 2026-11-30 and
+// 2026-12-04 per bot): nil keeps the current value; only an AI bot can opt in, and only while it is enabled without
+// review (a bot that is disabled or reviews every reply loses both, so turning review off again needs a fresh
+// opt-in); turning one on needs this bot's own staff-reviewed answers to meet the readiness bar. It leaves both set.
+func (s *ReplySettingsService) botAutoAnswers(ctx context.Context, r repository.ReplySettingsStore, tenant string, before types.Bot, input *types.BotInput) *apperrors.Error {
+	answers, written := before.AutoSendAnswers, before.AutoSendWrittenAnswers
+	requested := false
+	if input.AutoSendAnswers != nil {
+		answers, requested = *input.AutoSendAnswers, requested || *input.AutoSendAnswers
+	}
+	if input.AutoSendWrittenAnswers != nil {
+		written, requested = *input.AutoSendWrittenAnswers, requested || *input.AutoSendWrittenAnswers
+	}
+	if requested && before.Brain != types.BotBrainAI {
+		return apperrors.ErrBadRequest(ctx).SetDetail("only an AI bot can send AI answers automatically")
+	}
+	if requested && (!input.Enabled || input.ReviewRequired) {
+		return apperrors.ErrBadRequest(ctx).SetDetail("automatic AI answers need the bot enabled without review")
+	}
+	if !input.Enabled || input.ReviewRequired {
+		answers, written = false, false
+	}
+	if (answers && !before.AutoSendAnswers) || (written && !before.AutoSendWrittenAnswers) {
+		now := s.now()
+		stats, err := r.AIAnswerStats(ctx, tenant, before.AgentID, now.Add(-types.AutoAnswerWindow), now.Add(-24*time.Hour))
+		if err != nil {
+			return err
+		}
+		if !stats.Ready() {
+			return apperrors.ErrConflict(ctx, "automatic AI answers", "are not ready: staff must first review enough of this bot's AI answers and send most of them unedited")
+		}
+	}
+	input.AutoSendAnswers, input.AutoSendWrittenAnswers = &answers, &written
+	return nil
+}
+
+// botTeam checks the team of a bot: a team bot names a team of the tenant, any other bot names none.
+func botTeam(ctx context.Context, r repository.ReplySettingsStore, tenant, brain, team string) *apperrors.Error {
+	if brain != types.BotBrainTeam {
+		if team != "" {
+			return apperrors.ErrBadRequest(ctx).SetDetail("team_id is only accepted for a team bot")
+		}
+		return nil
+	}
+	if _, err := uuid.Parse(team); err != nil {
+		return apperrors.ErrBadRequest(ctx).SetDetail("a team bot needs team_id")
+	}
+	exists, err := r.TeamExists(ctx, tenant, team)
+	if err != nil {
+		return err
+	}
+	if !exists {
+		return apperrors.ErrBadRequest(ctx).SetDetail("team_id must be a team of this tenant")
+	}
+	return nil
+}
+
+// CreateTeam adds a team with its members (owner decision 2026-12-06: a team bot gives conversations to a team of one
+// or more members).
+func (s *ReplySettingsService) CreateTeam(ctx context.Context, tenant, actor string, input types.TeamInput) (types.Team, *apperrors.Error) {
+	var result types.Team
+	err := s.ownerChange(ctx, tenant, actor, "team", func(r repository.ReplySettingsStore) *apperrors.Error {
+		if err := validTeam(ctx, r, tenant, &input); err != nil {
+			return err
+		}
+		count, err := r.TeamCount(ctx, tenant)
+		if err != nil {
+			return err
+		}
+		if count >= types.TeamListLimit {
+			return apperrors.ErrConflict(ctx, "teams", "limit reached")
+		}
+		id, err := r.InsertTeam(ctx, tenant, input, s.now())
+		if err != nil {
+			return err
+		}
+		team, err := r.Team(ctx, tenant, id)
+		if err != nil {
+			return err
+		}
+		result = *team
+		return r.Audit(ctx, tenant, actor, "messaging.team_created", "team", id, map[string]any{"name": team.Name, "agent_ids": team.AgentIDs})
+	})
+	return result, err
+}
+
+// UpdateTeam replaces a team's name and members. The default team follows the tenant's members and cannot be edited.
+func (s *ReplySettingsService) UpdateTeam(ctx context.Context, tenant, actor, id string, input types.TeamInput) (types.Team, *apperrors.Error) {
+	if _, err := uuid.Parse(id); err != nil {
+		return types.Team{}, apperrors.ErrBadRequest(ctx).SetDetail("valid team ID required")
+	}
+	var result types.Team
+	err := s.ownerChange(ctx, tenant, actor, "team", func(r repository.ReplySettingsStore) *apperrors.Error {
+		before, err := r.Team(ctx, tenant, id)
+		if err != nil {
+			return err
+		}
+		if before.Default {
+			return apperrors.ErrBadRequest(ctx).SetDetail("the default team follows the members and cannot be edited")
+		}
+		if err := validTeam(ctx, r, tenant, &input); err != nil {
+			return err
+		}
+		if err := r.SaveTeam(ctx, tenant, id, input, s.now()); err != nil {
+			return err
+		}
+		after, err := r.Team(ctx, tenant, id)
+		if err != nil {
+			return err
+		}
+		result = *after
+		return r.Audit(ctx, tenant, actor, "messaging.team_updated", "team", id, map[string]any{
+			"before_name": before.Name, "after_name": after.Name, "before_agent_ids": before.AgentIDs, "after_agent_ids": after.AgentIDs,
+		})
+	})
+	return result, err
+}
+
+// validTeam normalizes a team input: a name and 1–TeamMemberLimit distinct active members of the tenant.
+func validTeam(ctx context.Context, r repository.ReplySettingsStore, tenant string, input *types.TeamInput) *apperrors.Error {
+	name, err := validName(ctx, input.Name)
+	if err != nil {
+		return err
+	}
+	input.Name = name
+	seen := map[string]bool{}
+	members := []string{}
+	for _, id := range input.AgentIDs {
+		if _, err := uuid.Parse(id); err != nil {
+			return apperrors.ErrBadRequest(ctx).SetDetail("agent_ids must be agent IDs")
+		}
+		if !seen[id] {
+			seen[id] = true
+			members = append(members, id)
+		}
+	}
+	if len(members) == 0 || len(members) > types.TeamMemberLimit {
+		return apperrors.ErrBadRequest(ctx).SetDetail("a team needs 1–500 members")
+	}
+	active, err := r.ActivePersonAgents(ctx, tenant, members)
+	if err != nil {
+		return err
+	}
+	if active != int64(len(members)) {
+		return apperrors.ErrBadRequest(ctx).SetDetail("agent_ids must be active members of this tenant")
+	}
+	input.AgentIDs = members
+	return nil
 }
 
 // inboxTarget validates an inbox input inside the transaction and returns the first agent it names (nil: no bot).
@@ -167,6 +348,29 @@ func inboxTarget(ctx context.Context, r repository.ReplySettingsStore, tenant st
 	}
 	if !exists {
 		return nil, apperrors.ErrBadRequest(ctx).SetDetail("fallback_team_id must be a team of this tenant")
+	}
+	if input.FirstAgentID != "" {
+		if input.BotID != "" {
+			return nil, apperrors.ErrBadRequest(ctx).SetDetail("name the bot with first_agent_id or bot_id, not both")
+		}
+		if _, err := uuid.Parse(input.FirstAgentID); err != nil {
+			return nil, apperrors.ErrBadRequest(ctx).SetDetail("first_agent_id must be an agent ID")
+		}
+		agent, err := r.Agent(ctx, tenant, input.FirstAgentID)
+		if err != nil {
+			return nil, err
+		}
+		// Any kind may take an inbox's conversations; a known kind is required, and a person must be an active member.
+		if agent == nil {
+			return nil, apperrors.ErrBadRequest(ctx).SetDetail("first_agent_id must be a bot of this tenant")
+		}
+		if _, known := types.BotKinds[agent.Kind]; !known {
+			return nil, apperrors.ErrBadRequest(ctx).SetDetail("first_agent_id must be a bot of this tenant")
+		}
+		if agent.Kind == types.BotKindPerson && agent.Status != types.AgentStatusActive {
+			return nil, apperrors.ErrBadRequest(ctx).SetDetail("first_agent_id must be an active member")
+		}
+		return &agent.ID, nil
 	}
 	if input.BotID == "" {
 		return nil, nil
@@ -212,7 +416,7 @@ func (s *ReplySettingsService) CreateInbox(ctx context.Context, tenant, actor st
 			return err
 		}
 		return r.Audit(ctx, tenant, actor, "messaging.inbox_created", "inbox", id, map[string]any{
-			"name": input.Name, "bot_id": input.BotID, "fallback_team_id": input.FallbackTeamID, "turn_inactivity_minutes": input.InactivityMinutes,
+			"name": input.Name, "bot_id": input.BotID, "first_agent_id": agentRef(first), "fallback_team_id": input.FallbackTeamID, "turn_inactivity_minutes": input.InactivityMinutes,
 		})
 	})
 	return result, err

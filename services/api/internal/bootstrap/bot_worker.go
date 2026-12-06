@@ -95,13 +95,18 @@ func registerBotWorker(lc fx.Lifecycle, cfg *config.Config, db *gorm.DB, shutdow
 	if cfg.Kafka.Brokers == "" {
 		return errors.New("kafka.brokers required")
 	}
+	security, err := kafkaSecurity(cfg)
+	if err != nil {
+		return err
+	}
+	logger.Infow("Bot worker Kafka connection", "security", security.String())
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{}, 2)
 	lc.Append(fx.Hook{
 		OnStart: func(context.Context) error {
 			go func() {
 				defer func() { done <- struct{}{} }()
-				reader := kafkatransport.NewTopicReader(brokers, botWorkerGroup, agent.AgentEventTopic)
+				reader := kafkatransport.NewTopicReader(brokers, botWorkerGroup, agent.AgentEventTopic, kafkatransport.WithSecurity(security))
 				defer reader.Close()
 				// Envelopes that fail validation are skipped (the producer never publishes them); offsets commit
 				// after the decision is recorded.

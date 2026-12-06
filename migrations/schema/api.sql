@@ -882,6 +882,9 @@ CREATE TABLE "tenant_reply_settings" (
   -- grounded AI answer itself. It can be enabled only in auto_send mode and once staff-reviewed AI answers meet the
   -- readiness bar; leaving auto_send turns it off.
   "auto_send_answers" boolean NOT NULL DEFAULT false,
+  -- Owner opt-in (2026-12-04, replaces D2 for opted-in tenants): in auto_send mode the bot may also send its own
+  -- written answer (grounded, cited, routed by Jev, confident) itself. Same readiness bar and rules as above.
+  "auto_send_written_answers" boolean NOT NULL DEFAULT false,
   "version" bigint NOT NULL,
   "updated_by" character varying(255) NOT NULL,
   "updated_at" timestamptz NOT NULL,
@@ -921,6 +924,8 @@ CREATE TABLE "messaging_reply_proposals" (
   "version" bigint NOT NULL,
   "created_at" timestamptz NOT NULL,
   "updated_at" timestamptz NOT NULL,
+  -- The bot agent that made this decision (channel routing plan A4); NULL for records older than it.
+  "bot_agent_id" uuid NULL,
   PRIMARY KEY ("id"),
   CONSTRAINT "messaging_reply_proposals_tenant_id_id_key" UNIQUE ("tenant_id", "id"),
   CONSTRAINT "messaging_reply_proposals_turn_fkey" FOREIGN KEY ("tenant_id", "thread_id", "turn_id") REFERENCES "messaging_turns" ("tenant_id", "thread_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION,
@@ -988,13 +993,46 @@ CREATE TABLE "knowledge_sync_jobs" (
   "updated_at" timestamptz NOT NULL,
   PRIMARY KEY ("tenant_id", "source_type", "source_id"),
   CONSTRAINT "knowledge_sync_jobs_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
-  CONSTRAINT "knowledge_sync_jobs_source_type_check" CHECK ((source_type)::text = ANY ((ARRAY['product'::character varying, 'document'::character varying, 'script'::character varying])::text[])),
+  CONSTRAINT "knowledge_sync_jobs_source_type_check" CHECK ((source_type)::text = ANY ((ARRAY['product'::character varying, 'document'::character varying, 'script'::character varying, 'review'::character varying])::text[])),
   CONSTRAINT "knowledge_sync_jobs_state_check" CHECK ((state)::text = ANY ((ARRAY['pending'::character varying, 'leased'::character varying, 'done'::character varying, 'failed'::character varying])::text[])),
   CONSTRAINT "knowledge_sync_jobs_attempts_check" CHECK (attempts >= 0),
   CONSTRAINT "knowledge_sync_jobs_fence_check" CHECK (fence > 0)
 );
 -- Sync work queue: due jobs, oldest first.
 CREATE INDEX "idx_knowledge_sync_jobs_due" ON "knowledge_sync_jobs" ("available_at") WHERE ((state)::text = ANY ((ARRAY['pending'::character varying, 'leased'::character varying])::text[]));
+-- Staff review of AI answers as examples for the answer model (owner decision 2026-12-04): every AI answer or
+-- clarifying question staff send unedited (sent), edit then send (edited) or discard (discarded) is recorded here in
+-- the same transaction, then synced to the AI knowledge as source type review. Texts are masked by Go before they
+-- are stored (customer name, the conversation's order numbers, phones, emails); the AI ingest masks again. priority
+-- (0 low, 1 normal, 2 high) is set by staff and ranks examples for the model. Deleted rows keep a tombstone
+-- (deleted_at) so the sync removes them from the AI knowledge; revision advances on every change.
+CREATE TABLE "reply_review_examples" (
+  "id" character varying(36) NOT NULL,
+  "tenant_id" character varying(36) NOT NULL,
+  "proposal_id" character varying(36) NOT NULL,
+  "outcome" character varying(16) NOT NULL,
+  "question" text NOT NULL,
+  "ai_text" text NOT NULL,
+  "final_text" text NOT NULL,
+  "priority" smallint NOT NULL DEFAULT 1,
+  "reviewed_by" character varying(255) NOT NULL,
+  "revision" bigint NOT NULL,
+  "created_at" timestamptz NOT NULL,
+  "updated_at" timestamptz NOT NULL,
+  "deleted_at" timestamptz NULL,
+  PRIMARY KEY ("id"),
+  CONSTRAINT "reply_review_examples_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
+  CONSTRAINT "reply_review_examples_outcome_check" CHECK ((outcome)::text = ANY ((ARRAY['sent'::character varying, 'edited'::character varying, 'discarded'::character varying])::text[])),
+  CONSTRAINT "reply_review_examples_priority_check" CHECK ((priority >= 0) AND (priority <= 2)),
+  CONSTRAINT "reply_review_examples_question_check" CHECK ((char_length(question) >= 1) AND (char_length(question) <= 2000)),
+  CONSTRAINT "reply_review_examples_ai_text_check" CHECK (char_length(ai_text) <= 4000),
+  CONSTRAINT "reply_review_examples_final_text_check" CHECK (char_length(final_text) <= 4000),
+  CONSTRAINT "reply_review_examples_revision_check" CHECK (revision > 0)
+);
+-- One example per reviewed proposal.
+CREATE UNIQUE INDEX "uq_reply_review_examples_proposal" ON "reply_review_examples" ("tenant_id", "proposal_id");
+-- The staff list: live examples of a tenant, newest first.
+CREATE INDEX "idx_reply_review_examples_list" ON "reply_review_examples" ("tenant_id", "id") WHERE (deleted_at IS NULL);
 -- Owner-managed canned staff replies ("quick replies"). Every active member reads them; only the tenant owner
 -- changes them with an optimistic version. title_key is the Go-lowercased title so case-insensitive uniqueness and
 -- ordering do not depend on the database collation. Rows are hard-deleted (no sync or tombstone).
@@ -1051,10 +1089,18 @@ CREATE TABLE "bots" (
   "name" character varying(80) NOT NULL DEFAULT 'Bot',
   "created_at" timestamptz NOT NULL,
   "updated_at" timestamptz NOT NULL,
+  -- The team of a team bot (brain team): its active members take the inbox's new conversations.
+  "team_id" uuid NULL,
+  -- AI answer opt-ins of an AI bot (channel routing plan B1): send templated price answers / model-written answers
+  -- itself once its own staff-reviewed answers meet the readiness bar. Only an AI bot can opt in.
+  "auto_send_answers" boolean NOT NULL DEFAULT false,
+  "auto_send_written_answers" boolean NOT NULL DEFAULT false,
   PRIMARY KEY ("id"),
   CONSTRAINT "bots_tenant_id_id_key" UNIQUE ("tenant_id", "id"),
   CONSTRAINT "bots_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
-  CONSTRAINT "bots_brain_check" CHECK ((brain)::text = ANY ((ARRAY['script'::character varying, 'ai'::character varying])::text[])),
+  CONSTRAINT "bots_brain_check" CHECK ((brain)::text = ANY ((ARRAY['script'::character varying, 'ai'::character varying, 'team'::character varying])::text[])),
+  CONSTRAINT "bots_team_check" CHECK ((((brain)::text = 'team'::text) = (team_id IS NOT NULL))),
+  CONSTRAINT "bots_auto_answers_check" CHECK ((((brain)::text = 'ai'::text) OR (NOT (auto_send_answers OR auto_send_written_answers)))),
   CONSTRAINT "bots_settings_check" CHECK (jsonb_typeof(settings) = 'object'::text),
   CONSTRAINT "bots_name_check" CHECK ((char_length((name)::text) >= 1) AND (char_length((name)::text) <= 80))
 );
@@ -1073,6 +1119,8 @@ CREATE TABLE "agents" (
   "review_policy" character varying(16) NOT NULL,
   "created_at" timestamptz NOT NULL,
   "updated_at" timestamptz NOT NULL,
+  -- kind is how the bot produces replies (types.BotKinds): person (a member), ai, script.
+  "kind" character varying(32) NOT NULL,
   PRIMARY KEY ("id"),
   CONSTRAINT "agents_tenant_id_id_key" UNIQUE ("tenant_id", "id"),
   CONSTRAINT "agents_tenant_member_key" UNIQUE ("tenant_id", "member_id"),
@@ -1083,7 +1131,9 @@ CREATE TABLE "agents" (
   CONSTRAINT "agents_link_check" CHECK ((((type)::text = 'human'::text) = (member_id IS NOT NULL)) AND (((type)::text = 'bot'::text) = (bot_id IS NOT NULL))),
   CONSTRAINT "agents_member_id_check" CHECK (char_length((member_id)::text) >= 1),
   CONSTRAINT "agents_status_check" CHECK ((status)::text = ANY ((ARRAY['active'::character varying, 'disabled'::character varying])::text[])),
-  CONSTRAINT "agents_review_policy_check" CHECK ((review_policy)::text = ANY ((ARRAY['none'::character varying, 'required'::character varying])::text[]))
+  CONSTRAINT "agents_review_policy_check" CHECK ((review_policy)::text = ANY ((ARRAY['none'::character varying, 'required'::character varying])::text[])),
+  CONSTRAINT "agents_kind_check" CHECK ((kind)::text = ANY ((ARRAY['person'::character varying, 'ai'::character varying, 'script'::character varying, 'team'::character varying])::text[])),
+  CONSTRAINT "agents_kind_type_check" CHECK ((((type)::text = 'human'::text) = ((kind)::text = 'person'::text)))
 );
 -- A team is a named group of agents with a shared queue. is_default marks the tenant's "Sales" team that every
 -- member joins.
@@ -1153,6 +1203,8 @@ CREATE INDEX "idx_messaging_turns_open_agent" ON "messaging_turns" ("tenant_id",
 CREATE INDEX "idx_messaging_turns_open_team_queue" ON "messaging_turns" ("tenant_id", "team_id") WHERE "lifecycle" = 'open' AND "assignee_agent_id" IS NULL;
 -- Message author (P6): tenant-scoped reference into the agent model.
 ALTER TABLE "messaging_messages" ADD CONSTRAINT "messaging_messages_author_agent_fkey" FOREIGN KEY ("tenant_id", "author_agent_id") REFERENCES "agents" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION;
+ALTER TABLE "bots" ADD CONSTRAINT "bots_team_fkey" FOREIGN KEY ("tenant_id", "team_id") REFERENCES "teams" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION;
+ALTER TABLE "messaging_reply_proposals" ADD CONSTRAINT "messaging_reply_proposals_bot_agent_fkey" FOREIGN KEY ("tenant_id", "bot_agent_id") REFERENCES "agents" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION;
 -- Bot runtime decisions (agent conversation P8/P9). The bot worker records one row per customer message event it
 -- handled (event_id deduplicates redeliveries) and one per staff ask-bot request (event_id = the request's own ID,
 -- requested_by = the member): its pending AI run (id = run ID = the bot send request ID) until the candidate is sent

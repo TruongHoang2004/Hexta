@@ -1,16 +1,16 @@
 "use client";
 
 import { Button } from "@hexta/ui";
-import { StatusChip, inputClass } from "@/components/primitives";
+import { Picker, StatusChip } from "@/components/primitives";
 import { useT } from "@/lib/i18n/provider";
 import { platformLabel, type ChannelConnection } from "@/modules/settings";
 import { inboxBot, minutesToHours } from "../../services/bot-inbox-forms";
-import type { Bot, Inbox, Team } from "../../services/bots-inboxes";
+import type { Inbox, Responder, Team } from "../../services/bots-inboxes";
 
 /** The tenant's inboxes: who answers each one, its team and window, and its channels (the owner can move them). */
 export function InboxList({
   inboxes,
-  bots,
+  responders,
   teams,
   connections,
   canManage,
@@ -19,7 +19,7 @@ export function InboxList({
   onMove,
 }: {
   inboxes: Inbox[];
-  bots: Bot[];
+  responders: Responder[];
   teams: Team[];
   connections: Record<string, ChannelConnection>;
   canManage: boolean;
@@ -32,7 +32,7 @@ export function InboxList({
   return (
     <ul className="divide-y divide-border rounded-xl border border-border bg-surface">
       {inboxes.map((inbox) => {
-        const bot = inboxBot(bots, inbox.first_agent_id);
+        const bot = inboxBot(responders, inbox.first_agent_id);
         return (
           <li key={inbox.id} className="space-y-3 p-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
@@ -68,22 +68,16 @@ export function InboxList({
                     <li key={id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
                       <span className="min-w-0 truncate">{label}</span>
                       {canManage && inboxes.length > 1 && (
-                        <select
-                          className={`${inputClass} w-auto`}
-                          aria-label={t("botsInboxes.inbox.moveLabel", { channel: label })}
-                          value=""
-                          disabled={busy}
-                          onChange={(e) => e.target.value && onMove(e.target.value, id)}
-                        >
-                          <option value="">{t("botsInboxes.inbox.moveTo")}</option>
-                          {inboxes
-                            .filter((other) => other.id !== inbox.id)
-                            .map((other) => (
-                              <option key={other.id} value={other.id}>
-                                {other.name}
-                              </option>
-                            ))}
-                        </select>
+                        <div className="w-56">
+                          <Picker
+                            aria-label={t("botsInboxes.inbox.moveLabel", { channel: label })}
+                            placeholder={t("botsInboxes.inbox.moveTo")}
+                            options={inboxes.filter((other) => other.id !== inbox.id).map((other) => ({ value: other.id, label: other.name }))}
+                            value=""
+                            disabled={busy}
+                            onChange={(value) => value && onMove(value, id)}
+                          />
+                        </div>
                       )}
                     </li>
                   );

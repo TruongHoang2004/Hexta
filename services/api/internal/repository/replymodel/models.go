@@ -4,11 +4,12 @@ package replymodel
 import "time"
 
 type Settings struct {
-	TenantID        string
-	AutoSendAnswers bool
-	Version         int64
-	UpdatedBy       string
-	UpdatedAt       time.Time
+	TenantID               string
+	AutoSendAnswers        bool
+	AutoSendWrittenAnswers bool
+	Version                int64
+	UpdatedBy              string
+	UpdatedAt              time.Time
 }
 
 func (Settings) TableName() string { return "tenant_reply_settings" }
@@ -35,6 +36,7 @@ type Proposal struct {
 	// CitedSourceIDs is a JSON string array (jsonb).
 	CitedSourceIDs string `gorm:"column:cited_source_ids"`
 	DraftMessageID *string
+	BotAgentID     *string
 	Version        int64
 	CreatedAt      time.Time
 	UpdatedAt      time.Time

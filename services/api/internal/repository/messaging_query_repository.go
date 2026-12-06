@@ -84,6 +84,15 @@ func (r *MessagingRepository) Conversations(ctx context.Context, tenant, actor s
 	case "bot":
 		// Mirrors MessagingTurn.HandlingState() == BOT_ACTIVE.
 		q = q.Where("control = ? AND assignee_id IS NULL AND needs_human = FALSE", "system")
+	case "review":
+		// A bot answer waits for staff review (review_pending is only ever set on BOT_ACTIVE turns).
+		q = q.Where("assignee_id IS NULL AND review_pending")
+	case "handoff":
+		// Handed to staff and not yet claimed (WAITING_STAFF).
+		q = q.Where("assignee_id IS NULL AND control = ?", "sales")
+	}
+	if input.Sort == "priority" {
+		return r.conversationsByPriority(ctx, q, actor, input)
 	}
 	if input.Cursor != "" {
 		q = q.Where("thread_id < ?", input.Cursor)
@@ -98,6 +107,41 @@ func (r *MessagingRepository) Conversations(ctx context.Context, tenant, actor s
 	}
 	for _, row := range rows {
 		thread, turn := persistencemap.ConversationView(row)
+		result.Items = append(result.Items, types.MessagingConversation{Thread: thread, Turn: &turn})
+	}
+	return result, nil
+}
+
+// conversationRank is the SQL of the sort=priority rank (types.ConversationRank*); the single placeholder is the actor.
+const conversationRank = `CASE
+  WHEN lifecycle <> 'open' THEN 5
+  WHEN assignee_id IS NULL AND review_pending THEN 0
+  WHEN assignee_id IS NULL AND control = 'sales' THEN 1
+  WHEN assignee_id = ? THEN 2
+  WHEN assignee_id IS NULL AND control = 'system' THEN 3
+  ELSE 4 END`
+
+// conversationsByPriority pages the filtered conversations by rank, then newest first, with a rank_thread keyset.
+func (r *MessagingRepository) conversationsByPriority(ctx context.Context, q *gorm.DB, actor string, input types.MessagingQuery) (types.MessagingPage, *apperrors.Error) {
+	rows := []struct {
+		messagingmodel.ConversationView
+		Rank int
+	}{}
+	q = q.Select("*, ("+conversationRank+") AS rank", actor)
+	if rank, thread, ok := types.ParseRankCursor(input.Cursor); ok {
+		q = q.Where("(("+conversationRank+") > ? OR (("+conversationRank+") = ? AND thread_id < ?))", actor, rank, actor, rank, thread)
+	}
+	if err := q.Model(&messagingmodel.ConversationView{}).Order("rank, thread_id DESC").Limit(input.Limit + 1).Find(&rows).Error; err != nil {
+		return types.MessagingPage{}, salesDBError(ctx, err)
+	}
+	result := types.MessagingPage{Items: []types.MessagingConversation{}}
+	if len(rows) > input.Limit {
+		rows = rows[:input.Limit]
+		last := rows[len(rows)-1]
+		result.NextCursor = types.RankCursor(last.Rank, last.ThreadID)
+	}
+	for _, row := range rows {
+		thread, turn := persistencemap.ConversationView(row.ConversationView)
 		result.Items = append(result.Items, types.MessagingConversation{Thread: thread, Turn: &turn})
 	}
 	return result, nil

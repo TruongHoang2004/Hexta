@@ -56,3 +56,6 @@ packages/*/dist/
 # Agent worktrees
 .claude/worktrees/
 .test-console-bin
+
+# API binaries compiled by CI for the image (services/api/scripts/build-binaries.sh).
+/dist/

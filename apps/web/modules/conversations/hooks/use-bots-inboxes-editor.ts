@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import { useErrorText } from "@/lib/errors";
-import { botsInboxes, type Bot, type BotInput, type Inbox, type InboxInput } from "../services/bots-inboxes";
-import { botInboxLimits, hoursToMinutes, inboxBot, minutesToHours, validHours, validName } from "../services/bot-inbox-forms";
+import { botsInboxes, type Bot, type BotInput, type Inbox, type InboxInput, type Team, type TeamInput } from "../services/bots-inboxes";
+import { botInboxLimits, hoursToMinutes, minutesToHours, validHours, validName } from "../services/bot-inbox-forms";
 
 export interface BotForm extends BotInput {
   id: string;
@@ -12,14 +12,18 @@ export interface BotForm extends BotInput {
 export interface InboxForm {
   id: string;
   name: string;
-  bot_id: string;
+  first_agent_id: string;
   fallback_team_id: string;
   hours: number;
 }
 
-export type Editing = { kind: "bot"; form: BotForm } | { kind: "inbox"; form: InboxForm } | null;
+export interface TeamForm extends TeamInput {
+  id: string;
+}
 
-export type BotsInboxesNotice = "botSaved" | "inboxSaved" | "moved";
+export type Editing = { kind: "bot"; form: BotForm } | { kind: "inbox"; form: InboxForm } | { kind: "team"; form: TeamForm } | null;
+
+export type BotsInboxesNotice = "botSaved" | "inboxSaved" | "teamSaved" | "moved";
 
 /**
  * Owner edits on Settings › Bots & inboxes: one open form at a time (a bot or an inbox, new or existing) and moving a
@@ -38,12 +42,21 @@ export function useBotsInboxesEditor(tenantID: string, onSaved: () => void) {
     setEditing({
       kind: "bot",
       form: bot
-        ? { id: bot.id, name: bot.name, brain: bot.brain, enabled: bot.enabled, review_required: bot.review_required }
-        : { id: "", name: "", brain: "ai", enabled: true, review_required: true },
+        ? {
+            id: bot.id,
+            name: bot.name,
+            brain: bot.brain,
+            team_id: bot.team_id ?? "",
+            enabled: bot.enabled,
+            review_required: bot.review_required,
+            auto_send_answers: bot.auto_send_answers,
+            auto_send_written_answers: bot.auto_send_written_answers,
+          }
+        : { id: "", name: "", brain: "ai", team_id: "", enabled: true, review_required: true },
     });
   }
 
-  function openInbox(bots: Bot[], defaultTeam: string, inbox?: Inbox) {
+  function openInbox(defaultTeam: string, inbox?: Inbox) {
     setError("");
     setNotice("");
     setEditing({
@@ -52,12 +65,22 @@ export function useBotsInboxesEditor(tenantID: string, onSaved: () => void) {
         ? {
             id: inbox.id,
             name: inbox.name,
-            bot_id: inboxBot(bots, inbox.first_agent_id)?.id ?? "",
+            first_agent_id: inbox.first_agent_id ?? "",
             fallback_team_id: inbox.fallback_team_id,
             hours: minutesToHours(inbox.turn_inactivity_minutes),
           }
-        : { id: "", name: "", bot_id: "", fallback_team_id: defaultTeam, hours: botInboxLimits.defaultHours },
+        : { id: "", name: "", first_agent_id: "", fallback_team_id: defaultTeam, hours: botInboxLimits.defaultHours },
     });
+  }
+
+  function openTeam(team?: Team) {
+    setError("");
+    setNotice("");
+    setEditing({ kind: "team", form: team ? { id: team.id, name: team.name, agent_ids: team.agent_ids } : { id: "", name: "", agent_ids: [] } });
+  }
+
+  function changeTeam(patch: Partial<TeamForm>) {
+    setEditing((current) => (current?.kind === "team" ? { kind: "team", form: { ...current.form, ...patch } } : current));
   }
 
   function changeBot(patch: Partial<BotForm>) {
@@ -70,8 +93,10 @@ export function useBotsInboxesEditor(tenantID: string, onSaved: () => void) {
 
   const valid =
     editing?.kind === "bot"
-      ? validName(editing.form.name)
-      : editing?.kind === "inbox"
+      ? validName(editing.form.name) && (editing.form.brain !== "team" || !!editing.form.team_id)
+      : editing?.kind === "team"
+        ? validName(editing.form.name) && editing.form.agent_ids.length > 0
+        : editing?.kind === "inbox"
         ? validName(editing.form.name) && validHours(editing.form.hours) && !!editing.form.fallback_team_id
         : false;
 
@@ -96,8 +121,23 @@ export function useBotsInboxesEditor(tenantID: string, onSaved: () => void) {
     if (!editing || !valid) return;
     if (editing.kind === "bot") {
       const { id, ...input } = editing.form;
-      const body = { ...input, name: input.name.trim() };
+      // Only a team bot carries a team. AI answer opt-ins exist only on an AI bot that is on without review; any other
+      // state clears them (the API refuses an opt-in there).
+      const autoSend = input.brain === "ai" && input.enabled && !input.review_required;
+      const body = {
+        ...input,
+        name: input.name.trim(),
+        team_id: input.brain === "team" ? input.team_id : "",
+        auto_send_answers: id ? autoSend && !!input.auto_send_answers : undefined,
+        auto_send_written_answers: id ? autoSend && !!input.auto_send_written_answers : undefined,
+      };
       void run(() => (id ? botsInboxes.updateBot(tenantID, id, body) : botsInboxes.createBot(tenantID, body)), "botSaved");
+      return;
+    }
+    if (editing.kind === "team") {
+      const { id, ...input } = editing.form;
+      const body = { ...input, name: input.name.trim() };
+      void run(() => (id ? botsInboxes.updateTeam(tenantID, id, body) : botsInboxes.createTeam(tenantID, body)), "teamSaved");
       return;
     }
     const { id, hours, ...rest } = editing.form;
@@ -117,6 +157,8 @@ export function useBotsInboxesEditor(tenantID: string, onSaved: () => void) {
     valid,
     openBot,
     openInbox,
+    openTeam,
+    changeTeam,
     changeBot,
     changeInbox,
     close: () => setEditing(null),

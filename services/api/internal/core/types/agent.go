@@ -18,6 +18,8 @@ const (
 
 	BotBrainAI     = "ai"
 	BotBrainScript = "script"
+	// BotBrainTeam is a team bot: the team's active members take the conversations (owner decision 2026-12-06).
+	BotBrainTeam = "team"
 
 	// DefaultTeamName and DefaultInboxName name the team and inbox every tenant gets.
 	DefaultTeamName  = "Sales"
@@ -29,12 +31,50 @@ const (
 	InboxListLimit = 100
 )
 
+// Bot kinds (channel routing plan A1, owner decision 2026-12-04). A bot is a tenant's responder that Hexta can put in
+// charge of a conversation; its kind is how it produces replies. Kinds are open-ended: adding one adds an entry to
+// BotKinds (and to the agents_kind_check constraint). The conversation core never branches on the kind.
+const (
+	// BotKindPerson is a member answering in the inbox UI (a human agent).
+	BotKindPerson = "person"
+	// BotKindAI answers through the reply router and the AI runtime.
+	BotKindAI = "ai"
+	// BotKindScript answers with the tenant's scripts.
+	BotKindScript = "script"
+	// BotKindTeam is a team of one or more members (owner decision 2026-12-06: a person bot is a whole team): each new
+	// conversation is assigned to its active member with the fewest open conversations.
+	BotKindTeam = "team"
+)
+
+// BotKindSpec describes one bot kind.
+type BotKindSpec struct {
+	// Worker reports whether the bot worker produces this kind's replies; a person replies in the UI instead.
+	Worker bool
+}
+
+// BotKinds is the registry of bot kinds. A kind missing here is unknown: its bot never takes conversations (fail
+// closed to the inbox's team).
+var BotKinds = map[string]BotKindSpec{
+	BotKindPerson: {},
+	BotKindAI:     {Worker: true},
+	BotKindScript: {Worker: true},
+	BotKindTeam:   {},
+}
+
+// WorkerBotKind reports whether kind is a known kind whose replies the bot worker produces.
+func WorkerBotKind(kind string) bool {
+	spec, ok := BotKinds[kind]
+	return ok && spec.Worker
+}
+
 // Agent is a tenant-scoped actor that can be assigned conversations. MemberID (the member's user ID) is set for a
 // human agent, BotID for a bot agent.
 type Agent struct {
 	ID, TenantID, Type, MemberID, BotID string
-	Status, ReviewPolicy                string
-	CreatedAt, UpdatedAt                time.Time
+	// Kind is the bot kind (BotKinds); a human agent is a person.
+	Kind                 string
+	Status, ReviewPolicy string
+	CreatedAt, UpdatedAt time.Time
 }
 
 // Team is a named group of agents; AgentIDs are its members, ordered by ID.
@@ -72,24 +112,48 @@ const (
 // Bot is one bot with its agent's state and the inboxes it serves.
 type Bot struct {
 	ID, TenantID, Name, Brain string
-	Default                   bool
-	AgentID                   string
-	Enabled, ReviewRequired   bool
-	InboxIDs                  []string
-	CreatedAt, UpdatedAt      time.Time
-}
-
-// BotInput creates or replaces a bot's settings (the brain is fixed at creation).
-type BotInput struct {
-	Name, Brain             string
+	// Kind is the bot agent's kind (BotKinds); it equals Brain.
+	Kind string
+	// TeamID is the team of a team bot (empty otherwise).
+	TeamID                  string
+	Default                 bool
+	AgentID                 string
 	Enabled, ReviewRequired bool
+	// AutoSendAnswers and AutoSendWrittenAnswers are an AI bot's opt-ins to sending eligible AI answers itself
+	// (channel routing plan B1); they apply only while the bot is enabled without review.
+	AutoSendAnswers, AutoSendWrittenAnswers bool
+	// Stats is the readiness of this bot's own AI answers (staff reviews in the window) and the tenant's automatic
+	// AI answers of the last 24 hours (the daily cap is per tenant).
+	Stats                AIAnswerStats
+	InboxIDs             []string
+	CreatedAt, UpdatedAt time.Time
 }
 
-// InboxInput creates or replaces an inbox's settings. BotID empty means no bot: conversations go straight to the
-// fallback team (owner decision Q5).
+// BotInput creates or replaces a bot's settings (the brain is fixed at creation). TeamID names the team of a team bot
+// (required for brain team, refused otherwise).
+type BotInput struct {
+	Name, Brain, TeamID     string
+	Enabled, ReviewRequired bool
+	// AutoSendAnswers and AutoSendWrittenAnswers change the AI bot's opt-ins; nil keeps them. Both are cleared while
+	// the bot is disabled or reviews every reply, and enabling one needs the bot's readiness (AIAnswerStats.Ready).
+	AutoSendAnswers, AutoSendWrittenAnswers *bool
+}
+
+// TeamInput creates or replaces a team: its name and members (agent IDs of active members, at least one).
+type TeamInput struct {
+	Name     string
+	AgentIDs []string
+}
+
+// TeamMemberLimit bounds a team's members.
+const TeamMemberLimit = 500
+
+// InboxInput creates or replaces an inbox's settings. FirstAgentID names the bot of any kind (an agent of the tenant)
+// that takes new conversations; BotID is the older way to name a non-person bot by its bot ID. Both empty means no
+// bot: conversations go straight to the fallback team (owner decision Q5).
 type InboxInput struct {
-	Name, BotID, FallbackTeamID string
-	InactivityMinutes           int
+	Name, BotID, FirstAgentID, FallbackTeamID string
+	InactivityMinutes                         int
 }
 
 // InactivityWindow is the inbox's turn inactivity window; zero (unknown) is the 24 h default.
@@ -220,10 +284,18 @@ type TurnAssignmentSample struct {
 type InboxRouting struct {
 	InboxID, FallbackTeamID string
 	DefaultInbox            bool
-	// BotAgentID is the inbox's first agent when it is an active bot agent; empty when the bot does not take new turns.
+	// BotAgentID is the inbox's first agent when it is an active bot agent of a known worker kind; empty when no bot
+	// takes new turns (an unknown kind fails closed to the team).
 	BotAgentID string
+	// BotKind is that bot agent's kind (empty without a bot).
+	BotKind string
+	// PersonMemberID is the member new turns of the inbox are assigned to: the member of an active person first agent
+	// (channel routing plan A2), or the chosen active member of a team bot's team. Empty otherwise.
+	PersonMemberID string
 	// ReviewPolicy is that bot agent's review policy (empty without a bot).
 	ReviewPolicy string
+	// AutoSendAnswers and AutoSendWrittenAnswers are that bot's AI answer opt-ins (false without a bot).
+	AutoSendAnswers, AutoSendWrittenAnswers bool
 	// InactivityMinutes is the inbox's turn inactivity window (0 without an inbox: the 24 h default).
 	InactivityMinutes int
 }

@@ -68,3 +68,22 @@ type UpdateConnectionRequest struct {
 type ConnectTelegramBotRequest struct {
 	BotToken string `json:"bot_token" validate:"required,max=128"`
 }
+
+// ChannelType describes one channel type Hexta can connect (channel routing plan C). Clients render connect flows,
+// names and icons from it instead of knowing platforms.
+type ChannelType struct {
+	Type              string `json:"type"`
+	DisplayName       string `json:"display_name"`
+	Icon              string `json:"icon"`
+	ThreadName        string `json:"thread_name"`
+	Connect           string `json:"connect" enums:"oauth,credential"`
+	CredentialLabel   string `json:"credential_label,omitempty"`
+	RotatesCredential bool   `json:"rotates_credential"`
+	// AttachmentLimits caps a staff attachment's size in bytes by media kind (absent kind: no channel limit).
+	AttachmentLimits map[string]int64 `json:"attachment_limits"`
+}
+
+// ChannelTypesResponse lists the channel types ordered by type.
+type ChannelTypesResponse struct {
+	Items []ChannelType `json:"items"`
+}

@@ -42,7 +42,7 @@ func (ctrl *AgentController) ListAgents(c *gin.Context) {
 
 // ListTeams
 // @Summary List the tenant's teams
-// @Description Active tenant membership required. Every tenant has a default "Sales" team holding every member's human agent. Default first, then by name and id (at most 100); agent_ids ordered by id. Read-only.
+// @Description Active tenant membership required. Every tenant has a default "Sales" team holding every member's human agent. Default first, then by name and id (at most 100); agent_ids ordered by id. The owner creates other teams for team bots.
 // @Tags Agents
 // @Produce json
 // @Security BearerAuth
@@ -83,7 +83,7 @@ func (ctrl *AgentController) bindAgentJSON(c *gin.Context, input any) bool {
 }
 
 func inboxInput(input dto.InboxRequest) types.InboxInput {
-	return types.InboxInput{Name: input.Name, BotID: input.BotID, FallbackTeamID: input.FallbackTeamID, InactivityMinutes: input.TurnInactivityMinutes}
+	return types.InboxInput{Name: input.Name, BotID: input.BotID, FirstAgentID: input.FirstAgentID, FallbackTeamID: input.FallbackTeamID, InactivityMinutes: input.TurnInactivityMinutes}
 }
 
 // CreateInbox
@@ -196,7 +196,7 @@ func (ctrl *AgentController) CreateBot(c *gin.Context) {
 		return
 	}
 	tenant, actor := salesScope(c)
-	result, err := ctrl.settings.CreateBot(c.Request.Context(), tenant, actor, types.BotInput{Name: input.Name, Brain: input.Brain, Enabled: *input.Enabled, ReviewRequired: *input.ReviewRequired})
+	result, err := ctrl.settings.CreateBot(c.Request.Context(), tenant, actor, types.BotInput{Name: input.Name, Brain: input.Brain, TeamID: input.TeamID, Enabled: *input.Enabled, ReviewRequired: *input.ReviewRequired})
 	if err != nil {
 		ctrl.ErrorData(c, err)
 		return
@@ -223,7 +223,8 @@ func (ctrl *AgentController) UpdateBot(c *gin.Context) {
 		return
 	}
 	tenant, actor := salesScope(c)
-	result, err := ctrl.settings.UpdateBot(c.Request.Context(), tenant, actor, c.Param("id"), types.BotInput{Name: input.Name, Enabled: *input.Enabled, ReviewRequired: *input.ReviewRequired})
+	result, err := ctrl.settings.UpdateBot(c.Request.Context(), tenant, actor, c.Param("id"), types.BotInput{Name: input.Name, TeamID: input.TeamID, Enabled: *input.Enabled, ReviewRequired: *input.ReviewRequired,
+		AutoSendAnswers: input.AutoSendAnswers, AutoSendWrittenAnswers: input.AutoSendWrittenAnswers})
 	if err != nil {
 		ctrl.ErrorData(c, err)
 		return
@@ -243,4 +244,57 @@ func agentList[T, D any](ctrl *AgentController, c *gin.Context, read func(contex
 		return
 	}
 	ctrl.Success(c, toDTO(result))
+}
+
+// CreateTeam
+// @Summary Create a team
+// @Description Tenant owner only (owner decision 2026-12-06). A team of 1–500 active members; a team bot gives an inbox's new conversations to its member with the fewest open conversations.
+// @Tags Agents
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param tenantID path string true "Tenant ID"
+// @Param request body dto.TeamRequest true "Team"
+// @Success 200 {object} response.Response[dto.Team]
+// @Failure 400,401,403,409 {object} apperrors.ErrorResponse
+// @Router /api/v1/tenants/{tenantID}/teams [post]
+func (ctrl *AgentController) CreateTeam(c *gin.Context) {
+	var input dto.TeamRequest
+	if !ctrl.messagingResourceIDs(c) || !ctrl.bindAgentJSON(c, &input) {
+		return
+	}
+	tenant, actor := salesScope(c)
+	result, err := ctrl.settings.CreateTeam(c.Request.Context(), tenant, actor, types.TeamInput{Name: input.Name, AgentIDs: input.AgentIDs})
+	if err != nil {
+		ctrl.ErrorData(c, err)
+		return
+	}
+	ctrl.Success(c, httpmap.Team(result))
+}
+
+// UpdateTeam
+// @Summary Replace a team's name and members
+// @Description Tenant owner only. The default team follows the tenant's members and cannot be edited.
+// @Tags Agents
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param tenantID path string true "Tenant ID"
+// @Param id path string true "Team ID"
+// @Param request body dto.TeamRequest true "Team"
+// @Success 200 {object} response.Response[dto.Team]
+// @Failure 400,401,403,404 {object} apperrors.ErrorResponse
+// @Router /api/v1/tenants/{tenantID}/teams/{id} [put]
+func (ctrl *AgentController) UpdateTeam(c *gin.Context) {
+	var input dto.TeamRequest
+	if !ctrl.messagingResourceIDs(c) || !ctrl.bindAgentJSON(c, &input) {
+		return
+	}
+	tenant, actor := salesScope(c)
+	result, err := ctrl.settings.UpdateTeam(c.Request.Context(), tenant, actor, c.Param("id"), types.TeamInput{Name: input.Name, AgentIDs: input.AgentIDs})
+	if err != nil {
+		ctrl.ErrorData(c, err)
+		return
+	}
+	ctrl.Success(c, httpmap.Team(result))
 }

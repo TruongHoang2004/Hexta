@@ -18,9 +18,14 @@ func NewRealtimeBus(client *redis.Client) *RealtimeBus { return &RealtimeBus{cli
 // NewRealtimeBusFromRedis shares the API's existing Redis connection.
 func NewRealtimeBusFromRedis(r *RedisClient) *RealtimeBus { return NewRealtimeBus(r.Client) }
 
-// NewRealtimeBusForAddr dials Redis directly for processes that do not load the API configuration.
-func NewRealtimeBusForAddr(addr string) *RealtimeBus {
-	return NewRealtimeBus(redis.NewClient(&redis.Options{Addr: addr, DB: 0, PoolSize: 4}))
+// NewRealtimeBusForSettings dials Redis directly for processes that take Redis from the environment
+// (RedisSettingsFromEnv) instead of the API's shared connection.
+func NewRealtimeBusForSettings(settings RedisSettings) (*RealtimeBus, error) {
+	options, err := settings.Options(4)
+	if err != nil {
+		return nil, err
+	}
+	return NewRealtimeBus(redis.NewClient(options)), nil
 }
 
 func (b *RealtimeBus) Publish(ctx context.Context, tenant string, hint types.RealtimeHint) error {

@@ -1,5 +1,35 @@
 # Consolidated Project Changelog
 
+## 2026-12-06 — Meta App Review preparation (branch `claude/meta-app-review`, EPIC-008)
+
+- Final bilingual `/privacy` and new `/data-deletion` on hexta.org and app.hexta.org; `docs/meta-app-review.md` with app settings, use-case texts, reviewer steps and recording scripts. Production reviewer workspace created. Webhook verify/signature checks pass on k3s. Details: [session](epics/EPIC-008-integrations-deployment/sessions/2026-12-06_meta-app-review-prep.md).
+
+## 2026-12-06 — Faster CI
+
+- Backend CI split into parallel jobs (Go tests, Go & schema checks, Python AI tests); `-race` runs on main pushes only (owner decision 2026-12-06, a race may surface after merge); a main push runs only the race-enabled Go tests and the frontend workflow runs on pull requests only (the web image build covers main).
+- DB tests copy a template database migrated once per Atlas history (`testutil.Database`) instead of applying the whole history per test.
+- API image: binaries compiled on the runner with setup-go's build cache (`services/api/scripts/build-binaries.sh`, `BUILD_MODE=prebuilt`); local builds keep compiling in the image. Measured before: PR ≈ 5 min (backend 4m08s, API image 3m25s).
+
+## 2026-12-06 — Per-bot AI answer opt-ins (EPIC-009)
+
+- Each AI bot has its own `auto_send_answers` / `auto_send_written_answers` opt-ins and its own readiness (staff reviews of that bot's answers); the daily cap stays per tenant. `PUT /bots/:id` changes them; the Reply mode screen keeps working on the default inbox's bot. Migration `20261206180000_bot_auto_answers` carries existing tenant opt-ins to the default bot. Details: [plan](plans/2026-12-04_channel-routing_plan.md) ("AI bot opt-ins").
+
+## 2026-12-06 — Channel → Inbox → Bot routing (EPIC-009, #168–#175)
+
+- Bot concept approved (owner): a bot is any responder of a tenant (person, AI, script; kinds open-ended) acting only through the agent actions. `agents.kind`, kind registry `types.BotKinds`; an inbox may name a bot of any kind (`first_agent_id`); a person bot gets the inbox's new conversations assigned; a script bot answers only with scripts and never starts an AI run; every bot decision records its bot (`messaging_reply_proposals.bot_agent_id`); a refused bot reply hands the conversation to staff.
+- Hexta knows channels only: the API channel registry holds every per-type rule, `GET /api/v1/channel-types`, channel-first copy. Details: [plan](plans/2026-12-04_channel-routing_plan.md), [session](epics/EPIC-009-agent-conversation/sessions/2026-12-04_channel-routing.md).
+
+## 2026-12-06 — Optional Redis AUTH/TLS and Kafka SASL/TLS (in review, EPIC-008)
+
+- Every Go Redis and Kafka client can authenticate and use TLS for a remote data host: `REDIS_PASSWORD`, `REDIS_TLS`, `REDIS_TLS_CA_FILE`, `KAFKA_SASL_MECHANISM` (`PLAIN`, `SCRAM-SHA-256`, `SCRAM-SHA-512`), `KAFKA_SASL_USERNAME`, `KAFKA_SASL_PASSWORD`, `KAFKA_TLS`, `KAFKA_TLS_CA_FILE` (env, and `${VAR}` placeholders under `redis.*` / `kafka.*` in the API configs). All unset keeps plaintext without authentication. New `kafkatransport.WithSecurity` option and `pkg/tlsclient`.
+- Live checks against throwaway Redis and cp-kafka containers passed (SCRAM-SHA-512/256, PLAIN, SASL_SSL with a private CA). Remote host NOT_RUN. Details: [session](epics/EPIC-008-integrations-deployment/sessions/2026-12-06_data-host-auth-tls.md).
+
+## 2026-12-04 — Fully automatic AI replies and learning from review (branch `claude/auto-reply-demo`, EPIC-002)
+
+- Owner opt-in `auto_send_written_answers`: in auto_send mode, once the readiness bar holds, the bot sends its own written answers (cited, Jev ≥ 0.8, confidence ≥ 0.85, shared daily cap); answers with a masked contact always wait. The bar minimum is configurable per deployment (`REPLY_AUTO_ANSWER_MIN_REVIEWED`, default 30).
+- Every staff send, edit or discard of an AI answer becomes a masked `reply_review_examples` row synced as AI knowledge source `review`; the answer model reads up to 3 similar examples as guidance (never citable, never a source of numbers). Owner sets priority or deletes on Knowledge › Mẫu từ review.
+- Inbox filters `review`/`handoff` and `sort=priority`. Details: [session](epics/EPIC-002-ai-runtime/sessions/2026-12-04_auto-reply-review-learning.md).
+
 ## 2026-12-04 — Mock platform test console (EPIC-008)
 
 - The mock platform UI picks a tenant and channel and sends customer messages manually or in bulk, with live job progress and cancel (`/mock/tenants`, `/mock/bulk`). It can read real tenants and connections through read-only database sessions. `scripts/test-console.sh` runs it on the server behind an SSH tunnel. `scripts/spam-messages.sh` sends signed webhooks to a test tenant. Details: [session](epics/EPIC-008-integrations-deployment/sessions/2026-12-04_mock-test-console.md).

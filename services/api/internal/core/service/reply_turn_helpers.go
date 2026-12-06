@@ -29,6 +29,12 @@ func routeNewTurn(turn *types.MessagingTurn, routing types.InboxRouting) {
 		turn.Control, turn.NeedsHuman = "system", false
 		return
 	}
+	// A person bot holds the new turn as its assignee (STAFF_ACTIVE), as if the member had claimed it.
+	if routing.PersonMemberID != "" {
+		member := routing.PersonMemberID
+		turn.Control, turn.NeedsHuman, turn.AssigneeID, turn.LastHandlerID = "sales", false, &member, &member
+		return
+	}
 	turn.Control, turn.NeedsHuman = "sales", true
 }
 

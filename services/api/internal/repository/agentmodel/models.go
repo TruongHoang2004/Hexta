@@ -10,8 +10,12 @@ type Bot struct {
 	IsDefault bool
 	Settings  string `gorm:"type:jsonb"`
 	Name      string
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	TeamID    *string
+	// AI answer opt-ins (an AI bot only); a new bot starts without them.
+	AutoSendAnswers        bool
+	AutoSendWrittenAnswers bool
+	CreatedAt              time.Time
+	UpdatedAt              time.Time
 }
 
 func (Bot) TableName() string { return "bots" }
@@ -22,6 +26,7 @@ type Agent struct {
 	Type         string
 	MemberID     *string
 	BotID        *string
+	Kind         string
 	Status       string
 	ReviewPolicy string
 	CreatedAt    time.Time

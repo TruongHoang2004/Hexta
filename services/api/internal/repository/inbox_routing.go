@@ -17,9 +17,11 @@ import (
 
 // inboxRoutingSQL selects one inbox's routing rule; the bot agent columns are NULL unless the first agent is an
 // active bot agent. Parameters: tenant, then those of the inbox ID expression appended to it.
-const inboxRoutingSQL = `SELECT i.id AS inbox_id, i.fallback_team_id, i.is_default, i.turn_inactivity_minutes, a.id AS bot_agent_id, a.review_policy
+const inboxRoutingSQL = `SELECT i.tenant_id, i.id AS inbox_id, i.fallback_team_id, i.is_default, i.turn_inactivity_minutes, a.id AS bot_agent_id, a.kind AS bot_kind,
+		a.member_id, a.review_policy, b.team_id, b.auto_send_answers, b.auto_send_written_answers
 	FROM inboxes i
-	LEFT JOIN agents a ON a.tenant_id = i.tenant_id AND a.id = i.first_agent_id AND a.type = ? AND a.status = ?
+	LEFT JOIN agents a ON a.tenant_id = i.tenant_id AND a.id = i.first_agent_id AND a.status = ?
+	LEFT JOIN bots b ON b.tenant_id = a.tenant_id AND b.id = a.bot_id
 	WHERE i.tenant_id = ? AND i.id = `
 
 // threadInboxIDSQL resolves a thread's inbox: the inbox holding its connection, else the default inbox. It matches
@@ -32,13 +34,17 @@ const defaultInboxIDSQL = `(SELECT d.id FROM inboxes d WHERE d.tenant_id = ? AND
 
 func (r *MessagingRepository) inboxRouting(ctx context.Context, idSQL string, args ...any) (types.InboxRouting, *apperrors.Error) {
 	var rows []struct {
-		InboxID, FallbackTeamID string
-		IsDefault               bool
-		TurnInactivityMinutes   int
-		BotAgentID              *string
-		ReviewPolicy            *string
+		TenantID, InboxID     string
+		FallbackTeamID        string
+		IsDefault             bool
+		TurnInactivityMinutes int
+		BotAgentID, BotKind   *string
+		MemberID, TeamID      *string
+		ReviewPolicy          *string
+		AutoSendAnswers       *bool
+		AutoSendWritten       *bool `gorm:"column:auto_send_written_answers"`
 	}
-	params := append([]any{types.AgentTypeBot, types.AgentStatusActive}, args...)
+	params := append([]any{types.AgentStatusActive}, args...)
 	if err := r.db.WithContext(ctx).Raw(inboxRoutingSQL+idSQL, params...).Scan(&rows).Error; err != nil {
 		return types.InboxRouting{}, salesDBError(ctx, err)
 	}
@@ -48,11 +54,26 @@ func (r *MessagingRepository) inboxRouting(ctx context.Context, idSQL string, ar
 	}
 	row := rows[0]
 	routing := types.InboxRouting{InboxID: row.InboxID, FallbackTeamID: row.FallbackTeamID, DefaultInbox: row.IsDefault, InactivityMinutes: row.TurnInactivityMinutes}
-	if row.BotAgentID != nil {
-		routing.BotAgentID = *row.BotAgentID
+	// The first agent is active (joined above). A worker bot takes new turns; a person bot gets them assigned; any
+	// other kind takes none: they go to the team (fail closed).
+	switch {
+	case row.BotAgentID == nil || row.BotKind == nil:
+	case *row.BotKind == types.BotKindPerson && row.MemberID != nil:
+		routing.PersonMemberID = *row.MemberID
+	case *row.BotKind == types.BotKindTeam && row.TeamID != nil:
+		member, err := r.teamMember(ctx, row.TenantID, *row.TeamID)
+		if err != nil {
+			return types.InboxRouting{}, err
+		}
+		// A team without an active member takes nothing: the conversation waits in the queue (fail closed).
+		routing.PersonMemberID = member
+	case types.WorkerBotKind(*row.BotKind):
+		routing.BotAgentID, routing.BotKind = *row.BotAgentID, *row.BotKind
 		if row.ReviewPolicy != nil {
 			routing.ReviewPolicy = *row.ReviewPolicy
 		}
+		routing.AutoSendAnswers = row.AutoSendAnswers != nil && *row.AutoSendAnswers
+		routing.AutoSendWrittenAnswers = row.AutoSendWritten != nil && *row.AutoSendWritten
 	}
 	return routing, nil
 }
@@ -95,4 +116,25 @@ func (r *MessagingRepository) TeamExists(ctx context.Context, tenant, id string)
 		return false, salesDBError(ctx, err)
 	}
 	return count == 1, nil
+}
+
+// teamMemberSQL picks the active member of a team bot's team with the fewest open conversations (ties: agent ID), so
+// a team of one member always gets the conversation and a larger team shares them. Parameters: tenant, team, tenant.
+const teamMemberSQL = `SELECT a.member_id FROM team_agents ta
+	JOIN agents a ON a.tenant_id = ta.tenant_id AND a.id = ta.agent_id
+	WHERE ta.tenant_id = ? AND ta.team_id = ? AND a.kind = 'person' AND a.status = 'active' AND a.member_id IS NOT NULL
+	ORDER BY (SELECT count(*) FROM messaging_turns t WHERE t.tenant_id = ? AND t.lifecycle = 'open' AND t.assignee_agent_id = a.id), a.id
+	LIMIT 1`
+
+// teamMember returns the member a team bot assigns the next new conversation to; empty when the team has no active
+// member. Concurrent new conversations may pick the same member; the next one sees the updated counts.
+func (r *MessagingRepository) teamMember(ctx context.Context, tenant, team string) (string, *apperrors.Error) {
+	var members []string
+	if err := r.db.WithContext(ctx).Raw(teamMemberSQL, tenant, team, tenant).Scan(&members).Error; err != nil {
+		return "", salesDBError(ctx, err)
+	}
+	if len(members) == 0 {
+		return "", nil
+	}
+	return members[0], nil
 }
