@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	stderrors "errors"
+	"slices"
 
 	apperrors "github.com/TruongHoang2004/Hexta/packages/shared/pkg/errors"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/core/model"
@@ -18,6 +19,8 @@ import (
 type BotPlaybookStore interface {
 	WithinBotPlaybooks(context.Context, func(BotPlaybookStore) *apperrors.Error) *apperrors.Error
 	Scope(ctx context.Context, tenant, actor string) (types.MessagingScope, *apperrors.Error)
+	// MissingScripts returns the IDs among ids that name no script of the tenant (archived ones count as missing).
+	MissingScripts(ctx context.Context, tenant string, ids []string) ([]string, *apperrors.Error)
 	// BotBrain returns the bot's brain; a bot of another tenant (or none) is not found.
 	BotBrain(ctx context.Context, tenant, bot string) (string, *apperrors.Error)
 	// Playbook reads the bot's playbook with its published version and draft; the pointer row is locked when lock is
@@ -83,6 +86,24 @@ func (r *BotPlaybookRepository) Scope(ctx context.Context, tenant, actor string)
 		return types.MessagingScope{}, err
 	}
 	return types.MessagingScope{Active: workspace.Status == model.TenantStatusActive, Member: member != nil, Owner: workspace.OwnerID == actor}, nil
+}
+
+func (r *BotPlaybookRepository) MissingScripts(ctx context.Context, tenant string, ids []string) ([]string, *apperrors.Error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	var found []string
+	if err := r.db.WithContext(ctx).Table("scripts").Where("tenant_id = ? AND id IN ? AND status <> ?", tenant, ids, "archived").
+		Pluck("id", &found).Error; err != nil {
+		return nil, playbookDBError(ctx)
+	}
+	var missing []string
+	for _, id := range ids {
+		if !slices.Contains(found, id) {
+			missing = append(missing, id)
+		}
+	}
+	return missing, nil
 }
 
 func (r *BotPlaybookRepository) BotBrain(ctx context.Context, tenant, bot string) (string, *apperrors.Error) {

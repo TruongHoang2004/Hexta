@@ -25,10 +25,46 @@ type PlaybookPersonaDTO struct {
 	Examples        []PlaybookExampleDTO `json:"examples"`
 }
 
-// PlaybookContentDTO is a playbook version's content; schema_version must be 1.
+// PlaybookHoursDTO are the shop's opening hours: days 1 (Monday) to 7 (Sunday), open/close HH:MM in an IANA timezone.
+type PlaybookHoursDTO struct {
+	Timezone string `json:"timezone"`
+	Days     []int  `json:"days"`
+	Open     string `json:"open"`
+	Close    string `json:"close"`
+}
+
+// PlaybookRuleWhenDTO is a rule's condition (all set fields must hold). intents are checked on the AI's answer.
+type PlaybookRuleWhenDTO struct {
+	Keywords     []string `json:"keywords"`
+	OutsideHours bool     `json:"outside_hours"`
+	FirstMessage bool     `json:"first_message"`
+	HasMedia     bool     `json:"has_media"`
+	Intents      []string `json:"intents" enums:"purchase,after_sales,information"`
+}
+
+// PlaybookRuleThenDTO is a rule's action: reply_script (script_id), handoff, instruct (text) or require_review.
+type PlaybookRuleThenDTO struct {
+	Action   string `json:"action" enums:"reply_script,handoff,instruct,require_review"`
+	ScriptID string `json:"script_id"`
+	Text     string `json:"text"`
+}
+
+// PlaybookRuleDTO is one rule; an empty id is assigned rule_<n>.
+type PlaybookRuleDTO struct {
+	ID      string              `json:"id"`
+	Name    string              `json:"name"`
+	Enabled bool                `json:"enabled"`
+	When    PlaybookRuleWhenDTO `json:"when"`
+	Then    PlaybookRuleThenDTO `json:"then"`
+}
+
+// PlaybookContentDTO is a playbook version's content; schema_version must be 1. hours is null when not set; rules are
+// checked in order (at most 20).
 type PlaybookContentDTO struct {
 	SchemaVersion int                `json:"schema_version"`
 	Persona       PlaybookPersonaDTO `json:"persona"`
+	Hours         *PlaybookHoursDTO  `json:"hours"`
+	Rules         []PlaybookRuleDTO  `json:"rules"`
 }
 
 // PlaybookVersionResponse is one playbook version; published_at is null for the draft.

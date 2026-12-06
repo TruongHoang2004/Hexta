@@ -35,6 +35,9 @@ func (f *fakePlaybookStore) WithinBotPlaybooks(_ context.Context, fn func(reposi
 func (f *fakePlaybookStore) Scope(_ context.Context, _, actor string) (types.MessagingScope, *apperrors.Error) {
 	return f.scopes[actor], nil
 }
+func (f *fakePlaybookStore) MissingScripts(context.Context, string, []string) ([]string, *apperrors.Error) {
+	return nil, nil
+}
 func (f *fakePlaybookStore) BotBrain(ctx context.Context, _, bot string) (string, *apperrors.Error) {
 	brain, ok := f.brains[bot]
 	if !ok {
@@ -220,48 +223,35 @@ func TestLargestPlaybookFitsTheAIConstraintBudget(t *testing.T) {
 }
 
 type stubPlaybooks struct {
-	text  string
-	found bool
-	err   *apperrors.Error
-	asked []string
+	content *types.PlaybookContent
+	err     *apperrors.Error
+	asked   []string
 }
 
-func (s *stubPlaybooks) BotInstructions(_ context.Context, _, botAgent string) (string, bool, *apperrors.Error) {
+func (s *stubPlaybooks) BotPlaybook(_ context.Context, _, botAgent string) (*types.PlaybookContent, *apperrors.Error) {
 	s.asked = append(s.asked, botAgent)
-	return s.text, s.found, s.err
+	return s.content, s.err
 }
 
 func TestAIRequestUsesTheBotPlaybook(t *testing.T) {
 	ctx := context.Background()
 	job := types.ReplyProposal{ID: "job", TenantID: "tenant", TurnID: "turn", BotAgentID: "bot-agent"}
 	message := types.MessagingMessage{ID: "m1", Body: "còn hàng không"}
-	tenantText := stubInstructions{text: "Xưng tôi"}
+	router := NewReplyRouterService(noHistory{}, nil, stubInstructions{text: "Xưng tôi"}, &fakeAI{})
 
-	router := NewReplyRouterService(noHistory{}, nil, tenantText, &fakeAI{})
-	playbooks := &stubPlaybooks{text: `Refer to yourself as "em".`, found: true}
-	router.UsePlaybooks(playbooks)
-	request, err := router.aiRequest(ctx, job, message, nil)
-	if err != nil || !slices.Equal(request.Constraints, []string{`Refer to yourself as "em".`}) || !slices.Equal(playbooks.asked, []string{"bot-agent"}) {
-		t.Fatalf("the bot's playbook replaces the tenant instructions: %q %v %v", request.Constraints, playbooks.asked, err)
+	content := playbookDraft("em")
+	request, err := router.aiRequest(ctx, job, message, nil, replyStyle{playbook: &content})
+	if err != nil || len(request.Constraints) != 1 || !strings.Contains(request.Constraints[0], `Refer to yourself as "em".`) || strings.Contains(request.Constraints[0], "Xưng tôi") {
+		t.Fatalf("the bot's playbook replaces the tenant instructions: %q %v", request.Constraints, err)
 	}
-
-	// No published playbook (or no bot agent on the decision): the tenant AI instructions apply.
-	router.UsePlaybooks(&stubPlaybooks{})
-	if request, err := router.aiRequest(ctx, job, message, nil); err != nil || !slices.Equal(request.Constraints, []string{"Xưng tôi"}) {
+	// Instruct rules add guidance for this message only.
+	request, _ = router.aiRequest(ctx, job, message, nil, replyStyle{playbook: &content, extra: []string{"Nhắc khách đơn trên 500k được freeship"}})
+	if !strings.Contains(strings.Join(request.Constraints, "\n"), "For this message: Nhắc khách đơn trên 500k được freeship") {
+		t.Fatalf("instruct guidance: %q", request.Constraints)
+	}
+	// No published playbook: the tenant AI instructions apply.
+	if request, err := router.aiRequest(ctx, job, message, nil, replyStyle{}); err != nil || !slices.Equal(request.Constraints, []string{"Xưng tôi"}) {
 		t.Fatalf("fallback: %q %v", request.Constraints, err)
-	}
-	unused := &stubPlaybooks{found: true}
-	router.UsePlaybooks(unused)
-	noBot := job
-	noBot.BotAgentID = ""
-	if request, err := router.aiRequest(ctx, noBot, message, nil); err != nil || !slices.Equal(request.Constraints, []string{"Xưng tôi"}) || len(unused.asked) != 0 {
-		t.Fatalf("no bot agent: %q %v", request.Constraints, err)
-	}
-
-	// A failed playbook read fails the attempt rather than answering in the wrong style.
-	router.UsePlaybooks(&stubPlaybooks{err: apperrors.ErrSystemError(ctx, "read failed")})
-	if _, err := router.aiRequest(ctx, job, message, nil); err == nil {
-		t.Fatal("a failed playbook read must be returned")
 	}
 }
 

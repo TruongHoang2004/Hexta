@@ -9,9 +9,12 @@ JEV = JevConfig(enabled=True, api_key="test-only-typesafe-key")
 
 
 def jev_response(intent="answer", probability=0.9, wants_human=0.1, script=None, script_probability=0.9,
-                 script_fits=0.9, others=None, price_only=None):
+                 script_fits=0.9, others=None, price_only=None, customer_intent=None, customer_intent_probability=0.9):
     probabilities = {intent: probability, **(others or {})}
     choices = {"intent": SimpleNamespace(choice=intent, confidence=probability, probabilities=probabilities)}
+    if customer_intent is not None:
+        choices["customer_intent"] = SimpleNamespace(choice=customer_intent, confidence=customer_intent_probability,
+                                                     probabilities={customer_intent: customer_intent_probability})
     nouls = {"wants_human": SimpleNamespace(noul=wants_human)}
     if price_only is not None:
         nouls["price_only"] = SimpleNamespace(noul=price_only)

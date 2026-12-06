@@ -43,6 +43,7 @@ def completed_run(run: pb.Run, result) -> pb.Run:
     candidate.router_model = result.router_model
     candidate.route_probability = result.route_probability
     candidate.router_fallback_reason = result.router_fallback_reason
+    candidate.customer_intent = result.customer_intent
     candidate.error_code = ""
     candidate.status = pb.RUN_STATUS_SUCCEEDED
     return candidate

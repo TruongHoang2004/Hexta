@@ -57,6 +57,7 @@ type sendRequest struct {
 	RouterFallbackReason string   `json:"router_fallback_reason,omitempty"`
 	RouteProbability     float64  `json:"route_probability"`
 	Confidence           float64  `json:"confidence"`
+	CustomerIntent       string   `json:"customer_intent,omitempty"`
 }
 
 // SendResult is the outcome Go decided for the bot's candidate.
@@ -73,7 +74,8 @@ func (c *Client) Send(ctx context.Context, tenant, agent, turn string, input typ
 	body := sendRequest{ExpectedTurnVersion: input.ExpectedVersion, RequestID: input.RequestID, Route: input.Route, Source: input.Source,
 		ScriptVersionID: input.ScriptVersionID, AIRunID: input.AIRunID, Text: input.Text, Reason: truncate(input.Reason, 64), HandoffReason: input.HandoffReason,
 		CitedSourceIDs: input.CitedSourceIDs, RequiresReview: input.RequiresReview, Simulated: input.Simulated, Router: truncate(input.Router, 32),
-		RouterFallbackReason: truncate(input.RouterFallbackReason, 64), RouteProbability: clamp(input.RouteProbability), Confidence: clamp(input.Confidence)}
+		RouterFallbackReason: truncate(input.RouterFallbackReason, 64), RouteProbability: clamp(input.RouteProbability), Confidence: clamp(input.Confidence),
+		CustomerIntent: types.ValidCustomerIntent(input.CustomerIntent)}
 	var result SendResult
 	if err := c.post(ctx, tenant, agent, "/turns/"+turn+"/actions/send", body, &result); err != nil {
 		return nil, err

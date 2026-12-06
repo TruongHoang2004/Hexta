@@ -9,7 +9,9 @@ import {
   playbookProblem,
   type BotPlaybook,
   type PlaybookContent,
+  type PlaybookHours,
   type PlaybookPersona,
+  type PlaybookRule,
   type PlaybookPreset,
 } from "../services/bot-playbooks";
 
@@ -145,6 +147,8 @@ export function useBotPlaybook(tenantID: string, botID: string) {
     conflict: state.conflict,
     notice: state.notice,
     edit: (patch: Partial<PlaybookPersona>) => dispatch({ type: "edit", form: { ...form, persona: { ...form.persona, ...patch } } }),
+    setRules: (rules: PlaybookRule[]) => dispatch({ type: "edit", form: { ...form, rules } }),
+    setHours: (hours: PlaybookHours | null) => dispatch({ type: "edit", form: { ...form, hours } }),
     applyPreset: (preset: PlaybookPreset) => dispatch({ type: "edit", form: structuredClone(preset.content) }),
     discard: () => dispatch({ type: "discard" }),
     saveDraft: () =>

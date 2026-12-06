@@ -18,7 +18,7 @@ from typing import Any, Protocol
 from pydantic import BaseModel, Field, SecretStr, ValidationError, model_validator
 
 from hexta_ai.redaction import redact_pii
-from hexta_ai.routing.decision import RouteDecision
+from hexta_ai.routing.decision import CUSTOMER_INTENTS, RouteDecision, UncertainRoute
 
 log = logging.getLogger(__name__)
 
@@ -39,6 +39,16 @@ INTENT_INSTRUCTIONS = ("Decide how an online shop's chat assistant should handle
 HUMAN_INSTRUCTIONS = ("The customer explicitly asks to talk to a human staff member, complains, or reports a "
                       "problem with an existing order, payment, delivery or refund, in the latest message or earlier "
                       "in the conversation and still unresolved. " + CONVERSATION_NOTE)
+CUSTOMER_INTENT_CRITERIA = {
+    "purchase": "Wants to buy: asks about a product to choose or order it, its price, stock, size or colour, or how "
+                "to order, pay or have it delivered for a new purchase.",
+    "after_sales": "Is about an order or product already bought: order status, delivery of an existing order, "
+                   "exchange, return, warranty, a defect or a complaint about it.",
+    "information": "Only wants information that is not about buying or an existing order: the shop's address, "
+                   "opening hours, policies in general, or small talk.",
+}
+CUSTOMER_INTENT_INSTRUCTIONS = ("What does the customer want, judging from the latest message read with the "
+                                "conversation? " + CONVERSATION_NOTE)
 SCRIPT_INSTRUCTIONS = "Which prepared reply best answers the customer's latest message?"
 SCRIPT_FITS_INSTRUCTIONS = "One of these prepared replies fully answers the customer's latest message: "
 PRICE_ONLY_INSTRUCTIONS = ("Read in the context of the conversation, the customer's latest message asks only for the "
@@ -266,6 +276,8 @@ class JevRouter:
         questions = {
             "intent": {"type": "choice", "instructions": INTENT_INSTRUCTIONS, "criteria": intents},
             "wants_human": {"type": "noul", "instructions": HUMAN_INSTRUCTIONS},
+            "customer_intent": {"type": "choice", "instructions": CUSTOMER_INTENT_INSTRUCTIONS,
+                                "criteria": CUSTOMER_INTENT_CRITERIA},
         }
         if options:
             questions["script"] = {"type": "choice", "instructions": SCRIPT_INSTRUCTIONS, "criteria": options}
@@ -273,36 +285,51 @@ class JevRouter:
             questions["script_fits"] = {"type": "noul", "instructions": SCRIPT_FITS_INSTRUCTIONS + listing}
         return state, questions, labels
 
-    async def route(self, message: str, scripts: list[dict], history: list[dict]) -> RouteDecision | None:
-        """A confident decision, None when uncertain (caller falls back), JevUnavailable on failure."""
+    async def route(self, message: str, scripts: list[dict], history: list[dict]) -> "RouteDecision | UncertainRoute | None":
+        """A confident decision, None or UncertainRoute when uncertain (caller falls back), JevUnavailable on failure."""
         state, questions, labels = self.request(message, scripts, history)
         return self.decide(await self._call(state, questions), labels)
 
-    def decide(self, response, labels: dict[str, str]) -> RouteDecision | None:
+    def decide(self, response, labels: dict[str, str]) -> "RouteDecision | UncertainRoute | None":
         c = self.config
         allowed = tuple(k for k in INTENTS if k != "script" or labels)
         intent, probability = _choice(response, "intent", allowed)
         wants_human = _noul(response, "wants_human")
-        decision = {"router": "jev", "router_model": self.model}
+        decision = {"router": "jev", "router_model": self.model, "customer_intent": self.customer_intent(response)}
         if wants_human >= c.noul_yes:
             return RouteDecision(route="human", probability=wants_human, reason="jev_customer_requested_human",
                                  handoff_reason="customer_requested_staff", **decision)
         if probability < c.min_probability:
-            return None
+            return self.uncertain(decision["customer_intent"])
         if intent == "script":
             label, script_probability = _choice(response, "script", tuple(labels))
             if script_probability < c.script_min_probability or _noul(response, "script_fits") < c.noul_yes:
-                return None
+                return self.uncertain(decision["customer_intent"])
             return RouteDecision(route="script", script_id=labels[label], probability=min(probability, script_probability),
                                  reason="jev_script_match", **decision)
         if intent == "answer":
             if wants_human > c.noul_no:
-                return None
+                return self.uncertain(decision["customer_intent"])
             return RouteDecision(route="answer", probability=probability, reason="jev_knowledge_question", **decision)
         if intent == "clarify":
             return RouteDecision(route="clarify", probability=probability, reason="jev_needs_clarification", **decision)
         return RouteDecision(route="human", probability=probability, reason="jev_needs_staff",
                              handoff_reason="business_review", **decision)
+
+    def customer_intent(self, response) -> str:
+        """The customer's intent when Jev is confident enough, else "". A missing or invalid answer never fails the
+        routing decision (the intent only labels the conversation)."""
+        try:
+            intent, probability = _choice(response, "customer_intent", CUSTOMER_INTENTS)
+        except JevUnavailable:
+            return ""
+        return intent if probability >= self.config.min_probability else ""
+
+    @staticmethod
+    def uncertain(customer_intent: str):
+        """Jev is unsure how to route: None (the caller falls back), or an UncertainRoute carrying the customer's
+        intent when Jev knows it, so the fallback decision keeps it."""
+        return UncertainRoute(customer_intent) if customer_intent else None
 
     async def close(self):
         closer = getattr(self.client, "aclose", None)

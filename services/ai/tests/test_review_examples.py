@@ -113,3 +113,12 @@ def test_masked_contact_is_never_auto_sendable():
                                       cited_source_ids=["product:p1"]))
     result = run(model, ExampleKnowledge([SHIRT], []))
     assert result.reason == "knowledge_answer_masked" and "0987654321" not in result.text
+
+
+def test_internal_ids_never_reach_the_customer_and_block_auto_send():
+    # Owner decision B2: the reply may rely on product:p1 but must not show it to the customer.
+    model = ToolAnswerProvider(answer(text="Dạ áo thun basic (product:p1) còn 7 cái ạ.", cited_source_ids=["product:p1"]))
+    result = run(model, ExampleKnowledge([SHIRT], []))
+    assert result.route == "generate" and "product:" not in result.text and "7 cái" in result.text
+    assert result.reason == "knowledge_answer_id_removed" and result.requires_review
+    assert result.cited_source_ids == ["product:p1"]

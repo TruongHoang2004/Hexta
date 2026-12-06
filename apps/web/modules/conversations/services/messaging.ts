@@ -19,6 +19,8 @@ export interface MessagingTurn {
   needs_human: boolean;
   /** Handoff reason code behind needs_human; absent when none was given. */
   needs_human_reason?: string;
+  /** What the customer wants, as the bot's router read it (owner decision B1); absent until a bot run reported one. */
+  customer_intent?: "purchase" | "after_sales" | "information";
   context_revision: number;
   control_generation: number;
   version: number;

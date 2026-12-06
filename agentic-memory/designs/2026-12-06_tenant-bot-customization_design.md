@@ -1,7 +1,8 @@
 # Tenant bot customization (bot playbook)
 
 Status: PROPOSAL (2026-12-06); the owner asked to apply it the same day. P1 (playbook storage + persona) is
-IMPLEMENTED on branch `claude/bot-playbook` (section 10); P2–P6 remain TARGET; B1–B7 were answered by the owner the same day (section 9). Builds on the
+IMPLEMENTED on branch `claude/bot-playbook` (section 10), P2 (rules, customer intent, internal-ID guard) too
+(section 11); P3–P6 remain TARGET; B1–B7 were answered by the owner the same day (section 9). Builds on the
 [agent-based conversation design](2026-12-03_agent-based-conversation_design.md) (EPIC-009, P0–P10 implemented) and
 the [Jev/RAG design](2026-11-26_ai-jev-rag_design.md). Thesis link: RQ3 (controlled AI).
 
@@ -255,3 +256,14 @@ customization does not raise wrong automatic replies or missed handoffs.
 | Runtime | The bot worker's router reads the published playbook of the decision's bot agent and renders it as style lines; without one it keeps the tenant AI instructions. **Deviation from section 5:** P1 sends the rendered persona through the existing `StartRunRequest.constraints` (shown to the model as `shop_instructions`, style only), so there is no proto or Python change; the largest accepted playbook fits the 20 × 1000-character budget (tested). `PlaybookRef` in the proto is deferred to P2/P4 when rules and tool selection need structure. |
 | Web | Settings › Bots & inboxes › "Phong cách trả lời" on each AI bot: presets, style fields, do/don't, guidance, examples, preview of what the AI receives, save draft / publish / restore. |
 | Not in P1 | Rules (P2), playground and test cases (P3), per-bot tool selection (P4), write tools (P5), removing `tenant_ai_instructions` (P6), `playbook_version_id` on bot decisions. |
+
+## 11. P2 as implemented (branch `claude/bot-playbook`, 2026-12-06)
+
+| Part | Implementation |
+| --- | --- |
+| Rules | Playbook content (still schema_version 1, P1 is unmerged) gains `hours` (IANA zone, ISO weekdays, open/close) and up to 20 `rules`: `when` = keywords (whole words, diacritics-insensitive) / `outside_hours` / `first_message` / `has_media` / `intents` (AND); `then` = `reply_script` (an active script: Go sends the stored version, never playbook text), `handoff` (`business_review`), `instruct` (guidance for this message), `require_review`. Validation in `core/types/bot_playbook.go`; scripts named by rules must exist (checked on save). |
+| Evaluation | Bot worker `decide` (`core/service/playbook_rules.go`), AI bots only: rules without intents run first (terminal: first match whose script is active; instruct/review accumulate), before the media handoff and script triggers; intent rules run on the AI candidate. `require_review` survives `BotSend` for scripts too (it only tightens). Rule decisions carry reason `playbook_rule`. |
+| Customer intent (B1) | Jev asks a `customer_intent` choice (purchase / after_sales / information, kept only at ≥ `AI_JEV_MIN_PROBABILITY`; an uncertain route keeps the intent through `UncertainRoute`); the offline keyword router has an intent too. `Run.customer_intent` (29) → `ReplyCandidate` → `BotSendInput` → Conversation stores it on `messaging_turns.customer_intent` without changing the turn version. Inbox list and header show it. |
+| Internal IDs (B2) | Python strips citation labels, UUIDs and cited record ids (≥ 8 chars) from model-written text, marks it `knowledge_answer_id_removed` (never auto-sent) and ignores identifiers in the number check. Go rechecks in `botCandidate`: any remaining identifier → review with reason `internal_id_in_text`. |
+| Schema | Migration `20261206180002_turn_customer_intent` (`messaging_turns.customer_intent`, nullable, checked). |
+| Not in P2 | Intent eval cases in `evals/jev_routing_vi.json` and a live Jev check of the new question; rule firing recorded on bot decisions; script picker shows only the first 20 active scripts; delegated `bot.configure` (B4) and tag-scoped knowledge (B5). |

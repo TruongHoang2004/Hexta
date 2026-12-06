@@ -496,6 +496,9 @@ CREATE TABLE "messaging_turns" (
  -- Handoff reason that raised needs_human; NULL when the flag was set without one (new turn, owner unassignment).
 -- bot_off: a customer wrote on a bot-handled turn after the owner turned the bot off.
  "needs_human_reason" character varying(32) NULL CHECK ("needs_human_reason" IN ('customer_requested_staff', 'insufficient_information', 'ai_error', 'business_review', 'staff_handoff', 'bot_off')),
+ -- What the customer wants, as the bot's router read it (tenant bot customization P2, owner decision B1); a label only,
+ -- written by the bot's send action without changing the turn version. NULL until a bot run reported one.
+ "customer_intent" character varying(16) NULL CHECK ("customer_intent" IN ('purchase', 'after_sales', 'information')),
  -- Set when the turn closes (24-hour inactivity expiry or manual close); a closed turn is never reopened.
  "closed_at" timestamptz NULL,
  -- A bot-handled turn whose live bot proposal waits for staff review (suggest safety): it counts as waiting for

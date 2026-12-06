@@ -16,7 +16,24 @@ export const playbookLimits = {
   examples: 8,
   exampleCustomer: 300,
   exampleReply: 600,
+  rules: 20,
+  ruleName: 80,
+  keywords: 10,
+  keyword: 60,
+  ruleText: 500,
 } as const;
+
+export const defaultHours: PlaybookHours = { timezone: "Asia/Ho_Chi_Minh", days: [1, 2, 3, 4, 5, 6], open: "08:00", close: "21:00" };
+
+export function newRule(): PlaybookRule {
+  return {
+    id: "",
+    name: "",
+    enabled: true,
+    when: { keywords: [], outside_hours: false, first_message: false, has_media: false, intents: [] },
+    then: { action: "handoff", script_id: "", text: "" },
+  };
+}
 
 export interface PlaybookExample {
   customer: string;
@@ -39,9 +56,44 @@ export interface PlaybookPersona {
   examples: PlaybookExample[];
 }
 
+export const customerIntents = ["purchase", "after_sales", "information"] as const;
+export type CustomerIntent = (typeof customerIntents)[number];
+
+export const ruleActions = ["reply_script", "handoff", "instruct", "require_review"] as const;
+export type RuleAction = (typeof ruleActions)[number];
+
+/** Opening hours for "outside hours" rules: days 1 (Monday) to 7 (Sunday), HH:MM in an IANA time zone. */
+export interface PlaybookHours {
+  timezone: string;
+  days: number[];
+  open: string;
+  close: string;
+}
+
+/** A rule's condition: every set field must hold. Intents are checked on the AI's answer. */
+export interface PlaybookRuleWhen {
+  keywords: string[];
+  outside_hours: boolean;
+  first_message: boolean;
+  has_media: boolean;
+  intents: CustomerIntent[];
+}
+
+export interface PlaybookRule {
+  /** Assigned by the API (rule_<n>) when empty. */
+  id: string;
+  name: string;
+  enabled: boolean;
+  when: PlaybookRuleWhen;
+  then: { action: RuleAction; script_id: string; text: string };
+}
+
 export interface PlaybookContent {
   schema_version: 1;
   persona: PlaybookPersona;
+  hours: PlaybookHours | null;
+  /** Checked in order (tenant bot customization P2). */
+  rules: PlaybookRule[];
 }
 
 export interface PlaybookVersion {
@@ -89,6 +141,8 @@ export function emptyPlaybook(): PlaybookContent {
       instructions: "",
       examples: [],
     },
+    hours: null,
+    rules: [],
   };
 }
 
@@ -147,10 +201,21 @@ export function normalizePlaybook(content: PlaybookContent): PlaybookContent {
         .map((example) => ({ customer: example.customer.trim(), reply: example.reply.trim() }))
         .filter((example) => example.customer || example.reply),
     },
+    hours: content.hours ? { ...content.hours, days: [...content.hours.days].sort((a, b) => a - b) } : null,
+    rules: (content.rules ?? []).map((rule) => ({
+      ...rule,
+      name: rule.name.trim(),
+      when: { ...rule.when, keywords: list(rule.when.keywords) },
+      then: {
+        action: rule.then.action,
+        script_id: rule.then.action === "reply_script" ? rule.then.script_id : "",
+        text: rule.then.action === "instruct" ? rule.then.text.trim() : "",
+      },
+    })),
   };
 }
 
-export type PlaybookProblem = "braces" | "tooLong" | "tooMany" | "halfExample";
+export type PlaybookProblem = "braces" | "tooLong" | "tooMany" | "halfExample" | "ruleIncomplete" | "hoursMissing" | "badHours";
 
 const chars = (value: string) => Array.from(value).length;
 
@@ -168,6 +233,11 @@ export function playbookProblem(content: PlaybookContent): PlaybookProblem | nul
       [example.customer, playbookLimits.exampleCustomer],
       [example.reply, playbookLimits.exampleReply],
     ]),
+    ...content.rules.flatMap((rule): [string, number][] => [
+      [rule.name, playbookLimits.ruleName],
+      [rule.then.text, playbookLimits.ruleText],
+      ...rule.when.keywords.map((keyword): [string, number] => [keyword, playbookLimits.keyword]),
+    ]),
   ];
   if (texts.some(([text]) => /[{}]/.test(text))) return "braces";
   if (texts.some(([text, max]) => chars(text) > max)) return "tooLong";
@@ -175,5 +245,22 @@ export function playbookProblem(content: PlaybookContent): PlaybookProblem | nul
     return "tooMany";
   }
   if (p.examples.some((example) => !example.customer || !example.reply)) return "halfExample";
+  if (content.rules.length > playbookLimits.rules || content.rules.some((rule) => rule.when.keywords.length > playbookLimits.keywords)) {
+    return "tooMany";
+  }
+  const hours = content.hours;
+  if (hours && (!hours.timezone || hours.days.length === 0 || !/^\d{2}:\d{2}$/.test(hours.open) || !/^\d{2}:\d{2}$/.test(hours.close) || hours.open >= hours.close)) {
+    return "badHours";
+  }
+  for (const rule of content.rules) {
+    const w = rule.when;
+    if (w.outside_hours && !hours) return "hoursMissing";
+    const hasCondition = w.keywords.length > 0 || w.outside_hours || w.first_message || w.has_media || w.intents.length > 0;
+    const incomplete =
+      !hasCondition ||
+      (rule.then.action === "reply_script" && !rule.then.script_id) ||
+      (rule.then.action === "instruct" && (!rule.then.text || w.intents.length > 0));
+    if (incomplete) return "ruleIncomplete";
+  }
   return null;
 }

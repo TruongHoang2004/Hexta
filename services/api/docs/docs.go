@@ -8259,6 +8259,15 @@ const docTemplate = `{
                     "maximum": 1,
                     "minimum": 0
                 },
+                "customer_intent": {
+                    "description": "CustomerIntent is the bot's reading of what the customer wants; it only labels the conversation.",
+                    "type": "string",
+                    "enum": [
+                        "purchase",
+                        "after_sales",
+                        "information"
+                    ]
+                },
                 "expected_turn_version": {
                     "type": "integer",
                     "minimum": 1
@@ -9305,6 +9314,15 @@ const docTemplate = `{
                 "control_generation": {
                     "type": "integer"
                 },
+                "customer_intent": {
+                    "description": "CustomerIntent is the bot's latest reading of what the customer wants; omitted until a bot run reported one.",
+                    "type": "string",
+                    "enum": [
+                        "purchase",
+                        "after_sales",
+                        "information"
+                    ]
+                },
                 "handling_state": {
                     "description": "HandlingState is who handles an open turn; CLOSED once the turn (session) is closed.",
                     "type": "string",
@@ -9859,8 +9877,17 @@ const docTemplate = `{
         "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlaybookContentDTO": {
             "type": "object",
             "properties": {
+                "hours": {
+                    "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlaybookHoursDTO"
+                },
                 "persona": {
                     "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlaybookPersonaDTO"
+                },
+                "rules": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlaybookRuleDTO"
+                    }
                 },
                 "schema_version": {
                     "type": "integer"
@@ -9874,6 +9901,26 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "reply": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlaybookHoursDTO": {
+            "type": "object",
+            "properties": {
+                "close": {
+                    "type": "string"
+                },
+                "days": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "open": {
+                    "type": "string"
+                },
+                "timezone": {
                     "type": "string"
                 }
             }
@@ -9942,6 +9989,77 @@ const docTemplate = `{
                 },
                 "name": {
                     "type": "string"
+                }
+            }
+        },
+        "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlaybookRuleDTO": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "then": {
+                    "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlaybookRuleThenDTO"
+                },
+                "when": {
+                    "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlaybookRuleWhenDTO"
+                }
+            }
+        },
+        "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlaybookRuleThenDTO": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "enum": [
+                        "reply_script",
+                        "handoff",
+                        "instruct",
+                        "require_review"
+                    ]
+                },
+                "script_id": {
+                    "type": "string"
+                },
+                "text": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlaybookRuleWhenDTO": {
+            "type": "object",
+            "properties": {
+                "first_message": {
+                    "type": "boolean"
+                },
+                "has_media": {
+                    "type": "boolean"
+                },
+                "intents": {
+                    "type": "array",
+                    "items": {
+                        "type": "string",
+                        "enum": [
+                            "purchase",
+                            "after_sales",
+                            "information"
+                        ]
+                    }
+                },
+                "keywords": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "outside_hours": {
+                    "type": "boolean"
                 }
             }
         },

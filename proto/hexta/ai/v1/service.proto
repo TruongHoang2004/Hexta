@@ -102,6 +102,10 @@ message Run {
   double route_probability = 27;
   // Safe category explaining why the primary router was not used (for example jev_disabled, jev_timeout).
   string router_fallback_reason = 28;
+  // The router's reading of what the customer wants (tenant bot customization P2, owner decision B1): purchase,
+  // after_sales (an order or product already bought) or information; empty when the router is unsure or not used.
+  // Untrusted: Go validates the value and decides what to store.
+  string customer_intent = 29;
 }
 
 message KnowledgeDocument {

@@ -1,5 +1,11 @@
 # Consolidated Project Changelog
 
+## 2026-12-06 — Bot playbook rules and customer intent (P2, branch `claude/bot-playbook`, EPIC-009)
+
+- Playbook rules (when keywords / outside opening hours / first message / photo / customer intent → answer with an active script, hand over, add AI guidance, require review), checked by the bot worker before the AI and on its answer; opening hours per bot.
+- Jev also reads the customer's intent (buying / after-sales / information): `Run.customer_intent` (proto field 29) → `messaging_turns.customer_intent`, shown in the inbox. Owner decision B2: internal identifiers are removed from AI text (Python) and rechecked by Go; such replies always wait for review.
+- Migration `20261206180002_turn_customer_intent`. Details: [design §11](designs/2026-12-06_tenant-bot-customization_design.md).
+
 ## 2026-12-06 — Per-bot reply style (bot playbook P1, branch `claude/bot-playbook`, EPIC-009)
 
 - Each AI bot has a versioned playbook (draft → publish → restore): pronouns, tone, length, emoji, language, greeting/closing, do/don't, guidance and sample replies, plus three presets. The bot worker sends the published playbook as the AI's style guidance; a bot without one keeps the tenant AI instructions. Facts, prices, policies and send decisions are unchanged.

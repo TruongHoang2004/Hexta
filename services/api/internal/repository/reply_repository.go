@@ -441,3 +441,15 @@ var (
 	_ ReplySettingsStore = (*MessagingRepository)(nil)
 	_ ReplyRouterStore   = (*MessagingRepository)(nil)
 )
+
+func (r *MessagingRepository) SetTurnCustomerIntent(ctx context.Context, tenant, thread, turn, intent string) *apperrors.Error {
+	if types.ValidCustomerIntent(intent) == "" {
+		return apperrors.ErrBadRequest(ctx).SetDetail("unknown customer intent")
+	}
+	r.markConversation(tenant, thread)
+	if err := r.db.WithContext(ctx).Model(&messagingmodel.Turn{}).Where("tenant_id = ? AND id = ?", tenant, turn).
+		Update("customer_intent", intent).Error; err != nil {
+		return salesDBError(ctx, err)
+	}
+	return nil
+}

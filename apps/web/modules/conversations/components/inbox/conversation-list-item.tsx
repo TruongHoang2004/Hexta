@@ -48,6 +48,9 @@ export function ConversationListItem({
               {row.turn?.review_pending && row.turn.lifecycle === "open" && (
                 <StatusChip tone="warning">{t("desk.reviewPending")}</StatusChip>
               )}
+              {row.turn?.customer_intent && (
+                <StatusChip tone="neutral">{t(`desk.intent.${row.turn.customer_intent}`)}</StatusChip>
+              )}
             </span>
             <span className="truncate text-xs text-muted">{assigneeName || t("desk.unassigned")}</span>
           </span>

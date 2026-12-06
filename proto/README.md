@@ -46,6 +46,11 @@ services/ai/.venv/bin/python -m grpc_tools.protoc -I proto --python_out=services
 PATH="$(go env GOPATH)/bin:$PATH" protoc -I proto --go_out=services/api --go_opt=module=github.com/TruongHoang2004/Hexta/services/api --go-grpc_out=services/api --go-grpc_opt=module=github.com/TruongHoang2004/Hexta/services/api proto/hexta/ai/v1/tools.proto
 ```
 
+2026-12-06 additive change (tenant bot customization P2, owner decision B1): `Run.customer_intent` (29) carries the
+router's reading of what the customer wants (`purchase`, `after_sales`, `information`, or empty when unsure). Go
+validates it and only uses it to label the conversation (`messaging_turns.customer_intent`) and for playbook rules.
+Older AI services leave it empty. Regenerated `service.proto` bindings with the pins above.
+
 ## Media service contract (`hexta/media/v1`)
 
 `proto/hexta/media/v1/service.proto` is the internal media gRPC contract (design:

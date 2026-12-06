@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	apperrors "github.com/TruongHoang2004/Hexta/packages/shared/pkg/errors"
@@ -125,6 +126,14 @@ func (s *BotPlaybookService) SaveDraft(ctx context.Context, tenant, actor, bot s
 	}
 	hash := content.Hash()
 	return s.change(ctx, tenant, actor, bot, input.ExpectedVersion, func(r repository.BotPlaybookStore, current *types.Playbook, now time.Time) (string, map[string]any, *apperrors.Error) {
+		// A reply_script rule names a script of this workspace; whether it is active is checked when the rule fires.
+		missing, err := r.MissingScripts(ctx, tenant, content.ScriptIDs())
+		if err != nil {
+			return "", nil, err
+		}
+		if len(missing) > 0 {
+			return "", nil, apperrors.ErrBadRequest(ctx).SetDetail("rules name a script that does not exist: " + strings.Join(missing, ", "))
+		}
 		if current.Draft != nil {
 			if current.Draft.ContentHash == hash {
 				return "", nil, nil
@@ -190,13 +199,9 @@ func (s *BotPlaybookService) RestoreVersion(ctx context.Context, tenant, actor, 
 // Presets returns Hexta's starting playbooks to any active member.
 func (s *BotPlaybookService) Presets() []types.PlaybookPreset { return types.PlaybookPresets }
 
-// BotInstructions is the bot runtime's read of a bot's published playbook, rendered as style guidance for the AI;
-// found is false when the bot has no published playbook (the tenant AI instructions apply instead). It is an
-// internal read on behalf of the runtime, which already resolved the bot from the conversation's inbox.
-func (s *BotPlaybookService) BotInstructions(ctx context.Context, tenant, botAgent string) (string, bool, *apperrors.Error) {
-	content, err := s.store.PublishedPlaybook(ctx, tenant, botAgent)
-	if err != nil || content == nil {
-		return "", false, err
-	}
-	return content.Instructions(), true, nil
+// BotPlaybook is the bot runtime's read of a bot's published playbook (nil when it has none: the tenant AI
+// instructions apply and no rules run). It is an internal read on behalf of the runtime, which already resolved the
+// bot from the conversation's inbox.
+func (s *BotPlaybookService) BotPlaybook(ctx context.Context, tenant, botAgent string) (*types.PlaybookContent, *apperrors.Error) {
+	return s.store.PublishedPlaybook(ctx, tenant, botAgent)
 }

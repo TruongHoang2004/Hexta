@@ -486,8 +486,12 @@ type Run struct {
 	RouteProbability float64 `protobuf:"fixed64,27,opt,name=route_probability,json=routeProbability,proto3" json:"route_probability,omitempty"`
 	// Safe category explaining why the primary router was not used (for example jev_disabled, jev_timeout).
 	RouterFallbackReason string `protobuf:"bytes,28,opt,name=router_fallback_reason,json=routerFallbackReason,proto3" json:"router_fallback_reason,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	// The router's reading of what the customer wants (tenant bot customization P2, owner decision B1): purchase,
+	// after_sales (an order or product already bought) or information; empty when the router is unsure or not used.
+	// Untrusted: Go validates the value and decides what to store.
+	CustomerIntent string `protobuf:"bytes,29,opt,name=customer_intent,json=customerIntent,proto3" json:"customer_intent,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *Run) Reset() {
@@ -712,6 +716,13 @@ func (x *Run) GetRouteProbability() float64 {
 func (x *Run) GetRouterFallbackReason() string {
 	if x != nil {
 		return x.RouterFallbackReason
+	}
+	return ""
+}
+
+func (x *Run) GetCustomerIntent() string {
+	if x != nil {
+		return x.CustomerIntent
 	}
 	return ""
 }
@@ -1117,7 +1128,7 @@ const file_hexta_ai_v1_service_proto_rawDesc = "" +
 	"\n" +
 	"RunRequest\x12\x1b\n" +
 	"\ttenant_id\x18\x01 \x01(\tR\btenantId\x12\x15\n" +
-	"\x06run_id\x18\x02 \x01(\tR\x05runId\"\xb1\a\n" +
+	"\x06run_id\x18\x02 \x01(\tR\x05runId\"\xda\a\n" +
 	"\x03Run\x12\x1b\n" +
 	"\ttenant_id\x18\x01 \x01(\tR\btenantId\x12\x15\n" +
 	"\x06run_id\x18\x02 \x01(\tR\x05runId\x12\x17\n" +
@@ -1151,7 +1162,8 @@ const file_hexta_ai_v1_service_proto_rawDesc = "" +
 	"\x06router\x18\x19 \x01(\tR\x06router\x12!\n" +
 	"\frouter_model\x18\x1a \x01(\tR\vrouterModel\x12+\n" +
 	"\x11route_probability\x18\x1b \x01(\x01R\x10routeProbability\x124\n" +
-	"\x16router_fallback_reason\x18\x1c \x01(\tR\x14routerFallbackReason\"\xb3\x02\n" +
+	"\x16router_fallback_reason\x18\x1c \x01(\tR\x14routerFallbackReason\x12'\n" +
+	"\x0fcustomer_intent\x18\x1d \x01(\tR\x0ecustomerIntent\"\xb3\x02\n" +
 	"\x11KnowledgeDocument\x12\x1f\n" +
 	"\vsource_type\x18\x01 \x01(\tR\n" +
 	"sourceType\x12\x1b\n" +

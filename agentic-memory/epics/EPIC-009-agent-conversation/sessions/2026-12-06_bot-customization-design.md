@@ -6,7 +6,7 @@ completed: false
 date: 2026-12-06
 ---
 
-# Tenant bot customization: design and P1
+# Tenant bot customization: design, P1 and P2
 
 ## Scope
 
@@ -46,3 +46,19 @@ per-bot opt-ins already landed).
 ## Remaining work and handoff
 
 P1 needs review, merge and browser acceptance. Owner answered B1–B7 (design section 9): Jev stays first and also tags intent (buying / after-sales / information); paraphrase allowed but no internal IDs in customer messages; delegated `bot.configure`; per-bot knowledge by tags; no per-bot model; tests gate only auto-send. Next: P2 (rules in Go + Jev intent tag), then P3 playground.
+
+## Follow-up: P2 (same day)
+
+Owner asked to continue with P2. Implemented on `claude/bot-playbook` (design section 11): playbook rules and opening
+hours, Jev customer intent stored on the turn and shown in the inbox, internal-ID guard in Python and Go.
+
+Verification:
+- Proto `Run.customer_intent = 29` regenerated for Go and Python with protoc 34.1 / pinned plugins.
+- Python `uv run pytest`: 497 passed, 13 skipped (new `tests/test_customer_intent.py`, graph ID test).
+- Atlas: migration regenerated as one unpublished file; `make migrate-validate svc=api` pass.
+- Go: build, vet, gofmt clean; full `go test ./services/api/...` against a disposable PG17 container — all packages pass
+  (new `playbook_rules_test.go`, `TestBotSendIntentLabelAndInternalIDs`).
+- Swagger regenerated (5 new paths, no operation lost); web lint + build pass.
+- NOT_RUN: browser acceptance, live Jev call with the intent question (paid), live AI provider.
+
+Next: browser check, intent eval cases, then P3 (playground and test cases; B7 gates auto-send on tests).

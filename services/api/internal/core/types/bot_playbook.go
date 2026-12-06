@@ -5,10 +5,14 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"regexp"
+	"sort"
 	"strings"
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/google/uuid"
 )
 
 // Bot playbook (tenant bot customization P1, design 2026-12-06): how one bot answers customers. P1 holds the persona
@@ -29,6 +33,11 @@ const (
 	PlaybookExamplesMax          = 8
 	PlaybookExampleCustomerRunes = 300
 	PlaybookExampleReplyRunes    = 600
+	PlaybookRulesMax             = 20
+	PlaybookRuleNameRunes        = 80
+	PlaybookKeywordsMax          = 10
+	PlaybookKeywordRunes         = 60
+	PlaybookRuleTextRunes        = 500
 )
 
 // Persona enums; an empty value means "not set" (the AI keeps its default).
@@ -61,10 +70,62 @@ type PlaybookPersona struct {
 	Examples        []PlaybookExample `json:"examples"`
 }
 
+// PlaybookHours are the shop's opening hours for outside_hours rules: Days are ISO weekdays (1 Monday … 7 Sunday),
+// Open and Close "HH:MM" in Timezone (an IANA name), Open before Close.
+type PlaybookHours struct {
+	Timezone string `json:"timezone"`
+	Days     []int  `json:"days"`
+	Open     string `json:"open"`
+	Close    string `json:"close"`
+}
+
+// PlaybookRuleWhen is a rule's condition; every set field must hold (AND), and at least one must be set. Keywords
+// match any whole phrase, diacritics-insensitive. Intents are known only after the bot's AI run (owner decision B1),
+// so a rule with intents is checked on the AI's candidate.
+type PlaybookRuleWhen struct {
+	Keywords     []string `json:"keywords"`
+	OutsideHours bool     `json:"outside_hours"`
+	FirstMessage bool     `json:"first_message"`
+	HasMedia     bool     `json:"has_media"`
+	Intents      []string `json:"intents"`
+}
+
+// Rule actions. reply_script answers with an active script (Go sends that script's stored text, never playbook
+// text); handoff hands the conversation to staff; instruct adds guidance to the AI for this message; require_review
+// makes the bot's reply wait for staff review.
+const (
+	RuleActionReplyScript   = "reply_script"
+	RuleActionHandoff       = "handoff"
+	RuleActionInstruct      = "instruct"
+	RuleActionRequireReview = "require_review"
+)
+
+// PlaybookRuleActions lists the rule actions.
+var PlaybookRuleActions = []string{RuleActionReplyScript, RuleActionHandoff, RuleActionInstruct, RuleActionRequireReview}
+
+// PlaybookRuleThen is a rule's action.
+type PlaybookRuleThen struct {
+	Action   string `json:"action"`
+	ScriptID string `json:"script_id"`
+	Text     string `json:"text"`
+}
+
+// PlaybookRule is one "when … then …" rule. Rules are checked in order.
+type PlaybookRule struct {
+	ID      string           `json:"id"`
+	Name    string           `json:"name"`
+	Enabled bool             `json:"enabled"`
+	When    PlaybookRuleWhen `json:"when"`
+	Then    PlaybookRuleThen `json:"then"`
+}
+
 // PlaybookContent is one playbook version's content.
 type PlaybookContent struct {
 	SchemaVersion int             `json:"schema_version"`
 	Persona       PlaybookPersona `json:"persona"`
+	// Hours is required by outside_hours rules; nil when not set.
+	Hours *PlaybookHours `json:"hours"`
+	Rules []PlaybookRule `json:"rules"`
 }
 
 // PlaybookVersion is a stored playbook version; PublishedAt is nil for the draft.
@@ -170,7 +231,144 @@ func (c PlaybookContent) Normalize() (PlaybookContent, *PlaybookProblem) {
 	if len(out.Examples) > PlaybookExamplesMax && problem == nil {
 		problem = &PlaybookProblem{"persona.examples", fmt.Sprintf("must have at most %d examples", PlaybookExamplesMax)}
 	}
-	return PlaybookContent{SchemaVersion: PlaybookSchemaVersion, Persona: out}, problem
+	result := PlaybookContent{SchemaVersion: PlaybookSchemaVersion, Persona: out, Rules: []PlaybookRule{}}
+	if c.Hours != nil {
+		hours, hoursProblem := normalizeHours(*c.Hours)
+		result.Hours = &hours
+		if problem == nil {
+			problem = hoursProblem
+		}
+	}
+	rules, rulesProblem := normalizeRules(c.Rules, result.Hours != nil, text)
+	result.Rules = rules
+	if problem == nil {
+		problem = rulesProblem
+	}
+	return result, problem
+}
+
+var playbookClock = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
+var playbookRuleID = regexp.MustCompile(`^[a-z0-9_-]{1,32}$`)
+
+func normalizeHours(h PlaybookHours) (PlaybookHours, *PlaybookProblem) {
+	h.Timezone, h.Open, h.Close = strings.TrimSpace(h.Timezone), strings.TrimSpace(h.Open), strings.TrimSpace(h.Close)
+	days := []int{}
+	seen := map[int]bool{}
+	for _, day := range h.Days {
+		if day < 1 || day > 7 {
+			return h, &PlaybookProblem{"hours.days", "must be weekdays 1 (Monday) to 7 (Sunday)"}
+		}
+		if !seen[day] {
+			seen[day] = true
+			days = append(days, day)
+		}
+	}
+	sort.Ints(days)
+	h.Days = days
+	if _, err := time.LoadLocation(h.Timezone); err != nil || h.Timezone == "" || h.Timezone == "Local" {
+		return h, &PlaybookProblem{"hours.timezone", "must be an IANA time zone such as Asia/Ho_Chi_Minh"}
+	}
+	if !playbookClock.MatchString(h.Open) || !playbookClock.MatchString(h.Close) || h.Open >= h.Close {
+		return h, &PlaybookProblem{"hours", "open and close must be HH:MM with open before close"}
+	}
+	if len(days) == 0 {
+		return h, &PlaybookProblem{"hours.days", "must name at least one day"}
+	}
+	return h, nil
+}
+
+// normalizeRules trims and checks rules; a rule without an ID gets rule_<n>. text is Normalize's text checker.
+func normalizeRules(rules []PlaybookRule, hasHours bool, text func(string, string, int) string) ([]PlaybookRule, *PlaybookProblem) {
+	result := []PlaybookRule{}
+	var problem *PlaybookProblem
+	fail := func(field, message string) {
+		if problem == nil {
+			problem = &PlaybookProblem{field, message}
+		}
+	}
+	if len(rules) > PlaybookRulesMax {
+		fail("rules", fmt.Sprintf("must have at most %d rules", PlaybookRulesMax))
+	}
+	ids := map[string]bool{}
+	for i, rule := range rules {
+		field := fmt.Sprintf("rules[%d]", i)
+		rule.ID = strings.TrimSpace(rule.ID)
+		if rule.ID == "" {
+			for n := i + 1; ; n++ {
+				if candidate := fmt.Sprintf("rule_%d", n); !ids[candidate] {
+					rule.ID = candidate
+					break
+				}
+			}
+		}
+		if !playbookRuleID.MatchString(rule.ID) || ids[rule.ID] {
+			fail(field+".id", "must be unique: lowercase letters, digits, _ or -, at most 32")
+		}
+		ids[rule.ID] = true
+		rule.Name = text(field+".name", rule.Name, PlaybookRuleNameRunes)
+		keywords := []string{}
+		for _, keyword := range rule.When.Keywords {
+			if keyword = text(field+".when.keywords", keyword, PlaybookKeywordRunes); keyword != "" {
+				keywords = append(keywords, keyword)
+			}
+		}
+		if len(keywords) > PlaybookKeywordsMax {
+			fail(field+".when.keywords", fmt.Sprintf("must have at most %d keywords", PlaybookKeywordsMax))
+		}
+		rule.When.Keywords = keywords
+		intents := []string{}
+		for _, intent := range rule.When.Intents {
+			if ValidCustomerIntent(intent) == "" {
+				fail(field+".when.intents", "must be purchase, after_sales or information")
+			} else if !contains(intents, intent) {
+				intents = append(intents, intent)
+			}
+		}
+		rule.When.Intents = intents
+		w := rule.When
+		if len(w.Keywords) == 0 && !w.OutsideHours && !w.FirstMessage && !w.HasMedia && len(w.Intents) == 0 {
+			fail(field+".when", "needs at least one condition")
+		}
+		if w.OutsideHours && !hasHours {
+			fail(field+".when.outside_hours", "needs the shop's opening hours")
+		}
+		rule.Then.Action = strings.TrimSpace(rule.Then.Action)
+		rule.Then.ScriptID = strings.TrimSpace(rule.Then.ScriptID)
+		rule.Then.Text = text(field+".then.text", rule.Then.Text, PlaybookRuleTextRunes)
+		switch rule.Then.Action {
+		case RuleActionReplyScript:
+			if _, err := uuid.Parse(rule.Then.ScriptID); err != nil {
+				fail(field+".then.script_id", "must name a script")
+			}
+			rule.Then.Text = ""
+		case RuleActionInstruct:
+			if rule.Then.Text == "" {
+				fail(field+".then.text", "is required for instruct")
+			}
+			if len(w.Intents) > 0 {
+				// The intent is known only after the AI has answered, too late to instruct it.
+				fail(field+".when.intents", "cannot be combined with instruct")
+			}
+			rule.Then.ScriptID = ""
+		case RuleActionHandoff, RuleActionRequireReview:
+			rule.Then.ScriptID, rule.Then.Text = "", ""
+		default:
+			fail(field+".then.action", "must be one of "+strings.Join(PlaybookRuleActions, ", "))
+		}
+		result = append(result, rule)
+	}
+	return result, problem
+}
+
+// ScriptIDs lists the scripts the playbook's reply_script rules name.
+func (c PlaybookContent) ScriptIDs() []string {
+	var ids []string
+	for _, rule := range c.Rules {
+		if rule.Then.Action == RuleActionReplyScript && !contains(ids, rule.Then.ScriptID) {
+			ids = append(ids, rule.Then.ScriptID)
+		}
+	}
+	return ids
 }
 
 // playbookText enforces a text field's limits: valid UTF-8, no control characters other than newline and tab, and

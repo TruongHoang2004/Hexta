@@ -54,7 +54,9 @@ type MessagingTurn struct {
 	AssigneeID    *string `json:"assignee_id"`
 	NeedsHuman    bool    `json:"needs_human"`
 	// NeedsHumanReason is the handoff reason code behind needs_human; omitted when none was given.
-	NeedsHumanReason  string    `json:"needs_human_reason,omitempty"`
+	NeedsHumanReason string `json:"needs_human_reason,omitempty"`
+	// CustomerIntent is the bot's latest reading of what the customer wants; omitted until a bot run reported one.
+	CustomerIntent    string    `json:"customer_intent,omitempty" enums:"purchase,after_sales,information"`
 	ContextRevision   int64     `json:"context_revision"`
 	ControlGeneration int64     `json:"control_generation"`
 	Version           int64     `json:"version"`
@@ -276,6 +278,8 @@ type BotSendActionRequest struct {
 	RouterFallbackReason string   `json:"router_fallback_reason" validate:"omitempty,max=64"`
 	RouteProbability     float64  `json:"route_probability" validate:"min=0,max=1"`
 	Confidence           float64  `json:"confidence" validate:"min=0,max=1"`
+	// CustomerIntent is the bot's reading of what the customer wants; it only labels the conversation.
+	CustomerIntent string `json:"customer_intent" validate:"omitempty,oneof=purchase after_sales information"`
 }
 
 // BotSendActionResponse is the outcome Go decided for a bot candidate: status pending (a draft waits for review),

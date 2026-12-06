@@ -202,7 +202,9 @@ type ProposalSendInput struct {
 // BotSendInput is a bot agent's candidate at the turn version it saw. RequestID identifies the bot's decision
 // (idempotent: a retry returns the first outcome); it becomes the proposal ID. Every field is untrusted.
 type BotSendInput struct {
-	ExpectedVersion                                                      int64
+	ExpectedVersion int64
+	// CustomerIntent is the bot's reading of what the customer wants; an unknown value is ignored.
+	CustomerIntent                                                       string
 	RequestID                                                            string
 	Route, Source, ScriptVersionID, AIRunID, Text, Reason, HandoffReason string
 	CitedSourceIDs                                                       []string
@@ -230,6 +232,8 @@ type DraftApproveInput struct {
 // ReplyCandidate is the router decision for one customer message. It is untrusted until Go applies its gates.
 type ReplyCandidate struct {
 	Route, Source, ScriptVersionID, AIRunID, Text string
+	// CustomerIntent labels the conversation (one of CustomerIntents, or empty); it never changes the decision.
+	CustomerIntent string
 	// HandoffReason is a messaging handoff reason code when Route is handoff.
 	HandoffReason string
 	// Reason is a safe decision category kept on the proposal for review.
@@ -278,7 +282,9 @@ type AIRunRequest struct {
 // AIRun is the AI service's run state. Every field is untrusted candidate data.
 type AIRun struct {
 	RunID, Status, Route, Text, ScriptID, Reason, ErrorCode string
-	ContextRevision, ControlGeneration                      int64
+	// CustomerIntent is the router's untrusted reading of what the customer wants (validated with ValidCustomerIntent).
+	CustomerIntent                     string
+	ContextRevision, ControlGeneration int64
 	// CandidateKind is script, generated, clarify or handoff (empty from older AI services).
 	CandidateKind string
 	// CitedSourceIDs are the knowledge sources the candidate relies on (product:<id>, document:<id>, script:<id>,

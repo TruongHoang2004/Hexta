@@ -15,7 +15,7 @@ from hexta_ai.context import SessionContext, SessionContextBuilder
 from hexta_ai.providers.base import BaseAIProvider, Classification, ProviderError, ToolCallError, Usage
 from hexta_ai.providers.fake import FakeProvider
 from hexta_ai.redaction import contact_values, redact_pii
-from hexta_ai.routing.decision import HANDOFF_REASONS, RouteDecision, deterministic_decision
+from hexta_ai.routing.decision import CUSTOMER_INTENTS, HANDOFF_REASONS, RouteDecision, deterministic_decision
 from hexta_ai.routing.jev import JevUnavailable
 
 log = logging.getLogger(__name__)
@@ -112,6 +112,26 @@ def price_template(product: dict | None) -> tuple[str, str] | None:
     name = title if variant.lower() in {title.lower(), *DEFAULT_VARIANTS} else f"{title} ({variant})"
     return f"Dạ {name} giá {price} ạ.", name
 
+# Internal identifiers never reach a customer (owner decision B2, 2026-12-06): citation labels (product:<id>,
+# tool:order:<id>, ...) and UUIDs. Citations stay in cited_source_ids for staff.
+INTERNAL_ID = re.compile(
+    r"[\[(]?\b(?:tool:)?(?:product|document|script|fact|order):[A-Za-z0-9_-]+[\])]?"
+    r"|[\[(]?\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b[\])]?")
+# The reason of a candidate whose text had internal identifiers removed: like a masked contact, it is never sent
+# automatically (Go's auto-send gates accept only knowledge_answer / knowledge_answer_review).
+INTERNAL_ID_REASON = "knowledge_answer_id_removed"
+
+
+def strip_internal_ids(text: str, ids: list[str]) -> str:
+    """Removes citation labels, UUIDs and the cited records' own ids (8+ characters, so prices and sizes survive)."""
+    cleaned = INTERNAL_ID.sub("", text)
+    for value in ids:
+        raw = value.rsplit(":", 1)[-1]
+        if len(raw) >= 8:
+            cleaned = cleaned.replace(raw, "")
+    return re.sub(r"[ \t]{2,}", " ", re.sub(r"\s+([,.;:!?])", r"\1", cleaned)).strip()
+
+
 def numbers(text: str) -> set[str]:
     """Digit sequences with thousand/decimal separators removed ("1.250.000" -> "1250000")."""
     return {re.sub(r"\D", "", m) for m in re.findall(r"\d(?:[\d.,\s]*\d)?", text)} - {""}
@@ -198,6 +218,8 @@ class PreviewResult(BaseModel):
     router_model: str = ""
     route_probability: float = Field(default=0, ge=0, le=1)
     router_fallback_reason: str = ""
+    # The router's reading of what the customer wants (owner decision B1); "" when unknown.
+    customer_intent: Literal["", *CUSTOMER_INTENTS] = ""
     # Session context of the run (not part of the gRPC contract): messages received, how many were folded into the
     # summary, and the L1 cache outcome (none, hit, extended, rebuilt, miss, degraded).
     context_messages: int = 0
@@ -303,10 +325,12 @@ def build_graph(provider: BaseAIProvider, *, router=None, knowledge=None, simula
             reason = getattr(router, "uncertain_reason", "jev_low_probability")
         except JevUnavailable as error:
             decision, reason = None, error.code
-        if decision is None:
-            # Never fall back to a paid model call: unique exact match or human.
+        if not isinstance(decision, RouteDecision):
+            # Never fall back to a paid model call: unique exact match or human. An uncertain router may still know
+            # the customer's intent (UncertainRoute), which the fallback keeps.
+            intent = getattr(decision, "customer_intent", "")
             decision = deterministic_decision(request.message, scripts, reason)
-            decision = decision.model_copy(update={"router_model": router.model})
+            decision = decision.model_copy(update={"router_model": router.model, "customer_intent": intent})
         elif decision.route == "answer" and not (request.allow_knowledge_answer
                                                  and (knowledge is not None or tools is not None)):
             decision = decision.model_copy(update={
@@ -326,7 +350,8 @@ def build_graph(provider: BaseAIProvider, *, router=None, knowledge=None, simula
         values = {"candidate_kind": {"script": "script", "generate": "generated", "clarify": "clarify",
                                      "human": "handoff"}[route],
                   "router": decision.router, "router_model": decision.router_model,
-                  "route_probability": decision.probability, "router_fallback_reason": decision.fallback_reason}
+                  "route_probability": decision.probability, "router_fallback_reason": decision.fallback_reason,
+                  "customer_intent": decision.customer_intent}
         if route == "human":
             values.update(needs_human=True, handoff_reason=decision.handoff_reason or "insufficient_information")
         if route == "generate":
@@ -526,8 +551,9 @@ def build_graph(provider: BaseAIProvider, *, router=None, knowledge=None, simula
                 output = handoff(state, "insufficient_information", "low_answer_confidence")
             elif not text or len(text) > ANSWER_MAX_CHARS:
                 output = handoff(state, "ai_error", "invalid_answer_output")
-            elif not numbers(text) <= numbers(sources) | numbers(request.message):
-                # Every price, stock count or other number must come from the cited records.
+            elif not numbers(strip_internal_ids(text, cited)) <= numbers(sources) | numbers(request.message):
+                # Every price, stock count or other number must come from the cited records (identifiers, which are
+                # removed before sending, are not numbers the customer reads).
                 output = handoff(state, "insufficient_information", "ungrounded_number")
             else:
                 template = await confirmed_price_template(state, answer, cited, known) \
@@ -585,6 +611,18 @@ def build_graph(provider: BaseAIProvider, *, router=None, knowledge=None, simula
         text = output.text
         invalid = {"route": "human", "text": None, "script_id": None, "candidate_kind": "handoff",
                    "cited_source_ids": [], "requires_review": False, "needs_human": True}
+        if text and output.route in ("generate", "clarify"):
+            # Script text is the shop's own (Go sends the stored version); model-written text is checked.
+            ids = [*output.cited_source_ids, *(item.get("id", "") for item in state.get("knowledge") or [])]
+            stripped = strip_internal_ids(text, ids)
+            if stripped != text.strip():
+                # Owner decision B2: identifiers are removed; the reply then always waits for staff review.
+                text = stripped
+                output = output.model_copy(update={"text": stripped or None, "requires_review": True,
+                                                   "reason": INTERNAL_ID_REASON})
+                if not stripped:
+                    output = output.model_copy(update={**invalid, "reason": "invalid_candidate_output",
+                                                       "handoff_reason": "ai_error"})
         if text and ("{" in text or "}" in text):
             output = output.model_copy(update={**invalid, "reason": "unresolved_script_variables",
                                                "handoff_reason": "ai_error"})

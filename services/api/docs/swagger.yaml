@@ -497,6 +497,14 @@ definitions:
         maximum: 1
         minimum: 0
         type: number
+      customer_intent:
+        description: CustomerIntent is the bot's reading of what the customer wants;
+          it only labels the conversation.
+        enum:
+        - purchase
+        - after_sales
+        - information
+        type: string
       expected_turn_version:
         minimum: 1
         type: integer
@@ -1231,6 +1239,14 @@ definitions:
         type: string
       control_generation:
         type: integer
+      customer_intent:
+        description: CustomerIntent is the bot's latest reading of what the customer
+          wants; omitted until a bot run reported one.
+        enum:
+        - purchase
+        - after_sales
+        - information
+        type: string
       handling_state:
         description: HandlingState is who handles an open turn; CLOSED once the turn
           (session) is closed.
@@ -1623,8 +1639,14 @@ definitions:
     type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlaybookContentDTO:
     properties:
+      hours:
+        $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlaybookHoursDTO'
       persona:
         $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlaybookPersonaDTO'
+      rules:
+        items:
+          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlaybookRuleDTO'
+        type: array
       schema_version:
         type: integer
     type: object
@@ -1633,6 +1655,19 @@ definitions:
       customer:
         type: string
       reply:
+        type: string
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlaybookHoursDTO:
+    properties:
+      close:
+        type: string
+      days:
+        items:
+          type: integer
+        type: array
+      open:
+        type: string
+      timezone:
         type: string
     type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlaybookPersonaDTO:
@@ -1678,6 +1713,54 @@ definitions:
         type: string
       name:
         type: string
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlaybookRuleDTO:
+    properties:
+      enabled:
+        type: boolean
+      id:
+        type: string
+      name:
+        type: string
+      then:
+        $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlaybookRuleThenDTO'
+      when:
+        $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlaybookRuleWhenDTO'
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlaybookRuleThenDTO:
+    properties:
+      action:
+        enum:
+        - reply_script
+        - handoff
+        - instruct
+        - require_review
+        type: string
+      script_id:
+        type: string
+      text:
+        type: string
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlaybookRuleWhenDTO:
+    properties:
+      first_message:
+        type: boolean
+      has_media:
+        type: boolean
+      intents:
+        items:
+          enum:
+          - purchase
+          - after_sales
+          - information
+          type: string
+        type: array
+      keywords:
+        items:
+          type: string
+        type: array
+      outside_hours:
+        type: boolean
     type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlaybookVersionRequest:
     properties:

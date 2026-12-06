@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -77,8 +78,10 @@ func botCandidate(ctx context.Context, r repository.MessagingStore, tenant, requ
 			// The bot read a script that is no longer authorized: hand the message to staff, as the router does.
 			return handoffCandidate("insufficient_information", "script_inactive"), nil
 		}
+		// A bot may ask for review of a script answer (a playbook require_review rule): that only tightens the
+		// decision, so it is honored.
 		return &types.ReplyCandidate{Route: types.RouteScript, Source: types.SourceScript, ScriptVersionID: input.ScriptVersionID, AIRunID: input.AIRunID,
-			Text: answer, Reason: safeReason(input.Reason)}, nil
+			Text: answer, Reason: safeReason(input.Reason), RequiresReview: input.RequiresReview}, nil
 	case types.RouteAnswer, types.RouteClarify:
 		if input.Source != types.SourceAI {
 			return nil, apperrors.ErrBadRequest(ctx).SetDetail("answer and clarify candidates need source ai")
@@ -86,13 +89,40 @@ func botCandidate(ctx context.Context, r repository.MessagingStore, tenant, requ
 		if !textOK {
 			return nil, apperrors.ErrBadRequest(ctx).SetDetail("text must be 1–2000 visible characters")
 		}
-		return &types.ReplyCandidate{Route: input.Route, Source: types.SourceAI, AIRunID: input.AIRunID, Text: text, Reason: safeReason(input.Reason),
+		candidate := &types.ReplyCandidate{Route: input.Route, Source: types.SourceAI, AIRunID: input.AIRunID, Text: text, Reason: safeReason(input.Reason),
 			CitedSourceIDs: safeCitations(input.CitedSourceIDs), RequiresReview: input.RequiresReview || input.Route == types.RouteAnswer,
 			Router: input.Router, RouterFallbackReason: input.RouterFallbackReason, RouteProbability: input.RouteProbability,
-			Confidence: input.Confidence, Simulated: input.Simulated}, nil
+			Confidence: input.Confidence, Simulated: input.Simulated}
+		if containsInternalID(text, candidate.CitedSourceIDs) {
+			// Owner decision B2: internal identifiers never reach a customer. The AI service removes them; text that
+			// still has one waits for staff (the reason fails every auto-send gate) so a person can fix it.
+			candidate.RequiresReview, candidate.Reason = true, ReasonInternalIDInText
+		}
+		return candidate, nil
 	default:
 		return nil, apperrors.ErrBadRequest(ctx).SetDetail("route must be script, answer, clarify or handoff")
 	}
+}
+
+// ReasonInternalIDInText marks a bot candidate whose text shows an internal identifier (owner decision B2).
+const ReasonInternalIDInText = "internal_id_in_text"
+
+// internalIDPattern matches citation labels (product:<id>, tool:order:<id>, ...) and UUIDs.
+var internalIDPattern = regexp.MustCompile(`\b(?:tool:)?(?:product|document|script|fact|order):[A-Za-z0-9_-]+|\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b`)
+
+// containsInternalID reports whether customer text shows a citation label, a UUID or a cited record's own id (8+
+// characters, so prices and sizes never match).
+func containsInternalID(text string, citations []string) bool {
+	if internalIDPattern.MatchString(text) {
+		return true
+	}
+	for _, citation := range citations {
+		id := citation[strings.LastIndex(citation, ":")+1:]
+		if len(id) >= 8 && strings.Contains(text, id) {
+			return true
+		}
+	}
+	return false
 }
 
 // botWithin runs fn in one transaction for a bot caller of an active tenant (a bot is not a member).
@@ -187,6 +217,14 @@ func (s *MessagingCommandService) BotSend(ctx context.Context, tenant, agent, tu
 		}
 		if _, err := decideJob(ctx, r, *thread, turn, routing, &job, candidate, now); err != nil {
 			return err
+		}
+		// The bot's reading of the customer's intent labels the conversation (owner decision B1); it never changes
+		// the decision above or the turn version.
+		if intent := types.ValidCustomerIntent(input.CustomerIntent); intent != "" && intent != turn.CustomerIntent {
+			if err := r.SetTurnCustomerIntent(ctx, tenant, turn.ThreadID, turn.ID, intent); err != nil {
+				return err
+			}
+			turn.CustomerIntent = intent
 		}
 		result = botSendResult(job, *turn)
 		return r.Audit(ctx, tenant, types.BotActorID, "messaging.bot_action_send", "messaging_turn", turnID, map[string]any{
