@@ -87,14 +87,21 @@ type Bot struct {
 	// Kind is the bot's kind (person, ai, script, team); a bot that is not a person has kind = brain.
 	Kind string `json:"kind" enums:"person,ai,script,team"`
 	// TeamID is the team of a team bot.
-	TeamID         *string   `json:"team_id"`
-	IsDefault      bool      `json:"is_default"`
-	AgentID        string    `json:"agent_id"`
-	Enabled        bool      `json:"enabled"`
-	ReviewRequired bool      `json:"review_required"`
-	InboxIDs       []string  `json:"inbox_ids"`
-	CreatedAt      time.Time `json:"created_at"`
-	UpdatedAt      time.Time `json:"updated_at"`
+	TeamID         *string `json:"team_id"`
+	IsDefault      bool    `json:"is_default"`
+	AgentID        string  `json:"agent_id"`
+	Enabled        bool    `json:"enabled"`
+	ReviewRequired bool    `json:"review_required"`
+	// AutoSendAnswers and AutoSendWrittenAnswers are an AI bot's opt-ins to sending templated price answers and its
+	// own written answers itself; they apply only while the bot is enabled without review.
+	AutoSendAnswers        bool `json:"auto_send_answers"`
+	AutoSendWrittenAnswers bool `json:"auto_send_written_answers"`
+	// AIAnswers is this bot's readiness: staff review of its own AI answers against the bar an opt-in requires
+	// (auto_sent_24h counts the tenant's automatic answers: the daily limit is per tenant).
+	AIAnswers AIAnswerReadiness `json:"ai_answers"`
+	InboxIDs  []string          `json:"inbox_ids"`
+	CreatedAt time.Time         `json:"created_at"`
+	UpdatedAt time.Time         `json:"updated_at"`
 }
 
 // BotsResponse lists the tenant's bots, default first.
@@ -119,6 +126,11 @@ type UpdateBotRequest struct {
 	TeamID         string `json:"team_id" validate:"omitempty,uuid"`
 	Enabled        *bool  `json:"enabled" validate:"required"`
 	ReviewRequired *bool  `json:"review_required" validate:"required"`
+	// AutoSendAnswers and AutoSendWrittenAnswers change an AI bot's opt-ins (omit to keep them). true needs an AI bot
+	// enabled without review (400) whose own reviewed answers meet the bar (409); disabling the bot or requiring
+	// review clears both.
+	AutoSendAnswers        *bool `json:"auto_send_answers,omitempty"`
+	AutoSendWrittenAnswers *bool `json:"auto_send_written_answers,omitempty"`
 }
 
 // InboxSettingsResponse is an inbox with its routing rule: bot_enabled reports that its first agent is an active bot

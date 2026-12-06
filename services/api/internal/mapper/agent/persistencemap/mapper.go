@@ -45,15 +45,18 @@ type BotRow struct {
 	IsDefault                       bool
 	AgentID                         string
 	Status, ReviewPolicy            string
+	AutoSendAnswers                 bool
+	AutoSendWrittenAnswers          bool
 	CreatedAt, UpdatedAt            time.Time
 }
 
 // Bot maps a bot row with the inboxes whose first agent is its agent; a bot serving none has an empty, non-nil list.
-func Bot(row BotRow, inboxIDs []string) types.Bot {
+func Bot(row BotRow, inboxIDs []string, stats types.AIAnswerStats) types.Bot {
 	if inboxIDs == nil {
 		inboxIDs = []string{}
 	}
 	return types.Bot{ID: row.ID, TenantID: row.TenantID, Name: row.Name, Brain: row.Brain, Kind: row.Kind, TeamID: text(row.TeamID), Default: row.IsDefault, AgentID: row.AgentID,
 		Enabled: row.Status == types.AgentStatusActive, ReviewRequired: row.ReviewPolicy != types.ReviewPolicyNone, InboxIDs: inboxIDs,
+		AutoSendAnswers: row.AutoSendAnswers, AutoSendWrittenAnswers: row.AutoSendWrittenAnswers, Stats: stats,
 		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt}
 }

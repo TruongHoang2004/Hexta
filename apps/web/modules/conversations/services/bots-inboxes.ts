@@ -1,4 +1,5 @@
 import { sdk } from "@/lib/sdk";
+import type { AIAnswerReadiness } from "./reply-mode";
 
 /** Bot kinds: a member (person), the AI runtime, the tenant's scripts, or a team of members. */
 export type BotKind = "person" | "ai" | "script" | "team";
@@ -19,6 +20,11 @@ export interface Bot {
   agent_id: string;
   enabled: boolean;
   review_required: boolean;
+  /** An AI bot's opt-ins to sending price answers / its own written answers itself (only without review). */
+  auto_send_answers: boolean;
+  auto_send_written_answers: boolean;
+  /** Staff review of this bot's own AI answers against the bar an opt-in needs. */
+  ai_answers: AIAnswerReadiness;
   inbox_ids: string[];
 }
 
@@ -69,6 +75,9 @@ export interface BotInput {
   team_id: string;
   enabled: boolean;
   review_required: boolean;
+  /** AI bot opt-ins (update only; omitted keeps them). */
+  auto_send_answers?: boolean;
+  auto_send_written_answers?: boolean;
 }
 
 export interface InboxInput {

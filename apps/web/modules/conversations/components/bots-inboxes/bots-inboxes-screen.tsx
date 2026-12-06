@@ -92,6 +92,7 @@ export function BotsInboxesScreen() {
             {editing?.kind === "bot" && (
               <BotForm
                 form={editing.form}
+                readiness={data.bots.find((bot) => bot.id === editing.form.id)?.ai_answers}
                 teams={data.teams}
                 valid={editor.valid}
                 busy={editor.busy}

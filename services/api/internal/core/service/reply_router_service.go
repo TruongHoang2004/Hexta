@@ -452,12 +452,13 @@ func autoWrittenEligible(candidate types.ReplyCandidate) bool {
 		candidate.Confidence >= types.AutoAnswerMinConfidence && candidate.Confidence <= 1
 }
 
-// autoAnswerAllowed applies the tenant-level conditions for an eligible AI answer: the owner opted in, staff review
-// results still meet the readiness bar, and the bot has not reached its daily AI answer cap. The settings row is read
+// autoAnswerAllowed applies the bot-level conditions for an eligible AI answer (channel routing plan B1): the owner
+// opted the inbox's bot in, staff reviews of that bot's answers still meet the readiness bar, and the tenant has not
+// reached its daily AI answer cap. The settings row is read
 // again under a row lock, so an owner opt-out (or routing rule change, which takes the same lock first) waits for an
 // in-flight automatic answer and every later one sees it; it also serializes a tenant's automatic AI answers, which
-// keeps the daily cap exact. The opt-in (auto_send_answers) still lives in tenant_reply_settings; the bot's review
-// policy is read again under that lock.
+// keeps the daily cap exact. The bot's opt-ins and review policy are read again under that lock (every bot change
+// takes it first).
 // written selects the model-written answer opt-in instead of the price template opt-in.
 func autoAnswerAllowed(ctx context.Context, r repository.MessagingStore, tenant, thread string, written bool, now time.Time) (bool, string, *apperrors.Error) {
 	settings, err := r.ReplySettings(ctx, tenant, true)
@@ -468,14 +469,14 @@ func autoAnswerAllowed(ctx context.Context, r repository.MessagingStore, tenant,
 	if err != nil {
 		return false, "", err
 	}
-	optedIn := settings.AutoSendAnswers
+	optedIn := routing.AutoSendAnswers
 	if written {
-		optedIn = settings.AutoSendWrittenAnswers
+		optedIn = routing.AutoSendWrittenAnswers
 	}
 	if !routing.AutoSend() || !optedIn {
 		return false, "", nil
 	}
-	stats, err := r.AIAnswerStats(ctx, settings.TenantID, now.Add(-types.AutoAnswerWindow), now.Add(-24*time.Hour))
+	stats, err := r.AIAnswerStats(ctx, settings.TenantID, routing.BotAgentID, now.Add(-types.AutoAnswerWindow), now.Add(-24*time.Hour))
 	if err != nil {
 		return false, "", err
 	}

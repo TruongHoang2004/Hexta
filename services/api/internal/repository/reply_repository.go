@@ -54,7 +54,9 @@ type ReplySettingsStore interface {
 	SyncBotAgent(ctx context.Context, tenant string, state types.BotAgentState) *apperrors.Error
 	// AIAnswerStats counts the tenant's staff-reviewed AI answers since the first time and bot-sent ones since the
 	// second.
-	AIAnswerStats(context.Context, string, time.Time, time.Time) (types.AIAnswerStats, *apperrors.Error)
+	AIAnswerStats(context.Context, string, string, time.Time, time.Time) (types.AIAnswerStats, *apperrors.Error)
+	SaveBotAutoAnswers(context.Context, string, string, bool, bool) *apperrors.Error
+	DefaultBotAgentID(context.Context, string) (string, *apperrors.Error)
 	Audit(context.Context, string, string, string, string, string, any) *apperrors.Error
 }
 
@@ -329,15 +331,17 @@ func (r *MessagingRepository) ScriptVersionAnswer(ctx context.Context, tenant, v
 // discarded stale proposal still counts as a rejection; sends from before the edit flag existed are not counted. The
 // source/route/status values are literals so the partial index idx_messaging_reply_proposals_ai_answers also applies
 // to generic prepared plans.
-func (r *MessagingRepository) AIAnswerStats(ctx context.Context, tenant string, reviewedSince, autoSince time.Time) (types.AIAnswerStats, *apperrors.Error) {
+// AIAnswerStats returns one bot agent's readiness counts (all of the tenant's AI answers when agent is empty) with the
+// tenant's automatic AI answers since autoSince (the per-tenant daily cap).
+func (r *MessagingRepository) AIAnswerStats(ctx context.Context, tenant, agent string, reviewedSince, autoSince time.Time) (types.AIAnswerStats, *apperrors.Error) {
 	var row struct{ Reviewed, Accepted, AutoSent int64 }
 	if err := r.db.WithContext(ctx).Raw(`SELECT
-  count(*) FILTER (WHERE updated_at >= ? AND ((status = 'sent' AND edited IS NOT NULL) OR status = 'discarded')) AS reviewed,
-  count(*) FILTER (WHERE updated_at >= ? AND status = 'sent' AND edited = false) AS accepted,
+  count(*) FILTER (WHERE updated_at >= ? AND (? = '' OR bot_agent_id::text = ?) AND ((status = 'sent' AND edited IS NOT NULL) OR status = 'discarded')) AS reviewed,
+  count(*) FILTER (WHERE updated_at >= ? AND (? = '' OR bot_agent_id::text = ?) AND status = 'sent' AND edited = false) AS accepted,
   count(*) FILTER (WHERE updated_at >= ? AND status = 'auto_sent') AS auto_sent
 FROM messaging_reply_proposals
 WHERE tenant_id = ? AND source = 'ai' AND route = 'answer' AND status IN ('sent', 'auto_sent', 'discarded') AND updated_at >= ?`,
-		reviewedSince, reviewedSince, autoSince, tenant, minTime(reviewedSince, autoSince)).Scan(&row).Error; err != nil {
+		reviewedSince, agent, agent, reviewedSince, agent, agent, autoSince, tenant, minTime(reviewedSince, autoSince)).Scan(&row).Error; err != nil {
 		return types.AIAnswerStats{}, salesDBError(ctx, err)
 	}
 	return types.AIAnswerStats{Reviewed: row.Reviewed, Accepted: row.Accepted, AutoSent: row.AutoSent}, nil

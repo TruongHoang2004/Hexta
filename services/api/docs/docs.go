@@ -7774,6 +7774,21 @@ const docTemplate = `{
                 "agent_id": {
                     "type": "string"
                 },
+                "ai_answers": {
+                    "description": "AIAnswers is this bot's readiness: staff review of its own AI answers against the bar an opt-in requires\n(auto_sent_24h counts the tenant's automatic answers: the daily limit is per tenant).",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.AIAnswerReadiness"
+                        }
+                    ]
+                },
+                "auto_send_answers": {
+                    "description": "AutoSendAnswers and AutoSendWrittenAnswers are an AI bot's opt-ins to sending templated price answers and its\nown written answers itself; they apply only while the bot is enabled without review.",
+                    "type": "boolean"
+                },
+                "auto_send_written_answers": {
+                    "type": "boolean"
+                },
                 "brain": {
                     "type": "string",
                     "enum": [
@@ -10694,6 +10709,13 @@ const docTemplate = `{
                 "review_required"
             ],
             "properties": {
+                "auto_send_answers": {
+                    "description": "AutoSendAnswers and AutoSendWrittenAnswers change an AI bot's opt-ins (omit to keep them). true needs an AI bot\nenabled without review (400) whose own reviewed answers meet the bar (409); disabling the bot or requiring\nreview clears both.",
+                    "type": "boolean"
+                },
+                "auto_send_written_answers": {
+                    "type": "boolean"
+                },
                 "enabled": {
                     "type": "boolean"
                 },

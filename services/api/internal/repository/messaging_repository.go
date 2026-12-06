@@ -60,7 +60,7 @@ type MessagingStore interface {
 	SaveSessionOutcome(context.Context, types.MessagingTurn) *apperrors.Error
 	ScriptVersionActive(context.Context, string, string) (bool, *apperrors.Error)
 	ScriptVersionAnswer(ctx context.Context, tenant, version string) (string, bool, *apperrors.Error)
-	AIAnswerStats(context.Context, string, time.Time, time.Time) (types.AIAnswerStats, *apperrors.Error)
+	AIAnswerStats(context.Context, string, string, time.Time, time.Time) (types.AIAnswerStats, *apperrors.Error)
 	// Agent action lookups (agent conversation P5). See messaging_agents.go.
 	Agent(ctx context.Context, tenant, id string) (*types.Agent, *apperrors.Error)
 	MemberAgent(ctx context.Context, tenant, member string) (*types.Agent, *apperrors.Error)

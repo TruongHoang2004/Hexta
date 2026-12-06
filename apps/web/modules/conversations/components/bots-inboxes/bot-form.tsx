@@ -6,9 +6,14 @@ import { useT } from "@/lib/i18n/provider";
 import type { BotForm as BotFormValue } from "../../hooks/use-bots-inboxes-editor";
 import { botInboxLimits } from "../../services/bot-inbox-forms";
 import type { BotBrain, Team } from "../../services/bots-inboxes";
+import type { AIAnswerReadiness } from "../../services/reply-mode";
+
+const percent = (value: number) => `${Math.round(value * 100)}%`;
 
 interface Props {
   form: BotFormValue;
+  /** The edited bot's readiness (absent for a new bot). */
+  readiness?: AIAnswerReadiness;
   teams: Team[];
   valid: boolean;
   busy: boolean;
@@ -18,9 +23,12 @@ interface Props {
 }
 
 /** Owner form for a new or edited bot: name, brain (fixed after creation), enabled and review. */
-export function BotForm({ form, teams, valid, busy, onChange, onSave, onCancel }: Props) {
+export function BotForm({ form, readiness, teams, valid, busy, onChange, onSave, onCancel }: Props) {
   const t = useT();
   const creating = !form.id;
+  // Per-bot AI answer opt-ins (channel routing plan B1): an AI bot that is on without review, once its own
+  // staff-reviewed answers meet the bar. An opt-in already on can always be turned off.
+  const autoAnswers = !creating && form.brain === "ai" && form.enabled && !form.review_required && readiness;
   return (
     <form
       aria-labelledby="bot-form"
@@ -78,6 +86,36 @@ export function BotForm({ form, teams, valid, busy, onChange, onSave, onCancel }
             <span className="block text-xs text-muted">{t("botsInboxes.bot.reviewHint")}</span>
           </span>
         </label>
+      )}
+      {autoAnswers && (
+        <fieldset className="space-y-2 rounded-lg border border-border p-3">
+          <legend className="px-1 text-sm font-medium">{t("botsInboxes.bot.aiAnswers")}</legend>
+          <p role="status" className="text-xs text-muted">
+            {t("botsInboxes.bot.aiAnswersStats", {
+              reviewed: readiness.reviewed,
+              min: readiness.min_reviewed,
+              rate: percent(readiness.accept_rate),
+              minRate: percent(readiness.min_accept_rate),
+              days: readiness.window_days,
+            })}{" "}
+            {readiness.ready ? t("botsInboxes.bot.aiAnswersReady") : t("botsInboxes.bot.aiAnswersNotReady")}
+          </p>
+          {(["auto_send_answers", "auto_send_written_answers"] as const).map((field) => (
+            <label key={field} className="flex items-start gap-2 text-sm">
+              <Checkbox
+                checked={!!form[field]}
+                disabled={busy || (!form[field] && !readiness.ready)}
+                onCheckedChange={(checked) => onChange({ [field]: checked === true })}
+              />
+              <span>
+                {t(field === "auto_send_answers" ? "botsInboxes.bot.autoAnswers" : "botsInboxes.bot.autoWritten")}
+                <span className="block text-xs text-muted">
+                  {t(field === "auto_send_answers" ? "botsInboxes.bot.autoAnswersHint" : "botsInboxes.bot.autoWrittenHint")}
+                </span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
       )}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={busy || !valid}>

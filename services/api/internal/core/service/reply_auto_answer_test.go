@@ -201,6 +201,6 @@ type statsTx struct {
 	stats types.AIAnswerStats
 }
 
-func (s statsTx) AIAnswerStats(context.Context, string, time.Time, time.Time) (types.AIAnswerStats, *apperrors.Error) {
+func (s statsTx) AIAnswerStats(context.Context, string, string, time.Time, time.Time) (types.AIAnswerStats, *apperrors.Error) {
 	return s.stats, nil
 }

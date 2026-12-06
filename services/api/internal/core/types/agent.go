@@ -119,8 +119,14 @@ type Bot struct {
 	Default                 bool
 	AgentID                 string
 	Enabled, ReviewRequired bool
-	InboxIDs                []string
-	CreatedAt, UpdatedAt    time.Time
+	// AutoSendAnswers and AutoSendWrittenAnswers are an AI bot's opt-ins to sending eligible AI answers itself
+	// (channel routing plan B1); they apply only while the bot is enabled without review.
+	AutoSendAnswers, AutoSendWrittenAnswers bool
+	// Stats is the readiness of this bot's own AI answers (staff reviews in the window) and the tenant's automatic
+	// AI answers of the last 24 hours (the daily cap is per tenant).
+	Stats                AIAnswerStats
+	InboxIDs             []string
+	CreatedAt, UpdatedAt time.Time
 }
 
 // BotInput creates or replaces a bot's settings (the brain is fixed at creation). TeamID names the team of a team bot
@@ -128,6 +134,9 @@ type Bot struct {
 type BotInput struct {
 	Name, Brain, TeamID     string
 	Enabled, ReviewRequired bool
+	// AutoSendAnswers and AutoSendWrittenAnswers change the AI bot's opt-ins; nil keeps them. Both are cleared while
+	// the bot is disabled or reviews every reply, and enabling one needs the bot's readiness (AIAnswerStats.Ready).
+	AutoSendAnswers, AutoSendWrittenAnswers *bool
 }
 
 // TeamInput creates or replaces a team: its name and members (agent IDs of active members, at least one).
@@ -285,6 +294,8 @@ type InboxRouting struct {
 	PersonMemberID string
 	// ReviewPolicy is that bot agent's review policy (empty without a bot).
 	ReviewPolicy string
+	// AutoSendAnswers and AutoSendWrittenAnswers are that bot's AI answer opt-ins (false without a bot).
+	AutoSendAnswers, AutoSendWrittenAnswers bool
 	// InactivityMinutes is the inbox's turn inactivity window (0 without an inbox: the 24 h default).
 	InactivityMinutes int
 }

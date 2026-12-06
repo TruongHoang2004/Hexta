@@ -42,7 +42,16 @@ export function useBotsInboxesEditor(tenantID: string, onSaved: () => void) {
     setEditing({
       kind: "bot",
       form: bot
-        ? { id: bot.id, name: bot.name, brain: bot.brain, team_id: bot.team_id ?? "", enabled: bot.enabled, review_required: bot.review_required }
+        ? {
+            id: bot.id,
+            name: bot.name,
+            brain: bot.brain,
+            team_id: bot.team_id ?? "",
+            enabled: bot.enabled,
+            review_required: bot.review_required,
+            auto_send_answers: bot.auto_send_answers,
+            auto_send_written_answers: bot.auto_send_written_answers,
+          }
         : { id: "", name: "", brain: "ai", team_id: "", enabled: true, review_required: true },
     });
   }
@@ -112,8 +121,16 @@ export function useBotsInboxesEditor(tenantID: string, onSaved: () => void) {
     if (!editing || !valid) return;
     if (editing.kind === "bot") {
       const { id, ...input } = editing.form;
-      // Only a team bot carries a team.
-      const body = { ...input, name: input.name.trim(), team_id: input.brain === "team" ? input.team_id : "" };
+      // Only a team bot carries a team. AI answer opt-ins exist only on an AI bot that is on without review; any other
+      // state clears them (the API refuses an opt-in there).
+      const autoSend = input.brain === "ai" && input.enabled && !input.review_required;
+      const body = {
+        ...input,
+        name: input.name.trim(),
+        team_id: input.brain === "team" ? input.team_id : "",
+        auto_send_answers: id ? autoSend && !!input.auto_send_answers : undefined,
+        auto_send_written_answers: id ? autoSend && !!input.auto_send_written_answers : undefined,
+      };
       void run(() => (id ? botsInboxes.updateBot(tenantID, id, body) : botsInboxes.createBot(tenantID, body)), "botSaved");
       return;
     }
