@@ -1,0 +1,347 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><title>Hexta test evidence 2026-12-06</title>
+<style>
+body{font:14px/1.45 -apple-system,Segoe UI,Roboto,sans-serif;background:#f4f5f7;color:#1d2330;margin:0;padding:24px}
+section{background:#fff;border:1px solid #d9dde5;border-radius:10px;padding:16px 18px;margin:0 auto 22px;max-width:1180px}
+h1{max-width:1180px;margin:0 auto 6px;font-size:22px} .meta{max-width:1180px;margin:0 auto 18px;color:#5b6475}
+h2{font-size:17px;margin:0 0 6px} .scope{margin:0 0 6px;color:#4a5263} .counts{margin:0 0 8px;font-weight:600}
+pre{background:#0f1419;color:#d6dde6;padding:12px 14px;border-radius:8px;overflow:auto;font:12px/1.45 ui-monospace,Menlo,monospace;white-space:pre-wrap;margin:8px 0 0}
+.pass{background:#1f8f4e;color:#fff;border-radius:5px;padding:1px 8px;font-size:12px;vertical-align:2px}
+.fail{background:#c0392b;color:#fff;border-radius:5px;padding:1px 8px;font-size:12px;vertical-align:2px}
+</style>
+<h1>Hexta — automated test evidence (2026-12-06)</h1>
+<p class="meta">Isolated environment on the developer machine (Apple Silicon, Docker). Raw logs are next to this page.</p>
+<section id="s1"><h2>1. Backend Go: unit + PostgreSQL integration (race detector) <span class="pass">PASS</span></h2><p class="scope">K1, K2, K3, K4 (Go side): api, media, shared on an Atlas-migrated pgvector database, same as CI.</p><p class=counts>43 packages with tests; top-level tests: 491 passed, 0 failed, 8 skipped</p><pre class=""># go test -race -count=1 ./services/api/... ./services/media/... ./packages/shared/...   (2026-12-06T05:46:39Z, commit fa41a1c, go version go1.27.4 darwin/arm64)
+$ go test -race -count=1 -json ./services/api/... ./services/media/... ./packages/shared/...
+ok  services/api/config                                                       1.50s
+ok  services/api/docs                                                         1.75s
+ok  services/api/internal/bootstrap                                           1.94s
+ok  services/api/internal/core/types                                          1.34s
+ok  services/api/internal/mapper/agent/httpmap                                1.34s
+ok  services/api/internal/infrastructure/bottoken                             1.36s
+ok  services/api/internal/infrastructure/connector                            1.38s
+ok  services/api/internal/infrastructure/media                                1.41s
+ok  services/api/internal/infrastructure/database                             1.44s
+ok  services/api/internal/infrastructure/cache                                1.46s
+ok  services/api/internal/infrastructure/ai                                   1.49s
+ok  services/api/internal/mapper/messaging/httpmap                            1.32s
+ok  services/api/internal/mapper/reply/persistencemap                         1.32s
+ok  services/api/internal/mapper/script/persistencemap                        1.31s
+ok  services/api/internal/mapper/ordercase/persistencemap                     1.34s
+ok  services/api/internal/present/grpc                                        1.51s
+ok  services/api/internal/present/http/router                                 1.53s
+ok  services/api/internal/present/http/middleware                             2.21s
+ok  services/media/internal/bootstrap                                         1.42s
+ok  services/media/internal/model                                             1.29s
+ok  services/media/internal/secret                                            1.29s
+ok  services/media/internal/fetch                                             2.29s
+ok  services/media/internal/sniff                                             1.33s
+ok  services/media/internal/storage                                           1.44s
+ok  services/media/internal/transport                                         1.44s
+ok  services/media/internal/video                                             1.63s
+ok  packages/shared/events                                                    1.37s
+ok  packages/shared/events/agent                                              1.33s
+ok  packages/shared/events/catalog                                            1.34s
+ok  packages/shared/events/delivery                                           1.34s
+ok  packages/shared/events/messaging                                          1.34s
+ok  packages/shared/events/order                                              1.32s
+ok  packages/shared/kafkatransport                                            1.42s
+ok  services/api/internal/present/http/controller                             7.58s
+ok  packages/shared/pkg/errors                                                1.38s
+ok  packages/shared/pkg/logger                                                1.38s
+ok  packages/shared/pkg/tlsclient                                             1.43s
+ok  services/media/internal/service                                           6.09s
+ok  packages/shared/pkg/validator                                             1.43s
+ok  services/api/internal/repository                                         11.57s
+ok  services/api/utils                                                       12.53s
+ok  services/media/internal/imaging                                          46.47s
+ok  services/api/internal/core/service                                       75.62s</pre><pre class="">Skipped (need Kafka/Redis; run in section 2):
+  services/api/internal/bootstrap TestConnectorFacebookToInbox
+  services/api/internal/bootstrap TestConnectorFacebookOAuthSendAndDeliveryResults
+  services/api/internal/bootstrap TestConnectorTelegramConnectIngressSendAndResults
+  services/api/internal/bootstrap TestOutboxRelayPublishesCommittedEventToKafka
+  services/api/internal/infrastructure/cache TestRealtimeBusDeliversHintsToSubscribers
+  services/api/internal/infrastructure/cache TestRedisSettingsAuthenticateLive
+  services/api/internal/present/http/controller TestStoredMessageReachesOpenStreamThroughRedis
+  packages/shared/kafkatransport TestSecurityPublishAndReadLive</pre></section><section id="s2"><h2>2. Integration: connector, Kafka outbox, Redis realtime <span class="pass">PASS</span></h2><p class="scope">K3: Facebook/Telegram via provider mocks, outbox → Kafka → inbox, duplicate/quarantine/fencing, realtime stream through Redis. Serial (-p 1) on disposable PostgreSQL, Kafka, Redis.</p><p class=counts>13 packages; top-level tests: 140 passed, 0 failed, 2 skipped</p><pre class=""># Integration: connector + Kafka/Redis + API bootstrap/cache/realtime, serial -p 1 (2026-12-06T05:50:36Z, commit fa41a1c)
+# infra: connector fixture Postgres 127.0.0.1:55441, Kafka 127.0.0.1:59192, Redis 127.0.0.1:56390, API test DB 127.0.0.1:55440
+ok  services/connector/internal/bootstrap                                     1.33s
+ok  services/connector/internal/plugin                                        1.14s
+ok  services/connector/internal/plugin/facebook                               1.24s
+ok  services/connector/internal/plugin/telegram                               1.41s
+ok  services/connector/internal/plugin/testplatform                           1.44s
+ok  services/connector/internal/repository                                    1.77s
+ok  services/connector/internal/secret                                        1.11s
+ok  services/connector/internal/service                                       1.66s
+ok  services/connector/internal/transport                                     1.25s
+ok  packages/shared/kafkatransport                                            1.16s
+ok  services/api/internal/bootstrap                                          75.99s
+ok  services/api/internal/infrastructure/cache                                1.51s
+ok  services/api/internal/present/http/controller                             5.68s
+
+Longest end-to-end integration tests (all PASS):
+  --- PASS: TestConnectorTelegramConnectIngressSendAndResults (30.54s)  [services/api/internal/bootstrap]
+  --- PASS: TestConnectorFacebookOAuthSendAndDeliveryResults (29.57s)  [services/api/internal/bootstrap]
+  --- PASS: TestOutboxRelayPublishesCommittedEventToKafka (9.14s)  [services/api/internal/bootstrap]
+  --- PASS: TestConnectorFacebookToInbox (4.98s)  [services/api/internal/bootstrap]</pre><pre class="">NOT_RUN (need a SASL/TLS broker or Redis with AUTH; KAFKA_TEST_SECURE_BROKERS / live Redis settings):
+  packages/shared/kafkatransport TestSecurityPublishAndReadLive
+  services/api/internal/infrastructure/cache TestRedisSettingsAuthenticateLive</pre></section><section id="s3"><h2>3. Go formatting, vet and schema integrity (Atlas) <span class="pass">PASS</span></h2><p class="scope">Contracts and data: gofmt, go vet, Atlas migration directory checksums for api/ai/connector/media, no AutoMigrate, desired schemas equal the versioned history.</p><pre class=""># Go &amp; schema checks (2026-12-06T05:48:34Z, commit fa41a1c, atlas version v1.2.1-ae549c7-canary)
+
+$ sh scripts/check-gofmt.sh &amp;&amp; echo gofmt: clean
+gofmt: clean
+=&gt; exit 0
+
+$ go vet ./services/api/... ./services/media/... ./packages/shared/... &amp;&amp; echo go vet: clean
+go vet: clean
+=&gt; exit 0
+
+$ make migrate-validate
+MIGRATE_TARGET=&quot;all&quot; ./scripts/migrate.sh validate
+Atlas validate: api
+Atlas validate: ai
+Atlas validate: connector
+Atlas validate: media
+=&gt; exit 0
+
+$ ! grep -rnE &#x27;AutoMigrate|async def migrate\(&#x27; --include=&#x27;*.go&#x27; --include=&#x27;*.py&#x27; services &amp;&amp; echo &#x27;no automatic schema migration&#x27;
+no automatic schema migration
+=&gt; exit 0
+
+$ atlas migrate diff ci_schema_check --env api
+The migration directory is synced with the desired state, no changes to be made
+=&gt; exit 0
+
+$ atlas migrate diff ci_schema_check --env ai
+The migration directory is synced with the desired state, no changes to be made
+=&gt; exit 0
+
+$ atlas migrate diff ci_schema_check --env media
+The migration directory is synced with the desired state, no changes to be made
+=&gt; exit 0
+
+$ test -z &quot;$(git status --porcelain -- migrations)&quot; &amp;&amp; echo &quot;desired schemas match versioned history (no new migration generated)&quot;
+desired schemas match versioned history (no new migration generated)
+=&gt; exit 0
+EXIT 0
+</pre></section><section id="s4"><h2>4. Python AI runtime tests (pytest) <span class="pass">PASS</span></h2><p class="scope">K4: durable runs/leases, paid-call markers, routing, guardrails, tools, knowledge and caches, on an Atlas-migrated pgvector database (CI container ai-tests).</p><pre class=""># Python AI tests, same container as CI (ai-tests, Atlas-migrated pgvector), isolated compose project hexta-evidence-ai (2026-12-06T05:49:25Z, commit fa41a1c)
+ Image hexta-evidence-ai-test-migrate-ai Building 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ Image hexta-evidence-ai-test-migrate-ai Built 
+ Image hexta-evidence-ai-ai-tests Building 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ Image hexta-evidence-ai-ai-tests Built 
+........................................................................ [ 13%]
+........................................................................ [ 27%]
+............................................s........................... [ 41%]
+........................................................................ [ 55%]
+........................................................................ [ 69%]
+........................................................................ [ 82%]
+........................................................................ [ 96%]
+.................                                                        [100%]
+520 passed, 1 skipped in 17.21s
+EXIT 0
+</pre></section><section id="s5"><h2>5. Frontend and SDK (CI: Frontend &amp; Monorepo) <span class="pass">PASS</span></h2><p class="scope">Shared packages build, SDK strict types + regression tests, web lint, Next.js production build.</p><pre class=""># Frontend CI (2026-12-06T05:47:35Z, commit fa41a1c, node v24.15.0, pnpm 10.33.2)
+
+$ pnpm --filter &quot;./packages/*&quot; --if-present run build
+Scope: 2 of 5 workspace projects
+packages/sdk build$ tsup
+packages/sdk build: CLI Building entry: src/index.ts
+packages/sdk build: CLI Using tsconfig: tsconfig.json
+packages/sdk build: CLI tsup v8.5.1
+packages/sdk build: CLI Using tsup config: /Users/truonghoang/Documents/dev/personal/Hexta-evidence/packages/sdk/tsup.config.ts
+packages/sdk build: CLI Target: esnext
+packages/sdk build: CLI Cleaning output folder
+packages/sdk build: CJS Build start
+packages/sdk build: ESM Build start
+packages/sdk build: ESM dist/index.mjs     8.13 KB
+packages/sdk build: ESM dist/index.mjs.map 18.26 KB
+packages/sdk build: ESM ⚡️ Build success in 14ms
+packages/sdk build: CJS dist/index.js     10.01 KB
+packages/sdk build: CJS dist/index.js.map 18.38 KB
+packages/sdk build: CJS ⚡️ Build success in 14ms
+packages/sdk build: DTS Build start
+packages/sdk build: DTS ⚡️ Build success in 560ms
+packages/sdk build: DTS dist/index.d.ts  4.33 KB
+packages/sdk build: DTS dist/index.d.mts 4.33 KB
+packages/sdk build: Done
+=&gt; exit 0
+
+$ pnpm --filter @hexta/sdk run lint
+
+&gt; @hexta/sdk@1.0.0 lint /Users/truonghoang/Documents/dev/personal/Hexta-evidence/packages/sdk
+&gt; node scripts/check-types.mjs
+
+SDK strict type checks and no-explicit-any check passed.
+=&gt; exit 0
+
+$ pnpm --filter @hexta/sdk run test
+
+&gt; @hexta/sdk@1.0.0 test /Users/truonghoang/Documents/dev/personal/Hexta-evidence/packages/sdk
+&gt; vitest run
+
+
+ RUN  v5.0.0 /Users/truonghoang/Documents/dev/personal/Hexta-evidence/packages/sdk
+
+
+ Test Files  1 passed (1)
+      Tests  35 passed (35)
+
+=&gt; exit 0
+
+$ pnpm --filter web run lint
+
+&gt; web@0.1.0 lint /Users/truonghoang/Documents/dev/personal/Hexta-evidence/apps/web
+&gt; eslint
+
+=&gt; exit 0
+
+$ pnpm --filter web run build
+├ ○ /icon.png
+├ ƒ /invitations
+├ ƒ /login
+├ ƒ /orders
+├ ƒ /platform
+├ ƒ /privacy
+├ ƒ /products
+├ ƒ /register
+├ ƒ /security
+├ ƒ /tenant
+├ ƒ /tenants
+├ ƒ /tenants/[tenantId]/checkout
+├ ƒ /tenants/[tenantId]/customers
+├ ƒ /tenants/[tenantId]/inbox
+├ ƒ /tenants/[tenantId]/orders
+├ ƒ /tenants/[tenantId]/overview
+├ ƒ /tenants/[tenantId]/products
+├ ƒ /tenants/[tenantId]/scripts
+├ ƒ /tenants/[tenantId]/settings/channels
+├ ƒ /tenants/[tenantId]/settings/inboxes
+├ ƒ /tenants/[tenantId]/settings/knowledge
+├ ƒ /tenants/[tenantId]/settings/members
+├ ƒ /tenants/[tenantId]/settings/quick-replies
+├ ƒ /tenants/[tenantId]/settings/reply-mode
+├ ƒ /tenants/[tenantId]/settings/script-permissions
+├ ƒ /tenants/[tenantId]/settings/subscription
+├ ƒ /tenants/[tenantId]/storefront
+├ ƒ /tenants/[tenantId]/work
+├ ƒ /tenants/[tenantId]/workflows
+├ ƒ /tenants/new
+├ ƒ /tenants/register
+├ ƒ /terms
+└ ƒ /workspaces
+
+
+ƒ Proxy (Middleware)
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+
+=&gt; exit 0
+EXIT 0</pre></section><section id="s6"><h2>6. Provider mock platform and test tools <span class="pass">PASS</span></h2><p class="scope">Meta/Telegram mock (signatures, webhook secrets, faults, bulk sender), vet + build of loadgen/seed.</p><pre class=""># Test module: provider mock (Meta/Telegram), bulk sender, loadgen/seed build (2026-12-06T05:49:09Z, commit fa41a1c)
+$ go test -race -count=1 -v ./mockplatform/...
+--- PASS: TestBulkSendDeliversSignedWebhooksAndReportsProgress (0.07s)
+--- PASS: TestBulkRejectsInvalidAndCancels (0.01s)
+--- PASS: TestTenantsWithoutDatabaseListMockAccounts (0.00s)
+--- PASS: TestBulkHistoryKeepsRunningJobs (0.11s)
+--- PASS: TestTelegramFilesProfilePhotosAndMediaSends (0.01s)
+--- PASS: TestTelegramCustomerMediaUpdates (0.00s)
+--- PASS: TestFacebookMediaWebhooksProfileAndAttachmentSends (0.01s)
+--- PASS: TestFacebookOAuthSubscribeAndSend (0.02s)
+--- PASS: TestFacebookCustomerWebhookIsSignedAndRequiresSubscription (0.00s)
+--- PASS: TestTelegramBotLifecycleAndCustomerUpdates (0.01s)
+--- PASS: TestFaultInjection (0.21s)
+--- PASS: TestPageTokensAreStableAcrossRestarts (0.00s)
+--- PASS: TestStateFileKeepsBotsAndWebhooks (0.01s)
+--- PASS: TestStateFileRejectsCorruptState (0.00s)
+--- PASS: TestTunnelBotAPIOnly (0.01s)
+--- PASS: TestTunnelModeGuardsAttachmentFetchAndBotCount (0.00s)
+PASS
+ok  	github.com/TruongHoang2004/Hexta/test/mockplatform	1.878s
+
+$ go vet ./... &amp;&amp; go build ./cmd/...
+vet+build: ok
+EXIT 0
+</pre></section><section id="s7"><h2>7. Deployment packaging (Hexta-infra) <span class="pass">PASS</span></h2><p class="scope">K3: helm lint + template of the six Hexta sub-charts and PostPilot with test values; data host Compose config.</p><pre class=""># Deployment packaging: Helm charts (6 Hexta sub-charts + PostPilot) and Compose configs, Hexta-infra a02803e (2026-12-06T05:50:11Z, v4.2.0+g0646808)
+$ ./hexta/scripts/validate-charts.sh all
+==&gt; Linting hexta/charts/shared
+1 chart(s) linted, 0 chart(s) failed
+==&gt; Linting hexta/charts/shared
+1 chart(s) linted, 0 chart(s) failed
+==&gt; Linting hexta/charts/api
+1 chart(s) linted, 0 chart(s) failed
+==&gt; Linting hexta/charts/api
+1 chart(s) linted, 0 chart(s) failed
+==&gt; Linting hexta/charts/web
+1 chart(s) linted, 0 chart(s) failed
+==&gt; Linting hexta/charts/web
+1 chart(s) linted, 0 chart(s) failed
+==&gt; Linting hexta/charts/ai
+1 chart(s) linted, 0 chart(s) failed
+==&gt; Linting hexta/charts/ai
+1 chart(s) linted, 0 chart(s) failed
+==&gt; Linting hexta/charts/connector
+1 chart(s) linted, 0 chart(s) failed
+==&gt; Linting hexta/charts/connector
+1 chart(s) linted, 0 chart(s) failed
+==&gt; Linting hexta/charts/media
+1 chart(s) linted, 0 chart(s) failed
+==&gt; Linting hexta/charts/media
+1 chart(s) linted, 0 chart(s) failed
+==&gt; Linting postpilot
+1 chart(s) linted, 0 chart(s) failed
+==&gt; Linting postpilot
+1 chart(s) linted, 0 chart(s) failed
+=&gt; exit 0
+
+$ infra.sh config (data host, single-host layout, dummy .env)
+kafka nginx postgres redis 
+=&gt; exit 0
+EXIT 0
+</pre></section><section id="s8"><h2>8. AI offline simulation (worker scaling, L1/L2 caches) <span class="pass">PASS</span></h2><p class="scope">K4 / thesis table ai-sim: simulated model latency on real PostgreSQL 17 + pgvector.</p><pre class=""># AI offline simulation (thesis table ai-sim): python -m hexta_ai.bench.context, Atlas-migrated PostgreSQL 17 + pgvector (2026-12-06T05:52:51Z, commit fa41a1c)
+
+Worker scaling (120 simulated runs, latency 0.4 s + 0.02 s/KB):
+  workers  runs/s   p50 s   p95 s   completed
+        1    1.43   21.32   39.73   120/120
+        4     5.6    5.68   10.49   120/120
+        8   10.36    2.91    5.52   120/120
+       16   19.85    1.52    2.72   120/120
+
+L1 rolling summary (200 messages): summarizer input 795,084 -&gt; 262,811 chars
+Prompt at 320 messages: full history 34,635 B, window + summary 3,458 B, last-20 cap loses 300 messages
+L2 embedding cache: 2000 queries / 200 distinct, hit rate 90.3%, embedding time 160.0 s -&gt; 15.4 s
+Completion wait: fixed 2 s polling 1.077 s -&gt; adaptive 0.864 s
+
+EXIT 0</pre></section></html>

@@ -1,0 +1,36 @@
+# Deployment packaging: Helm charts (6 Hexta sub-charts + PostPilot) and Compose configs, Hexta-infra a02803e (2026-12-06T05:50:11Z, v4.2.0+g0646808)
+$ ./hexta/scripts/validate-charts.sh all
+==> Linting hexta/charts/shared
+1 chart(s) linted, 0 chart(s) failed
+==> Linting hexta/charts/shared
+1 chart(s) linted, 0 chart(s) failed
+==> Linting hexta/charts/api
+1 chart(s) linted, 0 chart(s) failed
+==> Linting hexta/charts/api
+1 chart(s) linted, 0 chart(s) failed
+==> Linting hexta/charts/web
+1 chart(s) linted, 0 chart(s) failed
+==> Linting hexta/charts/web
+1 chart(s) linted, 0 chart(s) failed
+==> Linting hexta/charts/ai
+1 chart(s) linted, 0 chart(s) failed
+==> Linting hexta/charts/ai
+1 chart(s) linted, 0 chart(s) failed
+==> Linting hexta/charts/connector
+1 chart(s) linted, 0 chart(s) failed
+==> Linting hexta/charts/connector
+1 chart(s) linted, 0 chart(s) failed
+==> Linting hexta/charts/media
+1 chart(s) linted, 0 chart(s) failed
+==> Linting hexta/charts/media
+1 chart(s) linted, 0 chart(s) failed
+==> Linting postpilot
+1 chart(s) linted, 0 chart(s) failed
+==> Linting postpilot
+1 chart(s) linted, 0 chart(s) failed
+=> exit 0
+
+$ infra.sh config (data host, single-host layout, dummy .env)
+kafka nginx postgres redis 
+=> exit 0
+EXIT 0

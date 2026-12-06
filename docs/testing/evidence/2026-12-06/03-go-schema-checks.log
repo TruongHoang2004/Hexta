@@ -1,0 +1,38 @@
+# Go & schema checks (2026-12-06T05:48:34Z, commit fa41a1c, atlas version v1.2.1-ae549c7-canary)
+
+$ sh scripts/check-gofmt.sh && echo gofmt: clean
+gofmt: clean
+=> exit 0
+
+$ go vet ./services/api/... ./services/media/... ./packages/shared/... && echo go vet: clean
+go vet: clean
+=> exit 0
+
+$ make migrate-validate
+MIGRATE_TARGET="all" ./scripts/migrate.sh validate
+Atlas validate: api
+Atlas validate: ai
+Atlas validate: connector
+Atlas validate: media
+=> exit 0
+
+$ ! grep -rnE 'AutoMigrate|async def migrate\(' --include='*.go' --include='*.py' services && echo 'no automatic schema migration'
+no automatic schema migration
+=> exit 0
+
+$ atlas migrate diff ci_schema_check --env api
+The migration directory is synced with the desired state, no changes to be made
+=> exit 0
+
+$ atlas migrate diff ci_schema_check --env ai
+The migration directory is synced with the desired state, no changes to be made
+=> exit 0
+
+$ atlas migrate diff ci_schema_check --env media
+The migration directory is synced with the desired state, no changes to be made
+=> exit 0
+
+$ test -z "$(git status --porcelain -- migrations)" && echo "desired schemas match versioned history (no new migration generated)"
+desired schemas match versioned history (no new migration generated)
+=> exit 0
+EXIT 0

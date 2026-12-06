@@ -1,0 +1,202 @@
+{
+  "simulated": true,
+  "note": "Offline simulation: fake provider and embeddings with simulated latency.",
+  "prompt_size": [
+    {
+      "session_messages": 5,
+      "full_history_bytes": 794,
+      "capped_20_bytes": 794,
+      "capped_20_messages_lost": 0,
+      "window_summary_bytes": 822,
+      "window_messages": 5,
+      "summarized_messages": 0,
+      "full_history_over_budget": false,
+      "window_summary_over_budget": false
+    },
+    {
+      "session_messages": 10,
+      "full_history_bytes": 1346,
+      "capped_20_bytes": 1346,
+      "capped_20_messages_lost": 0,
+      "window_summary_bytes": 1374,
+      "window_messages": 10,
+      "summarized_messages": 0,
+      "full_history_over_budget": false,
+      "window_summary_over_budget": false
+    },
+    {
+      "session_messages": 20,
+      "full_history_bytes": 2429,
+      "capped_20_bytes": 2429,
+      "capped_20_messages_lost": 0,
+      "window_summary_bytes": 2123,
+      "window_messages": 12,
+      "summarized_messages": 8,
+      "full_history_over_budget": false,
+      "window_summary_over_budget": false
+    },
+    {
+      "session_messages": 40,
+      "full_history_bytes": 4572,
+      "capped_20_bytes": 2404,
+      "capped_20_messages_lost": 20,
+      "window_summary_bytes": 3436,
+      "window_messages": 12,
+      "summarized_messages": 28,
+      "full_history_over_budget": false,
+      "window_summary_over_budget": false
+    },
+    {
+      "session_messages": 80,
+      "full_history_bytes": 8902,
+      "capped_20_bytes": 2412,
+      "capped_20_messages_lost": 60,
+      "window_summary_bytes": 3455,
+      "window_messages": 12,
+      "summarized_messages": 68,
+      "full_history_over_budget": false,
+      "window_summary_over_budget": false
+    },
+    {
+      "session_messages": 160,
+      "full_history_bytes": 17501,
+      "capped_20_bytes": 2410,
+      "capped_20_messages_lost": 140,
+      "window_summary_bytes": 3432,
+      "window_messages": 12,
+      "summarized_messages": 148,
+      "full_history_over_budget": false,
+      "window_summary_over_budget": false
+    },
+    {
+      "session_messages": 320,
+      "full_history_bytes": 34635,
+      "capped_20_bytes": 2373,
+      "capped_20_messages_lost": 300,
+      "window_summary_bytes": 3458,
+      "window_messages": 12,
+      "summarized_messages": 308,
+      "full_history_over_budget": false,
+      "window_summary_over_budget": false
+    }
+  ],
+  "summarizer": {
+    "with_l1_cache": {
+      "summarizer_calls": 188,
+      "messages_summarized": 188,
+      "summarizer_input_chars": 262811,
+      "cache_hits": 0,
+      "cache_extended": 187
+    },
+    "without_cache": {
+      "summarizer_calls": 188,
+      "messages_summarized": 17766,
+      "summarizer_input_chars": 795084,
+      "cache_hits": 0,
+      "cache_extended": 0
+    },
+    "session_messages": 200
+  },
+  "embedding_cache": {
+    "queries": 2000,
+    "distinct": 200,
+    "hits": 1807,
+    "misses": 193,
+    "hit_rate": 0.903,
+    "simulated_embedding_latency_s": 0.08,
+    "embedding_seconds_without_cache": 160.0,
+    "embedding_seconds_with_cache": 15.4
+  },
+  "polling": {
+    "run_durations_s": [
+      0.3,
+      3.0
+    ],
+    "fixed_2s_mean_extra_wait_s": 1.077,
+    "adaptive_mean_extra_wait_s": 0.864,
+    "fixed_2s_mean_total_s": 2.727,
+    "adaptive_mean_total_s": 2.514
+  },
+  "throughput": [
+    {
+      "workers": 1,
+      "runs": 120,
+      "completed": 120,
+      "succeeded": 120,
+      "seconds": 83.99,
+      "runs_per_second": 1.43,
+      "p50_s": 21.32,
+      "p95_s": 39.73,
+      "l1_cache": {
+        "hit": 0,
+        "extended": 60,
+        "rebuilt": 60,
+        "miss": 0,
+        "none": 0,
+        "degraded": 0,
+        "summarized_messages": 2370,
+        "summarizer_calls": 120
+      }
+    },
+    {
+      "workers": 4,
+      "runs": 120,
+      "completed": 120,
+      "succeeded": 120,
+      "seconds": 21.44,
+      "runs_per_second": 5.6,
+      "p50_s": 5.68,
+      "p95_s": 10.49,
+      "l1_cache": {
+        "hit": 0,
+        "extended": 60,
+        "rebuilt": 60,
+        "miss": 0,
+        "none": 0,
+        "degraded": 0,
+        "summarized_messages": 2370,
+        "summarizer_calls": 120
+      }
+    },
+    {
+      "workers": 8,
+      "runs": 120,
+      "completed": 120,
+      "succeeded": 120,
+      "seconds": 11.59,
+      "runs_per_second": 10.36,
+      "p50_s": 2.91,
+      "p95_s": 5.52,
+      "l1_cache": {
+        "hit": 0,
+        "extended": 60,
+        "rebuilt": 60,
+        "miss": 0,
+        "none": 0,
+        "degraded": 0,
+        "summarized_messages": 2370,
+        "summarizer_calls": 120
+      }
+    },
+    {
+      "workers": 16,
+      "runs": 120,
+      "completed": 120,
+      "succeeded": 120,
+      "seconds": 6.05,
+      "runs_per_second": 19.85,
+      "p50_s": 1.52,
+      "p95_s": 2.72,
+      "l1_cache": {
+        "hit": 0,
+        "extended": 60,
+        "rebuilt": 60,
+        "miss": 0,
+        "none": 0,
+        "degraded": 0,
+        "summarized_messages": 2370,
+        "summarizer_calls": 120
+      }
+    }
+  ]
+}

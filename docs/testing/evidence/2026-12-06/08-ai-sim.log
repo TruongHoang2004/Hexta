@@ -1,0 +1,42 @@
+# AI offline simulation (thesis table ai-sim): python -m hexta_ai.bench.context, Atlas-migrated PostgreSQL 17 + pgvector (2026-12-06T05:52:51Z, commit fa41a1c)
+      "runs": 120,
+      "completed": 120,
+      "succeeded": 120,
+      "seconds": 11.59,
+      "runs_per_second": 10.36,
+      "p50_s": 2.91,
+      "p95_s": 5.52,
+      "l1_cache": {
+        "hit": 0,
+        "extended": 60,
+        "rebuilt": 60,
+        "miss": 0,
+        "none": 0,
+        "degraded": 0,
+        "summarized_messages": 2370,
+        "summarizer_calls": 120
+      }
+    },
+    {
+      "workers": 16,
+      "runs": 120,
+      "completed": 120,
+      "succeeded": 120,
+      "seconds": 6.05,
+      "runs_per_second": 19.85,
+      "p50_s": 1.52,
+      "p95_s": 2.72,
+      "l1_cache": {
+        "hit": 0,
+        "extended": 60,
+        "rebuilt": 60,
+        "miss": 0,
+        "none": 0,
+        "degraded": 0,
+        "summarized_messages": 2370,
+        "summarizer_calls": 120
+      }
+    }
+  ]
+}
+EXIT 0
