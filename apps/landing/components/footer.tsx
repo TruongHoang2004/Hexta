@@ -95,7 +95,12 @@ export function Footer() {
             <ul className="space-y-2.5 text-xs sm:text-sm">
               <li>
                 <Link href="/privacy" className="text-muted hover:text-foreground transition-colors">
-                  Chính sách bảo mật (Dự thảo)
+                  Chính sách bảo mật
+                </Link>
+              </li>
+              <li>
+                <Link href="/data-deletion" className="text-muted hover:text-foreground transition-colors">
+                  Hướng dẫn xóa dữ liệu
                 </Link>
               </li>
               <li>

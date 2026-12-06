@@ -41,6 +41,7 @@ Status records the last verified local/PR snapshot, not live GitHub state. Reche
 
 ## Sessions
 
+- [2026-12-06_meta-app-review-prep](sessions/2026-12-06_meta-app-review-prep.md) — in-review; final bilingual privacy policy, data deletion page, App Review kit, reviewer account; webhook verified on k3s; submission is owner work.
 - [2026-12-06 data host auth/TLS](sessions/2026-12-06_data-host-auth-tls.md) — in-review: optional Redis AUTH/TLS and Kafka SASL/TLS on every Go client for the remote data host (owner topology decision 2026-12-06); unit + local live container checks PASS, remote host NOT_RUN.
 - [2026-12-02_media-local-e2e](sessions/2026-12-02_media-local-e2e.md) — in-review; media end to end on the local stack (mock providers + S3 gateway), production fix for the missing api.yaml media section, Meta media_rejected classification.
 - [2026-11-22 unified connections](sessions/2026-11-22_unified-connections.md) — in-review: one `/connections` resource and one Channels list for every connection type; stacked on #93.

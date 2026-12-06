@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ShieldCheck, FileText, Cookie, Lock, ArrowLeft, Calendar, Clock, Mail } from "lucide-react";
+import { ShieldCheck, FileText, Cookie, Lock, ArrowLeft, Calendar, Clock, Mail, Trash2 } from "lucide-react";
 
 interface LegalLayoutProps {
   title: string;
@@ -16,9 +16,15 @@ interface LegalLayoutProps {
 const POLICY_NAV_ITEMS = [
   {
     title: "Chính Sách Bảo Mật",
-    description: "Bản dự thảo bảo vệ dữ liệu người dùng thử nghiệm",
+    description: "Dữ liệu được xử lý, thời gian lưu và quyền của bạn",
     href: "/privacy",
     icon: Lock,
+  },
+  {
+    title: "Hướng Dẫn Xóa Dữ Liệu",
+    description: "Cách yêu cầu xóa dữ liệu, kể cả dữ liệu Facebook",
+    href: "/data-deletion",
+    icon: Trash2,
   },
   {
     title: "Điều Khoản Dịch Vụ",
