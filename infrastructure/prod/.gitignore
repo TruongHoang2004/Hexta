@@ -1,5 +1,0 @@
-.env
-secrets/*
-!secrets/README.md
-backups/
-state/

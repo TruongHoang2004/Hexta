@@ -42,13 +42,13 @@ Best for full-system smoke testing and CI integration.
 
 ```bash
 # Start all infrastructure and backend services in Docker
-make local-up
+make up
 
-# Follow backend logs
-docker compose -f infrastructure/local-all.yml logs -f
+# Follow logs
+make logs
 
 # Teardown stack
-make local-down
+make down
 ```
 
 ---
@@ -58,7 +58,7 @@ Best for active feature development with hot reload and fast feedback loops.
 
 #### Step 1: Infrastructure
 ```bash
-make infra-up
+./scripts/local.sh up -d --wait postgres redis kafka
 ```
 
 #### Step 2: Database Migrations
@@ -105,5 +105,5 @@ pnpm run --recursive build
 
 - **Postgres Port Collision**: Always connect to port `5433` on the host machine.
 - **Atlas Migration Hash Mismatch**: Execute `make migrate-hash svc=api` to update `atlas.sum`.
-- **Wiping Local Volumes**: Execute `make clean` to stop containers and clear persistent storage.
+- **Wiping Local Volumes**: Execute `make reset` to stop containers and clear persistent storage.
 - **Google OAuth Setup**: Ensure Google Cloud Console contains `http://localhost:8080/api/v1/auth/google/callback` in authorized redirect URIs.

@@ -1,7 +1,8 @@
-package localstack
+package e2e
 
 import (
 	"net/url"
+	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -10,11 +11,8 @@ import (
 	"github.com/google/uuid"
 )
 
-// testPassword is the local test accounts' password (local stack only, never a real credential).
-const testPassword = "Local-e2e-pass1"
-
-// platformDB is the local demo database the platform-operator CLI grants review authority in (local only).
-const platformDB = "postgresql://hexta_demo:local-demo-only@postgres:5432/hexta_demo?sslmode=disable"
+// testPassword is the throwaway accounts' password; every run registers fresh @example.test accounts.
+const testPassword = "E2e-throwaway-pass1"
 
 // fixture is one approved tenant with a connected Telegram bot and Facebook Page on the provider mock.
 type fixture struct {
@@ -49,9 +47,17 @@ func newTenant(t *testing.T) fixture {
 	owner.call("POST", "/tenant-requests", map[string]string{"name": "Shop " + slug, "slug": slug}, &app, 200)
 	f := fixture{owner: owner, tenantID: app.TenantID}
 	if app.Status != "approved" {
-		// Review through a separate platform operator account when the stack does not auto-approve.
-		operator, operatorID := register(t, "operator")
-		compose(t, "exec", "-T", "-e", "PLATFORM_DATABASE_URL="+platformDB, "api", "./platform-operator", "-user-id", operatorID)
+		// The environment does not auto-approve: review with an existing platform operator account.
+		email, password := os.Getenv("HEXTA_E2E_OPERATOR_EMAIL"), os.Getenv("HEXTA_E2E_OPERATOR_PASSWORD")
+		if email == "" || password == "" {
+			t.Fatalf("tenant request %s is %s: set HEXTA_E2E_OPERATOR_EMAIL and HEXTA_E2E_OPERATOR_PASSWORD", app.ID, app.Status)
+		}
+		operator := &api{t: t, email: email}
+		var login struct {
+			AccessToken string `json:"access_token"`
+		}
+		operator.call("POST", "/auth/login", map[string]string{"email": email, "password": password}, &login, 200)
+		operator.token = login.AccessToken
 		var reviewed struct {
 			TenantID string `json:"tenant_id"`
 		}
@@ -70,8 +76,8 @@ func newTenant(t *testing.T) fixture {
 	var start struct {
 		AuthURL string `json:"auth_url"`
 	}
-	owner.call("POST", f.path("/channels/facebook/oauth/start"), map[string]string{"redirect_uri": "http://localhost:3000/channels/facebook/callback"}, &start, 200)
-	_, page := owner.do("GET", strings.Replace(start.AuthURL, "http://localhost:58090", mockURL, 1), nil)
+	owner.call("POST", f.path("/channels/facebook/oauth/start"), map[string]string{"redirect_uri": webURL + "/channels/facebook/callback"}, &start, 200)
+	_, page := owner.do("GET", onMock(t, start.AuthURL), nil)
 	link := regexp.MustCompile(`class="ok" href="([^"]+)"`).FindSubmatch(page)
 	if link == nil {
 		t.Fatalf("mock consent page: %s", page)
@@ -99,6 +105,21 @@ func newTenant(t *testing.T) fixture {
 	}
 	owner.call("POST", f.path("/channels/facebook/connections"), map[string]any{"oauth_session_id": pages.OAuthSessionID, "page_ids": []string{f.pageID}}, nil, 200)
 	return f
+}
+
+// onMock points a provider URL the connector built (its own view of the mock) at HEXTA_MOCK_URL.
+func onMock(t *testing.T, raw string) string {
+	t.Helper()
+	u, err := url.Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mock, err := url.Parse(mockURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.Scheme, u.Host = mock.Scheme, mock.Host
+	return u.String()
 }
 
 func (f fixture) path(p string) string { return "/tenants/" + f.tenantID + p }

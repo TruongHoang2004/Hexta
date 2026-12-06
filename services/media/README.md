@@ -96,9 +96,7 @@ R2 keys: `t/<tenant>/<yyyy>/<mm>/<object id>/<variant>.<ext>`; an upload waits a
 | `MEDIA_FFMPEG_PATH` / `MEDIA_FFPROBE_PATH` | no | Default `ffmpeg` / `ffprobe` on `PATH` |
 | `MEDIA_TEMP_DIR` | no | Download buffer directory; default the system temp dir (`/tmp`, a tmpfs in production) |
 
-Production wiring is the optional overlay `infrastructure/compose.prod.media.yml` (plus
-`compose.prod.media-external-infra.yml` with the shared data services), described in
-[infrastructure/README.deploy.md](../../infrastructure/README.deploy.md), "Media service". Container budget: `mem_limit`
+Production wiring is the media chart in the Hexta-infra repository. Container budget: `mem_limit`
 512m = 160 MB `/tmp` tmpfs + one 160 MB decode or ffmpeg run + the Go runtime (`GOMEMLIMIT=224MiB`). The local
 demo stack runs no media service, but `make migrate-apply svc=media` and `make migrate-diff svc=media` work against
 its Postgres (`infrastructure/local/init.sql` creates `hexta_media`).

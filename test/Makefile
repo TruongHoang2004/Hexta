@@ -1,29 +1,13 @@
-# ==============================
-# Testing operations
-# ==============================
+.PHONY: test e2e tidy
 
-.PHONY: test test-v test-cache-clean tidy fmt stress
-
-# Run all e2e tests
+# Mock platform unit tests (no environment needed).
 test:
-	go test ./e2e/...
+	go test -count=1 ./mockplatform/...
 
-# Run all e2e tests verbosely
-test-v:
-	go test ./e2e/... -v
+# End-to-end scenarios against a deployed environment, by URL only (see README.md):
+#   HEXTA_API_URL=https://... HEXTA_WEB_URL=https://... HEXTA_MOCK_URL=https://... make e2e
+e2e:
+	HEXTA_E2E=1 go test -count=1 -v ./e2e/...
 
-# Clean go test cache
-test-cache-clean:
-	go clean -testcache
-
-# Tidy Go modules
 tidy:
 	go mod tidy
-
-# Format code
-fmt:
-	go fmt ./...
-
-# Run stress test
-stress:
-	go run ./cmd/main.go

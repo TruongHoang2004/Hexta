@@ -6,65 +6,47 @@ Integration and performance testing harnesses for the [Hexta](https://github.com
 
 ## 🧪 Overview
 
-This directory provides automated End-to-End (E2E) integration test suites and high-throughput stress/load testing tools to validate service reliability and performance under load.
+Where each kind of test runs:
 
-| Suite | Path | Framework / Tool | Purpose |
-| :--- | :--- | :--- | :--- |
-| **End-to-End (E2E)** | [`e2e/`](e2e/) | [`httpexpect/v2`](https://github.com/gavv/httpexpect) | Full HTTP API integration flows against live running services. |
-| **Stress Testing** | [`stress/`](stress/) / [`cmd/`](cmd/) | [`vegeta/v12`](https://github.com/tsenart/vegeta) | High-concurrency load and latency testing. |
-| **Mock Fixtures** | [`mock/`](mock/) | Go Mock Generators | Reusable test data generators for users and requests. |
-| **Mock providers** | [`mockplatform/`](mockplatform/), [`cmd/mockplatform/`](cmd/mockplatform/) | stdlib HTTP | Simulated Meta Graph API and Telegram Bot API for local runs and load tests. |
-| **Test console** | [`mockplatform/ui.html`](mockplatform/ui.html), [`scripts/test-console.sh`](../scripts/test-console.sh) | stdlib HTTP + pgx | Web UI served by the mock platform: pick a tenant and channel, then send customer messages manually or in bulk (up to 100000 at 500/s) with live job progress. Run on a server with `./scripts/test-console.sh up` (read-only database sessions, loopback + SSH tunnel; test tenants only); locally it is the mock platform's `/` page. |
-| **Channel load** | [`cmd/loadgen/`](cmd/loadgen/) | stdlib HTTP + pgx | Signed webhook load into the connector with lost/duplicate/latency checks. |
-| **Test Config** | [`config/`](config/) | Go Config | Target base URL and environment bindings. |
+| Kind | Where | Runs |
+| :--- | :--- | :--- |
+| Unit and database integration (api, media, shared; Python AI) | CI (`backend-ci`) | Every PR |
+| Connector, mock platform, Kafka and Redis integration tests | Pre-commit hook (`make hooks`, `.githooks/pre-commit`) | On commit when those paths change |
+| End-to-end ([`e2e/`](e2e/)) | A deployed environment, by URL only | By hand or after a deploy, never per PR |
+| Mock providers and load ([`mockplatform/`](mockplatform/), [`cmd/loadgen/`](cmd/loadgen/)) | Tools, not tests | On demand |
 
 ---
 
-## 🚀 Running Tests
+## 🚀 Running tests
 
-### Prerequisites
-Ensure the backing infrastructure and target API service are running before executing test suites:
+### Pre-commit (connector, mock platform, Kafka/Redis)
+`make hooks` enables the hook. It runs `go test` for `services/connector`, `packages/shared/kafkatransport`, `services/api/internal/bootstrap`, `services/api/internal/infrastructure/cache` and `test/mockplatform` when staged files touch them. Integration tests skip themselves unless their environment is set:
+
+| Variable | Used by |
+| :--- | :--- |
+| `API_TEST_DATABASE_URL` | API database tests (needs Atlas on `PATH` and CREATE DATABASE rights) |
+| `CONNECTOR_TEST_DATABASE_URL` | Connector store and the connector integration tests (`infrastructure/compose.connector-test.yml`) |
+| `KAFKA_TEST_BROKERS` | Outbox and connector integration tests |
+| `API_TEST_REDIS_ADDR` | Realtime stream tests |
+
+Skip once with `git commit -n`.
+
+### End-to-end against an environment
+The scenarios in [`e2e/`](e2e/) register throwaway `@example.test` accounts, create a tenant, connect a bot and a Page on the provider mock, and drive media and bot replies. They use only URLs, so they run against any deployed environment whose connector talks to a `mockplatform` instead of Meta and Telegram (for example a test namespace on k3s):
+
 ```bash
-# 1. Start backing services (PostgreSQL, Redis, etc.)
-cd infrastructure && make up
-
-# 2. Run database migrations
-make migrate-apply svc=all
-
-# 3. Start the API service (e.g. on port 9090 or configured BaseURL)
-cd services/api && make run
+cd test
+HEXTA_API_URL=https://<api host> HEXTA_WEB_URL=https://<web host> HEXTA_MOCK_URL=https://<mock host> make e2e
 ```
 
-### End-to-End (E2E) Integration Tests
-The E2E suite validates the complete authentication lifecycle:
-1. User registration (`POST /api/v1/auth/register`)
-2. User login & token generation (`POST /api/v1/auth/login`)
-3. Access token validation (`GET /api/v1/auth/validate-token`)
-4. Unauthorized rejection without Bearer header
-5. Refresh token rotation (`POST /api/v1/auth/refresh`)
-6. Authenticated user profile retrieval (`GET /api/v1/users/me`)
-7. Paginated user listing (`GET /api/v1/users/`)
+| Variable | Meaning |
+| :--- | :--- |
+| `HEXTA_API_URL`, `HEXTA_WEB_URL`, `HEXTA_MOCK_URL` | Required |
+| `HEXTA_E2E_OPERATOR_EMAIL`, `HEXTA_E2E_OPERATOR_PASSWORD` | A platform operator, only if the environment does not auto-approve tenant requests |
+| `HEXTA_E2E_S3_HOST` | Optional: host presigned attachment URLs must use |
+| `HEXTA_EVIDENCE_DIR`, `HEXTA_EVIDENCE_SEED` | Optional evidence capture and seed (see `seed_test.go`) |
 
-Run tests using the test [`Makefile`](Makefile):
-```bash
-# Run all E2E tests
-make test
-
-# Run E2E tests with verbose logging
-make test-v
-
-# Invalidate Go test cache before running
-make test-cache-clean test
-```
-
-### Stress / Load Testing
-The stress test engine uses Vegeta to simulate concurrent user registration and API load:
-```bash
-# Run the stress test suite
-make stress
-```
-
-Default stress parameters attack the target endpoint at 50 requests/second for 300 seconds and report percentile latencies, success rates, and status code distributions.
+Without `HEXTA_E2E=1` (set by `make e2e`) every e2e test is skipped.
 
 ---
 
@@ -85,7 +67,7 @@ Faults apply to sends only. Page tokens are derived from the app secret, so they
 
 `loadgen` posts webhooks at a fixed open-loop rate (at most 512 in flight; the report shows schedule lag if it falls behind). Each text starts with `lg:<run>:<seq>`. With `-db` it polls `messaging_messages` read-only during and after the attack and reports lost and duplicate messages and webhook → visible latency, precise to `-poll` (default 200ms). The API stores the provider timestamp, not its commit time, so latency is measured from the first poll that saw the row. Each poll rereads the run's rows; long T1 runs need an API-side commit timestamp first.
 
-Run both inside the local Compose network; see [the demo runbook](../infrastructure/README.demo.md#channels-mock-providers-and-live-telegram). For T1/T2, raise `-rate`, `-duration` and `-customers`; for T5, stop Kafka (`./scripts/local.sh stop kafka`) during a run and start it again. Outbound load (T3) is not implemented yet.
+Run both inside the target environment's network (the local Compose stack, see [the demo runbook](../infrastructure/README.demo.md#channels-mock-providers-and-live-telegram), or a cluster namespace). For T1/T2, raise `-rate`, `-duration` and `-customers`; for T5, stop Kafka (`./scripts/local.sh stop kafka`) during a run and start it again. Outbound load (T3) is not implemented yet.
 
 ```sh
 go test -race ./mockplatform/...
@@ -93,16 +75,13 @@ go test -race ./mockplatform/...
 
 ---
 
-## 🛠 Useful Commands
+## 🛠 Useful commands
 
 | Command | Action |
 | :--- | :--- |
-| `make test` | Run all E2E integration tests |
-| `make test-v` | Run tests with verbose output |
-| `make stress` | Execute Vegeta load test |
+| `make test` | Mock platform unit tests |
+| `make e2e` | End-to-end scenarios against `HEXTA_*_URL` |
 | `make tidy` | Tidy Go module dependencies |
-| `make fmt` | Format test code |
-| `make test-cache-clean` | Clear Go test cache |
 
 ---
 

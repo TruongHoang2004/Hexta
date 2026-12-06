@@ -56,13 +56,10 @@ CRITICAL_PATH_PATTERNS = [
     re.compile(r"^go\.work$"),
 ]
 
-# Production release and deploy surfaces. Merging the release PR deploys to production through the server agent,
-# so the bot must never merge, rebase or force-push these; only the repository owner merges them.
+# Production release and deploy surfaces (release branches and CI workflows): the bot must never merge, rebase or
+# force-push these; only the repository owner merges them.
 RELEASE_BRANCH_PREFIXES = ("release/",)
 DEPLOY_PATH_PATTERNS = [
-    re.compile(r"^infrastructure/prod/"),
-    re.compile(r"^infrastructure/compose\.prod[^/]*\.ya?ml$"),
-    re.compile(r"^scripts/deploy-agent\.sh$"),
     re.compile(r"^\.github/workflows/"),
     re.compile(r"^\.agents/scripts/pr_review_agent\.py$"),
 ]

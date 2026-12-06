@@ -1,0 +1,11 @@
+#!/bin/sh
+# Enable with `make hooks`. Runs the Go tests CI does not run: the connector, the mock platform and the Kafka/Redis
+# integration tests. Integration tests skip themselves unless their environment is set (API_TEST_DATABASE_URL,
+# CONNECTOR_TEST_DATABASE_URL, KAFKA_TEST_BROKERS, API_TEST_REDIS_ADDR; see test/README.md). Skip once: git commit -n.
+set -eu
+cd "$(git rev-parse --show-toplevel)"
+staged=$(git diff --cached --name-only)
+echo "$staged" | grep -qE '^(services/connector/|services/api/internal/bootstrap/|services/api/internal/infrastructure/cache/|packages/shared/|test/)' || exit 0
+echo "pre-commit: connector, mock platform, Kafka/Redis integration tests"
+go test -count=1 ./services/connector/... ./packages/shared/kafkatransport/... ./services/api/internal/bootstrap/... ./services/api/internal/infrastructure/cache/...
+(cd test && go test -count=1 ./mockplatform/...)

@@ -91,7 +91,6 @@ This project uses **Atlas** for database migrations with Gorm.
 │   ├── present/        # Presentation layer (Controllers, HTTP)
 │   └── services/       # Business logic
 ├── bin/                # Compiled binaries
-├── docker-compose.yml  # Docker services
 └── Makefile            # Build and utility commands
 ```
 

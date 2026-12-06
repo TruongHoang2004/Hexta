@@ -3,6 +3,8 @@ package bootstrap
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"io"
 	"net"
@@ -335,4 +337,14 @@ func TestConnectorTelegramConnectIngressSendAndResults(t *testing.T) {
 	if post(9001, "private", `"text":"after disconnect"`, telegram.secret(token)) != 403 {
 		t.Fatal("a disconnected bot must not accept updates")
 	}
+}
+
+// randomSecret returns a fresh hex secret so no test credential is hardcoded.
+func randomSecret(t *testing.T, size int) string {
+	t.Helper()
+	raw := make([]byte, size)
+	if _, err := rand.Read(raw); err != nil {
+		t.Fatal(err)
+	}
+	return hex.EncodeToString(raw)
 }

@@ -1,18 +1,16 @@
-// Package localstack runs end-to-end scenarios (media, bot replies) against the local stack started with
-// ./scripts/local.sh --media up --build -d --wait (mock providers, media service and local S3). It is skipped unless
-// HEXTA_LOCAL_E2E=1, so `go test ./...` never needs the stack.
-package localstack
+// Package e2e runs end-to-end scenarios (tenants, channels, media, bot replies) against a deployed environment by URL
+// only: the API (HEXTA_API_URL), the web app (HEXTA_WEB_URL) and the provider mock (HEXTA_MOCK_URL) that the
+// environment's connector talks to instead of Meta and Telegram. It never execs into containers or opens databases.
+// It is skipped unless HEXTA_E2E=1, so `go test ./...` never needs an environment.
+package e2e
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"os"
-	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -21,35 +19,23 @@ import (
 )
 
 var (
-	apiURL  = env("HEXTA_API_URL", "http://localhost:8080")
-	mockURL = env("HEXTA_MOCK_URL", "http://localhost:58090")
-	repo    = env("HEXTA_REPO", "../../..")
+	apiURL  = strings.TrimRight(os.Getenv("HEXTA_API_URL"), "/")
+	webURL  = strings.TrimRight(os.Getenv("HEXTA_WEB_URL"), "/")
+	mockURL = strings.TrimRight(os.Getenv("HEXTA_MOCK_URL"), "/")
 )
-
-func env(key, fallback string) string {
-	if v := os.Getenv(key); v != "" {
-		return v
-	}
-	return fallback
-}
 
 func requireStack(t *testing.T) {
 	t.Helper()
-	if os.Getenv("HEXTA_LOCAL_E2E") != "1" {
-		t.Skip("set HEXTA_LOCAL_E2E=1 with the local media stack running")
+	if os.Getenv("HEXTA_E2E") != "1" {
+		t.Skip("set HEXTA_E2E=1, HEXTA_API_URL, HEXTA_WEB_URL and HEXTA_MOCK_URL to run against an environment")
+	}
+	if apiURL == "" || webURL == "" || mockURL == "" {
+		t.Fatal("HEXTA_API_URL, HEXTA_WEB_URL and HEXTA_MOCK_URL are required")
 	}
 }
 
-// httpClient resolves *.localhost to loopback, as browsers do, so presigned URLs for s3.localhost work from the host.
-var httpClient = &http.Client{Timeout: 60 * time.Second, Transport: &http.Transport{
-	DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-		host, port, err := net.SplitHostPort(addr)
-		if err == nil && strings.HasSuffix(host, ".localhost") {
-			addr = net.JoinHostPort("127.0.0.1", port)
-		}
-		return (&net.Dialer{Timeout: 10 * time.Second}).DialContext(ctx, network, addr)
-	},
-}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+// httpClient never follows redirects, so the OAuth tests can read each hop.
+var httpClient = &http.Client{Timeout: 60 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 
 type api struct {
 	t     *testing.T
@@ -117,18 +103,6 @@ func eventually(t *testing.T, what string, timeout time.Duration, check func() b
 		t.Logf("last state: %s", l())
 	}
 	t.Fatalf("timed out waiting for %s", what)
-}
-
-// compose runs a command in the local stack, e.g. the platform-operator CLI.
-func compose(t *testing.T, args ...string) string {
-	t.Helper()
-	cmd := exec.Command("./scripts/local.sh", append([]string{"--media"}, args...)...)
-	cmd.Dir = repo
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("local.sh %s: %v: %s", strings.Join(args, " "), err, out)
-	}
-	return string(out)
 }
 
 func uniq(prefix string) string {

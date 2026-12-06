@@ -15,7 +15,7 @@ func TestComposeProvisionsExactlyTheCatalogTopics(t *testing.T) {
 	provisioned := regexp.MustCompile(`hexta\.[a-z]+\.[a-z]+\.v[0-9]+`)
 	want := Topics()
 	slices.Sort(want)
-	for _, name := range []string{"compose.demo.yml", "compose.prod.yml"} {
+	for _, name := range []string{"compose.demo.yml"} {
 		body, err := os.ReadFile(filepath.Join(root, name))
 		if os.IsNotExist(err) {
 			t.Skip("infrastructure not checked out with this module")
