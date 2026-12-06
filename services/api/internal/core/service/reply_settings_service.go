@@ -47,7 +47,8 @@ func (s *ReplySettingsService) within(ctx context.Context, tenant, actor string,
 	})
 }
 
-// currentSettings reads the settings row (locked when lock) with the mode derived from the default inbox routing rule.
+// currentSettings reads the settings row (locked when lock) with the mode and AI answer opt-ins derived from the
+// default inbox routing rule: the opt-ins are those of the default inbox's bot (channel routing plan B1).
 func currentSettings(ctx context.Context, r repository.ReplySettingsStore, tenant string, lock bool) (types.ReplySettings, *apperrors.Error) {
 	settings, err := r.ReplySettings(ctx, tenant, lock)
 	if err != nil {
@@ -58,7 +59,21 @@ func currentSettings(ctx context.Context, r repository.ReplySettingsStore, tenan
 		return settings, err
 	}
 	settings.Mode = routing.ReplyMode()
+	settings.AutoSendAnswers, settings.AutoSendWrittenAnswers = routing.AutoSendAnswers, routing.AutoSendWrittenAnswers
 	return settings, nil
+}
+
+// facadeBotAgent is the bot agent the reply-mode facade's AI answer opt-ins and readiness belong to: the default
+// inbox's bot when it is an AI bot, else the default bot (which a switch to suggest or auto_send puts there).
+func facadeBotAgent(ctx context.Context, r repository.ReplySettingsStore, tenant string) (string, *apperrors.Error) {
+	routing, err := r.DefaultInboxRouting(ctx, tenant)
+	if err != nil {
+		return "", err
+	}
+	if routing.BotAgentID != "" && routing.BotKind == types.BotKindAI {
+		return routing.BotAgentID, nil
+	}
+	return r.DefaultBotAgentID(ctx, tenant)
 }
 
 // Get returns the current reply mode (derived from the default inbox) with the AI answer readiness; Configured=false
@@ -79,7 +94,14 @@ func (s *ReplySettingsService) Get(ctx context.Context, tenant, actor string) (t
 
 func (s *ReplySettingsService) stats(ctx context.Context, r repository.ReplySettingsStore, tenant string) (types.AIAnswerStats, *apperrors.Error) {
 	now := s.now()
-	return r.AIAnswerStats(ctx, tenant, now.Add(-types.AutoAnswerWindow), now.Add(-24*time.Hour))
+	agent, err := facadeBotAgent(ctx, r, tenant)
+	if err != nil {
+		return types.AIAnswerStats{}, err
+	}
+	if agent == "" {
+		return types.AIAnswerStats{}, nil
+	}
+	return r.AIAnswerStats(ctx, tenant, agent, now.Add(-types.AutoAnswerWindow), now.Add(-24*time.Hour))
 }
 
 // Update changes the reply mode and the AI answer opt-in as the tenant owner. ExpectedVersion is the version the
@@ -157,6 +179,20 @@ func (s *ReplySettingsService) applyMode(ctx context.Context, r repository.Reply
 		if err := r.SyncBotAgent(ctx, tenant, types.BotAgentStateFor(next.Mode)); err != nil {
 			return current, err
 		}
+	}
+	if current.AutoSendAnswers != answers || current.AutoSendWrittenAnswers != written || current.Mode != next.Mode {
+		// The opt-ins belong to the bot the default inbox now uses (channel routing plan B1).
+		agent, err := facadeBotAgent(ctx, r, tenant)
+		if err != nil {
+			return current, err
+		}
+		if agent != "" {
+			if err := r.SaveBotAutoAnswers(ctx, tenant, agent, answers, written); err != nil {
+				return current, err
+			}
+		}
+	}
+	if current.Mode != next.Mode {
 		// The default inbox's bot may have changed (P7b): realign its bot-handled turns.
 		routing, err := r.DefaultInboxRouting(ctx, tenant)
 		if err != nil {

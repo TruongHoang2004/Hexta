@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	apperrors "github.com/TruongHoang2004/Hexta/packages/shared/pkg/errors"
@@ -94,6 +95,11 @@ func (s *ReplySettingsService) CreateBot(ctx context.Context, tenant, actor stri
 	if input.Brain != types.BotBrainAI && input.Brain != types.BotBrainScript && input.Brain != types.BotBrainTeam {
 		return types.Bot{}, apperrors.ErrBadRequest(ctx).SetDetail("brain must be ai, script or team")
 	}
+	if (input.AutoSendAnswers != nil && *input.AutoSendAnswers) || (input.AutoSendWrittenAnswers != nil && *input.AutoSendWrittenAnswers) {
+		// A new bot has no reviewed answers of its own, so it can never meet the readiness bar yet.
+		return types.Bot{}, apperrors.ErrConflict(ctx, "automatic AI answers", "are not ready: staff must first review enough of this bot's AI answers")
+	}
+	input.AutoSendAnswers, input.AutoSendWrittenAnswers = nil, nil
 	var result types.Bot
 	err = s.ownerChange(ctx, tenant, actor, "bot", func(r repository.ReplySettingsStore) *apperrors.Error {
 		if err := botTeam(ctx, r, tenant, input.Brain, input.TeamID); err != nil {
@@ -147,6 +153,9 @@ func (s *ReplySettingsService) UpdateBot(ctx context.Context, tenant, actor, id 
 		if err := botTeam(ctx, r, tenant, before.Brain, input.TeamID); err != nil {
 			return err
 		}
+		if err := s.botAutoAnswers(ctx, r, tenant, *before, &input); err != nil {
+			return err
+		}
 		if err := r.SaveBot(ctx, tenant, id, input, s.now()); err != nil {
 			return err
 		}
@@ -159,9 +168,48 @@ func (s *ReplySettingsService) UpdateBot(ctx context.Context, tenant, actor, id 
 			"before_name": before.Name, "after_name": after.Name, "before_enabled": before.Enabled, "after_enabled": after.Enabled,
 			"before_review_required": before.ReviewRequired, "after_review_required": after.ReviewRequired,
 			"before_team_id": before.TeamID, "after_team_id": after.TeamID,
+			"before_auto_send_answers": before.AutoSendAnswers, "after_auto_send_answers": after.AutoSendAnswers,
+			"before_auto_send_written_answers": before.AutoSendWrittenAnswers, "after_auto_send_written_answers": after.AutoSendWrittenAnswers,
+			"reviewed": after.Stats.Reviewed, "accepted": after.Stats.Accepted,
 		})
 	})
 	return result, err
+}
+
+// botAutoAnswers resolves a bot update's AI answer opt-ins (channel routing plan B1; owner decisions 2026-11-30 and
+// 2026-12-04 per bot): nil keeps the current value; only an AI bot can opt in, and only while it is enabled without
+// review (a bot that is disabled or reviews every reply loses both, so turning review off again needs a fresh
+// opt-in); turning one on needs this bot's own staff-reviewed answers to meet the readiness bar. It leaves both set.
+func (s *ReplySettingsService) botAutoAnswers(ctx context.Context, r repository.ReplySettingsStore, tenant string, before types.Bot, input *types.BotInput) *apperrors.Error {
+	answers, written := before.AutoSendAnswers, before.AutoSendWrittenAnswers
+	requested := false
+	if input.AutoSendAnswers != nil {
+		answers, requested = *input.AutoSendAnswers, requested || *input.AutoSendAnswers
+	}
+	if input.AutoSendWrittenAnswers != nil {
+		written, requested = *input.AutoSendWrittenAnswers, requested || *input.AutoSendWrittenAnswers
+	}
+	if requested && before.Brain != types.BotBrainAI {
+		return apperrors.ErrBadRequest(ctx).SetDetail("only an AI bot can send AI answers automatically")
+	}
+	if requested && (!input.Enabled || input.ReviewRequired) {
+		return apperrors.ErrBadRequest(ctx).SetDetail("automatic AI answers need the bot enabled without review")
+	}
+	if !input.Enabled || input.ReviewRequired {
+		answers, written = false, false
+	}
+	if (answers && !before.AutoSendAnswers) || (written && !before.AutoSendWrittenAnswers) {
+		now := s.now()
+		stats, err := r.AIAnswerStats(ctx, tenant, before.AgentID, now.Add(-types.AutoAnswerWindow), now.Add(-24*time.Hour))
+		if err != nil {
+			return err
+		}
+		if !stats.Ready() {
+			return apperrors.ErrConflict(ctx, "automatic AI answers", "are not ready: staff must first review enough of this bot's AI answers and send most of them unedited")
+		}
+	}
+	input.AutoSendAnswers, input.AutoSendWrittenAnswers = &answers, &written
+	return nil
 }
 
 // botTeam checks the team of a bot: a team bot names a team of the tenant, any other bot names none.

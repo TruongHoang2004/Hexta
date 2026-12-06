@@ -18,7 +18,7 @@ import (
 // inboxRoutingSQL selects one inbox's routing rule; the bot agent columns are NULL unless the first agent is an
 // active bot agent. Parameters: tenant, then those of the inbox ID expression appended to it.
 const inboxRoutingSQL = `SELECT i.tenant_id, i.id AS inbox_id, i.fallback_team_id, i.is_default, i.turn_inactivity_minutes, a.id AS bot_agent_id, a.kind AS bot_kind,
-		a.member_id, a.review_policy, b.team_id
+		a.member_id, a.review_policy, b.team_id, b.auto_send_answers, b.auto_send_written_answers
 	FROM inboxes i
 	LEFT JOIN agents a ON a.tenant_id = i.tenant_id AND a.id = i.first_agent_id AND a.status = ?
 	LEFT JOIN bots b ON b.tenant_id = a.tenant_id AND b.id = a.bot_id
@@ -41,6 +41,8 @@ func (r *MessagingRepository) inboxRouting(ctx context.Context, idSQL string, ar
 		BotAgentID, BotKind   *string
 		MemberID, TeamID      *string
 		ReviewPolicy          *string
+		AutoSendAnswers       *bool
+		AutoSendWritten       *bool `gorm:"column:auto_send_written_answers"`
 	}
 	params := append([]any{types.AgentStatusActive}, args...)
 	if err := r.db.WithContext(ctx).Raw(inboxRoutingSQL+idSQL, params...).Scan(&rows).Error; err != nil {
@@ -70,6 +72,8 @@ func (r *MessagingRepository) inboxRouting(ctx context.Context, idSQL string, ar
 		if row.ReviewPolicy != nil {
 			routing.ReviewPolicy = *row.ReviewPolicy
 		}
+		routing.AutoSendAnswers = row.AutoSendAnswers != nil && *row.AutoSendAnswers
+		routing.AutoSendWrittenAnswers = row.AutoSendWritten != nil && *row.AutoSendWritten
 	}
 	return routing, nil
 }

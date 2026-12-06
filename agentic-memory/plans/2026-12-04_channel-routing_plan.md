@@ -107,9 +107,26 @@ Order: A1 → A2 → A3 → A4/A5 → B; C and D in parallel.
 
 ### Later: one plan per kind (out of scope here)
 
-- AI bot: auto-send opt-ins and readiness per bot (move from `tenant_reply_settings`), review examples.
+- AI bot: auto-send opt-ins and readiness per bot — IMPLEMENTED 2026-12-06 (owner: "làm tiếp phần 2 đi", see
+  "AI bot opt-ins" below); review examples remain.
 - Script bot, person bot, team round-robin.
 - External-system bots (webhook is the example the owner gave) and any further kinds.
+
+### AI bot opt-ins (IMPLEMENTED 2026-12-06)
+
+- `bots.auto_send_answers` / `auto_send_written_answers` (AI bots only, `bots_auto_answers_check`); migration
+  `20261206180000_bot_auto_answers` copies the tenant opt-ins to the default AI bot and credits AI answers recorded
+  without a bot to the default bot.
+- Readiness is per bot: staff reviews of that bot's own AI answers (`messaging_reply_proposals.bot_agent_id`), same bar
+  (`AutoAnswerMinReviewed`, accept rate). The daily automatic-answer cap stays per tenant (cost/safety ceiling).
+- Gate (`autoAnswerAllowed`): still under the tenant settings row lock; reads the inbox bot's opt-ins from
+  `ThreadRouting`.
+- `PUT /bots/:id` takes `auto_send_answers` / `auto_send_written_answers` (omit = keep): 400 unless an AI bot enabled
+  without review, 409 unless that bot is ready; disabling the bot or requiring review clears both. A new bot cannot
+  opt in (never ready). Bot responses carry both flags and `ai_answers` readiness.
+- The Reply mode facade reads/writes the opt-ins of the default inbox's AI bot (else the default bot);
+  `tenant_reply_settings` columns remain a mirror for rollback only.
+- Web: bot form shows the readiness and two opt-in checkboxes for an AI bot without review; list chip "AI tự gửi".
 
 ## 6. Risks and edge cases
 

@@ -52,3 +52,11 @@ status: merged
   single members (an inbox already naming one keeps it).
 - Follow-ups: connector-owned descriptors; per-kind
   plans (AI bot opt-ins and readiness per bot, person/team round-robin, external-system bots).
+
+## 2026-12-06 — Per-bot AI answer opt-ins
+
+- Owner: "làm tiếp phần 2 đi, tôi cần xong phần này trước". Implemented on `claude/per-bot-ai` (plan section "AI bot
+  opt-ins"). Decisions taken by the agent (owner may change): readiness per bot, daily cap per tenant, a new bot can
+  never opt in at creation, the Reply mode facade targets the default inbox's AI bot.
+- Verification: `go vet`, `go test ./internal/...` (unit) PASS locally; DB tests (`TestAIAnswerOptInsArePerBot` and
+  existing auto-answer tests) run in CI (no local PostgreSQL); web eslint PASS.

@@ -418,6 +418,19 @@ definitions:
     properties:
       agent_id:
         type: string
+      ai_answers:
+        allOf:
+        - $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.AIAnswerReadiness'
+        description: |-
+          AIAnswers is this bot's readiness: staff review of its own AI answers against the bar an opt-in requires
+          (auto_sent_24h counts the tenant's automatic answers: the daily limit is per tenant).
+      auto_send_answers:
+        description: |-
+          AutoSendAnswers and AutoSendWrittenAnswers are an AI bot's opt-ins to sending templated price answers and its
+          own written answers itself; they apply only while the bot is enabled without review.
+        type: boolean
+      auto_send_written_answers:
+        type: boolean
       brain:
         enum:
         - ai
@@ -2450,6 +2463,14 @@ definitions:
     type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.UpdateBotRequest:
     properties:
+      auto_send_answers:
+        description: |-
+          AutoSendAnswers and AutoSendWrittenAnswers change an AI bot's opt-ins (omit to keep them). true needs an AI bot
+          enabled without review (400) whose own reviewed answers meet the bar (409); disabling the bot or requiring
+          review clears both.
+        type: boolean
+      auto_send_written_answers:
+        type: boolean
       enabled:
         type: boolean
       name:

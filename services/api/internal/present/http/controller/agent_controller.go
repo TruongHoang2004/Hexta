@@ -223,7 +223,8 @@ func (ctrl *AgentController) UpdateBot(c *gin.Context) {
 		return
 	}
 	tenant, actor := salesScope(c)
-	result, err := ctrl.settings.UpdateBot(c.Request.Context(), tenant, actor, c.Param("id"), types.BotInput{Name: input.Name, TeamID: input.TeamID, Enabled: *input.Enabled, ReviewRequired: *input.ReviewRequired})
+	result, err := ctrl.settings.UpdateBot(c.Request.Context(), tenant, actor, c.Param("id"), types.BotInput{Name: input.Name, TeamID: input.TeamID, Enabled: *input.Enabled, ReviewRequired: *input.ReviewRequired,
+		AutoSendAnswers: input.AutoSendAnswers, AutoSendWrittenAnswers: input.AutoSendWrittenAnswers})
 	if err != nil {
 		ctrl.ErrorData(c, err)
 		return

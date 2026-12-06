@@ -20,7 +20,7 @@ import (
 // Every write here runs inside the reply settings transaction, which holds the tenant's settings row lock (the lock
 // every routing rule change takes first).
 
-const botListSQL = `SELECT b.id, b.tenant_id, b.name, b.brain, a.kind, b.team_id, b.is_default, a.id AS agent_id, a.status, a.review_policy, b.created_at, b.updated_at
+const botListSQL = `SELECT b.id, b.tenant_id, b.name, b.brain, a.kind, b.team_id, b.is_default, a.id AS agent_id, a.status, a.review_policy, b.auto_send_answers, b.auto_send_written_answers, b.created_at, b.updated_at
 	FROM bots b JOIN agents a ON a.tenant_id = b.tenant_id AND a.bot_id = b.id
 	WHERE b.tenant_id = ?`
 
@@ -36,6 +36,7 @@ func readBots(ctx context.Context, db *gorm.DB, tenant, id string) ([]types.Bot,
 		return nil, err
 	}
 	inboxes := map[string][]string{}
+	stats := map[string]types.AIAnswerStats{}
 	if len(rows) > 0 {
 		agents := make([]string, len(rows))
 		for i, row := range rows {
@@ -49,10 +50,56 @@ func readBots(ctx context.Context, db *gorm.DB, tenant, id string) ([]types.Bot,
 		for _, link := range links {
 			inboxes[link.FirstAgentID] = append(inboxes[link.FirstAgentID], link.ID)
 		}
+		var err error
+		if stats, err = aiAnswerStatsByAgent(ctx, db, tenant, agents, time.Now().UTC()); err != nil {
+			return nil, err
+		}
 	}
 	result := make([]types.Bot, len(rows))
 	for i, row := range rows {
-		result[i] = agentmap.Bot(row, inboxes[row.AgentID])
+		result[i] = agentmap.Bot(row, inboxes[row.AgentID], stats[row.AgentID])
+	}
+	return result, nil
+}
+
+// aiAnswerStatsSQL counts decided AI answers: reviewed and accepted since the window start for the bot agents named
+// (all of the tenant's when agentFilter is false), auto-sent in the last 24 hours for the whole tenant (the daily cap
+// is per tenant). Parameters: reviewedSince x2, agentFilter, agents, autoSince, tenant, the earliest of both times.
+const aiAnswerStatsSQL = `SELECT bot_agent_id::text AS agent_id,
+  count(*) FILTER (WHERE updated_at >= ? AND ((status = 'sent' AND edited IS NOT NULL) OR status = 'discarded')) AS reviewed,
+  count(*) FILTER (WHERE updated_at >= ? AND status = 'sent' AND edited = false) AS accepted,
+  count(*) FILTER (WHERE updated_at >= ? AND status = 'auto_sent') AS auto_sent
+FROM messaging_reply_proposals
+WHERE tenant_id = ? AND source = 'ai' AND route = 'answer' AND status IN ('sent', 'auto_sent', 'discarded') AND updated_at >= ?
+GROUP BY bot_agent_id`
+
+// aiAnswerStatsByAgent returns each named bot agent's readiness counts with the tenant's automatic answers of the
+// last 24 hours (the per-tenant daily cap). Agents without answers are absent; their zero value is correct.
+func aiAnswerStatsByAgent(ctx context.Context, db *gorm.DB, tenant string, agents []string, now time.Time) (map[string]types.AIAnswerStats, error) {
+	reviewedSince, autoSince := now.Add(-types.AutoAnswerWindow), now.Add(-24*time.Hour)
+	var rows []struct {
+		AgentID                      *string
+		Reviewed, Accepted, AutoSent int64
+	}
+	if err := db.WithContext(ctx).Raw(aiAnswerStatsSQL, reviewedSince, reviewedSince, autoSince, tenant, minTime(reviewedSince, autoSince)).Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	named := map[string]bool{}
+	for _, agent := range agents {
+		named[agent] = true
+	}
+	result := map[string]types.AIAnswerStats{}
+	var autoSent int64
+	for _, row := range rows {
+		autoSent += row.AutoSent
+		if row.AgentID != nil && named[*row.AgentID] {
+			result[*row.AgentID] = types.AIAnswerStats{Reviewed: row.Reviewed, Accepted: row.Accepted}
+		}
+	}
+	for _, agent := range agents {
+		value := result[agent]
+		value.AutoSent = autoSent
+		result[agent] = value
 	}
 	return result, nil
 }
@@ -132,12 +179,42 @@ func (r *MessagingRepository) SaveBot(ctx context.Context, tenant, id string, in
 	if result.RowsAffected != 1 {
 		return apperrors.ErrNotFound(ctx, "bot", "not found")
 	}
+	if input.AutoSendAnswers != nil && input.AutoSendWrittenAnswers != nil {
+		if err := db.Model(&agentmodel.Bot{}).Where("tenant_id = ? AND id = ?", tenant, id).
+			Updates(map[string]any{"auto_send_answers": *input.AutoSendAnswers, "auto_send_written_answers": *input.AutoSendWrittenAnswers}).Error; err != nil {
+			return salesDBError(ctx, err)
+		}
+	}
 	status, policy := botAgentState(input)
 	if err := db.Model(&agentmodel.Agent{}).Where("tenant_id = ? AND bot_id = ? AND (status <> ? OR review_policy <> ?)", tenant, id, status, policy).
 		Updates(map[string]any{"status": status, "review_policy": policy, "updated_at": now}).Error; err != nil {
 		return salesDBError(ctx, err)
 	}
 	return nil
+}
+
+// SaveBotAutoAnswers sets the AI answer opt-ins of the bot whose agent is agent (the reply-mode facade's bot). A bot
+// that is not an AI bot keeps none.
+func (r *MessagingRepository) SaveBotAutoAnswers(ctx context.Context, tenant, agent string, answers, written bool) *apperrors.Error {
+	if err := r.db.WithContext(ctx).Model(&agentmodel.Bot{}).
+		Where("tenant_id = ? AND brain = ? AND id = (SELECT bot_id FROM agents WHERE tenant_id = ? AND id = ?)", tenant, types.BotBrainAI, tenant, agent).
+		Updates(map[string]any{"auto_send_answers": answers, "auto_send_written_answers": written}).Error; err != nil {
+		return salesDBError(ctx, err)
+	}
+	return nil
+}
+
+// DefaultBotAgentID returns the agent of the tenant's default bot (empty without one).
+func (r *MessagingRepository) DefaultBotAgentID(ctx context.Context, tenant string) (string, *apperrors.Error) {
+	var ids []string
+	if err := r.db.WithContext(ctx).Raw(`SELECT a.id FROM bots b JOIN agents a ON a.tenant_id = b.tenant_id AND a.bot_id = b.id
+		WHERE b.tenant_id = ? AND b.is_default`, tenant).Scan(&ids).Error; err != nil {
+		return "", salesDBError(ctx, err)
+	}
+	if len(ids) == 0 {
+		return "", nil
+	}
+	return ids[0], nil
 }
 
 // InsertInbox creates a non-default inbox without connections.

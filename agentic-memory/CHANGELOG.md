@@ -1,5 +1,9 @@
 # Consolidated Project Changelog
 
+## 2026-12-06 — Per-bot AI answer opt-ins (EPIC-009)
+
+- Each AI bot has its own `auto_send_answers` / `auto_send_written_answers` opt-ins and its own readiness (staff reviews of that bot's answers); the daily cap stays per tenant. `PUT /bots/:id` changes them; the Reply mode screen keeps working on the default inbox's bot. Migration `20261206180000_bot_auto_answers` carries existing tenant opt-ins to the default bot. Details: [plan](plans/2026-12-04_channel-routing_plan.md) ("AI bot opt-ins").
+
 ## 2026-12-06 — Channel → Inbox → Bot routing (EPIC-009, #168–#175)
 
 - Bot concept approved (owner): a bot is any responder of a tenant (person, AI, script; kinds open-ended) acting only through the agent actions. `agents.kind`, kind registry `types.BotKinds`; an inbox may name a bot of any kind (`first_agent_id`); a person bot gets the inbox's new conversations assigned; a script bot answers only with scripts and never starts an AI run; every bot decision records its bot (`messaging_reply_proposals.bot_agent_id`); a refused bot reply hands the conversation to staff.

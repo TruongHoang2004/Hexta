@@ -1091,11 +1091,16 @@ CREATE TABLE "bots" (
   "updated_at" timestamptz NOT NULL,
   -- The team of a team bot (brain team): its active members take the inbox's new conversations.
   "team_id" uuid NULL,
+  -- AI answer opt-ins of an AI bot (channel routing plan B1): send templated price answers / model-written answers
+  -- itself once its own staff-reviewed answers meet the readiness bar. Only an AI bot can opt in.
+  "auto_send_answers" boolean NOT NULL DEFAULT false,
+  "auto_send_written_answers" boolean NOT NULL DEFAULT false,
   PRIMARY KEY ("id"),
   CONSTRAINT "bots_tenant_id_id_key" UNIQUE ("tenant_id", "id"),
   CONSTRAINT "bots_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "bots_brain_check" CHECK ((brain)::text = ANY ((ARRAY['script'::character varying, 'ai'::character varying, 'team'::character varying])::text[])),
   CONSTRAINT "bots_team_check" CHECK ((((brain)::text = 'team'::text) = (team_id IS NOT NULL))),
+  CONSTRAINT "bots_auto_answers_check" CHECK ((((brain)::text = 'ai'::text) OR (NOT (auto_send_answers OR auto_send_written_answers)))),
   CONSTRAINT "bots_settings_check" CHECK (jsonb_typeof(settings) = 'object'::text),
   CONSTRAINT "bots_name_check" CHECK ((char_length((name)::text) >= 1) AND (char_length((name)::text) <= 80))
 );
