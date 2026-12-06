@@ -1,14 +1,7 @@
 name: Frontend & Monorepo CI
 
+# Pull requests only: a main push builds the web image (Docker CI/CD), which runs the same Next.js build.
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - 'apps/**'
-      - 'packages/**'
-      - 'pnpm-*'
-      - '.github/workflows/frontend-ci.yml'
   pull_request:
     branches:
       - main

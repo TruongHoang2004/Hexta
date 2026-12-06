@@ -1,3 +1,7 @@
+# BUILD_MODE=source (default) compiles the binaries in the image. CI passes BUILD_MODE=prebuilt with the binaries
+# compiled on the runner (Go build cache restored by setup-go) in dist/api, which skips the in-image compile.
+ARG BUILD_MODE=source
+
 FROM golang:alpine AS builder
 
 WORKDIR /app
@@ -24,12 +28,15 @@ COPY services/api ./services/api
 
 # Build the api service
 WORKDIR /app/services/api
-RUN CGO_ENABLED=0 GOOS=linux go build -o /app/bin/api ./cmd/main.go
-RUN CGO_ENABLED=0 GOOS=linux go build -o /app/bin/platform-operator ./cmd/platform-operator
-RUN CGO_ENABLED=0 GOOS=linux go build -o /app/bin/ingress ./cmd/ingress
-RUN CGO_ENABLED=0 GOOS=linux go build -o /app/bin/messaging-command ./cmd/messaging-command
-RUN CGO_ENABLED=0 GOOS=linux go build -o /app/bin/knowledge-resync ./cmd/knowledge-resync
-RUN CGO_ENABLED=0 GOOS=linux go build -o /app/bin/bot-worker ./cmd/bot-worker
+RUN sh scripts/build-binaries.sh /app/bin
+
+FROM scratch AS binaries-source
+COPY --from=builder /app/bin/ /app/bin/
+
+FROM scratch AS binaries-prebuilt
+COPY dist/api/ /app/bin/
+
+FROM binaries-${BUILD_MODE} AS binaries
 
 FROM alpine:latest
 
@@ -37,17 +44,17 @@ WORKDIR /app
 
 RUN apk add --no-cache ca-certificates tzdata
 
-COPY --from=builder /app/bin/api .
-COPY --from=builder /app/bin/platform-operator .
+COPY --from=binaries /app/bin/api .
+COPY --from=binaries /app/bin/platform-operator .
 # Kafka consumer for ingress, outbound results and conversation changes; run with command ./ingress.
-COPY --from=builder /app/bin/ingress .
+COPY --from=binaries /app/bin/ingress .
 # Conversation write side; the public API forwards claim/assign/handoff/reply routes here. Run with ./messaging-command.
-COPY --from=builder /app/bin/messaging-command .
+COPY --from=binaries /app/bin/messaging-command .
 # Operator CLI: enqueue all AI knowledge sources after an embedding model switch (README.deploy.md, AI section).
-COPY --from=builder /app/bin/knowledge-resync .
+COPY --from=binaries /app/bin/knowledge-resync .
 # Bot runtime worker (agent conversation P8): agent event consumer; run with ./bot-worker.
-COPY --from=builder /app/bin/bot-worker .
-COPY --from=builder /app/services/api/config ./config
+COPY --from=binaries /app/bin/bot-worker .
+COPY services/api/config ./config
 
 EXPOSE 8080
 

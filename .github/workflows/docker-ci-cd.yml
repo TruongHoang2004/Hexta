@@ -47,6 +47,12 @@ jobs:
           - name: api
             context: .
             file: services/api/Dockerfile
+            # Compiled on the runner with setup-go's build cache, then copied into the image (CI speed plan).
+            prebuild: services/api/scripts/build-binaries.sh dist/api
+            build-args: |
+              BUILD_MODE=prebuilt
+            # The builder stage is skipped, so only the final layers are worth caching.
+            cache-mode: min
           - name: connector
             context: .
             file: services/connector/Dockerfile
@@ -69,6 +75,18 @@ jobs:
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
+
+      - name: Setup Go
+        if: matrix.prebuild
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: 'go.work'
+          cache: true
+          cache-dependency-path: go.work.sum
+
+      - name: Build binaries on the runner
+        if: matrix.prebuild
+        run: sh ${{ matrix.prebuild }}
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -102,7 +120,7 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=${{ matrix.name }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=${{ matrix.cache-mode || 'max' }},scope=${{ matrix.name }}
 
   # GitOps release: propose the new images for production. Merging the PR is the approval; the server's
   # deploy agent (scripts/deploy-agent.sh) applies infrastructure/prod/release.env from main.
