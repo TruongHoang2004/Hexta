@@ -1,7 +1,7 @@
 "use client";
 
 import { Checkbox } from "@hexta/ui";
-import { useT } from "@/lib/i18n/provider";
+import { useLocale, useT } from "@/lib/i18n/provider";
 import { knowledgeTagKey, normalizeKnowledgeTags, playbookKnowledgeTagsMax } from "../../services/bot-playbooks";
 
 interface Props {
@@ -20,7 +20,8 @@ export function PlaybookKnowledgeField({ available, selected, readOnly, onChange
   const t = useT();
   const keys = new Set(selected.map(knowledgeTagKey));
   // A selected tag no product or document uses any more still shows, so it can be cleared.
-  const tags = normalizeKnowledgeTags([...available, ...selected]);
+  const locale = useLocale();
+  const tags = normalizeKnowledgeTags([...available, ...selected]).sort((a, b) => a.localeCompare(b, locale));
   const full = selected.length >= playbookKnowledgeTagsMax;
   return (
     <fieldset className="space-y-2">

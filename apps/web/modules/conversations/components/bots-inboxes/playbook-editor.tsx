@@ -31,6 +31,7 @@ export function PlaybookEditor({ bot, onClose }: { bot: Bot; onClose: () => void
   const isOwner = useBotConfigureAccess(tenant?.id ?? "").can_configure;
   const state = useBotPlaybook(tenant?.id ?? "", bot.id);
   const knowledgeTags = useKnowledgeTags(tenant?.id ?? "");
+  const formID = `playbook-form-${bot.id}`;
   const scripts = useActiveScripts(tenant?.id ?? "");
   const { playbook, form, problem } = state;
   const readOnly = !isOwner || state.busy;
@@ -63,46 +64,51 @@ export function PlaybookEditor({ bot, onClose }: { bot: Bot; onClose: () => void
         </p>
       ) : (
         playbook && (
-          <form
-            className="space-y-5"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (isOwner && state.dirty) void state.saveDraft();
-            }}
-          >
-            {isOwner && state.presets.length > 0 && (
-              <div className="space-y-1.5 text-sm">
-                <span className="font-medium">{t("botsInboxes.playbook.preset")}</span>
-                <Picker
-                  options={state.presets.map((preset) => ({ value: preset.id, label: `${preset.name} — ${preset.description}` }))}
-                  value=""
-                  placeholder={t("botsInboxes.playbook.presetPlaceholder")}
-                  disabled={state.busy}
-                  onChange={(value) => {
-                    const preset = state.presets.find((item) => item.id === value);
-                    if (preset) state.applyPreset(preset);
-                  }}
-                />
-              </div>
-            )}
-            <PlaybookStyleFields persona={form.persona} readOnly={readOnly} onChange={state.edit} />
-            <PlaybookRulesFields persona={form.persona} readOnly={readOnly} onChange={state.edit} />
-            <PlaybookExamplesField examples={form.persona.examples} readOnly={readOnly} onChange={(examples) => state.edit({ examples })} />
-            <PlaybookHoursField hours={form.hours} readOnly={readOnly} onChange={state.setHours} />
-            <PlaybookRulesList rules={form.rules} scripts={scripts} readOnly={readOnly} onChange={state.setRules} />
-            <PlaybookToolsField disabled={form.disabled_tools} readOnly={readOnly} onChange={state.setDisabledTools} />
-            <PlaybookKnowledgeField
-              available={knowledgeTags}
-              selected={form.knowledge_tags}
-              readOnly={readOnly}
-              onChange={state.setKnowledgeTags}
-            />
-            {playbook.draft_preview && (
-              <details className="rounded-lg border border-border p-3 text-sm">
-                <summary className="cursor-pointer font-medium">{t("botsInboxes.playbook.preview")}</summary>
-                <pre className="mt-2 whitespace-pre-wrap break-words font-sans text-xs text-muted">{playbook.draft_preview}</pre>
-              </details>
-            )}
+          // The playground and test panels hold their own forms, so they sit outside this form (nested forms make the
+          // browser submit the page); the save button reaches it through its id.
+          <div className="space-y-5">
+            <form
+              id={formID}
+              className="space-y-5"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (isOwner && state.dirty) void state.saveDraft();
+              }}
+            >
+              {isOwner && state.presets.length > 0 && (
+                <div className="space-y-1.5 text-sm">
+                  <span className="font-medium">{t("botsInboxes.playbook.preset")}</span>
+                  <Picker
+                    options={state.presets.map((preset) => ({ value: preset.id, label: `${preset.name} — ${preset.description}` }))}
+                    value=""
+                    placeholder={t("botsInboxes.playbook.presetPlaceholder")}
+                    disabled={state.busy}
+                    onChange={(value) => {
+                      const preset = state.presets.find((item) => item.id === value);
+                      if (preset) state.applyPreset(preset);
+                    }}
+                  />
+                </div>
+              )}
+              <PlaybookStyleFields persona={form.persona} readOnly={readOnly} onChange={state.edit} />
+              <PlaybookRulesFields persona={form.persona} readOnly={readOnly} onChange={state.edit} />
+              <PlaybookExamplesField examples={form.persona.examples} readOnly={readOnly} onChange={(examples) => state.edit({ examples })} />
+              <PlaybookHoursField hours={form.hours} readOnly={readOnly} onChange={state.setHours} />
+              <PlaybookRulesList rules={form.rules} scripts={scripts} readOnly={readOnly} onChange={state.setRules} />
+              <PlaybookToolsField disabled={form.disabled_tools} readOnly={readOnly} onChange={state.setDisabledTools} />
+              <PlaybookKnowledgeField
+                available={knowledgeTags}
+                selected={form.knowledge_tags}
+                readOnly={readOnly}
+                onChange={state.setKnowledgeTags}
+              />
+              {playbook.draft_preview && (
+                <details className="rounded-lg border border-border p-3 text-sm">
+                  <summary className="cursor-pointer font-medium">{t("botsInboxes.playbook.preview")}</summary>
+                  <pre className="mt-2 whitespace-pre-wrap break-words font-sans text-xs text-muted">{playbook.draft_preview}</pre>
+                </details>
+              )}
+            </form>
             {playbook.draft || playbook.active ? (
               <div className="space-y-4">
                 {isOwner && <PlaybookPlayground tenantID={tenant?.id ?? ""} botID={bot.id} hasActive={playbook.active !== null} />}
@@ -126,7 +132,7 @@ export function PlaybookEditor({ bot, onClose }: { bot: Bot; onClose: () => void
             <div className="flex flex-wrap gap-2">
               {isOwner && (
                 <>
-                  <Button type="submit" disabled={state.busy || !state.dirty || problem !== null}>
+                  <Button type="submit" form={formID} disabled={state.busy || !state.dirty || problem !== null}>
                     {state.busy ? t("botsInboxes.saving") : t("botsInboxes.playbook.saveDraft")}
                   </Button>
                   <Button type="button" disabled={state.busy || !state.publishable || problem !== null} onClick={() => void state.publish()}>
@@ -146,7 +152,7 @@ export function PlaybookEditor({ bot, onClose }: { bot: Bot; onClose: () => void
                 {t("common.close")}
               </Button>
             </div>
-          </form>
+          </div>
         )
       )}
     </section>

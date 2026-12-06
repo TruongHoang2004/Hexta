@@ -94,7 +94,8 @@ func (c *PreviewClient) Preview(ctx context.Context, input types.AIRunRequest) (
 	if c.client == nil {
 		return types.AIRun{}, types.ErrAIUnavailable
 	}
-	body := previewRequest{Message: input.Message, Constraints: input.Constraints, AllowGeneration: input.AllowGeneration,
+	// Lists are never null: the AI service rejects null for a list field (422).
+	body := previewRequest{Message: input.Message, Constraints: append([]string{}, input.Constraints...), AllowGeneration: input.AllowGeneration,
 		AllowKnowledgeAnswer: input.AllowKnowledgeAnswer, TenantID: input.TenantID, Scripts: []previewScript{}, History: []previewMessage{},
 		KnowledgeTags: append([]string{}, input.KnowledgeTags...)}
 	for _, script := range input.Scripts {

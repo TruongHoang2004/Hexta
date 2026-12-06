@@ -113,3 +113,28 @@ Verification:
 - NOT_RUN: browser acceptance of P1–P5; a real AI preview call; `make knowledge-resync all=1` on a real environment.
 
 Next: browser check, intent eval cases, review/merge of PR #187; after deploy run `make knowledge-resync all=1`.
+
+## Follow-up: browser acceptance of P1–P5 (same day)
+
+Local `hexta-demo` stack built from `claude/bot-playbook` (offline fake AI), a throwaway `@example.test` owner, member
+and local platform operator seeded through the API (credentials only in the git-ignored
+`infrastructure/.env.local.p5-seed`).
+
+Checked in the browser: playbook editor (style, examples, hours, rules, tools, knowledge tags), save draft, playground
+(answer from knowledge, intent chip, review chip; a question outside the bot's tag scope hands off as
+`knowledge_insufficient`), shop test add/run/fail/pass, publish (version 1), "Who can configure bots" grant, the granted
+member editing and saving a draft without bot/inbox controls, knowledge document tags (form, chips, normalized spacing)
+and the AI store receiving tag keys after `knowledge-resync -all-tenants`.
+
+Fixed during the check:
+- Playground always answered "AI unreachable": the demo `api` service had no `AI_CONSULT_URL`/`AI_INTERNAL_TOKEN`
+  (compose), and the preview client sent `"constraints": null` for a playbook without style lines, which the AI service
+  rejects (422). Lists are now never null (test added).
+- Saving a shop test reloaded the page and lost the test: the test form was nested inside the editor form. The playground
+  and test panels now sit outside it; the save button targets the form by id.
+- Knowledge tags are sorted by the UI locale (Vietnamese order) instead of byte order.
+
+Open (not fixed): test phrase matching is whole-word, so "500000" does not match "500000đ"; per-case failure reasons
+come from the API in English inside the Vietnamese UI; playground/test inputs have no accessible names (labels not
+associated). Production (Hexta-infra) must also give the API `AI_CONSULT_URL` and `AI_INTERNAL_TOKEN` for the
+playground.

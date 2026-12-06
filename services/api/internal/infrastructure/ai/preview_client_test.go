@@ -71,3 +71,23 @@ func TestPreviewClientFailuresAreSafe(t *testing.T) {
 	_, err = NewPreviewClient(bad)
 	require.Error(t, err, "a URL without a token is rejected")
 }
+
+// A playbook with no style lines sends no constraints: the body must carry an empty list, never null (the AI service
+// answers null with 422 and the playground showed "AI unreachable").
+func TestPreviewClientSendsEmptyListsNotNull(t *testing.T) {
+	var raw map[string]any
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		require.NoError(t, json.NewDecoder(r.Body).Decode(&raw))
+		_, _ = w.Write([]byte(`{"route":"human","reason":"x"}`))
+	}))
+	defer server.Close()
+	cfg := &config.Config{}
+	cfg.AI.ConsultURL, cfg.AI.InternalToken = server.URL, "fixture-token"
+	client, err := NewPreviewClient(cfg)
+	require.NoError(t, err)
+	_, err = client.Preview(context.Background(), types.AIRunRequest{TenantID: "tenant", Message: "hi"})
+	require.NoError(t, err)
+	for _, key := range []string{"constraints", "scripts", "history", "knowledge_tags"} {
+		require.NotNil(t, raw[key], key)
+	}
+}
