@@ -28,6 +28,7 @@ Owner-approved [2026-11-03 instruction migration](sessions/2026-11-03_ai-instruc
 - [2026-11-14 audit hardening](sessions/2026-11-14_audit-hardening.md), [PR #68](https://github.com/TruongHoang2004/Hexta/pull/68) OPEN/in-review: R6 addressed by keeping sessions DB-authoritative, plus tracing, pooling, connector lock, tenant isolation, search, legacy AI removal and order outbox. R6 stays open until merge.
 - PRs #52/#53 (system/AI/docs), #54 (tenant/sales) and #55 (thesis) verified merged into main; #57 (workflow/Atlas) and #58 (compliance) also verified merged on 2026-10-28. Old pending-merge text in historical ledgers describes older snapshots. No new CI or runtime test result in this cleanup.
 - [PR #59](https://github.com/TruongHoang2004/Hexta/pull/59) remains OPEN/draft. EPIC-007 owns work-unit/overview acceptance, manual gaps and delivery evidence; do not duplicate its implementation log here.
+- [2026-12-06 RQ1 demo seed](sessions/2026-12-06_rq1-demo-seed.md): URL-only `test/cmd/seed` for three simulated businesses; run on production 2026-12-06 (3 tenants, API spot check PASS), not committed.
 
 ## Acceptance and next work
 
