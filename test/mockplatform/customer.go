@@ -30,60 +30,76 @@ func (in customerInput) shown() string {
 	return in.Text
 }
 
-// customerFacebook sends a customer's message to a subscribed mock Page through the connector's signed webhook.
-func (s *Server) customerFacebook(w http.ResponseWriter, r *http.Request) {
-	var in customerInput
-	if !decodeJSON(r, &in) || !in.valid() {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "account_id, customer and text or media=image|video|file are required"})
-		return
-	}
-	s.mu.Lock()
-	var page *Page
-	for _, p := range s.pages {
-		if p.ID == in.AccountID {
-			page = p
-		}
-	}
-	subscribed := page != nil && page.Subscribed
-	s.mu.Unlock()
-	mid := "m_customer_" + randomHex(12)
-	if !subscribed {
-		writeJSON(w, http.StatusConflict, map[string]string{"error": "page is unknown or not subscribed; connect it in Hexta first"})
-		return
-	}
-	status := s.deliverFacebook(FacebookMessage(in.AccountID, in.Customer, mid, in.Text, in.Media, s.facebookMediaURL(mediaFixtures[in.Media], mid), time.Now()), "facebook.customer")
-	s.record(Message{Platform: "facebook", AccountID: in.AccountID, Customer: in.Customer, Direction: "inbound", Text: in.shown(), Status: status, At: time.Now()})
-	writeJSON(w, http.StatusOK, map[string]any{"webhook_status": status, "message_id": mid})
+// customerError is a rejected customer message with the HTTP status the handler answers with.
+type customerError struct {
+	code int
+	msg  string
 }
 
-// customerTelegram sends a private-chat update to the webhook a bot registered through setWebhook.
-func (s *Server) customerTelegram(w http.ResponseWriter, r *http.Request) {
-	var in customerInput
-	if !decodeJSON(r, &in) || !in.valid() {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "account_id, customer and text or media=image|video|file are required"})
-		return
+// deliverCustomer sends one simulated customer message to the connector and records it in the message log. It
+// returns the connector's webhook status (0 when unreachable) and the provider message or update ID.
+func (s *Server) deliverCustomer(platform string, in customerInput) (int, string, *customerError) {
+	if !in.valid() {
+		return 0, "", &customerError{http.StatusBadRequest, "account_id, customer and text or media=image|video|file are required"}
 	}
-	chat, err := strconv.ParseInt(in.Customer, 10, 64)
-	if err != nil || chat <= 0 {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "customer must be a positive numeric chat ID"})
-		return
+	if platform == "telegram" {
+		chat, err := strconv.ParseInt(in.Customer, 10, 64)
+		if err != nil || chat <= 0 {
+			return 0, "", &customerError{http.StatusBadRequest, "customer must be a positive numeric chat ID"}
+		}
+		s.mu.Lock()
+		b := s.bots[in.AccountID]
+		var target, secret string
+		if b != nil {
+			target, secret = b.webhookURL, b.secret
+		}
+		s.updateID++
+		update := s.updateID
+		s.mu.Unlock()
+		if target == "" {
+			return 0, "", &customerError{http.StatusConflict, "bot is unknown or has no webhook; connect it in Hexta first"}
+		}
+		status := s.post(target, TelegramUpdate(update, chat, update, in.Text, in.Media, time.Now()), map[string]string{TelegramSecretHeader: secret}, "telegram.customer")
+		s.record(Message{Platform: "telegram", AccountID: in.AccountID, Customer: in.Customer, Direction: "inbound", Text: in.shown(), Status: status, At: time.Now()})
+		return status, strconv.FormatInt(update, 10), nil
 	}
 	s.mu.Lock()
-	b := s.bots[in.AccountID]
-	var target, secret string
-	if b != nil {
-		target, secret = b.webhookURL, b.secret
+	known, subscribed := false, false
+	for _, p := range s.pages {
+		if p.ID == in.AccountID {
+			known, subscribed = true, p.Subscribed
+		}
 	}
-	s.updateID++
-	update := s.updateID
 	s.mu.Unlock()
-	if target == "" {
-		writeJSON(w, http.StatusConflict, map[string]string{"error": "bot is unknown or has no webhook; connect it in Hexta first"})
-		return
+	// A Page this mock does not simulate (a real connection) is allowed only when it is an enabled Facebook
+	// connection in the connector database: the webhook is then signed with the shared app secret.
+	if !(known && subscribed) && !(!known && s.directFacebook(in.AccountID)) {
+		return 0, "", &customerError{http.StatusConflict, "page is unknown or not subscribed; connect it in Hexta first"}
 	}
-	status := s.post(target, TelegramUpdate(update, chat, update, in.Text, in.Media, time.Now()), map[string]string{TelegramSecretHeader: secret}, "telegram.customer")
-	s.record(Message{Platform: "telegram", AccountID: in.AccountID, Customer: in.Customer, Direction: "inbound", Text: in.shown(), Status: status, At: time.Now()})
-	writeJSON(w, http.StatusOK, map[string]any{"webhook_status": status, "update_id": update})
+	mid := "m_customer_" + randomHex(12)
+	status := s.deliverFacebook(FacebookMessage(in.AccountID, in.Customer, mid, in.Text, in.Media, s.facebookMediaURL(mediaFixtures[in.Media], mid), time.Now()), "facebook.customer")
+	s.record(Message{Platform: "facebook", AccountID: in.AccountID, Customer: in.Customer, Direction: "inbound", Text: in.shown(), Status: status, At: time.Now()})
+	return status, mid, nil
+}
+
+func (s *Server) customerHandler(platform string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var in customerInput
+		if !decodeJSON(r, &in) {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON"})
+			return
+		}
+		status, id, cerr := s.deliverCustomer(platform, in)
+		if cerr != nil {
+			writeJSON(w, cerr.code, map[string]string{"error": cerr.msg})
+			return
+		}
+		if platform == "telegram" {
+			writeJSON(w, http.StatusOK, map[string]any{"webhook_status": status, "update_id": id})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"webhook_status": status, "message_id": id})
+	}
 }
 
 func (s *Server) deliverFacebook(body []byte, counter string) int {

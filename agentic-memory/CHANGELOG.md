@@ -30,6 +30,10 @@
 - Every staff send, edit or discard of an AI answer becomes a masked `reply_review_examples` row synced as AI knowledge source `review`; the answer model reads up to 3 similar examples as guidance (never citable, never a source of numbers). Owner sets priority or deletes on Knowledge › Mẫu từ review.
 - Inbox filters `review`/`handoff` and `sort=priority`. Details: [session](epics/EPIC-002-ai-runtime/sessions/2026-12-04_auto-reply-review-learning.md).
 
+## 2026-12-04 — Mock platform test console (EPIC-008)
+
+- The mock platform UI picks a tenant and channel and sends customer messages manually or in bulk, with live job progress and cancel (`/mock/tenants`, `/mock/bulk`). It can read real tenants and connections through read-only database sessions. `scripts/test-console.sh` runs it on the server behind an SSH tunnel. `scripts/spam-messages.sh` sends signed webhooks to a test tenant. Details: [session](epics/EPIC-008-integrations-deployment/sessions/2026-12-04_mock-test-console.md).
+
 ## 2026-12-04 — Live read-only tools for the bot (branch `claude/ai-live-tools`, EPIC-002)
 
 - New `AIToolService.ExecuteTool` (`proto/hexta/ai/v1/tools.proto`), served by messaging-command next to the run callback. Go authorizes every call against a waiting act-mode bot decision of an active tenant and exposes `search_products`, `get_stock` and `get_order_status` as bounded records without cost prices or customer data. Owner rule: the AI never chooses whose data it reads; orders come only from the run's own conversation thread, and the tool phase masks phones, emails and addresses.
