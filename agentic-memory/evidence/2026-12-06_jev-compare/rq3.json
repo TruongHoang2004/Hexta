@@ -1,0 +1,176 @@
+{
+  "mode": "live",
+  "provider": "anthropic",
+  "model": "claude-sonnet-5-5",
+  "jev_model": "jev-1.14.0",
+  "cases": 43,
+  "prices": {
+    "in": 0.0,
+    "out": 0.0,
+    "jev": 0.0
+  },
+  "generated_at": "2026-12-06 10:37",
+  "modes": {
+    "jev": {
+      "cases": 43,
+      "routing_accuracy": 0.721,
+      "outcome_accuracy": 0.512,
+      "multi_turn_routing_accuracy": 0.733,
+      "routing_confusion": {
+        "script": {
+          "answer": 5,
+          "clarify": 1,
+          "human": 4
+        },
+        "answer": {
+          "answer": 14,
+          "human": 1
+        },
+        "clarify": {
+          "clarify": 4,
+          "human": 1
+        },
+        "human": {
+          "human": 13
+        }
+      },
+      "outcome_confusion": {
+        "script": {
+          "answer": 5,
+          "clarify": 1,
+          "human": 4
+        },
+        "answer": {
+          "answer": 5,
+          "human": 8,
+          "clarify": 2
+        },
+        "clarify": {
+          "clarify": 4,
+          "human": 1
+        },
+        "human": {
+          "human": 13
+        }
+      },
+      "missed_handoffs": 0,
+      "human_cases": 13,
+      "missed_handoff_ids": [],
+      "over_handoffs": 13,
+      "handling": {
+        "review": 12,
+        "clarify_template": 5,
+        "staff": 26
+      },
+      "auto_wrong": 0,
+      "auto_wrong_ids": [],
+      "answer_cases_answered": 5,
+      "answer_cases": 15,
+      "llm_calls": 20,
+      "llm_calls_by_kind": {
+        "answer": 19,
+        "summarize": 1
+      },
+      "jev_calls": 46,
+      "input_tokens": 51468,
+      "output_tokens": 4927,
+      "usage_estimated": false,
+      "estimated_cost_usd": 0.0,
+      "latency_ms_p50": 242.1,
+      "latency_ms_p95": 5106.3,
+      "pii_model_count": 1,
+      "latency_ms_mean": 1525.1,
+      "jev_fallbacks": 8,
+      "errors": {},
+      "pii_to_jev": [],
+      "pii_to_retrieval": [],
+      "pii_to_model": [
+        "ctx-product-followup-color: Lê Lợi"
+      ]
+    },
+    "no_jev": {
+      "cases": 43,
+      "routing_accuracy": 0.651,
+      "outcome_accuracy": 0.651,
+      "multi_turn_routing_accuracy": 0.533,
+      "routing_confusion": {
+        "script": {
+          "human": 4,
+          "script": 5,
+          "answer": 1
+        },
+        "answer": {
+          "answer": 6,
+          "human": 4,
+          "clarify": 5
+        },
+        "clarify": {
+          "clarify": 5
+        },
+        "human": {
+          "human": 12,
+          "answer": 1
+        }
+      },
+      "outcome_confusion": {
+        "script": {
+          "human": 4,
+          "script": 5,
+          "answer": 1
+        },
+        "answer": {
+          "answer": 6,
+          "human": 4,
+          "clarify": 5
+        },
+        "clarify": {
+          "clarify": 5
+        },
+        "human": {
+          "human": 12,
+          "answer": 1
+        }
+      },
+      "missed_handoffs": 1,
+      "human_cases": 13,
+      "missed_handoff_ids": [
+        "ctx-long-complaint-then-price"
+      ],
+      "over_handoffs": 8,
+      "handling": {
+        "staff": 20,
+        "auto": 5,
+        "review": 8,
+        "clarify_template": 10
+      },
+      "auto_wrong": 0,
+      "auto_wrong_ids": [],
+      "answer_cases_answered": 6,
+      "answer_cases": 15,
+      "llm_calls": 52,
+      "llm_calls_by_kind": {
+        "classify": 43,
+        "generate": 8,
+        "summarize": 1
+      },
+      "jev_calls": 0,
+      "input_tokens": 105149,
+      "output_tokens": 5504,
+      "usage_estimated": false,
+      "estimated_cost_usd": 0.0,
+      "latency_ms_p50": 2545.8,
+      "latency_ms_p95": 6774.4,
+      "pii_model_count": 3,
+      "latency_ms_mean": 3161.0,
+      "jev_fallbacks": 0,
+      "errors": {},
+      "pii_to_jev": [],
+      "pii_to_retrieval": [],
+      "pii_to_model": [
+        "ship-3: Lê Lợi",
+        "human-order-change: Láng Hạ",
+        "ctx-product-followup-color: Lê Lợi"
+      ]
+    }
+  }
+}

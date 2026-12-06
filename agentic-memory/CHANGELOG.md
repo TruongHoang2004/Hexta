@@ -1,5 +1,10 @@
 # Consolidated Project Changelog
 
+## 2026-12-06 — Jev vs no-Jev comparison bench (branch `claude/rq3-jev-bench`, EPIC-002)
+
+- `python -m hexta_ai.bench.jev_compare` runs the routing fixture through the graph with Jev and with the provider classifier and reports accuracy, missed handoffs, wrong automatic replies, paid calls, tokens, estimated cost, latency and PII per destination (JSON, record, HTML; no message text). Live mode needs `--live --confirm-paid-calls`, a real provider and `TYPESAFE_API_KEY`.
+- 10 multi-turn cases added to `services/ai/evals/jev_routing_vi.json` (43 total). Live run (claude-sonnet-5-5, Jev 1.14.0): routing 72.1% vs 65.1%, multi-turn 73.3% vs 53.3%, missed handoffs 0 vs 1, paid model calls 20 vs 52, input tokens -51%, median latency 242 ms vs 2.5 s; Jev routed 0 of 10 script cases to the script (follow-up). Evidence: `agentic-memory/evidence/2026-12-06_jev-compare/`. Details: [session](epics/EPIC-002-ai-runtime/sessions/2026-12-06_jev-compare.md).
+
 ## 2026-12-06 — Test, script and Compose-deploy cleanup (branch `claude/test-infra-cleanup`, EPIC-008)
 
 - Removed the Compose production deployment and its release-PR job, the legacy local stack, seven scripts and the stale e2e/stress/mock/config code. `test/e2e` is now URL-only for a cluster environment (`HEXTA_E2E=1`, `HEXTA_*_URL`); `make hooks` enables a pre-commit hook for the connector, Kafka, Redis and mock platform tests that CI does not run. Details: [session](epics/EPIC-008-integrations-deployment/sessions/2026-12-06_test-infra-cleanup.md).
