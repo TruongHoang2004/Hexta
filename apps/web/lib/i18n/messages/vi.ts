@@ -300,6 +300,17 @@ export const vi = {
     },
   },
   posts: {
+    caption: {
+      open: "Gợi ý bằng AI",
+      brief: "Bài này nói về gì?",
+      write: "Viết gợi ý",
+      writing: "Đang viết…",
+      use: "Dùng nội dung này",
+      replace: "Thay nội dung đang viết",
+      close: "Đóng",
+      simulated: "Đây là bản mô phỏng, AI thật chưa được bật.",
+      check: "Đọc lại trước khi đăng: AI có thể viết sai.",
+    },
     bulk: {
       title: "Lên lịch hàng loạt",
       channels: "Đăng lên",

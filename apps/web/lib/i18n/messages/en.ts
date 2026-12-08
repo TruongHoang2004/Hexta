@@ -300,6 +300,17 @@ export const en: Messages = {
     },
   },
   posts: {
+    caption: {
+      open: "Suggest with AI",
+      brief: "What is this post about?",
+      write: "Write a suggestion",
+      writing: "Writing…",
+      use: "Use this text",
+      replace: "Replace what I wrote",
+      close: "Close",
+      simulated: "This is a simulation; no real AI is switched on.",
+      check: "Read it before publishing: AI can get things wrong.",
+    },
     bulk: {
       title: "Bulk schedule",
       channels: "Post to",
