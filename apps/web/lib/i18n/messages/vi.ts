@@ -341,6 +341,7 @@ export const vi = {
       cancelled: "Đã huỷ",
     },
     errors: {
+      confirmed_missing: "Đã xác nhận bài chưa lên Trang.",
       auth_expired: "Phiên Facebook đã hết hạn. Kết nối lại Trang trong Cài đặt › Kênh kết nối.",
       permission_missing: "Trang chưa cấp quyền đăng bài. Cấp quyền trong Cài đặt › Kênh kết nối.",
       rate_limit: "Facebook đang giới hạn tần suất.",
