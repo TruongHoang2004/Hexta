@@ -13,7 +13,11 @@ Date: 2026-12-08. Status: TARGET, approved by the owner on 2026-12-08; no runtim
 - Found in phase 0: `main` also has a `testplatform` connector plugin (2026-12-06, off by default). Phase 2 ports it to
   the framework together with Facebook and Telegram, and phase 3 includes its connections in the backfill.
 - Phase 2 refinement: dropping the database CHECKs on `platform` moves to phase 3, so phase 2 has no migration.
-  `Discoverer` and `Inspector` are added with their first implementations (phases 3 and 4).
+  `Discoverer` and `Inspector` are added with their first implementations (phase 4).
+- Phase 3 refinement: messaging keeps reading its own connection credentials. Grants are written alongside, in the
+  same transaction and reconciled at connector startup, and are read first by publishing. This avoids moving live
+  Messenger and Telegram sends; it replaces "messaging reads through grant" and its rollback columns.
+- Channel ids are derived from tenant, platform and account, so both services agree without exchanging them.
 
 ## 1. Connection model (three layers)
 

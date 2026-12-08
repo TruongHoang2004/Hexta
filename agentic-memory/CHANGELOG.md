@@ -1,5 +1,11 @@
 # Consolidated Project Changelog
 
+## 2026-12-08 — Channels and grants (publishing phase 3, EPIC-010)
+
+- New `channels` (API) and `connector.channels` / `connector.grants`. A channel is a tenant's platform account with a derived id (`events.ChannelID`), stable across reconnect; a grant holds its sealed token.
+- Migrations `20261208021724_channels`, `20261208021726_backfill_channels` (API) and `20261208021719_grants_and_channels` (connector); the database no longer restricts `platform`. The connector copies existing connections into grants at startup.
+- Messaging still reads `messaging_connections` / `connector.connections`; no behavior change.
+
 ## 2026-12-08 — Connector platform plugin framework (publishing phase 2, EPIC-010)
 
 - Platforms are described by a `Descriptor` and optional interfaces; routes, senders, connection validation and authorization flows come from the registry instead of platform switches. Facebook, Telegram and the test platform are ported with no intended behavior change.

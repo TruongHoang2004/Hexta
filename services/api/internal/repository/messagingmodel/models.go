@@ -109,6 +109,7 @@ type Connection struct {
 	LastErrorCode    *string
 	LastErrorMessage *string
 	UpdatedAt        time.Time
+	ChannelID        *string
 }
 
 func (Connection) TableName() string { return "messaging_connections" }

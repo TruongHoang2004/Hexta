@@ -3,7 +3,8 @@ CREATE TABLE "connector"."connections" (
  id uuid PRIMARY KEY,
  version bigint NOT NULL CHECK(version>0),
  tenant_id varchar(36) NOT NULL,
- platform text NOT NULL CHECK(platform IN ('facebook','telegram','testplatform')),
+ -- Validated by the plugin registry.
+ platform text NOT NULL,
  account_id text NOT NULL,
  app_id text NOT NULL,
  enabled boolean NOT NULL,
@@ -19,6 +20,32 @@ CREATE TABLE "connector"."connections" (
  UNIQUE(platform,account_id),
  CHECK((credential_ciphertext IS NULL) = (key_version IS NULL)),
  CHECK(webhook_secret_ciphertext IS NULL OR credential_ciphertext IS NOT NULL)
+);
+-- A grant is what an account owner consented to: the sealed tokens, separate from the accounts they reach.
+CREATE TABLE "connector"."grants" (
+ id uuid PRIMARY KEY,
+ tenant_id varchar(36) NOT NULL,
+ platform text NOT NULL,
+ access_ciphertext bytea NOT NULL,
+ refresh_ciphertext bytea NULL,
+ key_version int NOT NULL,
+ -- Associated data the ciphertexts were sealed with.
+ seal_context text NOT NULL,
+ scopes text[] NOT NULL DEFAULT '{}',
+ access_expires_at timestamptz NULL,
+ refresh_expires_at timestamptz NULL,
+ version bigint NOT NULL DEFAULT 1 CHECK(version>0),
+ updated_at timestamptz NOT NULL
+);
+-- One platform account of one tenant; id is events.ChannelID. connections stays the messaging runtime.
+CREATE TABLE "connector"."channels" (
+ id uuid PRIMARY KEY,
+ tenant_id varchar(36) NOT NULL,
+ platform text NOT NULL,
+ account_id text NOT NULL,
+ grant_id uuid NULL REFERENCES "connector"."grants"(id) ON DELETE SET NULL,
+ updated_at timestamptz NOT NULL,
+ UNIQUE(tenant_id,platform,account_id)
 );
 CREATE TABLE "connector"."receipts" (
  id text NOT NULL,

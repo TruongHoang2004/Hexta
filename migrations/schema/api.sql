@@ -633,6 +633,20 @@ CREATE TABLE "messaging_uploads" (
 
 -- API-owned authority mirror: provisioned by trusted API operator tooling only.
 -- One Page belongs to at most one tenant while not disconnected; disconnected rows are retained for history/FKs.
+-- One platform account of a tenant; id is events.ChannelID, so it survives disconnect and reconnect.
+CREATE TABLE "channels" (
+ id uuid PRIMARY KEY,
+ tenant_id varchar(36) NOT NULL REFERENCES tenants(id),
+ platform text NOT NULL,
+ account_id text NOT NULL,
+ account_name text NOT NULL DEFAULT '',
+ account_username text NOT NULL DEFAULT '',
+ created_at timestamptz NOT NULL DEFAULT now(),
+ updated_at timestamptz NOT NULL DEFAULT now(),
+ UNIQUE(tenant_id,id),
+ UNIQUE(tenant_id,platform,account_id)
+);
+
 CREATE TABLE "messaging_connections" (
  id uuid PRIMARY KEY,
  tenant_id varchar(36) NOT NULL REFERENCES tenants(id),
@@ -647,7 +661,10 @@ CREATE TABLE "messaging_connections" (
  last_error_code text NULL,
  last_error_message text NULL,
  updated_at timestamptz NOT NULL DEFAULT now(),
- UNIQUE(tenant_id,id)
+ -- NULL only for rows written before channels existed.
+ channel_id uuid NULL,
+ UNIQUE(tenant_id,id),
+ CONSTRAINT "messaging_connections_channel_fkey" FOREIGN KEY(tenant_id,channel_id) REFERENCES channels(tenant_id,id)
 );
 CREATE UNIQUE INDEX "uq_messaging_connections_active_page" ON "messaging_connections" (platform, account_id) WHERE status <> 'disconnected';
 CREATE INDEX "idx_messaging_connections_tenant" ON "messaging_connections" (tenant_id, platform);
@@ -658,7 +675,7 @@ CREATE TABLE "channel_oauth_states" (
  id uuid PRIMARY KEY,
  tenant_id varchar(36) NOT NULL REFERENCES tenants(id),
  actor_id varchar(255) NOT NULL,
- platform text NOT NULL CHECK(platform='facebook'),
+ platform text NOT NULL,
  state_hash varchar(64) NOT NULL UNIQUE,
  redirect_uri text NOT NULL,
  expires_at timestamptz NOT NULL,

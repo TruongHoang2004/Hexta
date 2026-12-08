@@ -174,6 +174,9 @@ func (r *ChannelRepository) TenantAccount(ctx context.Context, tenant, platform,
 // commit together.
 func (r *ChannelRepository) InsertConnection(ctx context.Context, value types.ChannelConnection) *apperrors.Error {
 	row := persistencemap.ConnectionRow(value)
+	if err := r.saveChannel(ctx, row); err != nil {
+		return channelDBError(ctx, err)
+	}
 	if err := r.db.WithContext(ctx).Create(&row).Error; err != nil {
 		return channelDBError(ctx, err)
 	}
@@ -181,6 +184,13 @@ func (r *ChannelRepository) InsertConnection(ctx context.Context, value types.Ch
 		return channelDBError(ctx, err)
 	}
 	return nil
+}
+
+// saveChannel creates or renames the account behind a connection, which must exist before the connection refers to it.
+func (r *ChannelRepository) saveChannel(ctx context.Context, row messagingmodel.Connection) error {
+	return r.db.WithContext(ctx).Exec(`INSERT INTO channels(id,tenant_id,platform,account_id,account_name,account_username,created_at,updated_at)
+		VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET account_name=excluded.account_name,account_username=excluded.account_username,updated_at=excluded.updated_at`,
+		row.ChannelID, row.TenantID, row.Platform, row.AccountID, row.AccountName, row.AccountUsername, row.UpdatedAt, row.UpdatedAt).Error
 }
 
 // syncInbox keeps inbox membership in step with the connection status: a disconnected connection leaves its inbox,
@@ -196,8 +206,11 @@ func (r *ChannelRepository) syncInbox(ctx context.Context, value types.ChannelCo
 // SaveConnection applies a versioned change; the expected version predicate rejects concurrent updates.
 func (r *ChannelRepository) SaveConnection(ctx context.Context, value types.ChannelConnection, expected int64) *apperrors.Error {
 	row := persistencemap.ConnectionRow(value)
+	if err := r.saveChannel(ctx, row); err != nil {
+		return channelDBError(ctx, err)
+	}
 	result := r.db.WithContext(ctx).Model(&messagingmodel.Connection{}).Where("tenant_id = ? AND id = ? AND version = ?", value.TenantID, value.ID, expected).
-		Select("version", "enabled", "account_name", "account_username", "status", "last_error_code", "last_error_message", "updated_at").Updates(&row)
+		Select("version", "enabled", "account_name", "account_username", "status", "last_error_code", "last_error_message", "updated_at", "channel_id").Updates(&row)
 	if result.Error != nil {
 		return channelDBError(ctx, result.Error)
 	}

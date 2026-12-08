@@ -95,6 +95,9 @@ func RunRole(ctx context.Context, role string) error {
 		return errors.New("database unavailable")
 	}
 	store := &repository.Store{Pool: pool}
+	if store.SyncChannels(ctx) != nil {
+		return errors.New("channel sync failed; apply connector migrations")
+	}
 	graph := facebook.NewGraph(os.Getenv("META_GRAPH_URL"), os.Getenv("META_GRAPH_VERSION"), os.Getenv("META_APP_ID"), appSecret)
 	bots := telegram.NewBotAPI(os.Getenv("TELEGRAM_API_URL"))
 	// The test platform (owner-supplied URLs) is off unless TEST_PLATFORM_ENABLED; off, its routes return 404 and its
