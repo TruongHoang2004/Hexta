@@ -575,3 +575,29 @@ func (ctrl *PublishingPostController) CreateBulk(c *gin.Context) {
 	}
 	c.JSON(http.StatusCreated, response.NewSuccessResponse(httpmap.Posts(result), nil))
 }
+
+// SuggestCaption
+// @Summary Suggest post text with AI
+// @Description Saves and publishes nothing; the caller decides whether to use the text.
+// @Tags Publishing
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param tenantID path string true "Tenant ID"
+// @Param request body dto.CaptionRequest true "Request"
+// @Success 200 {object} response.Response[dto.Caption]
+// @Failure 400,401,403,503 {object} apperrors.ErrorResponse
+// @Router /api/v1/tenants/{tenantID}/publishing/captions [post]
+func (ctrl *PublishingPostController) SuggestCaption(c *gin.Context) {
+	var input dto.CaptionRequest
+	if !ctrl.body(c, &input) {
+		return
+	}
+	tenant, actor := salesScope(c)
+	result, err := ctrl.posts.Caption(c.Request.Context(), tenant, actor, types.CaptionRequest{Brief: input.Brief, Draft: input.Draft, Tone: input.Tone, Language: input.Language})
+	if err != nil {
+		ctrl.ErrorData(c, err)
+		return
+	}
+	ctrl.Success(c, dto.Caption{Text: result.Text, Simulated: result.Simulated})
+}

@@ -4,12 +4,13 @@ import logging
 import os
 import secrets
 from contextlib import asynccontextmanager
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from langsmith import tracing_context
+from pydantic import BaseModel, ConfigDict, Field
 
 from hexta_ai.rpc import ai_role_from_env, start_server
 from hexta_ai.graph import PreviewRequest, PreviewResult, build_graph
@@ -24,6 +25,19 @@ log = logging.getLogger(__name__)
 
 
 _FROM_ENV = object()
+
+
+class CaptionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    brief: str = Field(default="", max_length=2000)
+    draft: str = Field(default="", max_length=4000)
+    tone: str = Field(default="", max_length=100)
+    language: Literal["vi", "en"] = "vi"
+
+
+class CaptionResult(BaseModel):
+    text: str
+    simulated: bool
 
 
 def sessions_from_env(provider):
@@ -180,6 +194,23 @@ def create_app(internal_token: str | None = None, provider: BaseAIProvider | Non
             raise HTTPException(status_code=status, detail=error.code) from None
         except Exception:
             raise HTTPException(status_code=503, detail="LLM_PROVIDER_ERROR") from None
+
+    @app.post("/internal/v1/caption", response_model=CaptionResult, dependencies=[Depends(authenticate)])
+    async def caption(request: CaptionRequest) -> CaptionResult:
+        if not rt.enabled:
+            raise HTTPException(status_code=503, detail="AI_DISABLED")
+        if not (request.brief.strip() or request.draft.strip()):
+            raise HTTPException(status_code=422, detail="Invalid preview input")
+        try:
+            # One call, no retry; never inherit hosted tracing settings for what staff wrote.
+            with tracing_context(enabled=False):
+                result, _ = await selected.caption(request.model_dump())
+        except ProviderError as error:
+            status = 429 if error.code == "QUOTA_EXCEEDED" else 422 if error.code == "INPUT_BUDGET_EXCEEDED" else 503
+            raise HTTPException(status_code=status, detail=error.code) from None
+        except Exception:
+            raise HTTPException(status_code=503, detail="LLM_PROVIDER_ERROR") from None
+        return CaptionResult(text=result.text.strip(), simulated=profile.simulated)
 
     @app.post("/internal/v1/consult", response_model=ConsultantResponse,
               dependencies=[Depends(authenticate)])

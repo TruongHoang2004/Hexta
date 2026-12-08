@@ -181,3 +181,15 @@ type BulkPreviewResponse struct {
 	Items      []PlannedTime `json:"items"`
 	TotalPosts int           `json:"total_posts"`
 }
+
+type CaptionRequest struct {
+	Brief    string `json:"brief"`
+	Draft    string `json:"draft"`
+	Tone     string `json:"tone"`
+	Language string `json:"language" validate:"omitempty,oneof=vi en" enums:"vi,en"`
+}
+
+type Caption struct {
+	Text      string `json:"text"`
+	Simulated bool   `json:"simulated"`
+}

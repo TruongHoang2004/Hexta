@@ -59,6 +59,9 @@ Date: 2026-12-08. Status: TARGET, approved by the owner on 2026-12-08; no runtim
 - Phase 15: every item goes to every chosen channel (at most 100 items, 500 posts), all or none, after a preview. Items
   without their own time take the plan's slots in the chosen time zone; nearby posts on those channels push a slot on.
   Library items can be added to a bulk request; bulk does not archive them.
+- Phase 16: suggestions are a synchronous internal AI call (no durable run, no retry), for people who may write posts.
+  The suggestion is shown beside the draft and replaces it only on request. Nothing is saved or published by AI. There
+  is no per-tenant rate or cost limit on this call yet.
 
 ## 1. Connection model (three layers)
 

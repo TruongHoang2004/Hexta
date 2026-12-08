@@ -35,6 +35,11 @@ export const publishingPosts = {
     const res = await sdk.client.post<{ data: { items: Post[] } }>(`${base(tenant)}/posts/bulk`, input);
     return res.data.data.items.length;
   },
+  /** A suggestion only: nothing is saved. */
+  async caption(tenant: string, input: { brief: string; draft: string; language: string }, signal?: AbortSignal): Promise<{ text: string; simulated: boolean }> {
+    const res = await sdk.client.post<{ data: { text: string; simulated: boolean } }>(`${base(tenant)}/captions`, input, { signal });
+    return res.data.data;
+  },
   async edit(tenant: string, post: Post, input: PostEdit): Promise<void> {
     await sdk.client.put(`${base(tenant)}/posts/${post.id}`, { ...input, expected_version: post.version });
   },

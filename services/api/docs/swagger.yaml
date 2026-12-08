@@ -797,6 +797,27 @@ definitions:
       total_posts:
         type: integer
     type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.Caption:
+    properties:
+      simulated:
+        type: boolean
+      text:
+        type: string
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.CaptionRequest:
+    properties:
+      brief:
+        type: string
+      draft:
+        type: string
+      language:
+        enum:
+        - vi
+        - en
+        type: string
+      tone:
+        type: string
+    type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ChannelAccess:
     properties:
       can_approve:
@@ -3789,6 +3810,12 @@ definitions:
   : properties:
       data:
         $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.BulkPreviewResponse'
+      meta: {}
+    type: object
+  ? github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_Caption
+  : properties:
+      data:
+        $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.Caption'
       meta: {}
     type: object
   ? github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_ChannelTypesResponse
@@ -7842,6 +7869,52 @@ paths:
       security:
       - BearerAuth: []
       summary: What the caller may publish where
+      tags:
+      - Publishing
+  /api/v1/tenants/{tenantID}/publishing/captions:
+    post:
+      consumes:
+      - application/json
+      description: Saves and publishes nothing; the caller decides whether to use
+        the text.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.CaptionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_Caption'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Suggest post text with AI
       tags:
       - Publishing
   /api/v1/tenants/{tenantID}/publishing/groups:
