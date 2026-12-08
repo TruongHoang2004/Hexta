@@ -98,7 +98,7 @@ func checkContent(ctx context.Context, content, link string) *apperrors.Error {
 	return nil
 }
 
-// List returns posts on channels the actor can see, by scheduled time.
+// List returns posts on channels the actor can see, latest scheduled first.
 func (s *PublishingPostService) List(ctx context.Context, tenant, actor string, channel, status string, from, to *time.Time) ([]types.Post, *apperrors.Error) {
 	result := []types.Post{}
 	err := s.within(ctx, tenant, actor, func(r repository.PublishingPostStore, access map[string]types.ChannelAccess) *apperrors.Error {

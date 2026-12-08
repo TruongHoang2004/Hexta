@@ -1,4 +1,4 @@
-import { ClipboardList, LayoutDashboard, MessagesSquare, ScrollText, Settings, ShoppingBag, type LucideIcon } from "lucide-react";
+import { ClipboardList, LayoutDashboard, Megaphone, MessagesSquare, ScrollText, Settings, ShoppingBag, type LucideIcon } from "lucide-react";
 import type { MessageKey } from "@/lib/i18n/translate";
 
 export interface NavItem {
@@ -15,6 +15,8 @@ export interface NavGroup {
   items: NavItem[];
   /** Hidden for members. Navigation only; the API still authorizes every request. */
   ownerOnly?: boolean;
+  /** Shown only to people with a channel they can see, which is none while publishing is off. */
+  publishing?: boolean;
 }
 
 export const settingsNav: NavItem[] = [
@@ -44,6 +46,13 @@ export const navGroups: NavGroup[] = [
       { path: "inbox", label: "nav.inbox" },
       { path: "storefront", label: "nav.consultant" },
     ],
+  },
+  {
+    id: "publishing",
+    label: "nav.groups.publishing",
+    icon: Megaphone,
+    publishing: true,
+    items: [{ path: "publishing/posts", label: "nav.posts" }],
   },
   {
     id: "sales",
