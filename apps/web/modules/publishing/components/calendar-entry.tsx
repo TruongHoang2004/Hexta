@@ -28,7 +28,7 @@ export function CalendarEntry({ post, channel, locale, selected, onSelect }: Pro
       <span className="block font-medium">
         {time} · {t(`posts.status.${post.status}`)}
       </span>
-      <span className="block truncate text-muted">{post.content || post.link_url}</span>
+      <span className="block truncate text-muted">{post.content || post.link_url || t("posts.photos.count", { count: post.media_ids?.length ?? 0 })}</span>
     </button>
   );
 }

@@ -428,6 +428,33 @@ func TestRetentionSweep(t *testing.T) {
 	}
 }
 
+func TestPinnedMediaSurvivesRetention(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	f.pages["/a"] = pngBytes(t, 4, 4)
+	id := f.ingest(t, model.KindImage, "/a", "").ID
+	if n, err := f.media.SetPinned(ctx, uuid.NewString(), []string{id}, true); err != nil || n != 0 {
+		t.Fatal("another tenant", n, err)
+	}
+	if n, err := f.media.SetPinned(ctx, f.tenant, []string{id}, true); err != nil || n != 1 {
+		t.Fatal("pin", n, err)
+	}
+	f.store.Pool.Exec(ctx, "UPDATE media.objects SET status='ready',expires_at=now()-interval '1 minute' WHERE id=$1", id)
+	if n, err := f.worker.Sweep(ctx, time.Now()); err != nil || n != 0 || f.get(t, id).Object.Status != model.StatusReady {
+		t.Fatal("pinned object swept", n, err)
+	}
+	if _, err := f.media.SetPinned(ctx, f.tenant, []string{id}, false); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := f.worker.Sweep(ctx, time.Now()); err != nil || n != 1 {
+		t.Fatal("released object kept", n, err)
+	}
+	// A deleted object cannot be pinned again.
+	if n, err := f.media.SetPinned(ctx, f.tenant, []string{id}, true); err != nil || n != 0 {
+		t.Fatal(n, err)
+	}
+}
+
 func TestUploadFlowAndDeleteTenant(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()

@@ -75,7 +75,9 @@ type PublishService struct {
 	Store     PublishStore
 	Platforms *plugin.Registry
 	Sealer    Sealer
-	Now       func() time.Time
+	// Media resolves photo URLs when a post is published; nil (media disabled) fails posts with photos.
+	Media MediaURLs
+	Now   func() time.Time
 }
 
 func (s *PublishService) now() time.Time {
@@ -145,6 +147,25 @@ func (s *PublishService) publish(ctx context.Context, job PublishJob) error {
 		return s.finish(ctx, job, publishing.StatusFailed, publishing.ErrorChannelInactive, code, false)
 	}
 	draft := plugin.PublishDraft{Format: intent.Format, Text: intent.Text, LinkURL: intent.LinkURL}
+	if len(intent.MediaIDs) > 0 && s.Media == nil {
+		return s.finish(ctx, job, publishing.StatusFailed, publishing.ErrorTransport, MediaCodeDisabled, false)
+	}
+	for _, id := range intent.MediaIDs {
+		call, cancel := context.WithTimeout(ctx, OutboundMediaTimeout)
+		url, _, err := s.Media.SendURL(call, intent.TenantID, id, "image")
+		cancel()
+		var unavailable *MediaUnavailableError
+		switch {
+		case errors.As(err, &unavailable):
+			return s.finish(ctx, job, publishing.StatusFailed, publishing.ErrorInvalidContent, unavailable.Code, false)
+		case err != nil && ctx.Err() != nil:
+			return ctx.Err()
+		case err != nil:
+			// Nothing was sent: the API may try again.
+			return s.finish(ctx, job, publishing.StatusFailed, publishing.ErrorTransport, MediaCodeTransport, true)
+		}
+		draft.Media = append(draft.Media, plugin.OutboundMedia{Kind: "image", URL: url})
+	}
 	if issues := p.Validate(draft); len(issues) > 0 {
 		return s.finish(ctx, job, publishing.StatusFailed, publishing.ErrorInvalidContent, issues[0].Code, false)
 	}

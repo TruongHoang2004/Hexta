@@ -716,6 +716,26 @@ CREATE TABLE "publishing_posts" (
 CREATE INDEX "idx_publishing_posts_calendar" ON "publishing_posts" (tenant_id, scheduled_at);
 CREATE INDEX "idx_publishing_posts_due" ON "publishing_posts" ((COALESCE(retry_at, scheduled_at))) WHERE status = 'scheduled';
 CREATE UNIQUE INDEX "uq_publishing_posts_request" ON "publishing_posts" (tenant_id, created_by, client_request_id, channel_id) WHERE client_request_id IS NOT NULL;
+-- Photos of a post, in order; the objects live in the media service.
+CREATE TABLE "publishing_post_media" (
+ tenant_id varchar(36) NOT NULL,
+ post_id uuid NOT NULL,
+ position int NOT NULL,
+ media_id uuid NOT NULL,
+ PRIMARY KEY(post_id,position),
+ CONSTRAINT "publishing_post_media_post_fkey" FOREIGN KEY(tenant_id,post_id) REFERENCES publishing_posts(tenant_id,id) ON DELETE CASCADE
+);
+CREATE INDEX "idx_publishing_post_media_object" ON "publishing_post_media" (tenant_id, media_id);
+-- Who uploaded a publishing photo. pinned: media keeps it past retention because a post still needs it.
+CREATE TABLE "publishing_uploads" (
+ tenant_id varchar(36) NOT NULL REFERENCES tenants(id),
+ media_id uuid NOT NULL,
+ actor_id varchar(255) NOT NULL,
+ pinned boolean NOT NULL DEFAULT false,
+ created_at timestamptz NOT NULL,
+ PRIMARY KEY(tenant_id,media_id)
+);
+CREATE INDEX "idx_publishing_uploads_pinned" ON "publishing_uploads" (created_at) WHERE pinned;
 -- One row per publication request sent to the connector.
 CREATE TABLE "publishing_attempts" (
  id uuid PRIMARY KEY,

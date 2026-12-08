@@ -107,6 +107,24 @@ func (c *Client) Delete(ctx context.Context, tenant string, ids []string) error 
 	return nil
 }
 
+// SetPinned holds the tenant's objects against retention, or releases them, and returns how many still exist.
+func (c *Client) SetPinned(ctx context.Context, tenant string, ids []string, pinned bool) (int, error) {
+	if c == nil || c.client == nil {
+		return 0, ErrUnavailable
+	}
+	total := 0
+	for start := 0; start < len(ids); start += maxBatch {
+		call, cancel := c.call(ctx)
+		response, err := c.client.SetPinned(call, &mediav1.SetPinnedRequest{TenantId: tenant, MediaIds: ids[start:min(start+maxBatch, len(ids))], Pinned: pinned})
+		cancel()
+		if err != nil {
+			return 0, ErrUnavailable
+		}
+		total += int(response.GetUpdated())
+	}
+	return total, nil
+}
+
 // CreateUpload registers a staff upload and presigns its PUT. The media service is idempotent on key.
 func (c *Client) CreateUpload(ctx context.Context, tenant, kind, key, filename, contentType string, size int64) (types.MediaUpload, error) {
 	if c == nil || c.client == nil {

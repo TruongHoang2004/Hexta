@@ -3,6 +3,7 @@ package types
 import (
 	"errors"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -33,6 +34,7 @@ const (
 	PostMaxText     = 63206
 	PostMaxLink     = 2048
 	PostMaxChannels = 50
+	PostMaxMedia    = 10
 	PostMaxNote     = 1000
 	// PostMaxAhead bounds how far in the future a post may be scheduled.
 	PostMaxAhead = 365 * 24 * time.Hour
@@ -49,11 +51,13 @@ var (
 type Post struct {
 	ID, TenantID, ChannelID, BatchID, ClientRequestID string
 	Content, LinkURL, Status                          string
-	ScheduledAt                                       *time.Time
-	Version, ContentRevision, ApprovedRevision        int64
-	CreatedBy, ScheduledBy, ReviewedBy, ReviewNote    string
-	ReviewedAt                                        *time.Time
-	CreatedAt, UpdatedAt                              time.Time
+	// MediaIDs are the post's photos, in order.
+	MediaIDs                                       []string
+	ScheduledAt                                    *time.Time
+	Version, ContentRevision, ApprovedRevision     int64
+	CreatedBy, ScheduledBy, ReviewedBy, ReviewNote string
+	ReviewedAt                                     *time.Time
+	CreatedAt, UpdatedAt                           time.Time
 	// AttemptID is the latest publication attempt; only its results change the post. RetryAt delays an automatic retry
 	// past ScheduledAt.
 	AttemptID, ExternalPostID, ErrorCategory, ErrorCode string
@@ -68,10 +72,13 @@ type PostReview struct {
 	CreatedAt                                        time.Time
 }
 
-// ValidPostContent checks what a post says: text, a web link, or both.
-func ValidPostContent(content, link string) bool {
-	if !utf8.ValidString(content) || utf8.RuneCountInString(content) > PostMaxText || len(link) > PostMaxLink {
+// ValidPostContent checks what a post says: text, a web link, or both; or photos with optional text and no link.
+func ValidPostContent(content, link string, media []string) bool {
+	if !utf8.ValidString(content) || utf8.RuneCountInString(content) > PostMaxText || len(link) > PostMaxLink || len(media) > PostMaxMedia {
 		return false
+	}
+	if len(media) > 0 {
+		return link == ""
 	}
 	if link == "" {
 		return strings.TrimSpace(content) != ""
@@ -135,15 +142,15 @@ func (p *Post) Start(intent string, access ChannelAccess, actor string, now time
 
 // Edit changes content or time. Changed content loses its approval: a scheduled post then waits again unless the
 // editor may publish directly. Changing only the time keeps the status.
-func (p *Post) Edit(content, link string, at *time.Time, access ChannelAccess, actor string, now time.Time) error {
+func (p *Post) Edit(content, link string, media []string, at *time.Time, access ChannelAccess, actor string, now time.Time) error {
 	if !access.CanCreate() {
 		return ErrPostForbidden
 	}
 	if !p.editable() || (at == nil && (p.Status == PostScheduled || p.Status == PostPendingApproval)) {
 		return ErrPostTransition
 	}
-	changed := content != p.Content || link != p.LinkURL
-	p.Content, p.LinkURL, p.ScheduledAt = content, link, at
+	changed := content != p.Content || link != p.LinkURL || !slices.Equal(media, p.MediaIDs)
+	p.Content, p.LinkURL, p.MediaIDs, p.ScheduledAt = content, link, media, at
 	p.Version++
 	if p.Status == PostScheduled {
 		p.clearFailure()

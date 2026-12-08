@@ -2,9 +2,11 @@ package facebook
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -14,11 +16,13 @@ import (
 	"github.com/TruongHoang2004/Hexta/services/connector/internal/plugin"
 )
 
-// publishingSpec: text and link posts to a Page feed.
+// publishingSpec: text, link, photo and album posts to a Page.
 func publishingSpec() *plugin.PublishingSpec {
 	return &plugin.PublishingSpec{Scopes: []string{"pages_manage_posts", "pages_read_engagement"}, Formats: []plugin.FormatSpec{
 		{Format: publishing.FormatText, MaxText: publishing.MaxTextRunes},
 		{Format: publishing.FormatLink, MaxText: publishing.MaxTextRunes},
+		{Format: publishing.FormatPhoto, MaxText: publishing.MaxTextRunes, MinMedia: 1, MaxMedia: 1, MediaKinds: []string{"image"}},
+		{Format: publishing.FormatAlbum, MaxText: publishing.MaxTextRunes, MinMedia: 2, MaxMedia: publishing.MaxAlbumMedia, MediaKinds: []string{"image"}},
 	}}
 }
 
@@ -26,10 +30,18 @@ func (FacebookPlugin) Validate(d plugin.PublishDraft) []plugin.PublishIssue {
 	issue := func(field, code string) []plugin.PublishIssue {
 		return []plugin.PublishIssue{{Field: field, Code: code}}
 	}
+	var spec *plugin.FormatSpec
+	for _, f := range publishingSpec().Formats {
+		if f.Format == d.Format {
+			spec = &f
+		}
+	}
 	switch {
-	case d.Format != publishing.FormatText && d.Format != publishing.FormatLink:
+	case spec == nil:
 		return issue("format", "unsupported_format")
-	case len(d.Media) > 0:
+	case len(d.Media) < spec.MinMedia || len(d.Media) > spec.MaxMedia:
+		return issue("media", "unsupported_media")
+	case slices.ContainsFunc(d.Media, func(m plugin.OutboundMedia) bool { return m.Kind != "image" || m.URL == "" }):
 		return issue("media", "unsupported_media")
 	case utf8.RuneCountInString(d.Text) > publishing.MaxTextRunes:
 		return issue("text", "text_too_long")
@@ -41,36 +53,88 @@ func (FacebookPlugin) Validate(d plugin.PublishDraft) []plugin.PublishIssue {
 	return nil
 }
 
-// Prepare has nothing to do for text and link posts.
-func (g *Graph) Prepare(_ context.Context, _ plugin.PublishCredential, _ plugin.PublishDraft, state plugin.PublishState) (plugin.PublishState, time.Duration, error) {
+// Prepare uploads an album's photos unpublished, which shows nothing on the Page; other formats need nothing. The
+// state keeps their IDs, never their URLs.
+func (g *Graph) Prepare(ctx context.Context, c plugin.PublishCredential, d plugin.PublishDraft, state plugin.PublishState) (plugin.PublishState, time.Duration, error) {
+	if d.Format != publishing.FormatAlbum {
+		return state, 0, nil
+	}
+	if state == nil {
+		state = plugin.PublishState{}
+	}
+	for i, m := range d.Media {
+		key := "photo_" + strconv.Itoa(i)
+		if state[key] != "" {
+			continue
+		}
+		var out struct {
+			ID string `json:"id"`
+		}
+		if err := g.post(ctx, c, "photos", url.Values{"url": {m.URL}, "published": {"false"}}, &out); err != nil {
+			return state, 0, err
+		}
+		if out.ID == "" {
+			return state, 0, &plugin.ProviderError{Category: publishing.ErrorTransport, Code: "no_photo_id"}
+		}
+		state[key] = out.ID
+	}
 	return state, 0, nil
 }
 
-// Commit creates the Page post with one call.
-func (g *Graph) Commit(ctx context.Context, c plugin.PublishCredential, d plugin.PublishDraft, _ plugin.PublishState) (plugin.PublishResult, error) {
-	form := url.Values{}
-	if d.Text != "" {
-		form.Set("message", d.Text)
-	}
-	if d.LinkURL != "" {
-		form.Set("link", d.LinkURL)
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, g.endpoint(url.PathEscape(c.AccountID)+"/feed"), strings.NewReader(form.Encode()))
+// post sends one form request to a Page edge with publishing error categories.
+func (g *Graph) post(ctx context.Context, c plugin.PublishCredential, edge string, form url.Values, out any) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, g.endpoint(url.PathEscape(c.AccountID)+"/"+edge), strings.NewReader(form.Encode()))
 	if err != nil {
-		return plugin.PublishResult{}, &plugin.ProviderError{Category: publishing.ErrorTransport, Code: "request"}
+		return &plugin.ProviderError{Category: publishing.ErrorTransport, Code: "request"}
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Authorization", "Bearer "+c.Token)
+	if err := g.do(req, out); err != nil {
+		return classifyPublishError(err)
+	}
+	return nil
+}
+
+// Commit creates the Page post with one call.
+func (g *Graph) Commit(ctx context.Context, c plugin.PublishCredential, d plugin.PublishDraft, state plugin.PublishState) (plugin.PublishResult, error) {
+	form, edge := url.Values{}, "feed"
+	if d.Text != "" {
+		form.Set("message", d.Text)
+	}
+	switch d.Format {
+	case publishing.FormatPhoto:
+		edge = "photos"
+		form.Set("url", d.Media[0].URL)
+	case publishing.FormatAlbum:
+		for i := range d.Media {
+			id := state["photo_"+strconv.Itoa(i)]
+			if id == "" {
+				return plugin.PublishResult{}, &plugin.ProviderError{Category: publishing.ErrorTransport, Code: "not_prepared"}
+			}
+			attached, _ := json.Marshal(map[string]string{"media_fbid": id})
+			form.Set("attached_media["+strconv.Itoa(i)+"]", string(attached))
+		}
+	default:
+		if d.LinkURL != "" {
+			form.Set("link", d.LinkURL)
+		}
+	}
 	var out struct {
-		ID string `json:"id"`
+		ID     string `json:"id"`
+		PostID string `json:"post_id"`
 	}
-	if err := g.do(req, &out); err != nil {
-		return plugin.PublishResult{}, classifyPublishError(err)
+	if err := g.post(ctx, c, edge, form, &out); err != nil {
+		return plugin.PublishResult{}, err
 	}
-	if out.ID == "" {
+	// A photo answers with its own ID and the ID of the feed post it made.
+	id := out.PostID
+	if id == "" {
+		id = out.ID
+	}
+	if id == "" {
 		return plugin.PublishResult{}, &plugin.ProviderError{Category: publishing.ErrorTransport, Code: "no_post_id", Unknown: true}
 	}
-	return plugin.PublishResult{ExternalID: out.ID}, nil
+	return plugin.PublishResult{ExternalID: id}, nil
 }
 
 // Poll is never needed: a feed post is final when Commit returns.
@@ -100,7 +164,8 @@ func classifyPublishError(err error) error {
 		out.Category = publishing.ErrorPermissionMissing
 	case code == 4 || code == 17 || code == 32 || code == 613 || code == 80001 || pe.Status == http.StatusTooManyRequests:
 		out.Category = publishing.ErrorRateLimit
-	case code == 100 || code == 368 || code == 506:
+	// 324: Meta could not read the image.
+	case code == 100 || code == 324 || code == 368 || code == 506:
 		out.Category = publishing.ErrorInvalidContent
 	}
 	return out

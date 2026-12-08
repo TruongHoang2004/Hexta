@@ -42,6 +42,9 @@ Date: 2026-12-08. Status: TARGET, approved by the owner on 2026-12-08; no runtim
   Times are shown and entered in the browser's time zone (there is no workspace time zone). Posts list latest scheduled
   first. Single-post approve and reject are on the post card; the bulk approvals screen stays phase 13. The composer
   does not warn beforehand that a channel lacks posting access; such a post fails with that reason.
+- Phase 11: a post has up to 10 images (a photo or an album), never together with a link. Media pins them when the
+  post is saved; the worker releases them hourly once no unfinished post uses them. Only the uploader (or an edit of the
+  post already holding it) can attach an image. The connector resolves image URLs at publish time and stores none.
 
 ## 1. Connection model (three layers)
 

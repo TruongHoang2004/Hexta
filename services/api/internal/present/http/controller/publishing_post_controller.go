@@ -2,9 +2,11 @@ package controller
 
 import (
 	"net/http"
+	"strings"
 
 	apperrors "github.com/TruongHoang2004/Hexta/packages/shared/pkg/errors"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/core/service"
+	"github.com/TruongHoang2004/Hexta/services/api/internal/core/types"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/mapper/publishing/httpmap"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/present/http/dto"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/present/http/response"
@@ -119,7 +121,7 @@ func (ctrl *PublishingPostController) CreatePost(c *gin.Context) {
 	}
 	tenant, actor := salesScope(c)
 	result, err := ctrl.posts.Create(c.Request.Context(), tenant, actor, service.NewPost{ChannelIDs: input.ChannelIDs, Content: input.Content, LinkURL: input.LinkURL,
-		Intent: input.Intent, ClientRequestID: input.ClientRequestID, ScheduledAt: input.ScheduledAt, PublishNow: input.PublishNow})
+		Intent: input.Intent, ClientRequestID: input.ClientRequestID, ScheduledAt: input.ScheduledAt, PublishNow: input.PublishNow, MediaIDs: input.MediaIDs})
 	if err != nil {
 		ctrl.ErrorData(c, err)
 		return
@@ -146,7 +148,7 @@ func (ctrl *PublishingPostController) EditPost(c *gin.Context) {
 		return
 	}
 	tenant, actor := salesScope(c)
-	result, err := ctrl.posts.Edit(c.Request.Context(), tenant, actor, service.PostVersion{ID: c.Param("id"), Version: input.ExpectedVersion}, input.Content, input.LinkURL, input.ScheduledAt)
+	result, err := ctrl.posts.Edit(c.Request.Context(), tenant, actor, service.PostVersion{ID: c.Param("id"), Version: input.ExpectedVersion}, input.Content, input.LinkURL, input.MediaIDs, input.ScheduledAt)
 	if err != nil {
 		ctrl.ErrorData(c, err)
 		return
@@ -290,4 +292,78 @@ func (ctrl *PublishingPostController) ResolvePost(c *gin.Context) {
 		return
 	}
 	ctrl.Success(c, httpmap.Post(*result))
+}
+
+// CreatePhoto
+// @Summary Upload a photo for a post
+// @Description Presigns a PUT for one image (at most 10 MB). PUT the bytes, then complete.
+// @Tags Publishing
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param tenantID path string true "Tenant ID"
+// @Param request body dto.CreatePhotoRequest true "Request"
+// @Success 201 {object} response.Response[dto.PhotoUpload]
+// @Failure 400,401,403,413,503 {object} apperrors.ErrorResponse
+// @Router /api/v1/tenants/{tenantID}/publishing/media [post]
+func (ctrl *PublishingPostController) CreatePhoto(c *gin.Context) {
+	var input dto.CreatePhotoRequest
+	if !ctrl.body(c, &input) {
+		return
+	}
+	tenant, actor := salesScope(c)
+	result, err := ctrl.posts.CreatePhoto(c.Request.Context(), tenant, actor, types.AttachmentUploadInput{Filename: input.Filename,
+		ContentType: input.ContentType, SizeBytes: input.SizeBytes, ClientUploadID: input.ClientUploadID})
+	if err != nil {
+		ctrl.ErrorData(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, response.NewSuccessResponse(httpmap.PhotoUpload(result), nil))
+}
+
+// CompletePhoto
+// @Summary Complete a photo upload
+// @Tags Publishing
+// @Produce json
+// @Security BearerAuth
+// @Param tenantID path string true "Tenant ID"
+// @Param id path string true "Photo ID"
+// @Success 200 {object} response.Response[dto.Photo]
+// @Failure 400,401,403,404,409,503 {object} apperrors.ErrorResponse
+// @Router /api/v1/tenants/{tenantID}/publishing/media/{id}/complete [post]
+func (ctrl *PublishingPostController) CompletePhoto(c *gin.Context) {
+	if !ctrl.messagingResourceIDs(c) {
+		return
+	}
+	tenant, actor := salesScope(c)
+	result, err := ctrl.posts.CompletePhoto(c.Request.Context(), tenant, actor, c.Param("id"))
+	if err != nil {
+		ctrl.ErrorData(c, err)
+		return
+	}
+	ctrl.Success(c, httpmap.Photo(result))
+}
+
+// ListPhotos
+// @Summary Read photo thumbnails
+// @Description Own uploads and photos of visible posts; other IDs are left out. URLs are short-lived.
+// @Tags Publishing
+// @Produce json
+// @Security BearerAuth
+// @Param tenantID path string true "Tenant ID"
+// @Param ids query string true "Comma-separated photo IDs, at most 100"
+// @Success 200 {object} response.Response[dto.PhotosResponse]
+// @Failure 400,401,403,503 {object} apperrors.ErrorResponse
+// @Router /api/v1/tenants/{tenantID}/publishing/media [get]
+func (ctrl *PublishingPostController) ListPhotos(c *gin.Context) {
+	if !ctrl.messagingResourceIDs(c) {
+		return
+	}
+	tenant, actor := salesScope(c)
+	result, err := ctrl.posts.Photos(c.Request.Context(), tenant, actor, strings.Split(c.Query("ids"), ","))
+	if err != nil {
+		ctrl.ErrorData(c, err)
+		return
+	}
+	ctrl.Success(c, httpmap.Photos(result))
 }

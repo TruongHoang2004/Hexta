@@ -852,6 +852,111 @@ func (x *DeleteTenantResponse) GetDeleted() int32 {
 	return 0
 }
 
+type SetPinnedRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	TenantId      string                 `protobuf:"bytes,1,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
+	MediaIds      []string               `protobuf:"bytes,2,rep,name=media_ids,json=mediaIds,proto3" json:"media_ids,omitempty"`
+	Pinned        bool                   `protobuf:"varint,3,opt,name=pinned,proto3" json:"pinned,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetPinnedRequest) Reset() {
+	*x = SetPinnedRequest{}
+	mi := &file_hexta_media_v1_service_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetPinnedRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetPinnedRequest) ProtoMessage() {}
+
+func (x *SetPinnedRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_hexta_media_v1_service_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetPinnedRequest.ProtoReflect.Descriptor instead.
+func (*SetPinnedRequest) Descriptor() ([]byte, []int) {
+	return file_hexta_media_v1_service_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *SetPinnedRequest) GetTenantId() string {
+	if x != nil {
+		return x.TenantId
+	}
+	return ""
+}
+
+func (x *SetPinnedRequest) GetMediaIds() []string {
+	if x != nil {
+		return x.MediaIds
+	}
+	return nil
+}
+
+func (x *SetPinnedRequest) GetPinned() bool {
+	if x != nil {
+		return x.Pinned
+	}
+	return false
+}
+
+type SetPinnedResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Objects of this tenant that exist and are not deleted; fewer than asked means some are gone.
+	Updated       int32 `protobuf:"varint,1,opt,name=updated,proto3" json:"updated,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetPinnedResponse) Reset() {
+	*x = SetPinnedResponse{}
+	mi := &file_hexta_media_v1_service_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetPinnedResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetPinnedResponse) ProtoMessage() {}
+
+func (x *SetPinnedResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_hexta_media_v1_service_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetPinnedResponse.ProtoReflect.Descriptor instead.
+func (*SetPinnedResponse) Descriptor() ([]byte, []int) {
+	return file_hexta_media_v1_service_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *SetPinnedResponse) GetUpdated() int32 {
+	if x != nil {
+		return x.Updated
+	}
+	return 0
+}
+
 var File_hexta_media_v1_service_proto protoreflect.FileDescriptor
 
 const file_hexta_media_v1_service_proto_rawDesc = "" +
@@ -921,7 +1026,13 @@ const file_hexta_media_v1_service_proto_rawDesc = "" +
 	"\x13DeleteTenantRequest\x12\x1b\n" +
 	"\ttenant_id\x18\x01 \x01(\tR\btenantId\"0\n" +
 	"\x14DeleteTenantResponse\x12\x18\n" +
-	"\adeleted\x18\x01 \x01(\x05R\adeleted*\\\n" +
+	"\adeleted\x18\x01 \x01(\x05R\adeleted\"d\n" +
+	"\x10SetPinnedRequest\x12\x1b\n" +
+	"\ttenant_id\x18\x01 \x01(\tR\btenantId\x12\x1b\n" +
+	"\tmedia_ids\x18\x02 \x03(\tR\bmediaIds\x12\x16\n" +
+	"\x06pinned\x18\x03 \x01(\bR\x06pinned\"-\n" +
+	"\x11SetPinnedResponse\x12\x18\n" +
+	"\aupdated\x18\x01 \x01(\x05R\aupdated*\\\n" +
 	"\x04Kind\x12\x14\n" +
 	"\x10KIND_UNSPECIFIED\x10\x00\x12\x0f\n" +
 	"\vKIND_AVATAR\x10\x01\x12\x0e\n" +
@@ -936,14 +1047,15 @@ const file_hexta_media_v1_service_proto_rawDesc = "" +
 	"\x11STATUS_PROCESSING\x10\x02\x12\x10\n" +
 	"\fSTATUS_READY\x10\x03\x12\x11\n" +
 	"\rSTATUS_FAILED\x10\x04\x12\x12\n" +
-	"\x0eSTATUS_DELETED\x10\x052\xf9\x03\n" +
+	"\x0eSTATUS_DELETED\x10\x052\xcb\x04\n" +
 	"\fMediaService\x12J\n" +
 	"\fIngestRemote\x12#.hexta.media.v1.IngestRemoteRequest\x1a\x15.hexta.media.v1.Media\x12K\n" +
 	"\fCreateUpload\x12#.hexta.media.v1.CreateUploadRequest\x1a\x16.hexta.media.v1.Upload\x12N\n" +
 	"\x0eCompleteUpload\x12%.hexta.media.v1.CompleteUploadRequest\x1a\x15.hexta.media.v1.Media\x12M\n" +
 	"\bGetMedia\x12\x1f.hexta.media.v1.GetMediaRequest\x1a .hexta.media.v1.GetMediaResponse\x12V\n" +
 	"\vDeleteMedia\x12\".hexta.media.v1.DeleteMediaRequest\x1a#.hexta.media.v1.DeleteMediaResponse\x12Y\n" +
-	"\fDeleteTenant\x12#.hexta.media.v1.DeleteTenantRequest\x1a$.hexta.media.v1.DeleteTenantResponseBJZHgithub.com/TruongHoang2004/Hexta/packages/shared/gen/go/media/v1;mediav1b\x06proto3"
+	"\fDeleteTenant\x12#.hexta.media.v1.DeleteTenantRequest\x1a$.hexta.media.v1.DeleteTenantResponse\x12P\n" +
+	"\tSetPinned\x12 .hexta.media.v1.SetPinnedRequest\x1a!.hexta.media.v1.SetPinnedResponseBJZHgithub.com/TruongHoang2004/Hexta/packages/shared/gen/go/media/v1;mediav1b\x06proto3"
 
 var (
 	file_hexta_media_v1_service_proto_rawDescOnce sync.Once
@@ -958,7 +1070,7 @@ func file_hexta_media_v1_service_proto_rawDescGZIP() []byte {
 }
 
 var file_hexta_media_v1_service_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_hexta_media_v1_service_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
+var file_hexta_media_v1_service_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
 var file_hexta_media_v1_service_proto_goTypes = []any{
 	(Kind)(0),                     // 0: hexta.media.v1.Kind
 	(Status)(0),                   // 1: hexta.media.v1.Status
@@ -973,36 +1085,40 @@ var file_hexta_media_v1_service_proto_goTypes = []any{
 	(*DeleteMediaResponse)(nil),   // 10: hexta.media.v1.DeleteMediaResponse
 	(*DeleteTenantRequest)(nil),   // 11: hexta.media.v1.DeleteTenantRequest
 	(*DeleteTenantResponse)(nil),  // 12: hexta.media.v1.DeleteTenantResponse
-	nil,                           // 13: hexta.media.v1.Upload.PutHeadersEntry
-	nil,                           // 14: hexta.media.v1.Media.UrlsEntry
-	(*timestamppb.Timestamp)(nil), // 15: google.protobuf.Timestamp
+	(*SetPinnedRequest)(nil),      // 13: hexta.media.v1.SetPinnedRequest
+	(*SetPinnedResponse)(nil),     // 14: hexta.media.v1.SetPinnedResponse
+	nil,                           // 15: hexta.media.v1.Upload.PutHeadersEntry
+	nil,                           // 16: hexta.media.v1.Media.UrlsEntry
+	(*timestamppb.Timestamp)(nil), // 17: google.protobuf.Timestamp
 }
 var file_hexta_media_v1_service_proto_depIdxs = []int32{
 	0,  // 0: hexta.media.v1.IngestRemoteRequest.kind:type_name -> hexta.media.v1.Kind
 	0,  // 1: hexta.media.v1.CreateUploadRequest.kind:type_name -> hexta.media.v1.Kind
 	8,  // 2: hexta.media.v1.Upload.media:type_name -> hexta.media.v1.Media
-	13, // 3: hexta.media.v1.Upload.put_headers:type_name -> hexta.media.v1.Upload.PutHeadersEntry
-	15, // 4: hexta.media.v1.Upload.expires_at:type_name -> google.protobuf.Timestamp
+	15, // 3: hexta.media.v1.Upload.put_headers:type_name -> hexta.media.v1.Upload.PutHeadersEntry
+	17, // 4: hexta.media.v1.Upload.expires_at:type_name -> google.protobuf.Timestamp
 	8,  // 5: hexta.media.v1.GetMediaResponse.media:type_name -> hexta.media.v1.Media
 	0,  // 6: hexta.media.v1.Media.kind:type_name -> hexta.media.v1.Kind
 	1,  // 7: hexta.media.v1.Media.status:type_name -> hexta.media.v1.Status
-	14, // 8: hexta.media.v1.Media.urls:type_name -> hexta.media.v1.Media.UrlsEntry
-	15, // 9: hexta.media.v1.Media.urls_expire_at:type_name -> google.protobuf.Timestamp
-	15, // 10: hexta.media.v1.Media.expires_at:type_name -> google.protobuf.Timestamp
+	16, // 8: hexta.media.v1.Media.urls:type_name -> hexta.media.v1.Media.UrlsEntry
+	17, // 9: hexta.media.v1.Media.urls_expire_at:type_name -> google.protobuf.Timestamp
+	17, // 10: hexta.media.v1.Media.expires_at:type_name -> google.protobuf.Timestamp
 	2,  // 11: hexta.media.v1.MediaService.IngestRemote:input_type -> hexta.media.v1.IngestRemoteRequest
 	3,  // 12: hexta.media.v1.MediaService.CreateUpload:input_type -> hexta.media.v1.CreateUploadRequest
 	5,  // 13: hexta.media.v1.MediaService.CompleteUpload:input_type -> hexta.media.v1.CompleteUploadRequest
 	6,  // 14: hexta.media.v1.MediaService.GetMedia:input_type -> hexta.media.v1.GetMediaRequest
 	9,  // 15: hexta.media.v1.MediaService.DeleteMedia:input_type -> hexta.media.v1.DeleteMediaRequest
 	11, // 16: hexta.media.v1.MediaService.DeleteTenant:input_type -> hexta.media.v1.DeleteTenantRequest
-	8,  // 17: hexta.media.v1.MediaService.IngestRemote:output_type -> hexta.media.v1.Media
-	4,  // 18: hexta.media.v1.MediaService.CreateUpload:output_type -> hexta.media.v1.Upload
-	8,  // 19: hexta.media.v1.MediaService.CompleteUpload:output_type -> hexta.media.v1.Media
-	7,  // 20: hexta.media.v1.MediaService.GetMedia:output_type -> hexta.media.v1.GetMediaResponse
-	10, // 21: hexta.media.v1.MediaService.DeleteMedia:output_type -> hexta.media.v1.DeleteMediaResponse
-	12, // 22: hexta.media.v1.MediaService.DeleteTenant:output_type -> hexta.media.v1.DeleteTenantResponse
-	17, // [17:23] is the sub-list for method output_type
-	11, // [11:17] is the sub-list for method input_type
+	13, // 17: hexta.media.v1.MediaService.SetPinned:input_type -> hexta.media.v1.SetPinnedRequest
+	8,  // 18: hexta.media.v1.MediaService.IngestRemote:output_type -> hexta.media.v1.Media
+	4,  // 19: hexta.media.v1.MediaService.CreateUpload:output_type -> hexta.media.v1.Upload
+	8,  // 20: hexta.media.v1.MediaService.CompleteUpload:output_type -> hexta.media.v1.Media
+	7,  // 21: hexta.media.v1.MediaService.GetMedia:output_type -> hexta.media.v1.GetMediaResponse
+	10, // 22: hexta.media.v1.MediaService.DeleteMedia:output_type -> hexta.media.v1.DeleteMediaResponse
+	12, // 23: hexta.media.v1.MediaService.DeleteTenant:output_type -> hexta.media.v1.DeleteTenantResponse
+	14, // 24: hexta.media.v1.MediaService.SetPinned:output_type -> hexta.media.v1.SetPinnedResponse
+	18, // [18:25] is the sub-list for method output_type
+	11, // [11:18] is the sub-list for method input_type
 	11, // [11:11] is the sub-list for extension type_name
 	11, // [11:11] is the sub-list for extension extendee
 	0,  // [0:11] is the sub-list for field type_name
@@ -1019,7 +1135,7 @@ func file_hexta_media_v1_service_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hexta_media_v1_service_proto_rawDesc), len(file_hexta_media_v1_service_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   13,
+			NumMessages:   15,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
