@@ -54,6 +54,7 @@ export interface Post {
   scheduled_at?: string;
   version: number;
   review_note?: string;
+  created_by: string;
   external_post_id?: string;
   error_category?: string;
   error_code?: string;

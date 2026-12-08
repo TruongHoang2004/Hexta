@@ -14,7 +14,9 @@ export function SidebarNav({ tenantID }: { tenantID: string }) {
   const t = useT();
   const pathname = usePathname();
   const { isOwner } = useWorkspace();
-  const publishing = !!usePublishingAccess(tenantID).channels?.length;
+  const channels = usePublishingAccess(tenantID).channels;
+  const publishing = !!channels?.length;
+  const approves = !!channels?.some((channel) => channel.can_approve);
   const groups = navGroups.filter((group) => (isOwner || !group.ownerOnly) && (publishing || !group.publishing));
   const base = `/tenants/${tenantID}`;
   const isActive = (path: string) => pathname === `${base}/${path}` || pathname.startsWith(`${base}/${path}/`);
@@ -37,7 +39,7 @@ export function SidebarNav({ tenantID }: { tenantID: string }) {
           containsActive={group.id === activeGroup}
           onToggle={() => toggle(group.id)}
         >
-          {group.items.map((item) => (
+          {group.items.filter((item) => approves || !item.approver).map((item) => (
             <NavLink key={item.path} href={`${base}/${item.path}`} active={isActive(item.path)}>
               {t(item.label)}
             </NavLink>
