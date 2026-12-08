@@ -32,6 +32,7 @@ func BuildService() fx.Option {
 		service.NewReplySettingsService,
 		service.NewKnowledgeService,
 		service.NewQuickReplyService,
+		service.NewPublishingGroupService,
 		service.NewAIInstructionsService,
 		service.NewBotPlaybookService,
 		service.NewBotPlaygroundService,

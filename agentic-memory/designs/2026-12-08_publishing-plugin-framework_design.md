@@ -22,6 +22,8 @@ Date: 2026-12-08. Status: TARGET, approved by the owner on 2026-12-08; no runtim
   separate `channel_publishing` table, and the screen does not read the connector's descriptors; Facebook declares
   publishing there in phase 8 with its publisher). Permissions are read only for Pages being authorized: a Page left
   out of a later Facebook consent keeps its old record until publishing rechecks it.
+- Phase 5: the resolver is `types.ResolvePublishingAccess`. Only the tenant owner and admins manage groups; the group
+  `manager` role grants no channel configuration. A group role ends when the person leaves the tenant.
 
 ## 1. Connection model (three layers)
 

@@ -649,6 +649,37 @@ CREATE TABLE "channels" (
  UNIQUE(tenant_id,platform,account_id)
 );
 
+-- A channel group gives its members a publishing role on its channels.
+CREATE TABLE "publishing_groups" (
+ id uuid PRIMARY KEY,
+ tenant_id varchar(36) NOT NULL REFERENCES tenants(id),
+ name text NOT NULL,
+ name_key text NOT NULL,
+ require_approval boolean NOT NULL DEFAULT false,
+ version bigint NOT NULL CHECK(version>0),
+ created_at timestamptz NOT NULL DEFAULT now(),
+ updated_at timestamptz NOT NULL DEFAULT now(),
+ UNIQUE(tenant_id,id),
+ UNIQUE(tenant_id,name_key)
+);
+CREATE TABLE "publishing_group_channels" (
+ tenant_id varchar(36) NOT NULL,
+ group_id uuid NOT NULL,
+ channel_id uuid NOT NULL,
+ PRIMARY KEY(group_id,channel_id),
+ CONSTRAINT "publishing_group_channels_group_fkey" FOREIGN KEY(tenant_id,group_id) REFERENCES publishing_groups(tenant_id,id) ON DELETE CASCADE,
+ CONSTRAINT "publishing_group_channels_channel_fkey" FOREIGN KEY(tenant_id,channel_id) REFERENCES channels(tenant_id,id) ON DELETE CASCADE
+);
+-- Membership is checked against tenant_members when read, so removing someone from the tenant needs no cleanup here.
+CREATE TABLE "publishing_group_members" (
+ tenant_id varchar(36) NOT NULL,
+ group_id uuid NOT NULL,
+ user_id varchar(255) NOT NULL,
+ role text NOT NULL CHECK(role IN ('manager','approver','editor','viewer')),
+ PRIMARY KEY(group_id,user_id),
+ CONSTRAINT "publishing_group_members_group_fkey" FOREIGN KEY(tenant_id,group_id) REFERENCES publishing_groups(tenant_id,id) ON DELETE CASCADE
+);
+
 CREATE TABLE "messaging_connections" (
  id uuid PRIMARY KEY,
  tenant_id varchar(36) NOT NULL REFERENCES tenants(id),

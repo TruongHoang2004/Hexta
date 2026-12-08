@@ -1,5 +1,10 @@
 # Consolidated Project Changelog
 
+## 2026-12-08 — Channel groups and publishing roles (publishing phase 5, EPIC-010)
+
+- Owners and admins group channels, give members a role (manager, approver, editor, viewer) and mark groups that need approval, on Settings › Channels. Off with `META_PUBLISHING_ENABLED`.
+- Endpoints `/publishing/groups` and `/publishing/access`; one resolver (`types.ResolvePublishingAccess`); migration `20261208032541_publishing_groups`.
+
 ## 2026-12-08 — Posting access per channel (publishing phase 4, EPIC-010)
 
 - With `META_PUBLISHING_ENABLED` on the API (default off), Facebook login also asks for `pages_manage_posts` and `pages_read_engagement`; Settings › Channels shows posting access and "Grant posting access".
