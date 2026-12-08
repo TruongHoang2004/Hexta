@@ -1,5 +1,11 @@
 # Consolidated Project Changelog
 
+## 2026-12-08 — Publishing event contracts and result relay (publishing phase 7, EPIC-010)
+
+- New topics `hexta.publishing.intent.v1` and `hexta.publishing.result.v1`; nothing produces them yet. Connector migration `20261208033755_publishing_result_topic`.
+- The connector's result relay now leaves rows with an unknown topic unsent instead of marking them published.
+- **Deploy:** provision both topics (Hexta-infra) and roll out this connector before the publisher and worker.
+
 ## 2026-12-08 — Posts: create, schedule and approve (publishing phase 6, EPIC-010)
 
 - `/publishing/posts` endpoints: create for several channels at once, edit, submit, cancel and all-or-nothing review. Text and link posts only; nothing is published until the worker exists. Off with `META_PUBLISHING_ENABLED`.

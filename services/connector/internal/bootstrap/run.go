@@ -6,6 +6,7 @@ import (
 	"expvar"
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/delivery"
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/messaging"
+	"github.com/TruongHoang2004/Hexta/packages/shared/events/publishing"
 	"github.com/TruongHoang2004/Hexta/packages/shared/kafkatransport"
 	"github.com/TruongHoang2004/Hexta/services/connector/internal/plugin"
 	"github.com/TruongHoang2004/Hexta/services/connector/internal/plugin/facebook"
@@ -160,9 +161,11 @@ func RunRole(ctx context.Context, role string) error {
 	brokers := strings.Split(os.Getenv("KAFKA_BROKERS"), ",")
 	pub := kafkatransport.NewTopicPublisher(brokers, messaging.MessageReceivedTopic, kafkaSecurity)
 	defer pub.Writer.Close()
-	publishers := map[string]*kafkatransport.Publisher{delivery.SendCompletedTopic: kafkatransport.NewTopicPublisher(brokers, delivery.SendCompletedTopic, kafkaSecurity)}
-	for _, p := range publishers {
+	publishers := map[string]topicPublisher{}
+	for _, topic := range resultTopics {
+		p := kafkatransport.NewTopicPublisher(brokers, topic, kafkaSecurity)
 		defer p.Writer.Close()
+		publishers[topic] = p
 	}
 	workerCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -203,7 +206,7 @@ func RunRole(ctx context.Context, role string) error {
 // startWorkers runs the inbound relay, the outbound result relay and the outbound intent consumer until ctx ends;
 // each signals done when it stops.
 func startWorkers(workerCtx context.Context, done chan<- struct{}, store *repository.Store, pub *kafkatransport.Publisher, names *service.SenderNames,
-	media *service.InboundMedia, publishers map[string]*kafkatransport.Publisher, brokers []string, kafkaSecurity kafkatransport.Option, sender *service.OutboundService) {
+	media *service.InboundMedia, publishers map[string]topicPublisher, brokers []string, kafkaSecurity kafkatransport.Option, sender *service.OutboundService) {
 	go func() {
 		defer func() { done <- struct{}{} }()
 		ticker := time.NewTicker(time.Second)
@@ -239,10 +242,34 @@ func startWorkers(workerCtx context.Context, done chan<- struct{}, store *reposi
 	}()
 }
 
-// relayOutbound publishes committed result events at least once; API consumers deduplicate by identity. A row for
-// a retired topic (hexta.connector.health.v1, written before this release) is finished without publishing: the
-// result row written in the same transaction already carries the outcome.
-func relayOutbound(ctx context.Context, store *repository.Store, publishers map[string]*kafkatransport.Publisher) {
+// resultTopics are the topics of connector.outbound_events rows.
+var resultTopics = []string{delivery.SendCompletedTopic, publishing.PublishCompletedTopic}
+
+// retiredHealthTopic rows were written before that topic was removed; the result row written in the same transaction
+// already carries their outcome.
+const retiredHealthTopic = "hexta.connector.health.v1"
+
+type topicPublisher interface {
+	Publish(ctx context.Context, key string, value []byte) error
+}
+
+// publishOutbound sends one result row. A row whose topic this process does not know stays unsent, so a newer
+// connector's results survive an older relay during a rollout or rollback.
+func publishOutbound(ctx context.Context, publishers map[string]topicPublisher, v repository.LeasedOutbound) error {
+	if v.Topic == retiredHealthTopic {
+		return nil
+	}
+	publisher := publishers[v.Topic]
+	if publisher == nil {
+		return errors.New("no publisher for topic")
+	}
+	call, stop := context.WithTimeout(ctx, 10*time.Second)
+	defer stop()
+	return publisher.Publish(call, v.Key, v.Payload)
+}
+
+// relayOutbound publishes committed result events at least once; API consumers deduplicate by identity.
+func relayOutbound(ctx context.Context, store *repository.Store, publishers map[string]topicPublisher) {
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
 	for {
@@ -255,11 +282,7 @@ func relayOutbound(ctx context.Context, store *repository.Store, publishers map[
 				if err != nil {
 					break
 				}
-				if publisher := publishers[v.Topic]; publisher != nil {
-					call, stop := context.WithTimeout(ctx, 10*time.Second)
-					err = publisher.Publish(call, v.Key, v.Payload)
-					stop()
-				}
+				err = publishOutbound(ctx, publishers, v)
 				if store.FinishOutbound(ctx, v, err == nil) != nil || err != nil {
 					break
 				}
