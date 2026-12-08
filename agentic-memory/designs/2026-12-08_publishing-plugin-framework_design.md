@@ -38,6 +38,10 @@ Date: 2026-12-08. Status: TARGET, approved by the owner on 2026-12-08; no runtim
   result two hours past its send deadline is `unknown`. A person publishes again or resolves `unknown`. An
   `auth_expired` publish result does not yet mark the channel's connection expired (the result carries no connection
   version to fence it), and `permission_missing` does not clear the recorded permissions.
+- Phase 10: the Publishing sidebar group shows only to people with a channel, so it is hidden while publishing is off.
+  Times are shown and entered in the browser's time zone (there is no workspace time zone). Posts list latest scheduled
+  first. Single-post approve and reject are on the post card; the bulk approvals screen stays phase 13. The composer
+  does not warn beforehand that a channel lacks posting access; such a post fails with that reason.
 
 ## 1. Connection model (three layers)
 
