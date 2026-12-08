@@ -71,7 +71,11 @@ func TestTelegramConnectionLifecycle(t *testing.T) {
 	bot := strconv.FormatInt(time.Now().UnixNano()%1_000_000_000_000, 10)
 	first, rotated, other := botToken(bot, "a"), botToken(bot, "b"), botToken("1"+bot, "c")
 	bots := &fakeBots{bots: map[string]string{first: bot, rotated: bot, other: "1" + bot}, webhook: map[string]string{}}
-	channels := &service.ChannelService{Store: s, Sealer: sealer, KeyVer: 1, Bots: bots, WebhookBase: "https://hooks.example"}
+	managed, err := plugin.NewRegistry(fakeTelegram{bots})
+	if err != nil {
+		t.Fatal(err)
+	}
+	channels := &service.ChannelService{Store: s, Platforms: managed, Sealer: sealer, KeyVer: 1, WebhookBase: "https://hooks.example"}
 	c := service.Connection{ID: uuid.NewString(), TenantID: uuid.NewString(), Version: 1, Platform: "telegram", AccountID: bot, AppID: telegram.AppID, Enabled: true, BotToken: first}
 	if r, err := channels.Upsert(ctx, c); err != nil || !r.Subscribed {
 		t.Fatal("connect", err)
@@ -164,3 +168,11 @@ func TestTelegramConnectionLifecycle(t *testing.T) {
 		t.Fatal("resume without credentials", err)
 	}
 }
+
+// fakeTelegram presents the fake bot provider as the Telegram platform.
+type fakeTelegram struct{ *fakeBots }
+
+func (fakeTelegram) Describe() plugin.Descriptor {
+	return plugin.Descriptor{Platform: "telegram", Auth: plugin.AuthStaticToken}
+}
+func (fakeTelegram) ValidToken(token string) bool { return telegram.ValidToken(token) }

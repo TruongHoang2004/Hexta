@@ -109,10 +109,11 @@ func TestDurableAcceptanceDuplicateQuarantineAndFencing(t *testing.T) {
 	}
 }
 
-type fetchFixture struct{ plugin.BasePlugin }
+type fetchFixture struct{}
 
-func (fetchFixture) Platform() string                  { return "fixture" }
-func (fetchFixture) Capabilities() plugin.Capabilities { return plugin.Capabilities{Fetch: true} }
+func (fetchFixture) Describe() plugin.Descriptor {
+	return plugin.Descriptor{Platform: "fixture", Fetch: true}
+}
 func (fetchFixture) Fetch(_ context.Context, r plugin.FetchRequest) (plugin.Page, error) {
 	return plugin.Page{NextCursor: "next", Items: []plugin.Item{{AccountID: r.AccountID, Reason: "unsupported_fixture"}}}, nil
 }

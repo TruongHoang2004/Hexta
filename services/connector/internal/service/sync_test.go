@@ -25,12 +25,12 @@ func (s *syncMemory) FailSync(_ context.Context, _ SyncJob, reason string, _ tim
 }
 
 type fixtureFetcher struct {
-	plugin.BasePlugin
 	failure error
 }
 
-func (fixtureFetcher) Platform() string                  { return "fixture" }
-func (fixtureFetcher) Capabilities() plugin.Capabilities { return plugin.Capabilities{Fetch: true} }
+func (fixtureFetcher) Describe() plugin.Descriptor {
+	return plugin.Descriptor{Platform: "fixture", Fetch: true}
+}
 func (f fixtureFetcher) Fetch(_ context.Context, r plugin.FetchRequest) (plugin.Page, error) {
 	if r.Cursor != "cursor" || r.Limit != 10 {
 		return plugin.Page{}, errors.New("request mismatch")

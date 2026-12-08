@@ -95,21 +95,20 @@ func RunRole(ctx context.Context, role string) error {
 		return errors.New("database unavailable")
 	}
 	store := &repository.Store{Pool: pool}
-	p := facebook.FacebookPlugin{}
-	tg := telegram.TelegramPlugin{}
-	plugins := []plugin.Plugin{p, tg}
+	graph := facebook.NewGraph(os.Getenv("META_GRAPH_URL"), os.Getenv("META_GRAPH_VERSION"), os.Getenv("META_APP_ID"), appSecret)
+	bots := telegram.NewBotAPI(os.Getenv("TELEGRAM_API_URL"))
 	// The test platform (owner-supplied URLs) is off unless TEST_PLATFORM_ENABLED; off, its routes return 404 and its
 	// sends fail as an unavailable platform.
 	testPlatform, err := TestPlatformFromEnv(os.Getenv)
 	if err != nil {
 		return err
 	}
-	var testPlatformHook plugin.Webhook
-	if testPlatform != nil {
-		plugins = append(plugins, testplatform.Plugin{})
-		testPlatformHook = testplatform.Plugin{}
-	}
-	registry, err := plugin.NewRegistry(plugins...)
+	// Adding a platform means adding its plugin here.
+	registry, err := plugin.NewRegistry(
+		facebook.FacebookPlugin{Graph: graph, App: plugin.App{ID: os.Getenv("META_APP_ID"), Secret: appSecret, VerifyToken: string(verify)}},
+		telegram.TelegramPlugin{BotAPI: bots},
+		testplatform.Plugin{Client: testPlatform, Disabled: testPlatform == nil},
+	)
 	if err != nil {
 		return err
 	}
@@ -127,14 +126,7 @@ func RunRole(ctx context.Context, role string) error {
 		return err
 	}
 	inbound := &service.InboundService{Registry: registry, Store: store}
-	graph := facebook.NewGraph(os.Getenv("META_GRAPH_URL"), os.Getenv("META_GRAPH_VERSION"), os.Getenv("META_APP_ID"), appSecret)
-	bots := telegram.NewBotAPI(os.Getenv("TELEGRAM_API_URL"))
-	channels := &service.ChannelService{Store: store, Provider: graph, Sealer: sealer, KeyVer: sealer.Version, AppID: os.Getenv("META_APP_ID"), Bots: bots, WebhookBase: webhookBase}
-	senders := map[string]plugin.TextSender{"facebook": graph, "telegram": bots}
-	if testPlatform != nil {
-		channels.TestPlatform = testPlatform
-		senders[testplatform.AppID] = testPlatform
-	}
+	channels := &service.ChannelService{Store: store, Platforms: registry, Sealer: sealer, KeyVer: sealer.Version, WebhookBase: webhookBase}
 	// Facebook customer names are looked up in the inbound relay below, never in the webhook transaction.
 	names := &service.SenderNames{Store: store, Sealer: sealer, Lookup: graph}
 	// Failure counts by sanitized category only (no PSID, name or token), in the process expvar registry. No
@@ -155,8 +147,8 @@ func RunRole(ctx context.Context, role string) error {
 		// Failure counts by sanitized category only (no URL, file id, file name or token).
 		expvar.Publish("connector_inbound_media_failures", &media.Failures)
 	}
-	sender := &service.OutboundService{Store: store, Senders: senders, Media: mediaURLs, Sealer: sealer}
-	h := &transport.Handler{Inbound: inbound, Plugin: p, AppID: os.Getenv("META_APP_ID"), Secret: appSecret, VerifyToken: string(verify), ManagementToken: string(management), Channels: channels, Telegram: tg, TestPlatform: testPlatformHook}
+	sender := &service.OutboundService{Store: store, Senders: registry.Senders(), Media: mediaURLs, Sealer: sealer}
+	h := &transport.Handler{Inbound: inbound, Platforms: registry, ManagementToken: string(management), Channels: channels}
 	addr := os.Getenv("CONNECTOR_LISTEN_ADDR")
 	if addr == "" {
 		addr = "127.0.0.1:8091"
