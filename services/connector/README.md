@@ -126,6 +126,8 @@ Optional: enabled when both `MEDIA_GRPC_ADDR` (host:port) and `MEDIA_INTERNAL_TO
 
 `connector.channels` is one tenant's platform account and `connector.grants` its sealed token; ids come from `events.ChannelID`. Messaging still reads `connector.connections`. Every connection change copies into them in the same transaction, disconnect deletes the grant, and startup reconciles all connections.
 
+A new OAuth token's permissions are read with `debug_token` and stored on the grant; failing to read them does not fail the connection.
+
 ## Platform plugins
 
 Each platform is one plugin in `internal/plugin/<platform>`, registered in `internal/bootstrap/run.go`. Its `Describe()` declares authorization kind, webhook scope, messaging and publishing; everything else is an optional interface in `internal/plugin`. `NewRegistry` refuses a declaration the plugin does not implement, and HTTP routes, senders and connection validation are derived from it. `GET /internal/platforms` (management token) lists enabled platforms.

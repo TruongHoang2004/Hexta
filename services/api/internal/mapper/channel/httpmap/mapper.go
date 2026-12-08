@@ -7,7 +7,7 @@ import (
 )
 
 func Connection(value types.ChannelConnection) dto.ConnectionDTO {
-	return dto.ConnectionDTO{ID: value.ID, TenantID: value.TenantID, Platform: value.Platform, AccountID: value.AccountID, AccountName: value.AccountName, AccountUsername: value.AccountUsername, Version: value.Version, Status: value.Status, Actions: types.ChannelConnectionActions(value), LastErrorCode: value.LastErrorCode, LastErrorMessage: value.LastErrorMessage, UpdatedAt: value.UpdatedAt}
+	return dto.ConnectionDTO{ID: value.ID, TenantID: value.TenantID, Platform: value.Platform, AccountID: value.AccountID, AccountName: value.AccountName, AccountUsername: value.AccountUsername, Version: value.Version, Status: value.Status, Actions: types.ChannelConnectionActions(value), LastErrorCode: value.LastErrorCode, LastErrorMessage: value.LastErrorMessage, UpdatedAt: value.UpdatedAt, Publishing: value.Publishing}
 }
 func Connections(values []types.ChannelConnection) []dto.ConnectionDTO {
 	result := make([]dto.ConnectionDTO, len(values))

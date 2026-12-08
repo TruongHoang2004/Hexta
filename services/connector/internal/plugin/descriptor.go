@@ -123,6 +123,11 @@ type URLBotProvisioner interface {
 	NewCredential(ctx context.Context, rawURL, botID string) (credential, id string, err error)
 }
 
+// Inspector reads which permissions a token actually holds for one account; people can decline individual ones.
+type Inspector interface {
+	Permissions(ctx context.Context, accountID, token string) ([]string, error)
+}
+
 // Tokens is an expiring access token and the refresh token that renews it. Secret: never log or return it.
 type Tokens struct {
 	Access, Refresh string

@@ -35,6 +35,7 @@ func (s *Server) dialog(w http.ResponseWriter, r *http.Request) {
 	code := "mock-code-" + randomHex(16)
 	s.mu.Lock()
 	s.codes[code] = redirect.String()
+	s.scopes = strings.Split(q.Get("scope"), ",")
 	s.mu.Unlock()
 	allow, deny := *redirect, *redirect
 	values := allow.Query()
@@ -50,6 +51,18 @@ func (s *Server) dialog(w http.ResponseWriter, r *http.Request) {
 <style>body{font:16px system-ui,sans-serif;max-width:28rem;margin:4rem auto;padding:0 1rem}a{display:inline-block;margin:.5rem .5rem 0 0;padding:.6rem 1rem;border-radius:.4rem;text-decoration:none}.ok{background:#1877f2;color:#fff}.no{border:1px solid #888;color:inherit}</style></head>
 <body><h1>Mock Facebook</h1><p>Simulated consent for app <code>%s</code>. %d mock Pages will be offered.</p><a class="ok" href="%s">Continue</a><a class="no" href="%s">Cancel</a></body></html>`,
 		html.EscapeString(s.cfg.AppID), len(s.pages), html.EscapeString(allow.String()), html.EscapeString(deny.String()))
+}
+
+// debugToken answers that a token holds whatever the last consent dialog asked for.
+func (s *Server) debugToken(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Query().Get("access_token") != s.cfg.AppID+"|"+string(s.cfg.AppSecret) {
+		graphError(w, http.StatusBadRequest, 190, 0)
+		return
+	}
+	s.mu.Lock()
+	scopes := append([]string{}, s.scopes...)
+	s.mu.Unlock()
+	writeJSON(w, http.StatusOK, map[string]any{"data": map[string]any{"is_valid": true, "scopes": scopes}})
 }
 
 // accessToken handles both the code exchange and the fb_exchange_token upgrade.

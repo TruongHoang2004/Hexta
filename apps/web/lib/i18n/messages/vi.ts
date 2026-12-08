@@ -1073,11 +1073,17 @@ export const vi = {
       telegram: { title: "Channel Telegram", description: "Khách nhắn cho tài khoản Telegram của shop trong chat 1–1. Tin trong nhóm và kênh Telegram bị bỏ qua." },
       testplatform: { title: "Nền tảng thử nghiệm", description: "Chỉ dùng để kiểm thử tải: nhập URL của mock platform trên máy bạn. Tin nhắn gửi từ console vào Hộp thư và trả lời quay lại console." },
     },
+    publishing: {
+      active: "Đăng bài: đã bật",
+      not_granted: "Đăng bài: chưa cấp quyền",
+    },
     facebook: {
       connect: "Kết nối Page Facebook",
       opening: "Đang mở Facebook…",
       oauthHelp: "Bạn sẽ được chuyển sang Facebook để cấp quyền, sau đó quay lại đây để chọn Page.",
       fallbackName: "Page Facebook",
+      grantPublishing: "Cấp quyền đăng bài",
+      grantPublishingHint: "Trong hộp thoại Facebook, hãy giữ chọn tất cả Page đang kết nối.",
       reconnect: "Kết nối lại",
       confirmPause: "Tạm dừng Page này? Tin mới sẽ không được nhận và các trả lời chưa gửi bị huỷ cho đến khi bạn bật lại.",
       confirmResume: "Bật lại Page này?",

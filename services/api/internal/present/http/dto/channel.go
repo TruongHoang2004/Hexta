@@ -45,6 +45,8 @@ type ConnectionDTO struct {
 	LastErrorCode    string    `json:"last_error_code,omitempty"`
 	LastErrorMessage string    `json:"last_error_message,omitempty"`
 	UpdatedAt        time.Time `json:"updated_at"`
+	// Publishing is posting access, absent when the type cannot publish or publishing is off.
+	Publishing string `json:"publishing,omitempty" enums:"active,not_granted"`
 }
 type ListConnectionsQuery struct {
 	Platform string `form:"platform" validate:"omitempty,oneof=facebook telegram testplatform"`

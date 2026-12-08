@@ -2,9 +2,12 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/TruongHoang2004/Hexta/packages/shared/events"
+	"github.com/TruongHoang2004/Hexta/services/connector/internal/plugin"
+	"github.com/TruongHoang2004/Hexta/services/connector/internal/service"
 	"github.com/google/uuid"
 )
 
@@ -109,5 +112,53 @@ func TestSyncChannelsBackfillsAndRepairs(t *testing.T) {
 	}
 	if count("grants") != 0 || count("channels") != 1 {
 		t.Fatal("a wiped connection must not keep a token")
+	}
+}
+
+// inspectingPage is the fake Page platform that can also report permissions.
+type inspectingPage struct {
+	fakePage
+	scopes []string
+	err    error
+}
+
+func (p inspectingPage) Permissions(context.Context, string, string) ([]string, error) {
+	return p.scopes, p.err
+}
+
+func TestNewTokenRecordsPermissionsAndFailureDoesNotBlockConnect(t *testing.T) {
+	s, channels, provider, c := channelFixture(t)
+	ctx := context.Background()
+	connect := func(p inspectingPage) service.UpsertResult {
+		t.Helper()
+		registry, err := plugin.NewRegistry(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		channels.Platforms = registry
+		session, err := channels.Exchange(ctx, "facebook", "code", "https://app.example/cb")
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.Version, c.OAuthSessionID = c.Version+1, session.OAuthSessionID
+		result, err := channels.Upsert(ctx, c)
+		if err != nil || !result.Subscribed {
+			t.Fatal(result, err)
+		}
+		return result
+	}
+	stored := func() (scopes []string) {
+		if err := s.Pool.QueryRow(ctx, "SELECT scopes FROM connector.grants WHERE tenant_id=$1", c.TenantID).Scan(&scopes); err != nil {
+			t.Fatal(err)
+		}
+		return scopes
+	}
+	page := fakePage{provider, c.AppID}
+	if r := connect(inspectingPage{fakePage: page, scopes: []string{"pages_manage_posts"}}); len(r.Scopes) != 1 || len(stored()) != 1 {
+		t.Fatal("permissions must be recorded", r.Scopes, stored())
+	}
+	// A newer token whose permissions cannot be read keeps messaging working and records none.
+	if r := connect(inspectingPage{fakePage: page, err: errors.New("down")}); r.Scopes != nil || len(stored()) != 0 {
+		t.Fatal("stale permissions must not survive", r.Scopes, stored())
 	}
 }

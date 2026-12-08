@@ -20,6 +20,8 @@ import (
 )
 
 type fakeConnector struct {
+	// scopes are the permissions reported for a new authorization.
+	scopes    []string
 	pages     []types.ChannelPage
 	upserts   []types.ConnectorConnection
 	fail      error
@@ -64,7 +66,11 @@ func (f *fakeConnector) Upsert(_ context.Context, c types.ConnectorConnection) (
 		return nil, f.fail
 	}
 	f.upserts = append(f.upserts, c)
-	return &types.ConnectorUpsertResult{ID: c.ID, Version: c.Version, Enabled: c.Enabled, Subscribed: c.Enabled}, nil
+	result := &types.ConnectorUpsertResult{ID: c.ID, Version: c.Version, Enabled: c.Enabled, Subscribed: c.Enabled}
+	if c.OAuthSessionID != "" {
+		result.Scopes = f.scopes
+	}
+	return result, nil
 }
 
 const channelRedirect = "http://localhost:3000/channels/facebook/callback"

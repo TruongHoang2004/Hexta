@@ -9560,6 +9560,14 @@ const docTemplate = `{
                         "testplatform"
                     ]
                 },
+                "publishing": {
+                    "description": "Publishing is posting access, absent when the type cannot publish or publishing is off.",
+                    "type": "string",
+                    "enum": [
+                        "active",
+                        "not_granted"
+                    ]
+                },
                 "status": {
                     "type": "string",
                     "enum": [

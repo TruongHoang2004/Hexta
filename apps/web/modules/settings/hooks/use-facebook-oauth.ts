@@ -26,7 +26,8 @@ export function useFacebookOAuth() {
       .complete({ code: params.get("code") ?? "", state, error: params.get("error") ?? "" })
       .then((pages) => {
         setResult(pages);
-        setSelected(pages.pages.filter((p) => p.availability === "available").map((p) => p.page_id));
+        // Connected Pages stay selected: re-authorizing is how they gain new permissions.
+        setSelected(pages.pages.filter((p) => p.availability !== "owned_by_other_tenant").map((p) => p.page_id));
       })
       .catch((err) => setError(errorText(err)));
   }, [params, state, errorText]);
