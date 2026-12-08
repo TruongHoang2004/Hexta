@@ -2109,9 +2109,19 @@ definitions:
         type: string
       created_by:
         type: string
+      error_category:
+        type: string
+      error_code:
+        type: string
+      external_post_id:
+        description: ExternalPostID is the platform's post, once published.
+        type: string
       id:
         type: string
       link_url:
+        type: string
+      retry_at:
+        description: RetryAt is when a failed attempt will be tried again.
         type: string
       review_note:
         type: string
@@ -2371,6 +2381,23 @@ definitions:
         type: string
       version:
         type: integer
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ResolvePostRequest:
+    properties:
+      expected_version:
+        minimum: 1
+        type: integer
+      external_post_id:
+        maxLength: 255
+        type: string
+      outcome:
+        enum:
+        - published
+        - not_published
+        type: string
+    required:
+    - expected_version
+    - outcome
     type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ReviewExample:
     properties:
@@ -7969,6 +7996,116 @@ paths:
       security:
       - BearerAuth: []
       summary: Cancel a post
+      tags:
+      - Publishing
+  /api/v1/tenants/{tenantID}/publishing/posts/{id}/publish:
+    post:
+      consumes:
+      - application/json
+      description: For a draft, rejected, scheduled or failed post. An approval of
+        the current content is kept; otherwise approval rules apply.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Post ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PostVersionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_Post'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Publish a post now
+      tags:
+      - Publishing
+  /api/v1/tenants/{tenantID}/publishing/posts/{id}/resolve:
+    post:
+      consumes:
+      - application/json
+      description: After checking the platform, record whether an unknown post exists.
+        Needs a role that may publish directly.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Post ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ResolvePostRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_Post'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Resolve an unknown outcome
       tags:
       - Publishing
   /api/v1/tenants/{tenantID}/publishing/posts/{id}/submit:

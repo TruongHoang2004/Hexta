@@ -17,6 +17,8 @@ func RegisterPublishingRoutes(params Params, groups *controller.PublishingGroupC
 	resources.PUT("/publishing/posts/:id", posts.EditPost)
 	resources.POST("/publishing/posts/:id/submit", posts.SubmitPost)
 	resources.POST("/publishing/posts/:id/cancel", posts.CancelPost)
+	resources.POST("/publishing/posts/:id/publish", posts.PublishPost)
+	resources.POST("/publishing/posts/:id/resolve", posts.ResolvePost)
 	resources.GET("/publishing/access", groups.PublishingAccess)
 	resources.GET("/publishing/groups", groups.ListPublishingGroups)
 	resources.POST("/publishing/groups", groups.CreatePublishingGroup)

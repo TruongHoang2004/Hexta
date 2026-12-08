@@ -228,6 +228,22 @@ services:
       MESSAGING_RUN_CALLBACK_ADDRESS: ":50061"
     volumes:
       - ./local/api.yaml:/app/config/config.yaml:ro
+  # Publishing worker: sends due posts to the connector and applies publish results. Posting stays off unless
+  # META_PUBLISHING_ENABLED=true.
+  publishing-worker:
+    build:
+      context: ..
+      dockerfile: services/api/Dockerfile
+    command: ["./publishing-worker"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      kafka-topics:
+        condition: service_completed_successfully
+    environment:
+      META_PUBLISHING_ENABLED: ${META_PUBLISHING_ENABLED:-}
+    volumes:
+      - ./local/api.yaml:/app/config/config.yaml:ro
   # Conversation write side; the api service forwards conversation writes here.
   messaging-command:
     build:
@@ -273,6 +289,7 @@ services:
       # Overridden by compose.mock.yml; the placeholder keeps Facebook connect inert.
       META_APP_ID: facebook-disabled
       META_OAUTH_DIALOG_URL: ""
+      META_PUBLISHING_ENABLED: ${META_PUBLISHING_ENABLED:-}
       JWT_ACCESS_TOKEN_SECRET: ${LOCAL_JWT_ACCESS_SECRET:?Set LOCAL_JWT_ACCESS_SECRET}
       JWT_REFRESH_TOKEN_SECRET: ${LOCAL_JWT_REFRESH_SECRET:?Set LOCAL_JWT_REFRESH_SECRET}
       CONNECTOR_MANAGEMENT_TOKEN: ${LOCAL_CONNECTOR_MANAGEMENT_TOKEN:?Set LOCAL_CONNECTOR_MANAGEMENT_TOKEN}

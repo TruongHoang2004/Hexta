@@ -54,6 +54,11 @@ type Post struct {
 	CreatedBy, ScheduledBy, ReviewedBy, ReviewNote    string
 	ReviewedAt                                        *time.Time
 	CreatedAt, UpdatedAt                              time.Time
+	// AttemptID is the latest publication attempt; only its results change the post. RetryAt delays an automatic retry
+	// past ScheduledAt.
+	AttemptID, ExternalPostID, ErrorCategory, ErrorCode string
+	RetryCount                                          int
+	RetryAt                                             *time.Time
 }
 
 // PostReview is one recorded approval decision.
@@ -94,6 +99,7 @@ func (p *Post) release(access ChannelAccess, actor string, now time.Time) error 
 		p.ScheduledAt = &now
 	}
 	p.ScheduledBy = actor
+	p.clearFailure()
 	p.ReviewedBy, p.ReviewNote, p.ReviewedAt, p.ApprovedRevision = "", "", nil, 0
 	if !access.CanPublishDirectly() {
 		p.Status = PostPendingApproval
@@ -139,6 +145,9 @@ func (p *Post) Edit(content, link string, at *time.Time, access ChannelAccess, a
 	changed := content != p.Content || link != p.LinkURL
 	p.Content, p.LinkURL, p.ScheduledAt = content, link, at
 	p.Version++
+	if p.Status == PostScheduled {
+		p.clearFailure()
+	}
 	if changed {
 		p.ContentRevision++
 	}

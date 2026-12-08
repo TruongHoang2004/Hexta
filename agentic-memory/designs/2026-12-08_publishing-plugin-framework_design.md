@@ -33,6 +33,11 @@ Date: 2026-12-08. Status: TARGET, approved by the owner on 2026-12-08; no runtim
   processing one hour after commit is `unknown`. `processing` and the final result are separate events and may arrive
   out of order: the consumer ignores `processing` after a final status. Permissions are not rechecked against stored
   scopes; the provider's answer decides.
+- Phase 9: a due post is sent only when its content is approved or whoever scheduled it may still publish directly;
+  otherwise it returns to approval. Retries (1, 5, 15 minutes) apply only to retryable failures. An attempt without a
+  result two hours past its send deadline is `unknown`. A person publishes again or resolves `unknown`. An
+  `auth_expired` publish result does not yet mark the channel's connection expired (the result carries no connection
+  version to fence it), and `permission_missing` does not clear the recorded permissions.
 
 ## 1. Connection model (three layers)
 

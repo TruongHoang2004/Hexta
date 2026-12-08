@@ -270,6 +270,21 @@ func (s *PublishingPostService) Cancel(ctx context.Context, tenant, actor string
 	})
 }
 
+// PublishNow makes a post due immediately; it is also how a person retries a failed one.
+func (s *PublishingPostService) PublishNow(ctx context.Context, tenant, actor string, target PostVersion) (*types.Post, *apperrors.Error) {
+	return s.change(ctx, tenant, actor, "post.publish_now", target, func(p *types.Post, a types.ChannelAccess, now time.Time) error {
+		return p.PublishNow(a, actor, now)
+	})
+}
+
+// Resolve records what a person found on the platform for an unknown outcome.
+func (s *PublishingPostService) Resolve(ctx context.Context, tenant, actor string, target PostVersion, published bool, externalID string) (*types.Post, *apperrors.Error) {
+	externalID = strings.TrimSpace(externalID)
+	return s.change(ctx, tenant, actor, "post.resolved", target, func(p *types.Post, a types.ChannelAccess, _ time.Time) error {
+		return p.Resolve(published, externalID, a)
+	})
+}
+
 // Review approves or rejects waiting posts, all or none.
 func (s *PublishingPostService) Review(ctx context.Context, tenant, actor string, targets []PostVersion, approve bool, note string) ([]types.Post, *apperrors.Error) {
 	note = strings.TrimSpace(note)
