@@ -24,6 +24,8 @@ Date: 2026-12-08. Status: TARGET, approved by the owner on 2026-12-08; no runtim
   out of a later Facebook consent keeps its old record until publishing rechecks it.
 - Phase 5: the resolver is `types.ResolvePublishingAccess`. Only the tenant owner and admins manage groups; the group
   `manager` role grants no channel configuration. A group role ends when the person leaves the tenant.
+- Phase 6: `approved_revision` is set only by an approver's or manager's own action, so the dispatcher must recheck
+  approval for posts an editor scheduled directly. Scheduling does not require posting access yet; dispatch checks it.
 
 ## 1. Connection model (three layers)
 

@@ -1,0 +1,239 @@
+package controller
+
+import (
+	"net/http"
+
+	apperrors "github.com/TruongHoang2004/Hexta/packages/shared/pkg/errors"
+	"github.com/TruongHoang2004/Hexta/services/api/internal/core/service"
+	"github.com/TruongHoang2004/Hexta/services/api/internal/mapper/publishing/httpmap"
+	"github.com/TruongHoang2004/Hexta/services/api/internal/present/http/dto"
+	"github.com/TruongHoang2004/Hexta/services/api/internal/present/http/response"
+	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
+)
+
+// postMaxRequestBytes fits 63206 characters of at most 4 bytes, or a 500-post review.
+const postMaxRequestBytes = 300 * 1024
+
+type PublishingPostController struct {
+	*baseController
+	posts *service.PublishingPostService
+}
+
+func NewPublishingPostController(validate *validator.Validate, posts *service.PublishingPostService) *PublishingPostController {
+	return &PublishingPostController{NewBaseController(validate), posts}
+}
+
+func (ctrl *PublishingPostController) body(c *gin.Context, input any) bool {
+	if !ctrl.messagingResourceIDs(c) {
+		return false
+	}
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, postMaxRequestBytes)
+	if err := c.ShouldBindJSON(input); err != nil {
+		ctrl.ErrorData(c, apperrors.ErrBadRequest(c.Request.Context()).SetDetail("invalid JSON request"))
+		return false
+	}
+	if err := ctrl.ValidateRequest(c.Request.Context(), input); err != nil {
+		ctrl.ErrorData(c, err)
+		return false
+	}
+	return true
+}
+
+// ListPosts
+// @Summary List posts
+// @Description Posts on channels the caller can see, by scheduled time, at most 500. from/to are RFC 3339 and bound scheduled_at.
+// @Tags Publishing
+// @Produce json
+// @Security BearerAuth
+// @Param tenantID path string true "Tenant ID"
+// @Param channel_id query string false "Channel ID"
+// @Param status query string false "Status"
+// @Param from query string false "From"
+// @Param to query string false "To (exclusive)"
+// @Success 200 {object} response.Response[dto.PostsResponse]
+// @Failure 400,401,403 {object} apperrors.ErrorResponse
+// @Router /api/v1/tenants/{tenantID}/publishing/posts [get]
+func (ctrl *PublishingPostController) ListPosts(c *gin.Context) {
+	if !ctrl.messagingResourceIDs(c) {
+		return
+	}
+	var query dto.ListPostsQuery
+	if err := c.ShouldBindQuery(&query); err != nil {
+		ctrl.ErrorData(c, apperrors.ErrBadRequest(c.Request.Context()).SetDetail("invalid query"))
+		return
+	}
+	if err := ctrl.ValidateRequest(c.Request.Context(), query); err != nil {
+		ctrl.ErrorData(c, err)
+		return
+	}
+	tenant, actor := salesScope(c)
+	result, err := ctrl.posts.List(c.Request.Context(), tenant, actor, query.ChannelID, query.Status, query.From, query.To)
+	if err != nil {
+		ctrl.ErrorData(c, err)
+		return
+	}
+	ctrl.Success(c, httpmap.Posts(result))
+}
+
+// GetPost
+// @Summary Read a post
+// @Description A post on a channel the caller cannot see is 404.
+// @Tags Publishing
+// @Produce json
+// @Security BearerAuth
+// @Param tenantID path string true "Tenant ID"
+// @Param id path string true "Post ID"
+// @Success 200 {object} response.Response[dto.Post]
+// @Failure 400,401,403,404 {object} apperrors.ErrorResponse
+// @Router /api/v1/tenants/{tenantID}/publishing/posts/{id} [get]
+func (ctrl *PublishingPostController) GetPost(c *gin.Context) {
+	if !ctrl.messagingResourceIDs(c) {
+		return
+	}
+	tenant, actor := salesScope(c)
+	result, err := ctrl.posts.Get(c.Request.Context(), tenant, actor, c.Param("id"))
+	if err != nil {
+		ctrl.ErrorData(c, err)
+		return
+	}
+	ctrl.Success(c, httpmap.Post(*result))
+}
+
+// CreatePost
+// @Summary Create posts
+// @Description One post per channel, all or none. Editors on channels needing approval get pending_approval. Repeating client_request_id returns the same posts.
+// @Tags Publishing
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param tenantID path string true "Tenant ID"
+// @Param request body dto.CreatePostRequest true "Request"
+// @Success 201 {object} response.Response[dto.PostsResponse]
+// @Failure 400,401,403,409 {object} apperrors.ErrorResponse
+// @Router /api/v1/tenants/{tenantID}/publishing/posts [post]
+func (ctrl *PublishingPostController) CreatePost(c *gin.Context) {
+	var input dto.CreatePostRequest
+	if !ctrl.body(c, &input) {
+		return
+	}
+	tenant, actor := salesScope(c)
+	result, err := ctrl.posts.Create(c.Request.Context(), tenant, actor, service.NewPost{ChannelIDs: input.ChannelIDs, Content: input.Content, LinkURL: input.LinkURL,
+		Intent: input.Intent, ClientRequestID: input.ClientRequestID, ScheduledAt: input.ScheduledAt, PublishNow: input.PublishNow})
+	if err != nil {
+		ctrl.ErrorData(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, response.NewSuccessResponse(httpmap.Posts(result), nil))
+}
+
+// EditPost
+// @Summary Edit a post
+// @Description Changed content loses its approval. Posts that are publishing, published or cancelled cannot be edited.
+// @Tags Publishing
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param tenantID path string true "Tenant ID"
+// @Param id path string true "Post ID"
+// @Param request body dto.EditPostRequest true "Request"
+// @Success 200 {object} response.Response[dto.Post]
+// @Failure 400,401,403,404,409 {object} apperrors.ErrorResponse
+// @Router /api/v1/tenants/{tenantID}/publishing/posts/{id} [put]
+func (ctrl *PublishingPostController) EditPost(c *gin.Context) {
+	var input dto.EditPostRequest
+	if !ctrl.body(c, &input) {
+		return
+	}
+	tenant, actor := salesScope(c)
+	result, err := ctrl.posts.Edit(c.Request.Context(), tenant, actor, service.PostVersion{ID: c.Param("id"), Version: input.ExpectedVersion}, input.Content, input.LinkURL, input.ScheduledAt)
+	if err != nil {
+		ctrl.ErrorData(c, err)
+		return
+	}
+	ctrl.Success(c, httpmap.Post(*result))
+}
+
+// SubmitPost
+// @Summary Submit a draft or rejected post
+// @Description Goes to pending_approval, or scheduled when the caller may publish directly.
+// @Tags Publishing
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param tenantID path string true "Tenant ID"
+// @Param id path string true "Post ID"
+// @Param request body dto.PostVersionRequest true "Request"
+// @Success 200 {object} response.Response[dto.Post]
+// @Failure 400,401,403,404,409 {object} apperrors.ErrorResponse
+// @Router /api/v1/tenants/{tenantID}/publishing/posts/{id}/submit [post]
+func (ctrl *PublishingPostController) SubmitPost(c *gin.Context) {
+	var input dto.PostVersionRequest
+	if !ctrl.body(c, &input) {
+		return
+	}
+	tenant, actor := salesScope(c)
+	result, err := ctrl.posts.Submit(c.Request.Context(), tenant, actor, service.PostVersion{ID: c.Param("id"), Version: input.ExpectedVersion})
+	if err != nil {
+		ctrl.ErrorData(c, err)
+		return
+	}
+	ctrl.Success(c, httpmap.Post(*result))
+}
+
+// CancelPost
+// @Summary Cancel a post
+// @Description Only posts with nothing in flight.
+// @Tags Publishing
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param tenantID path string true "Tenant ID"
+// @Param id path string true "Post ID"
+// @Param request body dto.PostVersionRequest true "Request"
+// @Success 200 {object} response.Response[dto.Post]
+// @Failure 400,401,403,404,409 {object} apperrors.ErrorResponse
+// @Router /api/v1/tenants/{tenantID}/publishing/posts/{id}/cancel [post]
+func (ctrl *PublishingPostController) CancelPost(c *gin.Context) {
+	var input dto.PostVersionRequest
+	if !ctrl.body(c, &input) {
+		return
+	}
+	tenant, actor := salesScope(c)
+	result, err := ctrl.posts.Cancel(c.Request.Context(), tenant, actor, service.PostVersion{ID: c.Param("id"), Version: input.ExpectedVersion})
+	if err != nil {
+		ctrl.ErrorData(c, err)
+		return
+	}
+	ctrl.Success(c, httpmap.Post(*result))
+}
+
+// ReviewPosts
+// @Summary Approve or reject posts
+// @Description Approver or manager on every post. All or none.
+// @Tags Publishing
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param tenantID path string true "Tenant ID"
+// @Param request body dto.ReviewPostsRequest true "Request"
+// @Success 200 {object} response.Response[dto.PostsResponse]
+// @Failure 400,401,403,404,409 {object} apperrors.ErrorResponse
+// @Router /api/v1/tenants/{tenantID}/publishing/posts/review [post]
+func (ctrl *PublishingPostController) ReviewPosts(c *gin.Context) {
+	var input dto.ReviewPostsRequest
+	if !ctrl.body(c, &input) {
+		return
+	}
+	targets := make([]service.PostVersion, len(input.Items))
+	for i, item := range input.Items {
+		targets[i] = service.PostVersion{ID: item.ID, Version: item.ExpectedVersion}
+	}
+	tenant, actor := salesScope(c)
+	result, err := ctrl.posts.Review(c.Request.Context(), tenant, actor, targets, input.Decision == "approve", input.Note)
+	if err != nil {
+		ctrl.ErrorData(c, err)
+		return
+	}
+	ctrl.Success(c, httpmap.Posts(result))
+}

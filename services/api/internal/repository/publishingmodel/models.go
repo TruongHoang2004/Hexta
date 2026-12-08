@@ -24,6 +24,43 @@ type GroupChannel struct {
 
 func (GroupChannel) TableName() string { return "publishing_group_channels" }
 
+type Post struct {
+	ID               string
+	TenantID         string
+	ChannelID        string
+	BatchID          *string
+	ClientRequestID  *string
+	Content          string
+	LinkURL          string
+	Status           string
+	ScheduledAt      *time.Time
+	Version          int64
+	ContentRevision  int64
+	ApprovedRevision int64
+	CreatedBy        string
+	ScheduledBy      string
+	ReviewedBy       string
+	ReviewNote       string
+	ReviewedAt       *time.Time
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+}
+
+func (Post) TableName() string { return "publishing_posts" }
+
+type Review struct {
+	ID         string
+	TenantID   string
+	PostID     string
+	ReviewerID string
+	Decision   string
+	Note       string
+	Revision   int64
+	CreatedAt  time.Time
+}
+
+func (Review) TableName() string { return "publishing_reviews" }
+
 type GroupMember struct {
 	TenantID string
 	GroupID  string
