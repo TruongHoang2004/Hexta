@@ -4,12 +4,15 @@ import { useRef, useState } from "react";
 import { Checkbox, Input, Textarea } from "@hexta/ui";
 import { Field, SegmentedFilter, buttonClass, secondaryClass } from "@/components/primitives";
 import { useT } from "@/lib/i18n/provider";
+import { usePhotoUploads } from "../hooks/use-photo-uploads";
 import type { ChannelAccess, NewPost, Post, PostEdit } from "../types";
 import { maxPostText, toLocalInput } from "../utils";
+import { PhotoPicker } from "./photo-picker";
 
 type When = "now" | "later" | "draft";
 
 interface Props {
+  tenantID: string;
   channels: ChannelAccess[];
   /** Set when editing; a post keeps its channel. */
   post?: Post;
@@ -22,7 +25,7 @@ interface Props {
 }
 
 /** Writes one post for one or more channels, or edits an existing one. */
-export function PostComposer({ channels, post, at, busy, onCreate, onEdit, onCancel }: Props) {
+export function PostComposer({ tenantID, channels, post, at, busy, onCreate, onEdit, onCancel }: Props) {
   const t = useT();
   const writable = channels.filter((c) => c.can_create);
   const initialTime = post?.scheduled_at ? new Date(post.scheduled_at) : at;
@@ -31,6 +34,8 @@ export function PostComposer({ channels, post, at, busy, onCreate, onEdit, onCan
   const [link, setLink] = useState(post?.link_url ?? "");
   const [when, setWhen] = useState<When>(initialTime ? "later" : post ? "draft" : "now");
   const [time, setTime] = useState(initialTime ? toLocalInput(initialTime) : "");
+  const uploads = usePhotoUploads(tenantID, post?.media_ids ?? []);
+  const hasPhotos = uploads.ids.length + uploads.uploading > 0;
   // Repeating an unchanged request reuses its key, so a lost response cannot create the posts twice.
   const request = useRef({ body: "", id: "" });
 
@@ -44,10 +49,15 @@ export function PostComposer({ channels, post, at, busy, onCreate, onEdit, onCan
     ...(timed ? [] : [{ value: "draft" as const, label: t("posts.when.draft") }]),
   ];
   const scheduledAt = when === "later" && time ? new Date(time).toISOString() : undefined;
-  const ready = (content.trim() || link.trim()) && picked.length > 0 && (when !== "later" || !!time);
+  const ready =
+    (content.trim() || link.trim() || uploads.ids.length > 0) &&
+    uploads.ready &&
+    !(hasPhotos && link.trim()) &&
+    picked.length > 0 &&
+    (when !== "later" || !!time);
 
   function submit() {
-    const body = { content, link_url: link.trim(), scheduled_at: scheduledAt };
+    const body = { content, link_url: link.trim(), media_ids: uploads.ids, scheduled_at: scheduledAt };
     if (post) return onEdit(body);
     const input = {
       ...body,
@@ -91,8 +101,10 @@ export function PostComposer({ channels, post, at, busy, onCreate, onEdit, onCan
       <Field title={t("posts.content")}>
         <Textarea rows={6} value={content} maxLength={maxPostText} onChange={(event) => setContent(event.target.value)} />
       </Field>
+      <PhotoPicker uploads={uploads} disabled={!!link.trim()} />
+      {hasPhotos && link.trim() && <p className="text-sm text-error">{t("posts.photos.noLink")}</p>}
       <Field title={t("posts.link")}>
-        <Input type="url" value={link} maxLength={2048} placeholder="https://" onChange={(event) => setLink(event.target.value)} />
+        <Input type="url" value={link} maxLength={2048} placeholder="https://" disabled={hasPhotos && !link} onChange={(event) => setLink(event.target.value)} />
       </Field>
       <div className="flex flex-wrap items-end gap-3">
         <SegmentedFilter label={t("posts.whenLabel")} options={options} value={when} onChange={setWhen} />

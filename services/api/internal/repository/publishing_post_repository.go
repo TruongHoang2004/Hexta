@@ -32,7 +32,11 @@ type PublishingPostStore interface {
 	Post(ctx context.Context, tenant, id string, lock bool) (*types.Post, *apperrors.Error)
 	// Requested returns the posts one create request already made, after serializing that request key.
 	Requested(ctx context.Context, tenant, actor, request string) ([]types.Post, *apperrors.Error)
+	// InsertPost stores a post with its photos.
 	InsertPost(context.Context, types.Post) *apperrors.Error
+	// SetPostMedia replaces a post's photos.
+	SetPostMedia(ctx context.Context, tenant, post string, media []string) *apperrors.Error
+	PublishingUploads
 	// SavePost updates a post still at value.Version-1.
 	SavePost(context.Context, types.Post) *apperrors.Error
 	InsertReview(context.Context, types.PostReview) *apperrors.Error
@@ -92,7 +96,7 @@ func (r *PublishingPostRepository) Posts(ctx context.Context, tenant string, fil
 	if err := q.Order("scheduled_at DESC NULLS FIRST, created_at DESC, id").Limit(types.PostMaxList).Find(&rows).Error; err != nil {
 		return nil, postDBError(ctx)
 	}
-	return posts(rows), nil
+	return r.withMedia(ctx, tenant, posts(rows))
 }
 
 func (r *PublishingPostRepository) Post(ctx context.Context, tenant, id string, lock bool) (*types.Post, *apperrors.Error) {
@@ -107,8 +111,11 @@ func (r *PublishingPostRepository) Post(ctx context.Context, tenant, id string, 
 		}
 		return nil, postDBError(ctx)
 	}
-	value := persistencemap.Post(row)
-	return &value, nil
+	result, appErr := r.withMedia(ctx, tenant, []types.Post{persistencemap.Post(row)})
+	if appErr != nil {
+		return nil, appErr
+	}
+	return &result[0], nil
 }
 
 func (r *PublishingPostRepository) Requested(ctx context.Context, tenant, actor, request string) ([]types.Post, *apperrors.Error) {
@@ -120,7 +127,7 @@ func (r *PublishingPostRepository) Requested(ctx context.Context, tenant, actor,
 	if err := db.Where("tenant_id = ? AND created_by = ? AND client_request_id = ?", tenant, actor, request).Order("channel_id").Find(&rows).Error; err != nil {
 		return nil, postDBError(ctx)
 	}
-	return posts(rows), nil
+	return r.withMedia(ctx, tenant, posts(rows))
 }
 
 func (r *PublishingPostRepository) InsertPost(ctx context.Context, value types.Post) *apperrors.Error {
@@ -128,7 +135,7 @@ func (r *PublishingPostRepository) InsertPost(ctx context.Context, value types.P
 	if err := r.db.WithContext(ctx).Create(&row).Error; err != nil {
 		return postDBError(ctx)
 	}
-	return nil
+	return r.SetPostMedia(ctx, value.TenantID, value.ID, value.MediaIDs)
 }
 
 func (r *PublishingPostRepository) SavePost(ctx context.Context, value types.Post) *apperrors.Error {

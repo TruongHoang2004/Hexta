@@ -183,7 +183,7 @@ func RunRole(ctx context.Context, role string) error {
 	}
 	if runPublisher {
 		workers += 1 + publishWorkers
-		startPublisher(workerCtx, done, brokers, kafkaSecurity, &service.PublishService{Store: store, Platforms: registry, Sealer: sealer})
+		startPublisher(workerCtx, done, brokers, kafkaSecurity, &service.PublishService{Store: store, Platforms: registry, Sealer: sealer, Media: mediaURLs})
 	}
 	if !serveHTTP {
 		<-ctx.Done()

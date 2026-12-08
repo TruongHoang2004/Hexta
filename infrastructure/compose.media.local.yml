@@ -113,6 +113,10 @@ services:
     environment:
       MEDIA_GRPC_ADDR: media:50052
       MEDIA_INTERNAL_TOKEN: ${DEMO_MEDIA_INTERNAL_TOKEN:?Set DEMO_MEDIA_INTERNAL_TOKEN}
+  publishing-worker:
+    environment:
+      MEDIA_GRPC_ADDR: media:50052
+      MEDIA_INTERNAL_TOKEN: ${DEMO_MEDIA_INTERNAL_TOKEN:?Set DEMO_MEDIA_INTERNAL_TOKEN}
   ingress:
     environment:
       MEDIA_GRPC_ADDR: media:50052

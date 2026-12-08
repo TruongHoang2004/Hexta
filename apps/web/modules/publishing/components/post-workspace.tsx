@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import { Notice, buttonClass } from "@/components/primitives";
 import { useWorkspace } from "@/components/layout/workspace-context";
 import { useT } from "@/lib/i18n/provider";
+import { usePhotos } from "../hooks/use-photos";
 import { usePostActions } from "../hooks/use-post-actions";
 import { usePosts } from "../hooks/use-posts";
 import { usePublishingAccess } from "../hooks/use-publishing-access";
@@ -39,6 +40,7 @@ export function PostWorkspace({ title, query, toolbar, children }: Props) {
   const [composing, setComposing] = useState<{ post?: Post; at?: Date } | null>(null);
   const actions = usePostActions(tenantID, run, (post) => setComposing({ post }));
   const channels = access.channels ?? [];
+  const photos = usePhotos(tenantID, (posts ?? []).flatMap((post) => post.media_ids ?? []));
   const writable = channels.some((c) => c.can_create);
   const finish = async (change: () => Promise<unknown>) => {
     if (await run(change)) setComposing(null);
@@ -53,6 +55,7 @@ export function PostWorkspace({ title, query, toolbar, children }: Props) {
       <PostCard
         key={post.id}
         post={post}
+        photos={photos}
         access={channels.find((c) => c.channel_id === post.channel_id)}
         busy={busy}
         onAction={actions.start}
@@ -74,6 +77,7 @@ export function PostWorkspace({ title, query, toolbar, children }: Props) {
       {composing && (
         <PostComposer
           key={composing.post?.id ?? composing.at?.toISOString() ?? "new"}
+          tenantID={tenantID}
           channels={channels}
           post={composing.post}
           at={composing.at}

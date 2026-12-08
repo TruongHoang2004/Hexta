@@ -12,6 +12,7 @@ import (
 	apperrors "github.com/TruongHoang2004/Hexta/packages/shared/pkg/errors"
 	"github.com/TruongHoang2004/Hexta/services/api/config"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/core/service"
+	"github.com/TruongHoang2004/Hexta/services/api/internal/infrastructure/media"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/repository"
 	"go.uber.org/fx"
 	"go.uber.org/zap"
@@ -22,6 +23,7 @@ const (
 	publishingResultGroup      = "hexta-api-publishing-result-v1"
 	publishingDispatchInterval = time.Second
 	publishingReapInterval     = time.Minute
+	publishingReleaseInterval  = time.Hour
 )
 
 // BuildPublishingWorker composes cmd/publishing-worker: the dispatcher, the result consumer and the overdue attempt
@@ -46,9 +48,17 @@ func registerPublishingWorker(lc fx.Lifecycle, cfg *config.Config, db *gorm.DB, 
 	}
 	posts := service.NewPublishingDispatchService(repository.NewPublishingDispatchRepository(db),
 		service.ChannelSettings{PublishingEnabled: cfg.Facebook.PublishingEnabled})
+	if cfg.Media.GRPCAddr != "" && !strings.Contains(cfg.Media.GRPCAddr, "${") {
+		client, err := media.NewClient(cfg.Media.GRPCAddr, cfg.Media.InternalToken)
+		if err != nil {
+			return err
+		}
+		lc.Append(fx.Hook{OnStop: func(context.Context) error { return client.Close() }})
+		posts.WithMedia(client)
+	}
 	logger.Infow("Publishing worker started", "dispatching", cfg.Facebook.PublishingEnabled, "kafka_security", security.String())
 	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{}, 3)
+	done := make(chan struct{}, 4)
 	// every runs step until it reports nothing more to do, then waits.
 	every := func(interval time.Duration, step func() (bool, *apperrors.Error)) {
 		defer func() { done <- struct{}{} }()
@@ -70,6 +80,7 @@ func registerPublishingWorker(lc fx.Lifecycle, cfg *config.Config, db *gorm.DB, 
 		OnStart: func(context.Context) error {
 			go every(publishingDispatchInterval, func() (bool, *apperrors.Error) { return posts.DispatchOne(ctx) })
 			go every(publishingReapInterval, func() (bool, *apperrors.Error) { return false, posts.ReapOverdue(ctx) })
+			go every(publishingReleaseInterval, func() (bool, *apperrors.Error) { return false, posts.ReleasePhotos(ctx) })
 			go func() {
 				defer func() { done <- struct{}{} }()
 				reader := kafkatransport.NewTopicReader(brokers, publishingResultGroup, publishing.PublishCompletedTopic, kafkatransport.WithSecurity(security))
@@ -90,7 +101,7 @@ func registerPublishingWorker(lc fx.Lifecycle, cfg *config.Config, db *gorm.DB, 
 		},
 		OnStop: func(stopCtx context.Context) error {
 			cancel()
-			for range 3 {
+			for range 4 {
 				select {
 				case <-done:
 				case <-stopCtx.Done():

@@ -18,15 +18,19 @@ const PublishRequestedTopic = "hexta.publishing.intent.v1"
 // PublishRequestedEventType names PublishRequested rows in the API outbox.
 const PublishRequestedEventType = "publishing.intent"
 
-// Post formats. Media formats are added with media support.
+// Post formats. A photo has one media object, an album 2 to MaxAlbumMedia; neither carries a link.
 const (
-	FormatText = "text"
-	FormatLink = "link"
+	FormatText  = "text"
+	FormatLink  = "link"
+	FormatPhoto = "photo"
+	FormatAlbum = "album"
 )
 
 const (
 	MaxTextRunes = 63206
 	MaxLinkBytes = 2048
+	// MaxAlbumMedia is the most photos one post carries.
+	MaxAlbumMedia = 10
 )
 
 // PublishRequested permits one publication of an immutable content snapshot to one channel. CorrelationID is required.
@@ -41,6 +45,8 @@ type PublishRequested struct {
 	Format    string `json:"format"`
 	Text      string `json:"text,omitempty"`
 	LinkURL   string `json:"link_url,omitempty"`
+	// MediaIDs are media service objects of the tenant, in the order they are shown.
+	MediaIDs []string `json:"media_ids,omitempty"`
 	// ExpiresAt is the latest moment publication may still start.
 	ExpiresAt time.Time `json:"expires_at"`
 }
@@ -60,6 +66,28 @@ func (e PublishRequested) Validate() error {
 		return invalid
 	}
 	if !utf8.ValidString(e.Text) || utf8.RuneCountInString(e.Text) > MaxTextRunes || len(e.LinkURL) > MaxLinkBytes {
+		return invalid
+	}
+	media := map[string]bool{}
+	for _, id := range e.MediaIDs {
+		if !events.ValidUUID(id) || media[id] {
+			return invalid
+		}
+		media[id] = true
+	}
+	switch e.Format {
+	case FormatPhoto:
+		if len(media) != 1 || e.LinkURL != "" {
+			return invalid
+		}
+		return nil
+	case FormatAlbum:
+		if len(media) < 2 || len(media) > MaxAlbumMedia || e.LinkURL != "" {
+			return invalid
+		}
+		return nil
+	}
+	if len(media) > 0 {
 		return invalid
 	}
 	switch e.Format {

@@ -288,3 +288,37 @@ func TestPublishRefusesExpiredAndForeignChannels(t *testing.T) {
 		})
 	}
 }
+
+type photoURLs struct{ err error }
+
+func (p photoURLs) SendURL(_ context.Context, _, id, kind string) (string, string, error) {
+	return "https://r2.example/" + id + "?sig=x", "", p.err
+}
+
+func TestPublishResolvesPhotosOnlyWhenPublishing(t *testing.T) {
+	for name, c := range map[string]struct {
+		media    service.MediaURLs
+		status   string
+		category string
+		retry    bool
+		commits  int
+	}{
+		"ready":       {media: photoURLs{}, status: publishing.StatusPublished, commits: 1},
+		"gone":        {media: photoURLs{err: &service.MediaUnavailableError{Code: service.MediaCodeNotFound}}, status: publishing.StatusFailed, category: publishing.ErrorInvalidContent},
+		"unreachable": {media: photoURLs{err: errors.New("down")}, status: publishing.StatusFailed, category: publishing.ErrorTransport, retry: true},
+		"disabled":    {status: publishing.StatusFailed, category: publishing.ErrorTransport},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newPublishFixture(t)
+			f.service.Media = c.media
+			f.intent.Format, f.intent.MediaIDs = publishing.FormatPhoto, []string{uuid.NewString()}
+			f.deliver()
+			f.run()
+			f.only(c.status, c.category, c.retry, c.commits)
+			var stored string
+			if err := f.store.Pool.QueryRow(context.Background(), "SELECT convert_from(intent,'UTF8') || provider_state::text FROM connector.publish_jobs WHERE attempt_id=$1", f.intent.AttemptID).Scan(&stored); err != nil || strings.Contains(stored, "sig=") {
+				t.Fatal("a photo URL was stored", err)
+			}
+		})
+	}
+}
