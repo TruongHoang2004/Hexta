@@ -61,7 +61,6 @@ export const en: Messages = {
   },
   botsInboxes: {
     title: "Bots & inboxes",
-    intro: "Each inbox groups channels. Choose which bot answers an inbox's channels, or none to send its conversations straight to a team, and how long an inactive conversation stays open.",
     ownerOnly: "Only the workspace owner can change bots and inboxes.",
     saving: "Saving…",
     edit: "Edit",
@@ -484,7 +483,6 @@ export const en: Messages = {
   },
   quickReplies: {
     title: "Quick replies",
-    intro: "Ready-made answers to common questions. In the inbox, use the lightning button next to the reply box to insert one, edit it if needed, then send.",
     add: "Add quick reply",
     list: "Quick replies ({count})",
     loading: "Loading quick replies…",
@@ -516,10 +514,7 @@ export const en: Messages = {
   },
   desk: {
     title: "Inbox",
-    subtitle: "Claim conversations, reply to customers and hand over between the bot and staff.",
-    notice: "Conversations from every channel appear here. A turn closes after 24 hours without activity unless it still needs a person. Who answers each channel is set in Settings › Bots & inboxes. New messages and delivery status appear automatically; use Refresh if the connection drops.",
     refresh: "Refresh",
-    noticeToggle: "How the inbox works",
     closePanel: "Close",
     back: "Conversations",
     moreActions: "More actions",
@@ -810,7 +805,6 @@ export const en: Messages = {
   },
   orders: {
     title: "Orders",
-    subtitle: "Start with a draft. Confirm when the details are ready.",
     refresh: "Refresh",
     newDraft: "New draft",
     linkedSession: "New drafts are linked to the open conversation session.",
@@ -959,7 +953,6 @@ export const en: Messages = {
     archived: "Record archived. Order history is retained.",
     customers: {
       title: "Customers",
-      subtitle: "Keep customer contact details ready for your next order.",
       list: "Customer directory",
       emptyTitle: "No customers yet",
       emptyBody: "Add your first customer using the form.",
@@ -976,7 +969,6 @@ export const en: Messages = {
     },
     products: {
       title: "Products",
-      subtitle: "Manage the products and prices your team uses when creating orders.",
       list: "Active products",
       emptyTitle: "No products yet",
       emptyBody: "Add your first product using the form.",
@@ -1023,7 +1015,6 @@ export const en: Messages = {
   },
   work: {
     title: "Work",
-    subtitle: "Follow each step and see who is responsible.",
     manageWorkflows: "Manage workflows",
     refresh: "Refresh",
     tabsLabel: "Work groups",
@@ -1096,7 +1087,6 @@ export const en: Messages = {
   },
   workflows: {
     title: "Workflows",
-    subtitle: "Choose the steps your business needs.",
     refresh: "Refresh",
     new: "New workflow",
     ownerOnly: "The workspace owner manages workflows; you can view them.",
@@ -1134,7 +1124,6 @@ export const en: Messages = {
     },
   },
   members: {
-    intro: "Employees must accept an owner invitation before they can access this workspace.",
     refresh: "Refresh",
     active: "Members ({count})",
     loading: "Loading members…",
@@ -1158,7 +1147,6 @@ export const en: Messages = {
   },
   platform: {
     title: "Business applications",
-    intro: "Platform operator access is separate from workspace ownership. Approval provisions the workspace and its owner; it does not record payment.",
     refresh: "Refresh",
     tabsLabel: "Application status",
     tabs: { pending: "Pending", approved: "Approved", rejected: "Rejected" },
@@ -1204,7 +1192,6 @@ export const en: Messages = {
   },
   workspaces: {
     title: "Workspaces",
-    description: "Open an active business workspace or register a new one.",
     hub: "Workspaces",
     reviewPortal: "Hexta review portal →",
     refresh: "Refresh access",
@@ -1325,7 +1312,6 @@ export const en: Messages = {
   settingsPages: {
     channelsIntro: "Each channel is a connection to an external platform. Add as many as you need so customer messages arrive in the Inbox; Settings › Bots & inboxes decides who answers each channel. Each channel belongs to one workspace.",
     planTitle: "Service plan",
-    planIntro: "The service plan belongs to {name}, not to individual employee accounts.",
     plan: "Plan",
     access: "Access status",
     planNote: "Hexta manages the service plan and access status. Workspace approval does not mean a payment was received. Online payments and invoices are not connected.",
@@ -1333,7 +1319,6 @@ export const en: Messages = {
   registerWorkspace: {
     back: "Workspaces",
     title: "Register a business workspace",
-    description: "Create an isolated workspace to manage conversations, orders, customers and workflows.",
     badge: "Setup",
     includedTitle: "What your workspace includes",
     includedBody: "Every workspace comes with the following.",
@@ -1430,7 +1415,6 @@ export const en: Messages = {
   },
   scripts: {
     title: "Scripts",
-    subtitle: "Approved answers to questions customers often ask. The bot only uses each script's active version.",
     refresh: "Refresh",
     create: "Create script",
     readOnly: "You can only view scripts. Ask the business owner for permission.",
@@ -1490,7 +1474,6 @@ export const en: Messages = {
   },
   replyMode: {
     title: "Bot reply mode",
-    intro: "Applies to conversations under “Bot handling”. Once staff claim a conversation, the bot never sends on its own.",
     legend: "Choose a mode",
     current: "In use",
     modes: {
@@ -1616,7 +1599,6 @@ export const en: Messages = {
   },
   scriptPermissions: {
     title: "Script permissions",
-    intro: "Only the business owner grants or revokes permissions. Each permission allows exactly one action — for example “Edit” does not include “Activate”.",
     ownerOnly: "Only the business owner can view and change script permissions.",
     member: "Member",
     permissions: { create: "Create", edit: "Edit", activate: "Activate", archive: "Archive" },
@@ -1635,7 +1617,6 @@ export const en: Messages = {
   },
   overview: {
     title: "Overview",
-    subtitle: "Visible to the business owner only. Read-only figures.",
     refresh: "Refresh",
     loading: "Loading overview…",
     scopeNote: "Counts orders and work created in the selected period, by their current state. Days follow your device's time.",
@@ -1721,8 +1702,6 @@ export const en: Messages = {
   },
   knowledge: {
     title: "Documents",
-    intro: "FAQs and policies on returns, shipping, warranty… The bot uses these documents (with products and active scripts) to draft answers.",
-    review: "Answers the AI drafts from documents wait for staff review before reaching the customer, unless the owner turns on AI answer auto-send.",
     ownerOnly: "Only the business owner can add, edit or delete documents.",
     add: "Add document",
     edit: "Edit",

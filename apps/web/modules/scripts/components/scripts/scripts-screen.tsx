@@ -33,7 +33,6 @@ export function ScriptsScreen() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">{t("scripts.title")}</h1>
-          <p className="mt-1 text-sm text-muted">{t("scripts.subtitle")}</p>
         </div>
         <div className="flex gap-2">
           <button type="button" className={secondaryClass} onClick={refresh}>

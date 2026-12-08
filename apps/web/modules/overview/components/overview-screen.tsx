@@ -26,7 +26,6 @@ export function OverviewScreen() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">{t("overview.title")}</h1>
-          <p className="mt-1 text-sm text-muted">{t("overview.subtitle")}</p>
         </div>
         {!denied && (
           <button type="button" className={secondaryClass} disabled={view.loading} onClick={view.reload}>
