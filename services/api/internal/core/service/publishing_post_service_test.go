@@ -90,7 +90,7 @@ func TestPublishingPostLifecycle(t *testing.T) {
 	wait.Add(2)
 	go func() {
 		defer wait.Done()
-		_, err := posts.Edit(ctx, f.tenant, f.sale, waiting, "new text", "", &later)
+		_, err := posts.Edit(ctx, f.tenant, f.sale, waiting, "new text", "", nil, &later)
 		results[0] = err == nil
 	}()
 	go func() {

@@ -32,6 +32,8 @@ CREATE TABLE "media"."objects" (
  deleted_at timestamptz NULL,
  -- Set once every R2 key under the object's prefix is removed (deleted or failed objects); NULL means pending.
  purged_at timestamptz NULL,
+ -- A pinned object is not removed by retention (a post still needs it). Explicit deletion still applies.
+ pinned boolean NOT NULL DEFAULT false,
  UNIQUE(tenant_id,idempotency_key),
  CHECK(kind = 'avatar' OR expires_at IS NOT NULL),
  CONSTRAINT "objects_image_size_check" CHECK(size_bytes IS NULL OR size_bytes <= 10485760 OR kind = 'video' OR kind = 'file')

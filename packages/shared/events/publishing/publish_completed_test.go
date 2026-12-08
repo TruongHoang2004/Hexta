@@ -36,3 +36,30 @@ func TestPublishCompleted(t *testing.T) {
 		}
 	}
 }
+
+func TestPhotoRequests(t *testing.T) {
+	now := time.Now()
+	a, b := uuid.NewString(), uuid.NewString()
+	base := PublishRequested{Meta: events.NewMeta(uuid.NewString(), uuid.NewString(), now), PostID: uuid.NewString(), AttemptID: uuid.NewString(),
+		ChannelID: uuid.NewString(), Platform: "facebook", AccountID: "page", ExpiresAt: now.Add(time.Hour)}
+	for _, c := range []struct {
+		format, link string
+		media        []string
+		valid        bool
+	}{
+		{FormatPhoto, "", []string{a}, true},
+		{FormatAlbum, "", []string{a, b}, true},
+		{FormatPhoto, "", []string{a, b}, false},
+		{FormatAlbum, "", []string{a}, false},
+		{FormatAlbum, "", []string{a, a}, false},
+		{FormatPhoto, "https://example.com", []string{a}, false},
+		{FormatPhoto, "", []string{"https://example.com/a.jpg"}, false},
+		{FormatText, "", []string{a}, false},
+	} {
+		e := base
+		e.Format, e.LinkURL, e.MediaIDs, e.Text = c.format, c.link, c.media, "t"
+		if (e.Validate() == nil) != c.valid {
+			t.Error(c)
+		}
+	}
+}

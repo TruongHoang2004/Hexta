@@ -1,5 +1,11 @@
 # Consolidated Project Changelog
 
+## 2026-12-08 — Photos and albums (publishing phase 11, EPIC-010)
+
+- Posts take up to 10 images, published as a photo or an album. Endpoints `/publishing/media`; events `hexta.publishing.intent.v1` gain `media_ids` and formats `photo`, `album`.
+- Media service: `SetPinned` RPC; pinned objects survive retention. Migrations: media `20261208100725_pinned`, API `20261208101011_publishing_media`.
+- **Deploy:** media first, then the connector, then the API and worker (an older connector rejects the new formats). The publisher and `publishing-worker` need `MEDIA_GRPC_ADDR` and `MEDIA_INTERNAL_TOKEN`.
+
 ## 2026-12-08 — Compose and calendar screens (publishing phase 10, EPIC-010)
 
 - New Publishing sidebar group with a calendar and a post list: write for several Pages, publish now, schedule or save a draft, edit, retry, cancel, approve or reject, and settle unknown outcomes. Text and link posts only.

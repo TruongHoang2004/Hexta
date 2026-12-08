@@ -47,6 +47,7 @@ export interface Post {
   channel_id: string;
   content: string;
   link_url?: string;
+  media_ids?: string[];
   status: PostStatus;
   scheduled_at?: string;
   version: number;
@@ -73,6 +74,7 @@ export interface NewPost {
   channel_ids: string[];
   content: string;
   link_url: string;
+  media_ids: string[];
   intent: "draft" | "schedule";
   scheduled_at?: string;
   publish_now?: boolean;
@@ -82,7 +84,21 @@ export interface NewPost {
 export interface PostEdit {
   content: string;
   link_url: string;
+  media_ids: string[];
   scheduled_at?: string;
 }
 
 export type PostAction = "edit" | "publish" | "submit" | "approve" | "reject" | "cancel" | "resolvePublished" | "resolveMissing";
+
+export interface Photo {
+  media_id: string;
+  status: string;
+  /** Short-lived thumbnail link, once ready. */
+  url?: string;
+}
+
+export interface PhotoUpload {
+  media_id: string;
+  put_url: string;
+  put_headers: Record<string, string>;
+}

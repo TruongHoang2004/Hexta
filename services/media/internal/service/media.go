@@ -342,6 +342,18 @@ func (m *Media) Delete(ctx context.Context, tenantID string, ids []string) (int,
 	return m.Store.MarkDeleted(ctx, tenantID, ids)
 }
 
+// SetPinned keeps the tenant's objects past their retention period, or releases them to it.
+func (m *Media) SetPinned(ctx context.Context, tenantID string, ids []string, pinned bool) (int, error) {
+	if err := validTenant(tenantID); err != nil {
+		return 0, err
+	}
+	ids, err := normalizeIDs(ids)
+	if err != nil {
+		return 0, err
+	}
+	return m.Store.SetPinned(ctx, tenantID, ids, pinned)
+}
+
 // DeleteTenant marks every object of a workspace deleted.
 func (m *Media) DeleteTenant(ctx context.Context, tenantID string) (int, error) {
 	if err := validTenant(tenantID); err != nil {

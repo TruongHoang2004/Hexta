@@ -8,6 +8,7 @@ type Post struct {
 	BatchID     string     `json:"batch_id,omitempty"`
 	Content     string     `json:"content"`
 	LinkURL     string     `json:"link_url,omitempty"`
+	MediaIDs    []string   `json:"media_ids,omitempty"`
 	Status      string     `json:"status" enums:"draft,pending_approval,rejected,scheduled,publishing,processing,published,failed,unknown,cancelled"`
 	ScheduledAt *time.Time `json:"scheduled_at,omitempty"`
 	Version     int64      `json:"version"`
@@ -43,6 +44,7 @@ type CreatePostRequest struct {
 	Intent      string     `json:"intent" validate:"required,oneof=draft schedule submit" enums:"draft,schedule,submit"`
 	ScheduledAt *time.Time `json:"scheduled_at"`
 	PublishNow  bool       `json:"publish_now"`
+	MediaIDs    []string   `json:"media_ids" validate:"max=10,dive,uuid"`
 	// ClientRequestID makes a retried create return the first result.
 	ClientRequestID string `json:"client_request_id" validate:"required,uuid"`
 }
@@ -50,6 +52,7 @@ type CreatePostRequest struct {
 type EditPostRequest struct {
 	Content         string     `json:"content"`
 	LinkURL         string     `json:"link_url"`
+	MediaIDs        []string   `json:"media_ids" validate:"max=10,dive,uuid"`
 	ScheduledAt     *time.Time `json:"scheduled_at"`
 	ExpectedVersion int64      `json:"expected_version" validate:"required,min=1"`
 }
@@ -73,4 +76,29 @@ type ReviewPostsRequest struct {
 	Items    []ReviewPostItem `json:"items" validate:"required,min=1,max=500,dive"`
 	Decision string           `json:"decision" validate:"required,oneof=approve reject" enums:"approve,reject"`
 	Note     string           `json:"note"`
+}
+
+type CreatePhotoRequest struct {
+	Filename    string `json:"filename" validate:"required"`
+	ContentType string `json:"content_type" validate:"required"`
+	SizeBytes   int64  `json:"size_bytes" validate:"required,min=1"`
+	// ClientUploadID makes a retried request return the same upload.
+	ClientUploadID string `json:"client_upload_id" validate:"required,uuid"`
+}
+
+type PhotoUpload struct {
+	MediaID    string            `json:"media_id"`
+	PutURL     string            `json:"put_url"`
+	PutHeaders map[string]string `json:"put_headers"`
+	ExpiresAt  time.Time         `json:"expires_at"`
+}
+
+type Photo struct {
+	MediaID string `json:"media_id"`
+	Status  string `json:"status"`
+	URL     string `json:"url,omitempty"`
+}
+
+type PhotosResponse struct {
+	Items []Photo `json:"items"`
 }

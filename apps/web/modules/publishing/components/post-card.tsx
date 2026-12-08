@@ -3,8 +3,9 @@
 import { StatusChip, secondaryClass, type ChipTone } from "@/components/primitives";
 import { useLocale, useT } from "@/lib/i18n/provider";
 import type { MessageKey } from "@/lib/i18n/translate";
-import type { ChannelAccess, Post, PostAction, PostStatus } from "../types";
+import type { ChannelAccess, Photo, Post, PostAction, PostStatus } from "../types";
 import { postActions, postLink } from "../utils";
+import { PhotoThumb } from "./photo-thumb";
 
 const tones: Record<PostStatus, ChipTone> = {
   draft: "neutral",
@@ -31,13 +32,14 @@ const knownErrors = [
 
 interface Props {
   post: Post;
+  photos: Record<string, Photo>;
   access?: ChannelAccess;
   busy: boolean;
   onAction: (action: PostAction, post: Post) => void;
 }
 
 /** One post: where and when it goes, what happened, and what can be done. */
-export function PostCard({ post, access, busy, onAction }: Props) {
+export function PostCard({ post, photos, access, busy, onAction }: Props) {
   const t = useT();
   const locale = useLocale();
   const format = (value: string) =>
@@ -62,6 +64,15 @@ export function PostCard({ post, access, busy, onAction }: Props) {
         </div>
       </div>
       {post.content && <p className="line-clamp-4 whitespace-pre-wrap break-words text-sm">{post.content}</p>}
+      {!!post.media_ids?.length && (
+        <ul className="flex flex-wrap gap-2">
+          {post.media_ids.map((id, index) => (
+            <li key={id}>
+              <PhotoThumb photo={photos[id]} label={t("posts.photos.alt", { number: index + 1 })} />
+            </li>
+          ))}
+        </ul>
+      )}
       {post.link_url && <p className="break-all text-xs text-muted">{post.link_url}</p>}
       {problem && (
         <p className="text-sm text-error">

@@ -300,6 +300,18 @@ export const vi = {
     },
   },
   posts: {
+    photos: {
+      label: "Ảnh (tối đa {count}, mỗi ảnh 10 MB)",
+      uploading: "Đang tải lên {count} ảnh…",
+      processing: "Đang xử lý",
+      unavailable: "Không còn ảnh",
+      alt: "Ảnh {number}",
+      remove: "Bỏ ảnh {number}",
+      rejected: "Chỉ nhận ảnh JPEG, PNG, WebP hoặc GIF, tối đa 10 MB.",
+      tooMany: "Mỗi bài tối đa {count} ảnh.",
+      noLink: "Bài có ảnh không kèm liên kết riêng. Bỏ liên kết hoặc đưa nó vào nội dung.",
+      count: "{count} ảnh",
+    },
     calendar: { title: "Lịch đăng", add: "Tạo bài cho ngày {day}" },
     title: "Bài đăng",
     new: "Tạo bài đăng",

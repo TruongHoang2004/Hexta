@@ -300,6 +300,18 @@ export const en: Messages = {
     },
   },
   posts: {
+    photos: {
+      label: "Photos (up to {count}, 10 MB each)",
+      uploading: "Uploading {count} photo(s)…",
+      processing: "Processing",
+      unavailable: "Photo gone",
+      alt: "Photo {number}",
+      remove: "Remove photo {number}",
+      rejected: "Only JPEG, PNG, WebP or GIF images up to 10 MB.",
+      tooMany: "A post takes at most {count} photos.",
+      noLink: "A post with photos cannot carry a separate link. Remove the link or put it in the text.",
+      count: "{count} photo(s)",
+    },
     calendar: { title: "Calendar", add: "New post on {day}" },
     title: "Posts",
     new: "New post",

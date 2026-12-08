@@ -25,6 +25,7 @@ const (
 	MediaService_GetMedia_FullMethodName       = "/hexta.media.v1.MediaService/GetMedia"
 	MediaService_DeleteMedia_FullMethodName    = "/hexta.media.v1.MediaService/DeleteMedia"
 	MediaService_DeleteTenant_FullMethodName   = "/hexta.media.v1.MediaService/DeleteTenant"
+	MediaService_SetPinned_FullMethodName      = "/hexta.media.v1.MediaService/SetPinned"
 )
 
 // MediaServiceClient is the client API for MediaService service.
@@ -42,6 +43,8 @@ type MediaServiceClient interface {
 	GetMedia(ctx context.Context, in *GetMediaRequest, opts ...grpc.CallOption) (*GetMediaResponse, error)
 	DeleteMedia(ctx context.Context, in *DeleteMediaRequest, opts ...grpc.CallOption) (*DeleteMediaResponse, error)
 	DeleteTenant(ctx context.Context, in *DeleteTenantRequest, opts ...grpc.CallOption) (*DeleteTenantResponse, error)
+	// api, publishing-worker: a pinned object is kept past its retention period while a post still needs it.
+	SetPinned(ctx context.Context, in *SetPinnedRequest, opts ...grpc.CallOption) (*SetPinnedResponse, error)
 }
 
 type mediaServiceClient struct {
@@ -112,6 +115,16 @@ func (c *mediaServiceClient) DeleteTenant(ctx context.Context, in *DeleteTenantR
 	return out, nil
 }
 
+func (c *mediaServiceClient) SetPinned(ctx context.Context, in *SetPinnedRequest, opts ...grpc.CallOption) (*SetPinnedResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SetPinnedResponse)
+	err := c.cc.Invoke(ctx, MediaService_SetPinned_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // MediaServiceServer is the server API for MediaService service.
 // All implementations must embed UnimplementedMediaServiceServer
 // for forward compatibility.
@@ -127,6 +140,8 @@ type MediaServiceServer interface {
 	GetMedia(context.Context, *GetMediaRequest) (*GetMediaResponse, error)
 	DeleteMedia(context.Context, *DeleteMediaRequest) (*DeleteMediaResponse, error)
 	DeleteTenant(context.Context, *DeleteTenantRequest) (*DeleteTenantResponse, error)
+	// api, publishing-worker: a pinned object is kept past its retention period while a post still needs it.
+	SetPinned(context.Context, *SetPinnedRequest) (*SetPinnedResponse, error)
 	mustEmbedUnimplementedMediaServiceServer()
 }
 
@@ -154,6 +169,9 @@ func (UnimplementedMediaServiceServer) DeleteMedia(context.Context, *DeleteMedia
 }
 func (UnimplementedMediaServiceServer) DeleteTenant(context.Context, *DeleteTenantRequest) (*DeleteTenantResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method DeleteTenant not implemented")
+}
+func (UnimplementedMediaServiceServer) SetPinned(context.Context, *SetPinnedRequest) (*SetPinnedResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SetPinned not implemented")
 }
 func (UnimplementedMediaServiceServer) mustEmbedUnimplementedMediaServiceServer() {}
 func (UnimplementedMediaServiceServer) testEmbeddedByValue()                      {}
@@ -284,6 +302,24 @@ func _MediaService_DeleteTenant_Handler(srv interface{}, ctx context.Context, de
 	return interceptor(ctx, in, info, handler)
 }
 
+func _MediaService_SetPinned_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetPinnedRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MediaServiceServer).SetPinned(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: MediaService_SetPinned_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MediaServiceServer).SetPinned(ctx, req.(*SetPinnedRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // MediaService_ServiceDesc is the grpc.ServiceDesc for MediaService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -314,6 +350,10 @@ var MediaService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DeleteTenant",
 			Handler:    _MediaService_DeleteTenant_Handler,
+		},
+		{
+			MethodName: "SetPinned",
+			Handler:    _MediaService_SetPinned_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
