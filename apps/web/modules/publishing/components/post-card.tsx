@@ -57,7 +57,10 @@ export function PostCard({ post, photos, access, busy, onAction }: Props) {
   return (
     <article className="space-y-2 rounded-xl border border-border bg-surface p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm font-medium">{access?.name || post.channel_id}</p>
+        <p className="text-sm font-medium">
+          {access?.name || post.channel_id}
+          {post.media_kind === "video" && <span className="ml-2 text-xs text-muted">{post.reel ? "Reel" : "Video"}</span>}
+        </p>
         <div className="flex items-center gap-2">
           {post.scheduled_at && <time className="text-xs text-muted">{format(post.scheduled_at)}</time>}
           <StatusChip tone={tones[post.status]}>{t(`posts.status.${post.status}`)}</StatusChip>

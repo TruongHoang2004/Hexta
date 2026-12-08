@@ -1,5 +1,11 @@
 # Consolidated Project Changelog
 
+## 2026-12-08 — Video and Reels (publishing phase 12, EPIC-010)
+
+- A post can carry one video, published as a video or a Reel; its status shows processing until Facebook finishes. Events gain formats `video` and `reel`. API migration `20261208101817_publishing_video`.
+- **Deploy:** connector before the API and worker. The connector must reach `graph-video.facebook.com` and `rupload.facebook.com`.
+- Not yet verified against a real Facebook Page.
+
 ## 2026-12-08 — Photos and albums (publishing phase 11, EPIC-010)
 
 - Posts take up to 10 images, published as a photo or an album. Endpoints `/publishing/media`; events `hexta.publishing.intent.v1` gain `media_ids` and formats `photo`, `album`.

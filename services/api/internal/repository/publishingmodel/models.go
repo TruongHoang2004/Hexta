@@ -32,6 +32,8 @@ type Post struct {
 	ClientRequestID  *string
 	Content          string
 	LinkURL          string
+	MediaKind        string
+	Reel             bool
 	Status           string
 	ScheduledAt      *time.Time
 	Version          int64

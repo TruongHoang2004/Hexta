@@ -141,7 +141,7 @@ func (r *PublishingPostRepository) InsertPost(ctx context.Context, value types.P
 func (r *PublishingPostRepository) SavePost(ctx context.Context, value types.Post) *apperrors.Error {
 	row := persistencemap.PostRow(value)
 	result := r.db.WithContext(ctx).Model(&publishingmodel.Post{}).Where("tenant_id = ? AND id = ? AND version = ?", value.TenantID, value.ID, value.Version-1).
-		Select("content", "link_url", "status", "scheduled_at", "version", "content_revision", "approved_revision", "scheduled_by", "reviewed_by", "review_note", "reviewed_at", "updated_at",
+		Select("content", "link_url", "media_kind", "reel", "status", "scheduled_at", "version", "content_revision", "approved_revision", "scheduled_by", "reviewed_by", "review_note", "reviewed_at", "updated_at",
 			"attempt_id", "external_post_id", "error_category", "error_code", "retry_count", "retry_at").Updates(&row)
 	if result.Error != nil {
 		return postDBError(ctx)

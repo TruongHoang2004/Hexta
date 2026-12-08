@@ -35,6 +35,7 @@ type NewPost struct {
 	ScheduledAt                               *time.Time
 	PublishNow                                bool
 	MediaIDs                                  []string
+	Reel                                      bool
 }
 
 // PostVersion names a post as the caller last saw it.
@@ -170,8 +171,9 @@ func (s *PublishingPostService) Create(ctx context.Context, tenant, actor string
 	if input.Intent != types.PostIntentDraft && at == nil {
 		return nil, apperrors.ErrBadRequest(ctx).SetDetail("scheduled_at or publish_now is required")
 	}
-	if err := s.holdPhotos(ctx, tenant, actor, "", input.MediaIDs); err != nil {
-		return nil, err
+	kind, mediaErr := s.holdMedia(ctx, tenant, actor, "", input.MediaIDs, input.Reel)
+	if mediaErr != nil {
+		return nil, mediaErr
 	}
 	var result []types.Post
 	err := s.within(ctx, tenant, actor, func(r repository.PublishingPostStore, access map[string]types.ChannelAccess) *apperrors.Error {
@@ -200,7 +202,7 @@ func (s *PublishingPostService) Create(ctx context.Context, tenant, actor string
 				return apperrors.ErrForbidden(ctx).SetDetail("you cannot post to one of these channels")
 			}
 			post := types.Post{ID: uuid.NewString(), TenantID: tenant, ChannelID: channel, BatchID: batch, ClientRequestID: input.ClientRequestID,
-				Content: input.Content, LinkURL: input.LinkURL, MediaIDs: input.MediaIDs, ScheduledAt: at, CreatedBy: actor, CreatedAt: now, UpdatedAt: now}
+				Content: input.Content, LinkURL: input.LinkURL, MediaIDs: input.MediaIDs, MediaKind: kind, Reel: input.Reel, ScheduledAt: at, CreatedBy: actor, CreatedAt: now, UpdatedAt: now}
 			if err := post.Start(input.Intent, a, actor, now); err != nil {
 				return postError(ctx, err)
 			}
@@ -248,7 +250,7 @@ func transition(ctx context.Context, r repository.PublishingPostStore, access ma
 }
 
 // Edit changes a post's content or time.
-func (s *PublishingPostService) Edit(ctx context.Context, tenant, actor string, target PostVersion, content, link string, media []string, at *time.Time) (*types.Post, *apperrors.Error) {
+func (s *PublishingPostService) Edit(ctx context.Context, tenant, actor string, target PostVersion, content, link string, media []string, reel bool, at *time.Time) (*types.Post, *apperrors.Error) {
 	link = strings.TrimSpace(link)
 	if err := checkContent(ctx, content, link, media); err != nil {
 		return nil, err
@@ -257,14 +259,15 @@ func (s *PublishingPostService) Edit(ctx context.Context, tenant, actor string, 
 	if err != nil {
 		return nil, err
 	}
-	if err := s.holdPhotos(ctx, tenant, actor, target.ID, media); err != nil {
-		return nil, err
+	kind, mediaErr := s.holdMedia(ctx, tenant, actor, target.ID, media, reel)
+	if mediaErr != nil {
+		return nil, mediaErr
 	}
 	var result *types.Post
 	err = s.within(ctx, tenant, actor, func(r repository.PublishingPostStore, access map[string]types.ChannelAccess) *apperrors.Error {
 		var err *apperrors.Error
 		result, err = transition(ctx, r, access, tenant, actor, "post.edited", target, s.now().Truncate(time.Microsecond), func(p *types.Post, a types.ChannelAccess, now time.Time) error {
-			return p.Edit(content, link, media, due, a, actor, now)
+			return p.Edit(content, link, media, kind, reel, due, a, actor, now)
 		})
 		if err != nil {
 			return err

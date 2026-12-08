@@ -121,7 +121,7 @@ func (ctrl *PublishingPostController) CreatePost(c *gin.Context) {
 	}
 	tenant, actor := salesScope(c)
 	result, err := ctrl.posts.Create(c.Request.Context(), tenant, actor, service.NewPost{ChannelIDs: input.ChannelIDs, Content: input.Content, LinkURL: input.LinkURL,
-		Intent: input.Intent, ClientRequestID: input.ClientRequestID, ScheduledAt: input.ScheduledAt, PublishNow: input.PublishNow, MediaIDs: input.MediaIDs})
+		Intent: input.Intent, ClientRequestID: input.ClientRequestID, ScheduledAt: input.ScheduledAt, PublishNow: input.PublishNow, MediaIDs: input.MediaIDs, Reel: input.Reel})
 	if err != nil {
 		ctrl.ErrorData(c, err)
 		return
@@ -148,7 +148,7 @@ func (ctrl *PublishingPostController) EditPost(c *gin.Context) {
 		return
 	}
 	tenant, actor := salesScope(c)
-	result, err := ctrl.posts.Edit(c.Request.Context(), tenant, actor, service.PostVersion{ID: c.Param("id"), Version: input.ExpectedVersion}, input.Content, input.LinkURL, input.MediaIDs, input.ScheduledAt)
+	result, err := ctrl.posts.Edit(c.Request.Context(), tenant, actor, service.PostVersion{ID: c.Param("id"), Version: input.ExpectedVersion}, input.Content, input.LinkURL, input.MediaIDs, input.Reel, input.ScheduledAt)
 	if err != nil {
 		ctrl.ErrorData(c, err)
 		return
@@ -295,8 +295,8 @@ func (ctrl *PublishingPostController) ResolvePost(c *gin.Context) {
 }
 
 // CreatePhoto
-// @Summary Upload a photo for a post
-// @Description Presigns a PUT for one image (at most 10 MB). PUT the bytes, then complete.
+// @Summary Upload an image or video for a post
+// @Description Presigns a PUT for one image (at most 10 MB) or video (at most 100 MB). PUT the bytes, then complete.
 // @Tags Publishing
 // @Accept json
 // @Produce json
