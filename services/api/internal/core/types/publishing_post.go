@@ -51,8 +51,11 @@ var (
 type Post struct {
 	ID, TenantID, ChannelID, BatchID, ClientRequestID string
 	Content, LinkURL, Status                          string
-	// MediaIDs are the post's photos, in order.
+	// MediaIDs are the post's images in order, or its one video. MediaKind is "image", "video" or empty; Reel posts the
+	// video as a Reel.
 	MediaIDs                                       []string
+	MediaKind                                      string
+	Reel                                           bool
 	ScheduledAt                                    *time.Time
 	Version, ContentRevision, ApprovedRevision     int64
 	CreatedBy, ScheduledBy, ReviewedBy, ReviewNote string
@@ -142,15 +145,15 @@ func (p *Post) Start(intent string, access ChannelAccess, actor string, now time
 
 // Edit changes content or time. Changed content loses its approval: a scheduled post then waits again unless the
 // editor may publish directly. Changing only the time keeps the status.
-func (p *Post) Edit(content, link string, media []string, at *time.Time, access ChannelAccess, actor string, now time.Time) error {
+func (p *Post) Edit(content, link string, media []string, kind string, reel bool, at *time.Time, access ChannelAccess, actor string, now time.Time) error {
 	if !access.CanCreate() {
 		return ErrPostForbidden
 	}
 	if !p.editable() || (at == nil && (p.Status == PostScheduled || p.Status == PostPendingApproval)) {
 		return ErrPostTransition
 	}
-	changed := content != p.Content || link != p.LinkURL || !slices.Equal(media, p.MediaIDs)
-	p.Content, p.LinkURL, p.MediaIDs, p.ScheduledAt = content, link, media, at
+	changed := content != p.Content || link != p.LinkURL || !slices.Equal(media, p.MediaIDs) || reel != p.Reel
+	p.Content, p.LinkURL, p.MediaIDs, p.MediaKind, p.Reel, p.ScheduledAt = content, link, media, kind, reel, at
 	p.Version++
 	if p.Status == PostScheduled {
 		p.clearFailure()

@@ -45,6 +45,11 @@ Date: 2026-12-08. Status: TARGET, approved by the owner on 2026-12-08; no runtim
 - Phase 11: a post has up to 10 images (a photo or an album), never together with a link. Media pins them when the
   post is saved; the worker releases them hourly once no unfinished post uses them. Only the uploader (or an edit of the
   post already holding it) can attach an image. The connector resolves image URLs at publish time and stores none.
+- Phase 12: a post takes one video (100 MB) instead of images, optionally as a Reel (3–90 s when the duration is
+  readable). A video is one `file_url` call and then polled; a Reel is uploaded unpublished, published once, then polled.
+  Publish steps may take 5 minutes (lease 6). Built from Meta's v27.0 docs, which do not document `file_url` in the
+  video guide (only in the reference) nor a `status` field on the Video node (only in the Reels guide): both need a real
+  Page. `META_GRAPH_VERSION` still defaults to v21.0.
 
 ## 1. Connection model (three layers)
 

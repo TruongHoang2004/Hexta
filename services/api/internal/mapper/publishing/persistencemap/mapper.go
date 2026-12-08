@@ -29,7 +29,7 @@ func text(value *string) string {
 
 func Post(r publishingmodel.Post) types.Post {
 	return types.Post{ID: r.ID, TenantID: r.TenantID, ChannelID: r.ChannelID, BatchID: text(r.BatchID), ClientRequestID: text(r.ClientRequestID),
-		Content: r.Content, LinkURL: r.LinkURL, Status: r.Status, ScheduledAt: r.ScheduledAt, Version: r.Version, ContentRevision: r.ContentRevision,
+		Content: r.Content, LinkURL: r.LinkURL, MediaKind: r.MediaKind, Reel: r.Reel, Status: r.Status, ScheduledAt: r.ScheduledAt, Version: r.Version, ContentRevision: r.ContentRevision,
 		ApprovedRevision: r.ApprovedRevision, CreatedBy: r.CreatedBy, ScheduledBy: r.ScheduledBy, ReviewedBy: r.ReviewedBy, ReviewNote: r.ReviewNote,
 		ReviewedAt: r.ReviewedAt, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, AttemptID: text(r.AttemptID), ExternalPostID: r.ExternalPostID,
 		ErrorCategory: r.ErrorCategory, ErrorCode: r.ErrorCode, RetryCount: r.RetryCount, RetryAt: r.RetryAt}
@@ -37,7 +37,7 @@ func Post(r publishingmodel.Post) types.Post {
 
 func PostRow(p types.Post) publishingmodel.Post {
 	return publishingmodel.Post{ID: p.ID, TenantID: p.TenantID, ChannelID: p.ChannelID, BatchID: optional(p.BatchID), ClientRequestID: optional(p.ClientRequestID),
-		Content: p.Content, LinkURL: p.LinkURL, Status: p.Status, ScheduledAt: p.ScheduledAt, Version: p.Version, ContentRevision: p.ContentRevision,
+		Content: p.Content, LinkURL: p.LinkURL, MediaKind: p.MediaKind, Reel: p.Reel, Status: p.Status, ScheduledAt: p.ScheduledAt, Version: p.Version, ContentRevision: p.ContentRevision,
 		ApprovedRevision: p.ApprovedRevision, CreatedBy: p.CreatedBy, ScheduledBy: p.ScheduledBy, ReviewedBy: p.ReviewedBy, ReviewNote: p.ReviewNote,
 		ReviewedAt: p.ReviewedAt, CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt, AttemptID: optional(p.AttemptID), ExternalPostID: p.ExternalPostID,
 		ErrorCategory: p.ErrorCategory, ErrorCode: p.ErrorCode, RetryCount: p.RetryCount, RetryAt: p.RetryAt}

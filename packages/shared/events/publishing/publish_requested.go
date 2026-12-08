@@ -18,8 +18,11 @@ const PublishRequestedTopic = "hexta.publishing.intent.v1"
 // PublishRequestedEventType names PublishRequested rows in the API outbox.
 const PublishRequestedEventType = "publishing.intent"
 
-// Post formats. A photo has one media object, an album 2 to MaxAlbumMedia; neither carries a link.
+// Post formats. A photo has one image, an album 2 to MaxAlbumMedia images, a video or reel one video; none of them
+// carries a link.
 const (
+	FormatVideo = "video"
+	FormatReel  = "reel"
 	FormatText  = "text"
 	FormatLink  = "link"
 	FormatPhoto = "photo"
@@ -76,7 +79,7 @@ func (e PublishRequested) Validate() error {
 		media[id] = true
 	}
 	switch e.Format {
-	case FormatPhoto:
+	case FormatPhoto, FormatVideo, FormatReel:
 		if len(media) != 1 || e.LinkURL != "" {
 			return invalid
 		}

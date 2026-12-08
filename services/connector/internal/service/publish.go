@@ -21,9 +21,10 @@ const (
 )
 
 const (
-	// publishCallTimeout bounds one provider step; PublishLease must outlast it.
-	publishCallTimeout = time.Minute
-	PublishLease       = 2 * time.Minute
+	// publishCallTimeout bounds one provider step, long enough for a platform to fetch a video; PublishLease must
+	// outlast it.
+	publishCallTimeout = 5 * time.Minute
+	PublishLease       = 6 * time.Minute
 	// publishProcessingLimit is how long after Commit an unfinished post is reported unknown.
 	publishProcessingLimit = time.Hour
 	minPublishWait         = 5 * time.Second
@@ -150,9 +151,13 @@ func (s *PublishService) publish(ctx context.Context, job PublishJob) error {
 	if len(intent.MediaIDs) > 0 && s.Media == nil {
 		return s.finish(ctx, job, publishing.StatusFailed, publishing.ErrorTransport, MediaCodeDisabled, false)
 	}
+	kind := "image"
+	if intent.Format == publishing.FormatVideo || intent.Format == publishing.FormatReel {
+		kind = "video"
+	}
 	for _, id := range intent.MediaIDs {
 		call, cancel := context.WithTimeout(ctx, OutboundMediaTimeout)
-		url, _, err := s.Media.SendURL(call, intent.TenantID, id, "image")
+		url, _, err := s.Media.SendURL(call, intent.TenantID, id, kind)
 		cancel()
 		var unavailable *MediaUnavailableError
 		switch {
@@ -164,7 +169,7 @@ func (s *PublishService) publish(ctx context.Context, job PublishJob) error {
 			// Nothing was sent: the API may try again.
 			return s.finish(ctx, job, publishing.StatusFailed, publishing.ErrorTransport, MediaCodeTransport, true)
 		}
-		draft.Media = append(draft.Media, plugin.OutboundMedia{Kind: "image", URL: url})
+		draft.Media = append(draft.Media, plugin.OutboundMedia{Kind: kind, URL: url})
 	}
 	if issues := p.Validate(draft); len(issues) > 0 {
 		return s.finish(ctx, job, publishing.StatusFailed, publishing.ErrorInvalidContent, issues[0].Code, false)

@@ -5,10 +5,10 @@ import { Input } from "@hexta/ui";
 import { Field, Notice } from "@/components/primitives";
 import { useT } from "@/lib/i18n/provider";
 import type { usePhotoUploads } from "../hooks/use-photo-uploads";
-import { maxPhotos, photoTypes } from "../services/photos";
+import { maxPhotos, photoTypes, videoTypes } from "../services/photos";
 import { PhotoThumb } from "./photo-thumb";
 
-/** Adds and removes the photos of a post. */
+/** Adds and removes the images or video of a post. */
 export function PhotoPicker({ uploads, disabled }: { uploads: ReturnType<typeof usePhotoUploads>; disabled: boolean }) {
   const t = useT();
   return (
@@ -17,8 +17,8 @@ export function PhotoPicker({ uploads, disabled }: { uploads: ReturnType<typeof 
         <Input
           type="file"
           multiple
-          accept={photoTypes.join(",")}
-          disabled={disabled || uploads.ids.length + uploads.uploading >= maxPhotos}
+          accept={[...photoTypes, ...videoTypes].join(",")}
+          disabled={disabled || uploads.ids.length + uploads.uploading >= (uploads.video ? 1 : maxPhotos)}
           onChange={(event) => {
             void uploads.add(Array.from(event.target.files ?? []));
             event.target.value = "";

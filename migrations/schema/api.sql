@@ -689,6 +689,9 @@ CREATE TABLE "publishing_posts" (
  client_request_id uuid NULL,
  content text NOT NULL DEFAULT '',
  link_url text NOT NULL DEFAULT '',
+ -- Kind of the post's media ('' without any); reel posts a video as a Reel.
+ media_kind text NOT NULL DEFAULT '' CHECK(media_kind IN ('','image','video')),
+ reel boolean NOT NULL DEFAULT false,
  status text NOT NULL CHECK(status IN ('draft','pending_approval','rejected','scheduled','publishing','processing','published','failed','unknown','cancelled')),
  scheduled_at timestamptz NULL,
  version bigint NOT NULL CHECK(version>0),
@@ -731,6 +734,7 @@ CREATE TABLE "publishing_uploads" (
  tenant_id varchar(36) NOT NULL REFERENCES tenants(id),
  media_id uuid NOT NULL,
  actor_id varchar(255) NOT NULL,
+ kind text NOT NULL DEFAULT 'image' CHECK(kind IN ('image','video')),
  pinned boolean NOT NULL DEFAULT false,
  created_at timestamptz NOT NULL,
  PRIMARY KEY(tenant_id,media_id)

@@ -40,16 +40,17 @@ func canAuthor(access map[string]types.ChannelAccess) bool {
 	return false
 }
 
-// CreatePhoto presigns one image upload. A retry with the same client_upload_id returns the same object.
+// CreatePhoto presigns one image or video upload. A retry with the same client_upload_id returns the same object.
 func (s *PublishingPostService) CreatePhoto(ctx context.Context, tenant, actor string, input types.AttachmentUploadInput) (types.MediaUpload, *apperrors.Error) {
 	input.Filename, input.ContentType = strings.TrimSpace(input.Filename), strings.TrimSpace(input.ContentType)
 	if input.Filename == "" || utf8.RuneCountInString(input.Filename) > 255 || !utf8.ValidString(input.Filename) || input.SizeBytes < 1 {
 		return types.MediaUpload{}, apperrors.ErrBadRequest(ctx).SetDetail("filename (1–255) and a positive size_bytes required")
 	}
-	if len(input.ContentType) > 100 || types.AttachmentKind(input.ContentType) != "image" {
-		return types.MediaUpload{}, apperrors.ErrBadRequest(ctx).SetDetail("only JPEG, PNG, WebP or GIF images can be posted")
+	kind := types.AttachmentKind(input.ContentType)
+	if len(input.ContentType) > 100 || kind == "file" {
+		return types.MediaUpload{}, apperrors.ErrBadRequest(ctx).SetDetail("only JPEG, PNG, WebP or GIF images and videos can be posted")
 	}
-	if input.SizeBytes > types.MaxImageBytes {
+	if input.SizeBytes > types.MaxAttachmentBytes(kind) {
 		return types.MediaUpload{}, mediaError(ctx, types.ErrMediaTooLarge)
 	}
 	if _, err := uuid.Parse(input.ClientUploadID); err != nil {
@@ -66,12 +67,12 @@ func (s *PublishingPostService) CreatePhoto(ctx context.Context, tenant, actor s
 	}); err != nil {
 		return types.MediaUpload{}, err
 	}
-	upload, mediaErr := s.media.CreateUpload(ctx, tenant, "image", events.Hash("publishing-upload", actor, input.ClientUploadID), input.Filename, input.ContentType, input.SizeBytes)
+	upload, mediaErr := s.media.CreateUpload(ctx, tenant, kind, events.Hash("publishing-upload", actor, input.ClientUploadID), input.Filename, input.ContentType, input.SizeBytes)
 	if mediaErr != nil {
 		return types.MediaUpload{}, mediaError(ctx, mediaErr)
 	}
 	err := s.store.WithinPosts(ctx, func(r repository.PublishingPostStore) *apperrors.Error {
-		return r.InsertUpload(ctx, types.PublishingUpload{TenantID: tenant, MediaID: upload.MediaID, ActorID: actor, CreatedAt: s.now()})
+		return r.InsertUpload(ctx, types.PublishingUpload{TenantID: tenant, MediaID: upload.MediaID, ActorID: actor, Kind: kind, CreatedAt: s.now()})
 	})
 	return upload, err
 }
@@ -129,7 +130,7 @@ func (s *PublishingPostService) Photos(ctx context.Context, tenant, actor string
 	if s.media == nil {
 		return nil, mediaUnavailable(ctx)
 	}
-	views, mediaErr := s.media.Media(ctx, tenant, visible, []string{types.MediaVariantThumb})
+	views, mediaErr := s.media.Media(ctx, tenant, visible, []string{types.MediaVariantThumb, types.MediaVariantPoster})
 	if mediaErr != nil {
 		return nil, mediaUnavailable(ctx)
 	}
@@ -139,7 +140,12 @@ func (s *PublishingPostService) Photos(ctx context.Context, tenant, actor string
 		if !ok {
 			view.Status = types.MediaDeleted
 		}
-		result = append(result, types.PublishingPhoto{MediaID: id, Status: view.Status, URL: view.URLs[types.MediaVariantThumb]})
+		// A video's picture is its poster, which may be missing.
+		url := view.URLs[types.MediaVariantThumb]
+		if url == "" {
+			url = view.URLs[types.MediaVariantPoster]
+		}
+		result = append(result, types.PublishingPhoto{MediaID: id, Status: view.Status, URL: url})
 	}
 	return result, nil
 }
@@ -175,46 +181,67 @@ func (s *PublishingPostService) ownPhotos(ctx context.Context, tenant, actor, po
 	})
 }
 
-// holdPhotos checks the photos can be posted and pins them before the post is saved, so none can expire while it
-// waits. A save that then fails leaves a pin the worker releases.
-func (s *PublishingPostService) holdPhotos(ctx context.Context, tenant, actor, post string, ids []string) *apperrors.Error {
+// holdMedia checks the media can be posted and pins them before the post is saved, so none can expire while it
+// waits. It returns their kind. A save that then fails leaves a pin the worker releases.
+func (s *PublishingPostService) holdMedia(ctx context.Context, tenant, actor, post string, ids []string, reel bool) (string, *apperrors.Error) {
 	if len(ids) == 0 {
-		return nil
+		if reel {
+			return "", apperrors.ErrBadRequest(ctx).SetDetail("a Reel needs a video")
+		}
+		return "", nil
 	}
 	seen := map[string]bool{}
 	for _, id := range ids {
 		if seen[id] {
-			return apperrors.ErrBadRequest(ctx).SetDetail("each photo can be used once")
+			return "", apperrors.ErrBadRequest(ctx).SetDetail("each file can be used once")
 		}
 		seen[id] = true
 	}
 	if err := s.ownPhotos(ctx, tenant, actor, post, ids); err != nil {
+		return "", err
+	}
+	kinds := make([]string, len(ids))
+	if err := s.store.WithinPosts(ctx, func(r repository.PublishingPostStore) *apperrors.Error {
+		uploads, err := r.Uploads(ctx, tenant, ids)
+		for i, id := range ids {
+			kinds[i] = uploads[id].Kind
+		}
 		return err
+	}); err != nil {
+		return "", err
+	}
+	kind, kindErr := types.PostMediaKind(kinds, reel)
+	if kindErr != nil {
+		return "", apperrors.ErrBadRequest(ctx).SetDetail(kindErr.Error())
 	}
 	if s.media == nil {
-		return mediaUnavailable(ctx)
+		return "", mediaUnavailable(ctx)
 	}
 	views, err := s.media.Media(ctx, tenant, ids, []string{types.MediaVariantThumb})
 	if err != nil {
-		return mediaUnavailable(ctx)
+		return "", mediaUnavailable(ctx)
 	}
 	for _, id := range ids {
-		switch view := views[id]; view.Status {
+		view := views[id]
+		switch view.Status {
 		case types.MediaReady:
 		case types.MediaPending, types.MediaProcessing:
-			return apperrors.ErrConflict(ctx, "photo", "is still processing; try again when it is ready")
+			return "", apperrors.ErrConflict(ctx, "photo", "is still processing; try again when it is ready")
 		default:
-			return apperrors.ErrConflict(ctx, "photo", "is no longer available; upload it again")
+			return "", apperrors.ErrConflict(ctx, "photo", "is no longer available; upload it again")
+		}
+		if reel && view.DurationMs > 0 && (view.DurationMs < types.ReelMinMillis || view.DurationMs > types.ReelMaxMillis) {
+			return "", apperrors.ErrBadRequest(ctx).SetDetail("a Reel must be 3 to 90 seconds long")
 		}
 	}
 	held, err := s.media.SetPinned(ctx, tenant, ids, true)
 	if err != nil {
-		return mediaUnavailable(ctx)
+		return "", mediaUnavailable(ctx)
 	}
 	if held != len(ids) {
-		return apperrors.ErrConflict(ctx, "photo", "is no longer available; upload it again")
+		return "", apperrors.ErrConflict(ctx, "photo", "is no longer available; upload it again")
 	}
-	return nil
+	return kind, nil
 }
 
 // publishingPinGrace keeps a fresh upload pinned long enough for its post to be saved.

@@ -3,7 +3,7 @@
 import { useT } from "@/lib/i18n/provider";
 import type { Photo } from "../types";
 
-/** One photo, or what is happening to it. */
+/** One image, a video's poster, or what is happening to it. */
 export function PhotoThumb({ photo, label }: { photo?: Photo; label: string }) {
   const t = useT();
   const gone = photo && (photo.status === "failed" || photo.status === "deleted");
@@ -14,6 +14,8 @@ export function PhotoThumb({ photo, label }: { photo?: Photo; label: string }) {
         <img src={photo.url} alt={label} className="h-full w-full object-cover" />
       ) : gone ? (
         t("posts.photos.unavailable")
+      ) : photo?.status === "ready" ? (
+        t("posts.photos.videoNoPoster")
       ) : (
         t("posts.photos.processing")
       )}

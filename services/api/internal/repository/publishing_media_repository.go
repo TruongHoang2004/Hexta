@@ -56,17 +56,17 @@ func (r *PublishingPostRepository) SetPostMedia(ctx context.Context, tenant, pos
 }
 
 func (r *PublishingPostRepository) InsertUpload(ctx context.Context, v types.PublishingUpload) *apperrors.Error {
-	if err := r.db.WithContext(ctx).Exec("INSERT INTO publishing_uploads(tenant_id,media_id,actor_id,created_at) VALUES(?,?,?,?) ON CONFLICT DO NOTHING",
-		v.TenantID, v.MediaID, v.ActorID, v.CreatedAt).Error; err != nil {
+	if err := r.db.WithContext(ctx).Exec("INSERT INTO publishing_uploads(tenant_id,media_id,actor_id,kind,created_at) VALUES(?,?,?,?,?) ON CONFLICT DO NOTHING",
+		v.TenantID, v.MediaID, v.ActorID, v.Kind, v.CreatedAt).Error; err != nil {
 		return postDBError(ctx)
 	}
 	return nil
 }
 
 type uploadRow struct {
-	TenantID, MediaID, ActorID string
-	Pinned                     bool
-	CreatedAt                  time.Time
+	TenantID, MediaID, ActorID, Kind string
+	Pinned                           bool
+	CreatedAt                        time.Time
 }
 
 func (r *PublishingPostRepository) Uploads(ctx context.Context, tenant string, ids []string) (map[string]types.PublishingUpload, *apperrors.Error) {
