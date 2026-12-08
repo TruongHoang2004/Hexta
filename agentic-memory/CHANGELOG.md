@@ -1,5 +1,11 @@
 # Consolidated Project Changelog
 
+## 2026-12-08 — Connector publisher for Facebook text and link posts (publishing phase 8, EPIC-010)
+
+- New `CONNECTOR_ROLE=publisher` (also part of `all`) turns publish intents into leased jobs and posts to the Page feed at most once per attempt. Nothing produces intents until the worker exists.
+- Migration `20261208045328_publish_jobs`.
+- **Deploy:** apply the connector migration before this connector; a split deployment needs a publisher process (added with the worker).
+
 ## 2026-12-08 — Publishing event contracts and result relay (publishing phase 7, EPIC-010)
 
 - New topics `hexta.publishing.intent.v1` and `hexta.publishing.result.v1`; nothing produces them yet. Connector migration `20261208033755_publishing_result_topic`.
