@@ -7,6 +7,7 @@ import { useT } from "@/lib/i18n/provider";
 import { usePhotoUploads } from "../hooks/use-photo-uploads";
 import type { ChannelAccess, LibraryItem, NewPost, Post, PostEdit } from "../types";
 import { maxPostText, toLocalInput } from "../utils";
+import { CaptionAssistant } from "./caption-assistant";
 import { PhotoPicker } from "./photo-picker";
 
 type When = "now" | "later" | "draft";
@@ -111,6 +112,7 @@ export function PostComposer({ tenantID, channels, post, template, at, busy, onC
       <Field title={t("posts.content")}>
         <Textarea rows={6} value={content} maxLength={maxPostText} onChange={(event) => setContent(event.target.value)} />
       </Field>
+      <CaptionAssistant tenantID={tenantID} draft={content} onUse={(text) => setContent(text.slice(0, maxPostText))} />
       <PhotoPicker uploads={uploads} disabled={!!link.trim()} />
       {uploads.video && (
         <label className="flex items-center gap-2 text-sm">

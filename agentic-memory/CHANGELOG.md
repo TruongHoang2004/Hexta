@@ -1,5 +1,11 @@
 # Consolidated Project Changelog
 
+## 2026-12-08 — AI caption suggestions (publishing phase 16, EPIC-010)
+
+- The composer can ask AI for post text; the person decides whether to use it. `POST /publishing/captions`, AI service `POST /internal/v1/caption`.
+- Uses the existing `AI_CONSULT_URL` and `AI_INTERNAL_TOKEN`; with AI disabled the button reports it is unavailable.
+- **Deploy:** the AI service before the API. No rate limit per tenant yet: each request is a paid model call when a real provider is set.
+
 ## 2026-12-08 — Bulk scheduling (publishing phase 15, EPIC-010)
 
 - Publishing › Bulk schedule: many posts at once, spread over times of day, with a preview; all or none.

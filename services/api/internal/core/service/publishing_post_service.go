@@ -22,6 +22,8 @@ type PublishingPostService struct {
 	now     func() time.Time
 	// media is nil without a media service: posts then cannot carry photos.
 	media PublishingMedia
+	// captions is nil without an AI service.
+	captions CaptionWriter
 }
 
 func NewPublishingPostService(store repository.PublishingPostStore, settings ChannelSettings) *PublishingPostService {

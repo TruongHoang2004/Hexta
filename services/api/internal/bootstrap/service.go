@@ -63,6 +63,7 @@ func BuildService() fx.Option {
 			ai.NewPreviewClient,
 			fx.As(new(service.AIPreviewer)),
 		),
+		ai.NewCaptionClient,
 		fx.Annotate(
 			service.NewConsultantService,
 			fx.As(new(service.IAIAgentService)),
@@ -103,6 +104,6 @@ func newChannelSettings(cfg *config.Config) service.ChannelSettings {
 }
 
 // newPublishingPostService lets posts carry photos stored by the media service.
-func newPublishingPostService(store repository.PublishingPostStore, settings service.ChannelSettings, client *media.Client) *service.PublishingPostService {
-	return service.NewPublishingPostService(store, settings).WithMedia(client)
+func newPublishingPostService(store repository.PublishingPostStore, settings service.ChannelSettings, client *media.Client, captions *ai.CaptionClient) *service.PublishingPostService {
+	return service.NewPublishingPostService(store, settings).WithMedia(client).WithCaptions(captions)
 }

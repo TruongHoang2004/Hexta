@@ -2,8 +2,8 @@
 
 import re
 
-from hexta_ai.providers.base import (BaseAIProvider, Candidate, Classification, GroundedAnswer, ProviderError,
-                                     ToolCallError, Usage)
+from hexta_ai.providers.base import (BaseAIProvider, Candidate, Caption, Classification, GroundedAnswer,
+                                     ProviderError, ToolCallError, Usage)
 from hexta_ai.routing.decision import exact_script_match
 
 # Upper bound for the quoted part of the best record; whole sentences only, so no number is ever cut in half.
@@ -58,6 +58,12 @@ def compose_answer(item: dict) -> str:
 
 
 class FakeProvider(BaseAIProvider):
+    async def caption(self, context):
+        # Offline stand-in: the person's own words, so nothing is invented.
+        text = (context.get("draft") or context.get("brief") or "").strip()
+        closing = "Inbox shop để được tư vấn nhé!" if context.get("language") == "vi" else "Message us for details!"
+        return Caption(text=f"{text}\n\n{closing}"[:4000]), Usage()
+
     async def gather(self, context, tools, call_tool, max_rounds):
         # Deterministic stand-in for the model's tool use: one product search with the customer's message.
         if max_rounds < 1 or not any(t["name"] == "search_products" for t in tools):

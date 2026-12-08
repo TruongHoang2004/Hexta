@@ -29,6 +29,7 @@ func RegisterPublishingRoutes(params Params, groups *controller.PublishingGroupC
 	resources.PUT("/publishing/library/:id", posts.UpdateLibraryItem)
 	resources.DELETE("/publishing/library/:id", posts.DeleteLibraryItem)
 	resources.POST("/publishing/library/:id/restore", posts.RestoreLibraryItem)
+	resources.POST("/publishing/captions", posts.SuggestCaption)
 	resources.GET("/publishing/access", groups.PublishingAccess)
 	resources.GET("/publishing/groups", groups.ListPublishingGroups)
 	resources.POST("/publishing/groups", groups.CreatePublishingGroup)
