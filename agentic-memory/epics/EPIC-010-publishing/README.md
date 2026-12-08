@@ -33,8 +33,9 @@ A phase is checked once its PR is merged into `main`.
 - [2026-12-08 phase 2](sessions/2026-12-08_phase-2.md)
 - [2026-12-08 phase 3](sessions/2026-12-08_phase-3.md)
 - [2026-12-08 phase 4](sessions/2026-12-08_phase-4.md)
+- [2026-12-08 phase 5](sessions/2026-12-08_phase-5.md)
 
 ## Next work
 
 Owner: start Meta App Review for `pages_manage_posts` and `pages_read_engagement`; provide a test Page for video/reel
-checks (owner will set up the Meta app later). P0–P1 are in PR #195, P2 in PR #196 and P3 in PR #197. Next: P5.
+checks (owner will set up the Meta app later). P0–P4 are in stacked PRs #195–#198. Next: P6.
