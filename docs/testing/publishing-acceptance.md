@@ -6,12 +6,13 @@ does.
 
 ## Before
 
-In this order:
+**Every merge into `main` dispatches a release to production** (`docker-ci-cd.yml`), and the stack's migrations
+change live tables (phase 3 moves messaging credentials). Do steps 1 and 2 before merging, not after.
 
-1. Merge stack #205. Backend CI only runs on pull requests into `main`.
-2. Apply the API, connector and media migrations to a copy of production data first, then to production.
-3. Create the topics `hexta.publishing.intent.v1` and `hexta.publishing.result.v1` **before** the new consumers start
-   (a consumer that starts without its topic receives nothing until restarted).
+1. Apply the API, connector and media migrations of the whole stack to a copy of production data.
+2. Create the topics `hexta.publishing.intent.v1` and `hexta.publishing.result.v1`, **before** any new consumer
+   starts (a consumer that starts without its topic receives nothing until restarted).
+3. Merge stack #205 from the bottom. `META_PUBLISHING_ENABLED` stays off, so nothing is published yet.
 4. Deploy media, then AI, then the connector, then the API and web.
 5. Add the processes: `publishing-worker` (API image, `./publishing-worker`) and a connector with
    `CONNECTOR_ROLE=publisher`. Both need `MEDIA_GRPC_ADDR` and `MEDIA_INTERNAL_TOKEN`. The connector must reach
