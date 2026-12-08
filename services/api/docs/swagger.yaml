@@ -958,6 +958,36 @@ definitions:
     - body
     - title
     type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.CreatePostRequest:
+    properties:
+      channel_ids:
+        items:
+          type: string
+        maxItems: 50
+        minItems: 1
+        type: array
+      client_request_id:
+        description: ClientRequestID makes a retried create return the first result.
+        type: string
+      content:
+        type: string
+      intent:
+        enum:
+        - draft
+        - schedule
+        - submit
+        type: string
+      link_url:
+        type: string
+      publish_now:
+        type: boolean
+      scheduled_at:
+        type: string
+    required:
+    - channel_ids
+    - client_request_id
+    - intent
+    type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.CreateQuickReplyRequest:
     properties:
       body:
@@ -986,6 +1016,20 @@ definitions:
     - answer
     - name
     - triggers
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.EditPostRequest:
+    properties:
+      content:
+        type: string
+      expected_version:
+        minimum: 1
+        type: integer
+      link_url:
+        type: string
+      scheduled_at:
+        type: string
+    required:
+    - expected_version
     type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.FacebookOAuthPagesResponse:
     properties:
@@ -2053,6 +2097,63 @@ definitions:
       text:
         type: string
     type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.Post:
+    properties:
+      batch_id:
+        type: string
+      channel_id:
+        type: string
+      content:
+        type: string
+      created_at:
+        type: string
+      created_by:
+        type: string
+      id:
+        type: string
+      link_url:
+        type: string
+      review_note:
+        type: string
+      reviewed_at:
+        type: string
+      reviewed_by:
+        type: string
+      scheduled_at:
+        type: string
+      status:
+        enum:
+        - draft
+        - pending_approval
+        - rejected
+        - scheduled
+        - publishing
+        - processing
+        - published
+        - failed
+        - unknown
+        - cancelled
+        type: string
+      updated_at:
+        type: string
+      version:
+        type: integer
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PostVersionRequest:
+    properties:
+      expected_version:
+        minimum: 1
+        type: integer
+    required:
+    - expected_version
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PostsResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.Post'
+        type: array
+    type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ProposalCitation:
     properties:
       kind:
@@ -2324,6 +2425,36 @@ definitions:
         type: integer
       total:
         type: integer
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ReviewPostItem:
+    properties:
+      expected_version:
+        minimum: 1
+        type: integer
+      id:
+        type: string
+    required:
+    - expected_version
+    - id
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ReviewPostsRequest:
+    properties:
+      decision:
+        enum:
+        - approve
+        - reject
+        type: string
+      items:
+        items:
+          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ReviewPostItem'
+        maxItems: 500
+        minItems: 1
+        type: array
+      note:
+        type: string
+    required:
+    - decision
+    - items
     type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.RunBotTestsRequest:
     properties:
@@ -3552,6 +3683,18 @@ definitions:
   : properties:
       data:
         $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlaygroundResultResponse'
+      meta: {}
+    type: object
+  ? github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_Post
+  : properties:
+      data:
+        $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.Post'
+      meta: {}
+    type: object
+  ? github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_PostsResponse
+  : properties:
+      data:
+        $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PostsResponse'
       meta: {}
     type: object
   ? github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_PublishingAccessResponse
@@ -7580,6 +7723,356 @@ paths:
       security:
       - BearerAuth: []
       summary: Replace a channel group
+      tags:
+      - Publishing
+  /api/v1/tenants/{tenantID}/publishing/posts:
+    get:
+      description: Posts on channels the caller can see, by scheduled time, at most
+        500. from/to are RFC 3339 and bound scheduled_at.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Channel ID
+        in: query
+        name: channel_id
+        type: string
+      - description: Status
+        in: query
+        name: status
+        type: string
+      - description: From
+        in: query
+        name: from
+        type: string
+      - description: To (exclusive)
+        in: query
+        name: to
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_PostsResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List posts
+      tags:
+      - Publishing
+    post:
+      consumes:
+      - application/json
+      description: One post per channel, all or none. Editors on channels needing
+        approval get pending_approval. Repeating client_request_id returns the same
+        posts.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.CreatePostRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_PostsResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Create posts
+      tags:
+      - Publishing
+  /api/v1/tenants/{tenantID}/publishing/posts/{id}:
+    get:
+      description: A post on a channel the caller cannot see is 404.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Post ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_Post'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Read a post
+      tags:
+      - Publishing
+    put:
+      consumes:
+      - application/json
+      description: Changed content loses its approval. Posts that are publishing,
+        published or cancelled cannot be edited.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Post ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.EditPostRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_Post'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Edit a post
+      tags:
+      - Publishing
+  /api/v1/tenants/{tenantID}/publishing/posts/{id}/cancel:
+    post:
+      consumes:
+      - application/json
+      description: Only posts with nothing in flight.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Post ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PostVersionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_Post'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Cancel a post
+      tags:
+      - Publishing
+  /api/v1/tenants/{tenantID}/publishing/posts/{id}/submit:
+    post:
+      consumes:
+      - application/json
+      description: Goes to pending_approval, or scheduled when the caller may publish
+        directly.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Post ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PostVersionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_Post'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Submit a draft or rejected post
+      tags:
+      - Publishing
+  /api/v1/tenants/{tenantID}/publishing/posts/review:
+    post:
+      consumes:
+      - application/json
+      description: Approver or manager on every post. All or none.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ReviewPostsRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_PostsResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Approve or reject posts
       tags:
       - Publishing
   /api/v1/tenants/{tenantID}/quick-replies:

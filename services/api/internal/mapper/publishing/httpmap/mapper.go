@@ -34,6 +34,19 @@ func Input(value dto.SavePublishingGroupRequest) types.PublishingGroupInput {
 	return types.PublishingGroupInput{Name: value.Name, RequireApproval: value.RequireApproval, ChannelIDs: value.ChannelIDs, Members: members, ExpectedVersion: value.ExpectedVersion}
 }
 
+func Post(p types.Post) dto.Post {
+	return dto.Post{ID: p.ID, ChannelID: p.ChannelID, BatchID: p.BatchID, Content: p.Content, LinkURL: p.LinkURL, Status: p.Status, ScheduledAt: p.ScheduledAt,
+		Version: p.Version, CreatedBy: p.CreatedBy, ReviewedBy: p.ReviewedBy, ReviewNote: p.ReviewNote, ReviewedAt: p.ReviewedAt, CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt}
+}
+
+func Posts(values []types.Post) dto.PostsResponse {
+	result := dto.PostsResponse{Items: make([]dto.Post, len(values))}
+	for i, p := range values {
+		result.Items[i] = Post(p)
+	}
+	return result
+}
+
 func Access(values []types.ChannelAccess) dto.PublishingAccessResponse {
 	result := dto.PublishingAccessResponse{Items: make([]dto.ChannelAccess, len(values))}
 	for i, a := range values {

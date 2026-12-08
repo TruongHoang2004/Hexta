@@ -1,5 +1,10 @@
 # Consolidated Project Changelog
 
+## 2026-12-08 — Posts: create, schedule and approve (publishing phase 6, EPIC-010)
+
+- `/publishing/posts` endpoints: create for several channels at once, edit, submit, cancel and all-or-nothing review. Text and link posts only; nothing is published until the worker exists. Off with `META_PUBLISHING_ENABLED`.
+- Migration `20261208033313_publishing_posts` (`publishing_posts`, `publishing_reviews`).
+
 ## 2026-12-08 — Channel groups and publishing roles (publishing phase 5, EPIC-010)
 
 - Owners and admins group channels, give members a role (manager, approver, editor, viewer) and mark groups that need approval, on Settings › Channels. Off with `META_PUBLISHING_ENABLED`.

@@ -680,6 +680,46 @@ CREATE TABLE "publishing_group_members" (
  CONSTRAINT "publishing_group_members_group_fkey" FOREIGN KEY(tenant_id,group_id) REFERENCES publishing_groups(tenant_id,id) ON DELETE CASCADE
 );
 
+-- One piece of content for one channel. Channels are never deleted while posts refer to them.
+CREATE TABLE "publishing_posts" (
+ id uuid PRIMARY KEY,
+ tenant_id varchar(36) NOT NULL REFERENCES tenants(id),
+ channel_id uuid NOT NULL,
+ batch_id uuid NULL,
+ client_request_id uuid NULL,
+ content text NOT NULL DEFAULT '',
+ link_url text NOT NULL DEFAULT '',
+ status text NOT NULL CHECK(status IN ('draft','pending_approval','rejected','scheduled','publishing','processing','published','failed','unknown','cancelled')),
+ scheduled_at timestamptz NULL,
+ version bigint NOT NULL CHECK(version>0),
+ content_revision bigint NOT NULL CHECK(content_revision>0),
+ approved_revision bigint NOT NULL DEFAULT 0,
+ created_by varchar(255) NOT NULL,
+ scheduled_by varchar(255) NOT NULL DEFAULT '',
+ reviewed_by varchar(255) NOT NULL DEFAULT '',
+ review_note text NOT NULL DEFAULT '',
+ reviewed_at timestamptz NULL,
+ created_at timestamptz NOT NULL DEFAULT now(),
+ updated_at timestamptz NOT NULL DEFAULT now(),
+ UNIQUE(tenant_id,id),
+ CHECK(status NOT IN ('pending_approval','scheduled','publishing','processing','published') OR scheduled_at IS NOT NULL),
+ CONSTRAINT "publishing_posts_channel_fkey" FOREIGN KEY(tenant_id,channel_id) REFERENCES channels(tenant_id,id)
+);
+CREATE INDEX "idx_publishing_posts_calendar" ON "publishing_posts" (tenant_id, scheduled_at);
+CREATE INDEX "idx_publishing_posts_due" ON "publishing_posts" (scheduled_at) WHERE status = 'scheduled';
+CREATE UNIQUE INDEX "uq_publishing_posts_request" ON "publishing_posts" (tenant_id, created_by, client_request_id, channel_id) WHERE client_request_id IS NOT NULL;
+CREATE TABLE "publishing_reviews" (
+ id uuid PRIMARY KEY,
+ tenant_id varchar(36) NOT NULL,
+ post_id uuid NOT NULL,
+ reviewer_id varchar(255) NOT NULL,
+ decision text NOT NULL CHECK(decision IN ('approved','rejected')),
+ note text NOT NULL DEFAULT '',
+ revision bigint NOT NULL,
+ created_at timestamptz NOT NULL DEFAULT now(),
+ CONSTRAINT "publishing_reviews_post_fkey" FOREIGN KEY(tenant_id,post_id) REFERENCES publishing_posts(tenant_id,id) ON DELETE CASCADE
+);
+
 CREATE TABLE "messaging_connections" (
  id uuid PRIMARY KEY,
  tenant_id varchar(36) NOT NULL REFERENCES tenants(id),
