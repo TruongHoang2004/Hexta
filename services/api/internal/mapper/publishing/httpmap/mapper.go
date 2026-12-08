@@ -90,3 +90,19 @@ func LibraryItems(values []types.LibraryItem) dto.LibraryItemsResponse {
 func LibraryInput(v dto.SaveLibraryItemRequest) types.LibraryInput {
 	return types.LibraryInput{ChannelID: v.ChannelID, Title: v.Title, Content: v.Content, LinkURL: v.LinkURL, MediaIDs: v.MediaIDs, Reel: v.Reel}
 }
+
+func Plan(v *dto.SchedulePlan) *types.SchedulePlan {
+	if v == nil {
+		return nil
+	}
+	return &types.SchedulePlan{StartDate: v.StartDate, Timezone: v.Timezone, TimeSlots: v.TimeSlots, Weekdays: v.Weekdays,
+		MinGapMinutes: v.MinGapMinutes, AvoidConflicts: v.AvoidConflicts}
+}
+
+func Preview(times []types.PlannedTime, channels int) dto.BulkPreviewResponse {
+	result := dto.BulkPreviewResponse{Items: make([]dto.PlannedTime, len(times)), TotalPosts: len(times) * channels}
+	for i, p := range times {
+		result.Items[i] = dto.PlannedTime{Index: i, ScheduledAt: p.At, Explicit: p.Explicit, Note: p.Note, Skipped: p.Skipped}
+	}
+	return result
+}

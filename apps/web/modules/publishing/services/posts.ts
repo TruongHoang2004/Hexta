@@ -1,5 +1,5 @@
 import { sdk } from "@/lib/sdk";
-import type { ChannelAccess, NewPost, Post, PostEdit, PostStatus } from "../types";
+import type { BulkRequest, ChannelAccess, NewPost, PlannedTime, Post, PostEdit, PostStatus } from "../types";
 
 const base = (tenant: string) => `/api/v1/tenants/${tenant}/publishing`;
 
@@ -25,6 +25,15 @@ export const publishingPosts = {
   async create(tenant: string, input: NewPost): Promise<Post[]> {
     const res = await sdk.client.post<{ data: { items: Post[] } }>(`${base(tenant)}/posts`, input);
     return res.data.data.items;
+  },
+  async previewBulk(tenant: string, input: BulkRequest): Promise<PlannedTime[]> {
+    const res = await sdk.client.post<{ data: { items: PlannedTime[] } }>(`${base(tenant)}/posts/bulk/preview`, input);
+    return res.data.data.items;
+  },
+  /** All posts or none. */
+  async createBulk(tenant: string, input: BulkRequest): Promise<number> {
+    const res = await sdk.client.post<{ data: { items: Post[] } }>(`${base(tenant)}/posts/bulk`, input);
+    return res.data.data.items.length;
   },
   async edit(tenant: string, post: Post, input: PostEdit): Promise<void> {
     await sdk.client.put(`${base(tenant)}/posts/${post.id}`, { ...input, expected_version: post.version });

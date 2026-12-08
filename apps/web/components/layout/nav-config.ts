@@ -58,6 +58,7 @@ export const navGroups: NavGroup[] = [
       { path: "publishing/calendar", label: "nav.calendar" },
       { path: "publishing/posts", label: "nav.posts" },
       { path: "publishing/library", label: "nav.library" },
+      { path: "publishing/bulk", label: "nav.bulk" },
       { path: "publishing/approvals", label: "nav.approvals", approver: true },
     ],
   },

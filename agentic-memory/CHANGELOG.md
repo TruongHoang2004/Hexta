@@ -1,5 +1,10 @@
 # Consolidated Project Changelog
 
+## 2026-12-08 — Bulk scheduling (publishing phase 15, EPIC-010)
+
+- Publishing › Bulk schedule: many posts at once, spread over times of day, with a preview; all or none.
+- Endpoints `/publishing/posts/bulk` and `/bulk/preview`; API migration `20261208103701_publishing_bulk`.
+
 ## 2026-12-08 — Content library (publishing phase 14, EPIC-010)
 
 - Publishing › Library: save reusable content, make posts from it, optionally archive it once published; restore or delete. Editing an item never changes posts already made.
