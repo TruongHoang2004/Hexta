@@ -1,5 +1,7 @@
 # Hexta SaaS application platform — proposal
 
+> Partly superseded 2026-12-08: publishing and its channel bindings move into Hexta. See [publishing in Hexta](2026-12-08_publishing-plugin-framework_design.md). The rest of this proposal is unchanged.
+
 ## Owner correction — three connected product responsibilities
 
 The owner found the initial platform/module split confusing and clarified the product emphasis: Hexta manages orders and business operations; PostPilot manages fanpages; ViralForge creates content. Treat the three as connected products with these clear responsibilities. The earlier statement that Hexta is central remains context, but does not authorize splitting it into a separate platform product and a sales app. That split and the detailed portal/identity/billing architecture below are historical proposals, not the accepted product structure.

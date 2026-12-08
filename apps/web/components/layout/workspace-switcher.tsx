@@ -39,7 +39,7 @@ export function WorkspaceSwitcher({
     };
   }, [open]);
   return (
-    <div ref={rootRef} className="relative border-b border-border p-3">
+    <div ref={rootRef} className="relative border-t border-border p-3">
       <button
         ref={buttonRef}
         type="button"
@@ -58,7 +58,7 @@ export function WorkspaceSwitcher({
       {open && (
         <ul
           id="workspace-switcher"
-          className="absolute inset-x-3 top-full z-20 mt-1 max-h-72 overflow-y-auto rounded-lg border border-border bg-surface p-1 shadow-lg"
+          className="absolute inset-x-3 bottom-full z-20 mb-1 max-h-72 overflow-y-auto rounded-lg border border-border bg-surface p-1 shadow-lg"
         >
           {tenants.map((row) => {
             const selected = row.id === current.id;

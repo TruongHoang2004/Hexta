@@ -1,5 +1,14 @@
 # Consolidated Project Changelog
 
+## 2026-12-08 — Workspace switcher at the bottom of the sidebar (publishing phase 1, EPIC-010)
+
+- The current-workspace box moved below the navigation; its list opens upward.
+
+## 2026-12-08 — Publishing phase 0 (branch `feat/publishing-p0`, EPIC-010)
+
+- Recorded the owner decision to merge PostPilot's publishing into Hexta on a platform plugin framework; no runtime change. [Design](designs/2026-12-08_publishing-plugin-framework_design.md).
+- Backend CI now tests and vets `services/connector` against an Atlas-migrated disposable database, and checks connector schema drift.
+
 ## 2026-12-06 — "Test platform" channel type (branch `claude/testplatform-channel`, EPIC-008)
 
 - New channel type `testplatform`, off unless `TEST_PLATFORM_ENABLED` is set on the API and the connector: an owner connects a Telegram-Bot-API-compatible platform by URL (the local mock behind a Cloudflare quick tunnel) to send bulk test traffic into production without touching real channels. The connector generates the bot token, guards every dial against private/loopback/link-local/CGNAT/metadata addresses, and serves webhooks at `/webhooks/testplatform/{id}`; connector migration `20261206043550_test_platform_channel`. Mock: `MOCK_STATE_FILE`, `MOCK_TUNNEL_BOT_API_ONLY`; runbook in `test/README.md`. Details: [session](epics/EPIC-008-integrations-deployment/sessions/2026-12-06_test-platform-channel.md).

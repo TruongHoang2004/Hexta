@@ -10,6 +10,7 @@ Canonical architecture/contract navigation. Engineering policy is selected throu
 | Implemented HTTP inventory and target contracts | [04-http-api](system/04-http-api.md) |
 | Protobuf, fake AI graph and durable execution | [05-grpc-ai](system/05-grpc-ai.md) |
 | Direct platform connector | [Omni Bridge-based proposal](2026-11-03_connector-omni-bridge_design.md) |
+| Publishing and platform plugin framework | [Target 2026-12-08](2026-12-08_publishing-plugin-framework_design.md) |
 | Media service (customer images, videos, files on R2) | [media service design](2026-12-01_media-service_design.md) |
 | Kafka delivery target | [06-kafka-events](system/06-kafka-events.md) |
 | Business workflows and concurrency | [07-workflows](system/07-workflows.md) |

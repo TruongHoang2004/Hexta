@@ -38,8 +38,8 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
             <Link href="/tenants" className="flex min-h-16 items-center border-b border-border px-5">
               <BrandLogo />
             </Link>
-            <WorkspaceSwitcher current={tenant} tenants={tenants} roleLabel={t(`roles.${role}`)} />
             <SidebarNav tenantID={tenantID} />
+            <WorkspaceSwitcher current={tenant} tenants={tenants} roleLabel={t(`roles.${role}`)} />
           </aside>
           <div className="flex min-w-0 flex-1 flex-col">
             <header className="flex min-h-16 flex-wrap items-center justify-between gap-4 border-b border-border bg-surface px-5 py-3">
