@@ -11,7 +11,6 @@ export function SubscriptionScreen() {
   return (
     <section className="max-w-xl space-y-4 rounded-xl border border-border bg-surface p-6">
       <h2 className="text-lg font-semibold">{t("settingsPages.planTitle")}</h2>
-      <p className="text-muted">{t("settingsPages.planIntro", { name: tenant?.name ?? "" })}</p>
       <dl className="space-y-3">
         <div className="flex justify-between">
           <dt>{t("settingsPages.plan")}</dt>

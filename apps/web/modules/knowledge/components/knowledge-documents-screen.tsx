@@ -29,8 +29,6 @@ export function KnowledgeDocumentsScreen() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold">{t("knowledge.title")}</h2>
-          <p className="mt-1 text-sm text-muted">{t("knowledge.intro")}</p>
-          <p className="mt-1 text-sm text-muted">{t("knowledge.review")}</p>
         </div>
         {list.canManage && !editor.editing && (
           <Button type="button" disabled={editor.busy} onClick={() => editor.open("new")}>

@@ -34,7 +34,6 @@ export function ReplyModeScreen() {
     <div className="max-w-3xl space-y-4">
       <div>
         <h2 className="text-lg font-semibold">{t("replyMode.title")}</h2>
-        <p className="mt-1 text-sm text-muted">{t("replyMode.intro")}</p>
       </div>
       {state.conflict ? (
         <ConflictBanner message={t("replyMode.conflict")} actionLabel={t("replyMode.reload")} onReload={state.reload} />

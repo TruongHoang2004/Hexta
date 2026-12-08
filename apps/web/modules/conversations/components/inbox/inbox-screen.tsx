@@ -42,7 +42,6 @@ export function InboxScreen() {
       <div className={`${selected ? "hidden lg:flex" : "flex"} flex-wrap items-end justify-between gap-3`}>
         <div>
           <h1 className="text-2xl font-semibold">{t("desk.title")}</h1>
-          <p className="mt-1 text-sm text-muted">{t("desk.subtitle")}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <p role="status" className="text-xs text-muted">
@@ -61,12 +60,6 @@ export function InboxScreen() {
           </button>
         </div>
       </div>
-      <details className={`${selected ? "hidden lg:block" : ""} text-sm text-muted`}>
-        <summary className="cursor-pointer select-none">{t("desk.noticeToggle")}</summary>
-        <p role="note" className="mt-2 rounded-lg border border-border bg-surface p-3">
-          {t("desk.notice")}
-        </p>
-      </details>
       <ExpiredConnectionBanner tenant={tenant.id} connections={connections ?? []} owner={isOwner} />
       <div className="flex min-h-0 flex-1 gap-4">
         <ConversationList

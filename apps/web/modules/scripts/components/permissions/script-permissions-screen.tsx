@@ -33,7 +33,6 @@ export function ScriptPermissionsScreen() {
     <div className="space-y-4">
       <div>
         <h2 className="text-lg font-semibold">{t("scriptPermissions.title")}</h2>
-        <p className="mt-1 max-w-3xl text-sm text-muted">{t("scriptPermissions.intro")}</p>
       </div>
       {state.conflict ? (
         <ConflictBanner message={t("scriptPermissions.conflict")} actionLabel={t("scriptPermissions.reload")} onReload={state.reload} />
