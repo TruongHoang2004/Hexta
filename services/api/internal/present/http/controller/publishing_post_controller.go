@@ -42,7 +42,7 @@ func (ctrl *PublishingPostController) body(c *gin.Context, input any) bool {
 
 // ListPosts
 // @Summary List posts
-// @Description Posts on channels the caller can see, by scheduled time, at most 500. from/to are RFC 3339 and bound scheduled_at.
+// @Description Posts on channels the caller can see, latest scheduled first (unscheduled before them), at most 500. from/to are RFC 3339 and bound scheduled_at.
 // @Tags Publishing
 // @Produce json
 // @Security BearerAuth

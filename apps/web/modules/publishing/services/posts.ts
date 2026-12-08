@@ -1,0 +1,47 @@
+import { sdk } from "@/lib/sdk";
+import type { ChannelAccess, NewPost, Post, PostEdit, PostStatus } from "../types";
+
+const base = (tenant: string) => `/api/v1/tenants/${tenant}/publishing`;
+
+export interface PostQuery {
+  status?: PostStatus;
+  from?: string;
+  to?: string;
+}
+
+const target = (tenant: string, post: Post, action: string) => `${base(tenant)}/posts/${post.id}/${action}`;
+
+/** Post endpoints; the API authorizes every call and rejects a stale version with 409. */
+export const publishingPosts = {
+  /** Empty while publishing is off or the person has no channel. */
+  async access(tenant: string, signal?: AbortSignal): Promise<ChannelAccess[]> {
+    const res = await sdk.client.get<{ data: { items: ChannelAccess[] } }>(`${base(tenant)}/access`, { signal });
+    return res.data.data.items;
+  },
+  async list(tenant: string, query: PostQuery, signal?: AbortSignal): Promise<Post[]> {
+    const res = await sdk.client.get<{ data: { items: Post[] } }>(`${base(tenant)}/posts`, { params: query, signal });
+    return res.data.data.items;
+  },
+  async create(tenant: string, input: NewPost): Promise<Post[]> {
+    const res = await sdk.client.post<{ data: { items: Post[] } }>(`${base(tenant)}/posts`, input);
+    return res.data.data.items;
+  },
+  async edit(tenant: string, post: Post, input: PostEdit): Promise<void> {
+    await sdk.client.put(`${base(tenant)}/posts/${post.id}`, { ...input, expected_version: post.version });
+  },
+  async act(tenant: string, post: Post, action: "publish" | "submit" | "cancel"): Promise<void> {
+    await sdk.client.post(target(tenant, post, action), { expected_version: post.version });
+  },
+  async review(tenant: string, post: Post, decision: "approve" | "reject"): Promise<void> {
+    await sdk.client.post(`${base(tenant)}/posts/review`, {
+      items: [{ id: post.id, expected_version: post.version }],
+      decision,
+    });
+  },
+  async resolve(tenant: string, post: Post, published: boolean): Promise<void> {
+    await sdk.client.post(target(tenant, post, "resolve"), {
+      expected_version: post.version,
+      outcome: published ? "published" : "not_published",
+    });
+  },
+};

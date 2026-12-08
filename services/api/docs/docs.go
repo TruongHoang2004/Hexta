@@ -5461,7 +5461,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Posts on channels the caller can see, by scheduled time, at most 500. from/to are RFC 3339 and bound scheduled_at.",
+                "description": "Posts on channels the caller can see, latest scheduled first (unscheduled before them), at most 500. from/to are RFC 3339 and bound scheduled_at.",
                 "produces": [
                     "application/json"
                 ],
