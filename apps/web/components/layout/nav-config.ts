@@ -52,7 +52,10 @@ export const navGroups: NavGroup[] = [
     label: "nav.groups.publishing",
     icon: Megaphone,
     publishing: true,
-    items: [{ path: "publishing/posts", label: "nav.posts" }],
+    items: [
+      { path: "publishing/calendar", label: "nav.calendar" },
+      { path: "publishing/posts", label: "nav.posts" },
+    ],
   },
   {
     id: "sales",

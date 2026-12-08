@@ -300,6 +300,7 @@ export const vi = {
     },
   },
   posts: {
+    calendar: { title: "Lịch đăng", add: "Tạo bài cho ngày {day}" },
     title: "Bài đăng",
     new: "Tạo bài đăng",
     newTitle: "Bài đăng mới",
@@ -1692,6 +1693,7 @@ export const vi = {
     customers: "Khách hàng",
     products: "Sản phẩm",
     workflows: "Quy trình",
+    calendar: "Lịch đăng",
     posts: "Bài đăng",
     members: "Thành viên",
     channels: "Kênh kết nối",

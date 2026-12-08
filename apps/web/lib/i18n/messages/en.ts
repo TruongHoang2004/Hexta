@@ -300,6 +300,7 @@ export const en: Messages = {
     },
   },
   posts: {
+    calendar: { title: "Calendar", add: "New post on {day}" },
     title: "Posts",
     new: "New post",
     newTitle: "New post",
@@ -1692,6 +1693,7 @@ export const en: Messages = {
     customers: "Customers",
     products: "Products",
     workflows: "Workflows",
+    calendar: "Calendar",
     posts: "Posts",
     members: "Members",
     channels: "Channels",
