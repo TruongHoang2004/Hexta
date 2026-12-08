@@ -13,6 +13,8 @@ func RegisterPublishingRoutes(params Params, groups *controller.PublishingGroupC
 	resources.GET("/publishing/posts", posts.ListPosts)
 	resources.POST("/publishing/posts", posts.CreatePost)
 	resources.POST("/publishing/posts/review", posts.ReviewPosts)
+	resources.POST("/publishing/posts/bulk", posts.CreateBulk)
+	resources.POST("/publishing/posts/bulk/preview", posts.PreviewBulk)
 	resources.GET("/publishing/posts/:id", posts.GetPost)
 	resources.PUT("/publishing/posts/:id", posts.EditPost)
 	resources.POST("/publishing/posts/:id/submit", posts.SubmitPost)

@@ -715,13 +715,15 @@ CREATE TABLE "publishing_posts" (
  -- The library item this post was copied from; the flag archives that item once the post is published.
  library_item_id uuid NULL,
  archive_item boolean NOT NULL DEFAULT false,
+ -- Position of the item in the bulk request that made the post; 0 otherwise.
+ bulk_index int NOT NULL DEFAULT 0,
  UNIQUE(tenant_id,id),
  CHECK(status NOT IN ('pending_approval','scheduled','publishing','processing','published') OR scheduled_at IS NOT NULL),
  CONSTRAINT "publishing_posts_channel_fkey" FOREIGN KEY(tenant_id,channel_id) REFERENCES channels(tenant_id,id)
 );
 CREATE INDEX "idx_publishing_posts_calendar" ON "publishing_posts" (tenant_id, scheduled_at);
 CREATE INDEX "idx_publishing_posts_due" ON "publishing_posts" ((COALESCE(retry_at, scheduled_at))) WHERE status = 'scheduled';
-CREATE UNIQUE INDEX "uq_publishing_posts_request" ON "publishing_posts" (tenant_id, created_by, client_request_id, channel_id) WHERE client_request_id IS NOT NULL;
+CREATE UNIQUE INDEX "uq_publishing_posts_request" ON "publishing_posts" (tenant_id, created_by, client_request_id, channel_id, bulk_index) WHERE client_request_id IS NOT NULL;
 -- Reusable content. Scheduling copies it into posts, so editing an item never changes a post. archived_at is set by
 -- "archive after publish"; the item can be restored.
 CREATE TABLE "publishing_library_items" (

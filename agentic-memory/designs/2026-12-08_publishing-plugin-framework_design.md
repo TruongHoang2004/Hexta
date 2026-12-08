@@ -56,6 +56,9 @@ Date: 2026-12-08. Status: TARGET, approved by the owner on 2026-12-08; no runtim
   approval apply and the composer can adjust the copy. "Archive after publish" needs the right to edit the item. Items
   keep their media pinned, archived ones too, until deleted. Items bound to a disconnected channel are hidden until it
   reconnects. The list holds the 200 most recently changed; search narrows it.
+- Phase 15: every item goes to every chosen channel (at most 100 items, 500 posts), all or none, after a preview. Items
+  without their own time take the plan's slots in the chosen time zone; nearby posts on those channels push a slot on.
+  Library items can be added to a bulk request; bulk does not archive them.
 
 ## 1. Connection model (three layers)
 

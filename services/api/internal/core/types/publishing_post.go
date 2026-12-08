@@ -68,6 +68,7 @@ type Post struct {
 	RetryAt                                             *time.Time
 	LibraryItemID                                       string
 	ArchiveItem                                         bool
+	BulkIndex                                           int
 }
 
 // PostReview is one recorded approval decision.

@@ -54,6 +54,7 @@ type Post struct {
 	RetryAt          *time.Time
 	LibraryItemID    *string
 	ArchiveItem      bool
+	BulkIndex        int
 }
 
 func (Post) TableName() string { return "publishing_posts" }

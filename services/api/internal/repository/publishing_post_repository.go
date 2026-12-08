@@ -32,6 +32,8 @@ type PublishingPostStore interface {
 	Post(ctx context.Context, tenant, id string, lock bool) (*types.Post, *apperrors.Error)
 	// Requested returns the posts one create request already made, after serializing that request key.
 	Requested(ctx context.Context, tenant, actor, request string) ([]types.Post, *apperrors.Error)
+	// TakenTimes lists when the channels already have posts waiting or going out, in the window.
+	TakenTimes(ctx context.Context, tenant string, channels []string, from, to time.Time) (types.Occupancy, *apperrors.Error)
 	// InsertPost stores a post with its photos.
 	InsertPost(context.Context, types.Post) *apperrors.Error
 	// SetPostMedia replaces a post's photos.
@@ -125,10 +127,26 @@ func (r *PublishingPostRepository) Requested(ctx context.Context, tenant, actor,
 		return nil, postDBError(ctx)
 	}
 	var rows []publishingmodel.Post
-	if err := db.Where("tenant_id = ? AND created_by = ? AND client_request_id = ?", tenant, actor, request).Order("channel_id").Find(&rows).Error; err != nil {
+	if err := db.Where("tenant_id = ? AND created_by = ? AND client_request_id = ?", tenant, actor, request).Order("bulk_index, channel_id").Find(&rows).Error; err != nil {
 		return nil, postDBError(ctx)
 	}
 	return r.withMedia(ctx, tenant, posts(rows))
+}
+
+func (r *PublishingPostRepository) TakenTimes(ctx context.Context, tenant string, channels []string, from, to time.Time) (types.Occupancy, *apperrors.Error) {
+	var rows []struct {
+		ChannelID   string
+		ScheduledAt time.Time
+	}
+	if err := r.db.WithContext(ctx).Raw(`SELECT channel_id, scheduled_at FROM publishing_posts WHERE tenant_id = ? AND channel_id IN ?
+		AND status NOT IN ('cancelled','rejected') AND scheduled_at BETWEEN ? AND ?`, tenant, channels, from, to).Scan(&rows).Error; err != nil {
+		return nil, postDBError(ctx)
+	}
+	result := types.Occupancy{}
+	for _, row := range rows {
+		result[row.ChannelID] = append(result[row.ChannelID], row.ScheduledAt)
+	}
+	return result, nil
 }
 
 func (r *PublishingPostRepository) InsertPost(ctx context.Context, value types.Post) *apperrors.Error {
