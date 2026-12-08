@@ -1,0 +1,37 @@
+---
+epic: EPIC-010
+title: Publishing and platform plugin framework
+status: in-progress
+completed: false
+updated: 2026-12-08
+---
+
+# Publishing and platform plugin framework
+
+## Scope
+
+Bring PostPilot's publishing (compose, schedule, publish, calendar, approvals, library, bulk, AI captions) into Hexta,
+on a connection model of grant, channel and capability with a per-platform plugin framework. Facebook only for now.
+
+- Design and phases 0–17: [publishing in Hexta](../../designs/2026-12-08_publishing-plugin-framework_design.md) — TARGET.
+- UI reference (private canvas): https://claude.ai/artifact/NCiE9QmkC3598ZN7Zn4hBC
+- Related: [EPIC-008 connector](../EPIC-008-integrations-deployment/README.md).
+
+## Acceptance checklist
+
+A phase is checked once its PR is merged into `main`.
+
+- [ ] P0 — design record, connector in CI, Meta App Review started, video/reel behavior tested on a real Page
+- [ ] P1–P4 — sidebar, plugin framework, grants and channels, publishing capability
+- [ ] P5–P10 — groups, posts, events, publisher, worker, compose and calendar (first usable release)
+- [ ] P11–P17 — media formats, approvals, library, bulk, AI captions, release acceptance
+
+## Sessions
+
+- [2026-12-08 phase 0](sessions/2026-12-08_phase-0.md)
+- [2026-12-08 phase 1](sessions/2026-12-08_phase-1.md)
+
+## Next work
+
+Owner: start Meta App Review for `pages_manage_posts` and `pages_read_engagement`; provide a test Page for video/reel
+checks (owner will set up the Meta app later). Next: P2.

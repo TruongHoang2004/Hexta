@@ -1,6 +1,6 @@
 # Epic index
 
-Updated 2026-12-03. Navigation/status only: read the relevant epic and latest relevant session, not all epic history. Rules are selected through [root rules](../../rules/README.md); contracts through the [system index](../designs/2026-10-18_system-design_design.md).
+Updated 2026-12-08. Navigation/status only: read the relevant epic and latest relevant session, not all epic history. Rules are selected through [root rules](../../rules/README.md); contracts through the [system index](../designs/2026-10-18_system-design_design.md).
 
 | Epic | Scope | Status | Completed |
 | --- | --- | --- | --- |
@@ -13,5 +13,6 @@ Updated 2026-12-03. Navigation/status only: read the relevant epic and latest re
 | [EPIC-007](EPIC-007-orders-workflows/README.md) | Sales, configurable work and owner overview | in-progress | false |
 | [EPIC-008](EPIC-008-integrations-deployment/README.md) | Direct Facebook/Telegram connector and eventual VPS deployment | in-progress | false |
 | [EPIC-009](EPIC-009-agent-conversation/README.md) | Agent-based conversation migration (P0–P10 merged 2026-12-03; P9c contraction in review) | in-review | false |
+| [EPIC-010](EPIC-010-publishing/README.md) | Publishing (from PostPilot) and platform plugin framework | in-progress | false |
 
 Dated delivery/PR status and active slices: [status log](STATUS.md) — read only when continuing that work. State/completion semantics and session protocol live in [project memory](../README.md); new sessions use [the template](_SESSION_TEMPLATE.md). Removed-file lookup: [archive ledger](../ARCHIVE_INDEX.md).
