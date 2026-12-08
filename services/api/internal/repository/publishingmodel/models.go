@@ -52,6 +52,8 @@ type Post struct {
 	ErrorCode        string
 	RetryCount       int
 	RetryAt          *time.Time
+	LibraryItemID    *string
+	ArchiveItem      bool
 }
 
 func (Post) TableName() string { return "publishing_posts" }
@@ -92,3 +94,23 @@ type Attempt struct {
 }
 
 func (Attempt) TableName() string { return "publishing_attempts" }
+
+type LibraryItem struct {
+	ID              string
+	TenantID        string
+	ChannelID       *string
+	Title           string
+	Content         string
+	LinkURL         string
+	MediaKind       string
+	Reel            bool
+	PublishCount    int
+	LastPublishedAt *time.Time
+	ArchivedAt      *time.Time
+	Version         int64
+	CreatedBy       string
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+}
+
+func (LibraryItem) TableName() string { return "publishing_library_items" }

@@ -1,5 +1,10 @@
 # Consolidated Project Changelog
 
+## 2026-12-08 — Content library (publishing phase 14, EPIC-010)
+
+- Publishing › Library: save reusable content, make posts from it, optionally archive it once published; restore or delete. Editing an item never changes posts already made.
+- Endpoints `/publishing/library`; API migration `20261208103045_publishing_library`.
+
 ## 2026-12-08 — Approvals screen (publishing phase 13, EPIC-010)
 
 - Publishing › Approvals: waiting posts with their author, approve or reject several at once with a note. Web only.
