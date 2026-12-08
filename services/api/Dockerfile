@@ -54,6 +54,8 @@ COPY --from=binaries /app/bin/messaging-command .
 COPY --from=binaries /app/bin/knowledge-resync .
 # Bot runtime worker (agent conversation P8): agent event consumer; run with ./bot-worker.
 COPY --from=binaries /app/bin/bot-worker .
+# Publishing scheduler and result consumer; run with ./publishing-worker.
+COPY --from=binaries /app/bin/publishing-worker .
 COPY services/api/config ./config
 
 EXPOSE 8080

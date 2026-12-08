@@ -1,5 +1,11 @@
 # Consolidated Project Changelog
 
+## 2026-12-08 — Publishing worker, publish now and unknown outcomes (publishing phase 9, EPIC-010)
+
+- New `publishing-worker` process sends due posts, applies publish results, retries safe failures and marks unanswered attempts unknown. Dispatching is off with `META_PUBLISHING_ENABLED`.
+- Endpoints `/publishing/posts/{id}/publish` and `/resolve`; posts report error, retry time and platform post ID. Migration `20261208071845_publishing_attempts`.
+- **Deploy:** create both publishing topics before the connector publisher and the worker start (a consumer started without its topic receives nothing until restarted). Production needs a `publishing-worker` process and a `CONNECTOR_ROLE=publisher` process (Hexta-infra).
+
 ## 2026-12-08 — Connector publisher for Facebook text and link posts (publishing phase 8, EPIC-010)
 
 - New `CONNECTOR_ROLE=publisher` (also part of `all`) turns publish intents into leased jobs and posts to the Page feed at most once per attempt. Nothing produces intents until the worker exists.

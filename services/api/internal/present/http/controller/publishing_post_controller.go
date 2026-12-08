@@ -237,3 +237,57 @@ func (ctrl *PublishingPostController) ReviewPosts(c *gin.Context) {
 	}
 	ctrl.Success(c, httpmap.Posts(result))
 }
+
+// PublishPost
+// @Summary Publish a post now
+// @Description For a draft, rejected, scheduled or failed post. An approval of the current content is kept; otherwise approval rules apply.
+// @Tags Publishing
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param tenantID path string true "Tenant ID"
+// @Param id path string true "Post ID"
+// @Param request body dto.PostVersionRequest true "Request"
+// @Success 200 {object} response.Response[dto.Post]
+// @Failure 400,401,403,404,409 {object} apperrors.ErrorResponse
+// @Router /api/v1/tenants/{tenantID}/publishing/posts/{id}/publish [post]
+func (ctrl *PublishingPostController) PublishPost(c *gin.Context) {
+	var input dto.PostVersionRequest
+	if !ctrl.body(c, &input) {
+		return
+	}
+	tenant, actor := salesScope(c)
+	result, err := ctrl.posts.PublishNow(c.Request.Context(), tenant, actor, service.PostVersion{ID: c.Param("id"), Version: input.ExpectedVersion})
+	if err != nil {
+		ctrl.ErrorData(c, err)
+		return
+	}
+	ctrl.Success(c, httpmap.Post(*result))
+}
+
+// ResolvePost
+// @Summary Resolve an unknown outcome
+// @Description After checking the platform, record whether an unknown post exists. Needs a role that may publish directly.
+// @Tags Publishing
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param tenantID path string true "Tenant ID"
+// @Param id path string true "Post ID"
+// @Param request body dto.ResolvePostRequest true "Request"
+// @Success 200 {object} response.Response[dto.Post]
+// @Failure 400,401,403,404,409 {object} apperrors.ErrorResponse
+// @Router /api/v1/tenants/{tenantID}/publishing/posts/{id}/resolve [post]
+func (ctrl *PublishingPostController) ResolvePost(c *gin.Context) {
+	var input dto.ResolvePostRequest
+	if !ctrl.body(c, &input) {
+		return
+	}
+	tenant, actor := salesScope(c)
+	result, err := ctrl.posts.Resolve(c.Request.Context(), tenant, actor, service.PostVersion{ID: c.Param("id"), Version: input.ExpectedVersion}, input.Outcome == "published", input.ExternalPostID)
+	if err != nil {
+		ctrl.ErrorData(c, err)
+		return
+	}
+	ctrl.Success(c, httpmap.Post(*result))
+}

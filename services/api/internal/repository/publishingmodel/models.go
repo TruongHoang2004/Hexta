@@ -44,6 +44,12 @@ type Post struct {
 	ReviewedAt       *time.Time
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
+	AttemptID        *string
+	ExternalPostID   string
+	ErrorCategory    string
+	ErrorCode        string
+	RetryCount       int
+	RetryAt          *time.Time
 }
 
 func (Post) TableName() string { return "publishing_posts" }
@@ -69,3 +75,18 @@ type GroupMember struct {
 }
 
 func (GroupMember) TableName() string { return "publishing_group_members" }
+
+type Attempt struct {
+	ID             string
+	TenantID       string
+	PostID         string
+	Status         string
+	ErrorCategory  string
+	ErrorCode      string
+	ExternalPostID string
+	ExpiresAt      time.Time
+	CreatedAt      time.Time
+	CompletedAt    *time.Time
+}
+
+func (Attempt) TableName() string { return "publishing_attempts" }

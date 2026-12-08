@@ -17,6 +17,12 @@ type Post struct {
 	ReviewedAt  *time.Time `json:"reviewed_at,omitempty"`
 	CreatedAt   time.Time  `json:"created_at"`
 	UpdatedAt   time.Time  `json:"updated_at"`
+	// ExternalPostID is the platform's post, once published.
+	ExternalPostID string `json:"external_post_id,omitempty"`
+	ErrorCategory  string `json:"error_category,omitempty"`
+	ErrorCode      string `json:"error_code,omitempty"`
+	// RetryAt is when a failed attempt will be tried again.
+	RetryAt *time.Time `json:"retry_at,omitempty"`
 }
 
 type PostsResponse struct {
@@ -50,6 +56,12 @@ type EditPostRequest struct {
 
 type PostVersionRequest struct {
 	ExpectedVersion int64 `json:"expected_version" validate:"required,min=1"`
+}
+
+type ResolvePostRequest struct {
+	ExpectedVersion int64  `json:"expected_version" validate:"required,min=1"`
+	Outcome         string `json:"outcome" validate:"required,oneof=published not_published" enums:"published,not_published"`
+	ExternalPostID  string `json:"external_post_id" validate:"max=255"`
 }
 
 type ReviewPostItem struct {

@@ -36,7 +36,8 @@ func Input(value dto.SavePublishingGroupRequest) types.PublishingGroupInput {
 
 func Post(p types.Post) dto.Post {
 	return dto.Post{ID: p.ID, ChannelID: p.ChannelID, BatchID: p.BatchID, Content: p.Content, LinkURL: p.LinkURL, Status: p.Status, ScheduledAt: p.ScheduledAt,
-		Version: p.Version, CreatedBy: p.CreatedBy, ReviewedBy: p.ReviewedBy, ReviewNote: p.ReviewNote, ReviewedAt: p.ReviewedAt, CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt}
+		Version: p.Version, CreatedBy: p.CreatedBy, ReviewedBy: p.ReviewedBy, ReviewNote: p.ReviewNote, ReviewedAt: p.ReviewedAt, CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt,
+		ExternalPostID: p.ExternalPostID, ErrorCategory: p.ErrorCategory, ErrorCode: p.ErrorCode, RetryAt: p.RetryAt}
 }
 
 func Posts(values []types.Post) dto.PostsResponse {
