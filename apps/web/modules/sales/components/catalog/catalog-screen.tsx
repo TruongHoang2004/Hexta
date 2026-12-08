@@ -19,7 +19,6 @@ export function CatalogScreen({ kind }: { kind: CatalogKind }) {
     <div className="space-y-5">
       <div>
         <h1 className="text-2xl font-semibold">{k("title")}</h1>
-        <p className="mt-1 text-sm text-muted">{k("subtitle")}</p>
       </div>
       <Notice error={catalog.error} success={catalog.success} />
       <div className="grid items-start gap-5 xl:grid-cols-[1fr_320px]">

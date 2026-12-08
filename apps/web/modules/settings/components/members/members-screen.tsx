@@ -15,8 +15,7 @@ export function MembersScreen() {
   const team = useMembers(tenant?.id ?? "", isOwner);
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-muted">{t("members.intro")}</p>
+      <div className="flex flex-wrap justify-end">
         <button type="button" className={secondaryClass} disabled={team.loading || team.busy} onClick={team.refresh}>
           {t("members.refresh")}
         </button>

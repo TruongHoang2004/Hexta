@@ -39,7 +39,6 @@ export function BotsInboxesScreen() {
     <div className="max-w-3xl space-y-6">
       <div>
         <h2 className="text-lg font-semibold">{t("botsInboxes.title")}</h2>
-        <p className="mt-1 text-sm text-muted">{t("botsInboxes.intro")}</p>
         {!isOwner && <p className="mt-1 text-sm text-muted">{t("botsInboxes.ownerOnly")}</p>}
       </div>
       <Notice error={editor.error || error} success={editor.notice ? t(`botsInboxes.notice.${editor.notice}`) : ""} />

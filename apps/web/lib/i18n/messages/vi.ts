@@ -61,7 +61,6 @@ export const vi = {
   },
   botsInboxes: {
     title: "Bot & hộp thư",
-    intro: "Mỗi hộp thư gom một số kênh. Chọn bot trả lời các kênh của hộp thư, hoặc không dùng bot để chuyển thẳng cho nhóm, và thời gian một hội thoại không hoạt động được giữ mở.",
     ownerOnly: "Chỉ chủ workspace mới thay đổi được bot và hộp thư.",
     saving: "Đang lưu…",
     edit: "Sửa",
@@ -301,7 +300,6 @@ export const vi = {
   },
   quickReplies: {
     title: "Câu trả lời nhanh",
-    intro: "Các câu trả lời soạn sẵn cho câu hỏi hay gặp. Trong Hộp thư, bấm biểu tượng tia sét cạnh ô soạn tin để chèn một câu, sửa nếu cần rồi gửi.",
     add: "Thêm câu trả lời",
     list: "Danh sách ({count})",
     loading: "Đang tải câu trả lời nhanh…",
@@ -333,10 +331,7 @@ export const vi = {
   },
   desk: {
     title: "Hộp thư",
-    subtitle: "Nhận hội thoại, trả lời khách và chuyển giao giữa bot với nhân viên.",
-    notice: "Hội thoại từ mọi channel hiển thị ở đây. Lượt tự đóng sau 24 giờ không hoạt động, trừ khi còn cờ “Cần người”. Ai trả lời từng channel được đặt trong Cài đặt › Bots & inboxes. Tin mới và trạng thái gửi tự cập nhật; bấm Làm mới nếu mất kết nối.",
     refresh: "Làm mới",
-    noticeToggle: "Cách hộp thư hoạt động",
     closePanel: "Đóng",
     back: "Danh sách hội thoại",
     moreActions: "Thao tác khác",
@@ -627,7 +622,6 @@ export const vi = {
   },
   orders: {
     title: "Đơn hàng",
-    subtitle: "Bắt đầu bằng đơn nháp, xác nhận khi đủ thông tin.",
     refresh: "Làm mới",
     newDraft: "Tạo đơn nháp",
     linkedSession: "Đơn nháp mới sẽ được gắn với phiên hội thoại đang mở.",
@@ -776,7 +770,6 @@ export const vi = {
     archived: "Đã lưu trữ. Lịch sử đơn hàng vẫn được giữ.",
     customers: {
       title: "Khách hàng",
-      subtitle: "Lưu sẵn thông tin liên hệ của khách cho đơn tiếp theo.",
       list: "Danh bạ khách hàng",
       emptyTitle: "Chưa có khách hàng nào",
       emptyBody: "Thêm khách hàng đầu tiên bằng biểu mẫu bên cạnh.",
@@ -793,7 +786,6 @@ export const vi = {
     },
     products: {
       title: "Sản phẩm",
-      subtitle: "Quản lý sản phẩm và giá mà nhân viên dùng khi tạo đơn.",
       list: "Sản phẩm đang bán",
       emptyTitle: "Chưa có sản phẩm nào",
       emptyBody: "Thêm sản phẩm đầu tiên bằng biểu mẫu bên cạnh.",
@@ -840,7 +832,6 @@ export const vi = {
   },
   work: {
     title: "Công việc",
-    subtitle: "Theo dõi từng bước và người đang chịu trách nhiệm.",
     manageWorkflows: "Quản lý quy trình",
     refresh: "Làm mới",
     tabsLabel: "Nhóm công việc",
@@ -913,7 +904,6 @@ export const vi = {
   },
   workflows: {
     title: "Quy trình",
-    subtitle: "Chọn các bước mà doanh nghiệp của bạn cần.",
     refresh: "Làm mới",
     new: "Quy trình mới",
     ownerOnly: "Chủ doanh nghiệp quản lý quy trình; bạn chỉ xem được.",
@@ -951,7 +941,6 @@ export const vi = {
     },
   },
   members: {
-    intro: "Nhân viên cần chấp nhận lời mời của chủ doanh nghiệp trước khi vào được workspace.",
     refresh: "Làm mới",
     active: "Thành viên ({count})",
     loading: "Đang tải thành viên…",
@@ -975,7 +964,6 @@ export const vi = {
   },
   platform: {
     title: "Duyệt đơn đăng ký doanh nghiệp",
-    intro: "Quyền vận hành nền tảng tách biệt với quyền chủ doanh nghiệp. Duyệt sẽ tạo workspace và chủ sở hữu; việc này không ghi nhận thanh toán.",
     refresh: "Làm mới",
     tabsLabel: "Trạng thái đơn",
     tabs: { pending: "Chờ duyệt", approved: "Đã duyệt", rejected: "Đã từ chối" },
@@ -1021,7 +1009,6 @@ export const vi = {
   },
   workspaces: {
     title: "Workspace",
-    description: "Mở workspace đang hoạt động hoặc đăng ký workspace mới cho doanh nghiệp.",
     hub: "Workspace",
     reviewPortal: "Trang duyệt của Hexta →",
     refresh: "Cập nhật quyền truy cập",
@@ -1136,7 +1123,6 @@ export const vi = {
   settingsPages: {
     channelsIntro: "Mỗi channel là một kết nối tới nền tảng bên ngoài. Thêm bao nhiêu channel tuỳ ý để tin nhắn của khách vào Hộp thư; Cài đặt › Bots & inboxes quyết định ai trả lời từng channel. Mỗi channel chỉ thuộc một workspace.",
     planTitle: "Gói dịch vụ",
-    planIntro: "Gói dịch vụ thuộc về {name}, không thuộc tài khoản của từng nhân viên.",
     plan: "Gói",
     access: "Trạng thái truy cập",
     planNote: "Hexta quản lý gói và trạng thái truy cập. Việc duyệt workspace không có nghĩa là đã thanh toán. Thanh toán trực tuyến và hoá đơn chưa được kết nối.",
@@ -1144,7 +1130,6 @@ export const vi = {
   registerWorkspace: {
     back: "Workspace",
     title: "Đăng ký workspace cho doanh nghiệp",
-    description: "Tạo một Workspace riêng để quản lý hội thoại, đơn hàng, khách hàng và quy trình.",
     badge: "Thiết lập",
     includedTitle: "Workspace có gì",
     includedBody: "Mỗi workspace có sẵn các phần sau.",
@@ -1241,7 +1226,6 @@ export const vi = {
   },
   scripts: {
     title: "Kịch bản",
-    subtitle: "Câu trả lời đã duyệt cho các câu hỏi khách hay hỏi. Bot chỉ dùng bản đang dùng của mỗi kịch bản.",
     refresh: "Làm mới",
     create: "Tạo kịch bản",
     readOnly: "Bạn chỉ có quyền xem. Liên hệ chủ doanh nghiệp để được cấp quyền.",
@@ -1301,7 +1285,6 @@ export const vi = {
   },
   replyMode: {
     title: "Chế độ trả lời của bot",
-    intro: "Áp dụng cho các hội thoại đang ở trạng thái “Bot xử lý”. Khi nhân viên đã nhận hội thoại, bot không bao giờ tự gửi.",
     legend: "Chọn chế độ",
     current: "Đang dùng",
     modes: {
@@ -1427,7 +1410,6 @@ export const vi = {
   },
   scriptPermissions: {
     title: "Quyền kịch bản",
-    intro: "Chỉ chủ doanh nghiệp cấp hoặc thu hồi quyền. Mỗi quyền chỉ cho phép đúng một hành động — ví dụ “Sửa” không bao gồm “Kích hoạt”.",
     ownerOnly: "Chỉ chủ doanh nghiệp xem và thay đổi quyền kịch bản.",
     member: "Thành viên",
     permissions: { create: "Tạo", edit: "Sửa", activate: "Kích hoạt", archive: "Lưu trữ" },
@@ -1446,7 +1428,6 @@ export const vi = {
   },
   overview: {
     title: "Tổng quan",
-    subtitle: "Chỉ chủ doanh nghiệp xem được. Số liệu chỉ đọc.",
     refresh: "Làm mới",
     loading: "Đang tải tổng quan…",
     scopeNote: "Đếm đơn và công việc được tạo trong khoảng đã chọn, theo trạng thái hiện tại. Ngày tính theo giờ trên máy của bạn.",
@@ -1532,8 +1513,6 @@ export const vi = {
   },
   knowledge: {
     title: "Tài liệu",
-    intro: "Câu hỏi thường gặp, chính sách đổi trả, giao hàng, bảo hành… Bot dùng các tài liệu này (cùng sản phẩm và kịch bản đang bật) để soạn câu trả lời.",
-    review: "Câu trả lời AI soạn từ tài liệu chờ nhân viên duyệt rồi mới gửi cho khách, trừ khi chủ doanh nghiệp bật tự gửi câu trả lời AI.",
     ownerOnly: "Chỉ chủ doanh nghiệp thêm, sửa hoặc xoá được tài liệu.",
     add: "Thêm tài liệu",
     edit: "Sửa",

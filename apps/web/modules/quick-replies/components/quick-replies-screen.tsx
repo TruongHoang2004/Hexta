@@ -29,7 +29,6 @@ export function QuickRepliesScreen() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold">{t("quickReplies.title")}</h2>
-          <p className="mt-1 text-sm text-muted">{t("quickReplies.intro")}</p>
         </div>
         {isOwner && !editor.editing && (
           <Button type="button" disabled={editor.busy || full} onClick={() => editor.open("new")}>
