@@ -45,3 +45,18 @@ export const postLink = (post: Post) =>
   post.status === "published" && post.external_post_id
     ? `https://www.facebook.com/${encodeURIComponent(post.external_post_id)}`
     : "";
+
+/** The six Monday-first weeks showing a month. Dates are built from calendar parts, so clock changes cannot shift a day. */
+export function monthGrid(year: number, month: number): Date[] {
+  const lead = (new Date(year, month, 1).getDay() + 6) % 7;
+  return Array.from({ length: 42 }, (_, i) => new Date(year, month, 1 - lead + i));
+}
+
+export const dayKey = (date: Date) => toLocalInput(date).slice(0, 10);
+
+/** Suggested time of a new post on a day: 9:00, or an hour from now when that has passed. Null for past days. */
+export function suggestedTime(day: Date, now: Date): Date | null {
+  if (dayKey(day) < dayKey(now)) return null;
+  const morning = new Date(day.getFullYear(), day.getMonth(), day.getDate(), 9);
+  return morning > now ? morning : new Date(now.getTime() + 60 * 60 * 1000);
+}
