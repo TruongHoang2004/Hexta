@@ -141,3 +141,43 @@ type SaveLibraryItemRequest struct {
 	// ExpectedVersion is required when updating.
 	ExpectedVersion int64 `json:"expected_version" validate:"min=0"`
 }
+
+type SchedulePlan struct {
+	StartDate      string   `json:"start_date"`
+	Timezone       string   `json:"timezone"`
+	TimeSlots      []string `json:"time_slots" validate:"max=12"`
+	Weekdays       []int    `json:"weekdays" validate:"max=7"`
+	MinGapMinutes  int      `json:"min_gap_minutes"`
+	AvoidConflicts bool     `json:"avoid_conflicts"`
+}
+
+type BulkPostItem struct {
+	Content       string     `json:"content"`
+	LinkURL       string     `json:"link_url"`
+	MediaIDs      []string   `json:"media_ids" validate:"max=10,dive,uuid"`
+	Reel          bool       `json:"reel"`
+	LibraryItemID string     `json:"library_item_id" validate:"omitempty,uuid"`
+	ScheduledAt   *time.Time `json:"scheduled_at"`
+}
+
+type BulkPostsRequest struct {
+	ChannelIDs []string       `json:"channel_ids" validate:"required,min=1,max=50,dive,uuid"`
+	Items      []BulkPostItem `json:"items" validate:"required,min=1,max=100,dive"`
+	Plan       *SchedulePlan  `json:"plan"`
+	Intent     string         `json:"intent" validate:"required,oneof=draft schedule" enums:"draft,schedule"`
+	// ClientRequestID is required to create; a retried create returns the first result.
+	ClientRequestID string `json:"client_request_id" validate:"omitempty,uuid"`
+}
+
+type PlannedTime struct {
+	Index       int       `json:"index"`
+	ScheduledAt time.Time `json:"scheduled_at"`
+	Explicit    bool      `json:"explicit"`
+	Note        string    `json:"note,omitempty" enums:"conflicts_skipped,past_time"`
+	Skipped     int       `json:"skipped,omitempty"`
+}
+
+type BulkPreviewResponse struct {
+	Items      []PlannedTime `json:"items"`
+	TotalPosts int           `json:"total_posts"`
+}

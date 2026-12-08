@@ -131,3 +131,45 @@ export interface LibraryItem extends Omit<LibraryInput, "channel_id" | "link_url
   archived_at?: string;
   version: number;
 }
+
+export interface SchedulePlan {
+  start_date: string;
+  timezone: string;
+  time_slots: string[];
+  /** 0 is Sunday; empty means every day. */
+  weekdays: number[];
+  min_gap_minutes: number;
+  avoid_conflicts: boolean;
+}
+
+export interface BulkItem {
+  content: string;
+  link_url: string;
+  media_ids: string[];
+  reel: boolean;
+  library_item_id?: string;
+  scheduled_at?: string;
+}
+
+export interface BulkRequest {
+  channel_ids: string[];
+  items: BulkItem[];
+  plan: SchedulePlan;
+  intent: "schedule" | "draft";
+  client_request_id?: string;
+}
+
+export interface PlannedTime {
+  index: number;
+  scheduled_at: string;
+  explicit: boolean;
+  note?: "conflicts_skipped" | "past_time";
+  skipped?: number;
+}
+
+/** One row of the bulk form. `key` identifies the row while it is edited. */
+export interface BulkDraft extends BulkItem {
+  key: string;
+  video: boolean;
+  ready: boolean;
+}

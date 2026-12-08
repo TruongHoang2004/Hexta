@@ -498,3 +498,80 @@ func (ctrl *PublishingPostController) DeleteLibraryItem(c *gin.Context) {
 	}
 	c.Status(http.StatusNoContent)
 }
+
+// bulkMaxRequestBytes bounds 100 items of text.
+const bulkMaxRequestBytes = 2 << 20
+
+func (ctrl *PublishingPostController) bulk(c *gin.Context) (service.BulkRequest, bool) {
+	var input dto.BulkPostsRequest
+	if !ctrl.messagingResourceIDs(c) {
+		return service.BulkRequest{}, false
+	}
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, bulkMaxRequestBytes)
+	if err := c.ShouldBindJSON(&input); err != nil {
+		ctrl.ErrorData(c, apperrors.ErrBadRequest(c.Request.Context()).SetDetail("invalid JSON request"))
+		return service.BulkRequest{}, false
+	}
+	if err := ctrl.ValidateRequest(c.Request.Context(), input); err != nil {
+		ctrl.ErrorData(c, err)
+		return service.BulkRequest{}, false
+	}
+	result := service.BulkRequest{ChannelIDs: input.ChannelIDs, Plan: httpmap.Plan(input.Plan), Intent: input.Intent, ClientRequestID: input.ClientRequestID}
+	for _, item := range input.Items {
+		result.Items = append(result.Items, service.BulkItem{Content: item.Content, LinkURL: item.LinkURL, MediaIDs: item.MediaIDs, Reel: item.Reel,
+			LibraryItemID: item.LibraryItemID, ScheduledAt: item.ScheduledAt})
+	}
+	return result, true
+}
+
+// PreviewBulk
+// @Summary Preview bulk schedule times
+// @Description Saves nothing.
+// @Tags Publishing
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param tenantID path string true "Tenant ID"
+// @Param request body dto.BulkPostsRequest true "Request"
+// @Success 200 {object} response.Response[dto.BulkPreviewResponse]
+// @Failure 400,401,403 {object} apperrors.ErrorResponse
+// @Router /api/v1/tenants/{tenantID}/publishing/posts/bulk/preview [post]
+func (ctrl *PublishingPostController) PreviewBulk(c *gin.Context) {
+	input, ok := ctrl.bulk(c)
+	if !ok {
+		return
+	}
+	tenant, actor := salesScope(c)
+	result, err := ctrl.posts.PreviewBulk(c.Request.Context(), tenant, actor, input)
+	if err != nil {
+		ctrl.ErrorData(c, err)
+		return
+	}
+	ctrl.Success(c, httpmap.Preview(result, len(input.ChannelIDs)))
+}
+
+// CreateBulk
+// @Summary Create posts in bulk
+// @Description Every item on every channel, at most 500 posts, all or none.
+// @Tags Publishing
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param tenantID path string true "Tenant ID"
+// @Param request body dto.BulkPostsRequest true "Request"
+// @Success 201 {object} response.Response[dto.PostsResponse]
+// @Failure 400,401,403,404,409 {object} apperrors.ErrorResponse
+// @Router /api/v1/tenants/{tenantID}/publishing/posts/bulk [post]
+func (ctrl *PublishingPostController) CreateBulk(c *gin.Context) {
+	input, ok := ctrl.bulk(c)
+	if !ok {
+		return
+	}
+	tenant, actor := salesScope(c)
+	result, err := ctrl.posts.CreateBulk(c.Request.Context(), tenant, actor, input)
+	if err != nil {
+		ctrl.ErrorData(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, response.NewSuccessResponse(httpmap.Posts(result), nil))
+}
