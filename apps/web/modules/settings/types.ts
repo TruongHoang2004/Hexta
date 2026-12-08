@@ -17,6 +17,8 @@ export interface ChannelConnection {
   last_error_code?: string;
   last_error_message?: string;
   updated_at: string;
+  // Posting access; absent when the type cannot publish or publishing is off.
+  publishing?: "active" | "not_granted";
 }
 export interface SelectablePage {
   page_id: string;

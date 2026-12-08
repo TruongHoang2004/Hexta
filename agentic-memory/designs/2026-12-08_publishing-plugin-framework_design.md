@@ -18,6 +18,10 @@ Date: 2026-12-08. Status: TARGET, approved by the owner on 2026-12-08; no runtim
   same transaction and reconciled at connector startup, and are read first by publishing. This avoids moving live
   Messenger and Telegram sends; it replaces "messaging reads through grant" and its rollback columns.
 - Channel ids are derived from tenant, platform and account, so both services agree without exchanging them.
+- Phase 4 refinement: posting access is `channels.granted_scopes` compared with the API's channel type registry (no
+  separate `channel_publishing` table, and the screen does not read the connector's descriptors; Facebook declares
+  publishing there in phase 8 with its publisher). Permissions are read only for Pages being authorized: a Page left
+  out of a later Facebook consent keeps its old record until publishing rechecks it.
 
 ## 1. Connection model (three layers)
 

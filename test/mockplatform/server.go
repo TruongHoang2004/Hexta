@@ -89,6 +89,7 @@ type Server struct {
 	pages     []*Page
 	bots      map[string]*Bot
 	codes     map[string]string // OAuth code → redirect_uri, single use
+	scopes    []string          // asked for by the last consent dialog
 	userToks  map[string]bool   // issued short- and long-lived user tokens
 	messages  []Message
 	seq       int64
@@ -165,7 +166,13 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("POST /{version}/{page}/subscribed_apps", s.subscribe)
 	m.HandleFunc("DELETE /{version}/{page}/subscribed_apps", s.unsubscribe)
 	m.HandleFunc("POST /{version}/{page}/messages", s.sendFacebook)
-	m.HandleFunc("GET /{version}/{psid}", s.facebookProfile)
+	m.HandleFunc("GET /{version}/{psid}", func(w http.ResponseWriter, r *http.Request) {
+		if r.PathValue("psid") == "debug_token" {
+			s.debugToken(w, r)
+			return
+		}
+		s.facebookProfile(w, r)
+	})
 	m.HandleFunc("GET /media/{name}", s.mediaFile)
 	m.HandleFunc("POST /{bot}/{method}", s.botAPI)
 	// Bot API file downloads (/file/bot<token>/<path>) overlap the Graph patterns, so they are routed first.

@@ -1,5 +1,11 @@
 # Consolidated Project Changelog
 
+## 2026-12-08 — Posting access per channel (publishing phase 4, EPIC-010)
+
+- With `META_PUBLISHING_ENABLED` on the API (default off), Facebook login also asks for `pages_manage_posts` and `pages_read_engagement`; Settings › Channels shows posting access and "Grant posting access".
+- The connector reads a new token's permissions (`debug_token`) and reads every page of the Page list (up to 500). Migrations `20261208024127_channel_granted_scopes` and `20261208024130_backfill_connection_channels`.
+- Page selection after Facebook login now preselects already connected Pages.
+
 ## 2026-12-08 — Channels and grants (publishing phase 3, EPIC-010)
 
 - New `channels` (API) and `connector.channels` / `connector.grants`. A channel is a tenant's platform account with a derived id (`events.ChannelID`), stable across reconnect; a grant holds its sealed token.

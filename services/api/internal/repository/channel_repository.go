@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	stderrors "errors"
+	"strings"
 	"time"
 
 	apperrors "github.com/TruongHoang2004/Hexta/packages/shared/pkg/errors"
@@ -15,6 +16,10 @@ import (
 )
 
 type ChannelStore interface {
+	// SaveGrantedScopes records the permissions of the channel behind a connection.
+	SaveGrantedScopes(ctx context.Context, tenant, connection string, scopes []string) *apperrors.Error
+	// GrantedScopes returns recorded permissions by connection ID.
+	GrantedScopes(ctx context.Context, tenant string) (map[string][]string, *apperrors.Error)
 	Within(context.Context, func(ChannelStore) *apperrors.Error) *apperrors.Error
 	Scope(context.Context, string, string) (types.MessagingScope, *apperrors.Error)
 	SaveOAuthState(context.Context, types.ChannelOAuthState) *apperrors.Error
@@ -188,9 +193,36 @@ func (r *ChannelRepository) InsertConnection(ctx context.Context, value types.Ch
 
 // saveChannel creates or renames the account behind a connection, which must exist before the connection refers to it.
 func (r *ChannelRepository) saveChannel(ctx context.Context, row messagingmodel.Connection) error {
+	// A disconnect deletes the token, so nothing remains granted.
+	if row.Status == types.ChannelStatusDisconnected {
+		if err := r.db.WithContext(ctx).Exec("UPDATE channels SET granted_scopes='' WHERE tenant_id=? AND id=?", row.TenantID, row.ChannelID).Error; err != nil {
+			return err
+		}
+	}
 	return r.db.WithContext(ctx).Exec(`INSERT INTO channels(id,tenant_id,platform,account_id,account_name,account_username,created_at,updated_at)
 		VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET account_name=excluded.account_name,account_username=excluded.account_username,updated_at=excluded.updated_at`,
 		row.ChannelID, row.TenantID, row.Platform, row.AccountID, row.AccountName, row.AccountUsername, row.UpdatedAt, row.UpdatedAt).Error
+}
+
+func (r *ChannelRepository) SaveGrantedScopes(ctx context.Context, tenant, connection string, scopes []string) *apperrors.Error {
+	if err := r.db.WithContext(ctx).Exec(`UPDATE channels SET granted_scopes=?,updated_at=now() WHERE tenant_id=? AND id=(
+		SELECT channel_id FROM messaging_connections WHERE tenant_id=? AND id=?)`, strings.Join(scopes, ","), tenant, tenant, connection).Error; err != nil {
+		return channelDBError(ctx, err)
+	}
+	return nil
+}
+
+func (r *ChannelRepository) GrantedScopes(ctx context.Context, tenant string) (map[string][]string, *apperrors.Error) {
+	var rows []struct{ ID, GrantedScopes string }
+	if err := r.db.WithContext(ctx).Raw(`SELECT m.id,c.granted_scopes FROM messaging_connections m JOIN channels c ON c.tenant_id=m.tenant_id AND c.id=m.channel_id
+		WHERE m.tenant_id=? AND c.granted_scopes<>''`, tenant).Scan(&rows).Error; err != nil {
+		return nil, channelDBError(ctx, err)
+	}
+	result := make(map[string][]string, len(rows))
+	for _, row := range rows {
+		result[row.ID] = strings.Split(row.GrantedScopes, ",")
+	}
+	return result, nil
 }
 
 // syncInbox keeps inbox membership in step with the connection status: a disconnected connection leaves its inbox,

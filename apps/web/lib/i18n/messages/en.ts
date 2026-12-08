@@ -1060,11 +1060,17 @@ export const en: Messages = {
       telegram: { title: "Telegram channel", description: "Customers message the shop's Telegram account in a 1-1 chat. Group and Telegram channel messages are ignored." },
       testplatform: { title: "Test platform", description: "For load tests only: enter the URL of the mock platform on your machine. Messages sent from its console arrive in the Inbox and replies go back to the console." },
     },
+    publishing: {
+      active: "Posting: on",
+      not_granted: "Posting: not granted",
+    },
     facebook: {
       connect: "Connect Facebook Page",
       opening: "Opening Facebook…",
       oauthHelp: "You will be sent to Facebook to grant access, then return here to pick Pages.",
       fallbackName: "Facebook Page",
+      grantPublishing: "Grant posting access",
+      grantPublishingHint: "In the Facebook dialog, keep every connected Page selected.",
       reconnect: "Reconnect",
       confirmPause: "Pause this Page? New messages are not received and unsent replies are cancelled until you resume.",
       confirmResume: "Resume this Page?",

@@ -641,6 +641,8 @@ CREATE TABLE "channels" (
  account_id text NOT NULL,
  account_name text NOT NULL DEFAULT '',
  account_username text NOT NULL DEFAULT '',
+ -- Comma-separated provider permissions of the current authorization; empty when none or unknown.
+ granted_scopes text NOT NULL DEFAULT '',
  created_at timestamptz NOT NULL DEFAULT now(),
  updated_at timestamptz NOT NULL DEFAULT now(),
  UNIQUE(tenant_id,id),

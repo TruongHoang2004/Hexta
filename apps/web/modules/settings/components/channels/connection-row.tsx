@@ -41,9 +41,17 @@ export function ConnectionRow({ row, owner, busy, statusText, rotating, onToggle
             {t("channels.accountID", { id: row.account_id })}
           </p>
           {row.last_error_message && <p className="mt-1 text-xs text-error">{row.last_error_message}</p>}
+          {owner && row.publishing === "not_granted" && (
+            <p className="mt-1 text-xs text-muted">{t("channels.facebook.grantPublishingHint")}</p>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <StatusChip tone={connectionTone[row.status]}>{statusText}</StatusChip>
+          {row.publishing && (
+            <StatusChip tone={row.publishing === "active" ? "success" : "warning"}>
+              {t(`channels.publishing.${row.publishing}`)}
+            </StatusChip>
+          )}
           {owner && (
             <ConnectionActions actions={row.actions} disabled={!!busy} saving={busy === row.id} onAct={onAct}>
               {row.actions.includes("rotate_token") && (
@@ -54,6 +62,11 @@ export function ConnectionRow({ row, owner, busy, statusText, rotating, onToggle
                   onClick={onToggleRotate}
                 >
                   {testPlatform ? t("channels.testplatform.move") : t("channels.telegram.rotate")}
+                </button>
+              )}
+              {row.publishing === "not_granted" && !expired && (
+                <button className={secondaryClass} disabled={!!busy} onClick={onReconnect}>
+                  {t("channels.facebook.grantPublishing")}
                 </button>
               )}
               {row.platform === "facebook" && expired && (

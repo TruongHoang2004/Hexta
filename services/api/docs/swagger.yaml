@@ -853,6 +853,13 @@ definitions:
         - telegram
         - testplatform
         type: string
+      publishing:
+        description: Publishing is posting access, absent when the type cannot publish
+          or publishing is off.
+        enum:
+        - active
+        - not_granted
+        type: string
       status:
         enum:
         - active

@@ -49,6 +49,8 @@ type ChannelStore interface {
 	OAuthSession(ctx context.Context, id, app string, now time.Time) (Sealed, error)
 	PutConnection(ctx context.Context, c Connection, credential CredentialChange) error
 	ConnectionCredential(ctx context.Context, id string) (Connection, *Sealed, error)
+	// SaveGrantScopes records what the connection's current token may do.
+	SaveGrantScopes(ctx context.Context, connectionID string, scopes []string) error
 	// ConnectionSecret returns the sealed webhook secret, or nil when none is stored.
 	ConnectionSecret(ctx context.Context, id string) (Connection, *Sealed, error)
 }
@@ -67,6 +69,8 @@ type UpsertResult struct {
 	Version    int64  `json:"version"`
 	Enabled    bool   `json:"enabled"`
 	Subscribed bool   `json:"subscribed"`
+	// Scopes are the permissions of a newly authorized token; absent when none was authorized or they cannot be read.
+	Scopes []string `json:"scopes,omitempty"`
 }
 
 // ChannelService owns provider credentials. It never decides tenant authority: the API sends trusted,
@@ -184,6 +188,7 @@ func (s *ChannelService) upsertOAuth(ctx context.Context, c Connection) (UpsertR
 	}
 	change := CredentialChange{}
 	subscribed := false
+	newToken := ""
 	if c.OAuthSessionID != "" {
 		token, err := s.sessionToken(ctx, c.Platform, c.OAuthSessionID, c.AccountID)
 		if err != nil {
@@ -200,6 +205,7 @@ func (s *ChannelService) upsertOAuth(ctx context.Context, c Connection) (UpsertR
 			return UpsertResult{}, ErrCredential
 		}
 		change.Set = &Sealed{sealed, s.KeyVer}
+		newToken = token
 	} else if !c.Enabled && c.UnsubscribeOnDisable {
 		change.Wipe = true
 		if _, current, err := s.Store.ConnectionCredential(ctx, c.ID); err == nil && current != nil {
@@ -216,7 +222,21 @@ func (s *ChannelService) upsertOAuth(ctx context.Context, c Connection) (UpsertR
 	if err := s.Store.PutConnection(ctx, c, change); err != nil {
 		return UpsertResult{}, err
 	}
-	return UpsertResult{ID: c.ID, Version: c.Version, Enabled: c.Enabled, Subscribed: subscribed}, nil
+	return UpsertResult{ID: c.ID, Version: c.Version, Enabled: c.Enabled, Subscribed: subscribed, Scopes: s.inspect(ctx, c, newToken)}, nil
+}
+
+// inspect reads and records a new token's permissions. It is best effort: failing to read them must not fail a
+// connection that already works for messaging.
+func (s *ChannelService) inspect(ctx context.Context, c Connection, token string) []string {
+	inspector, err := s.Platforms.Inspector(c.Platform)
+	if err != nil || token == "" {
+		return nil
+	}
+	scopes, err := inspector.Permissions(ctx, c.AccountID, token)
+	if err != nil || s.Store.SaveGrantScopes(ctx, c.ID, scopes) != nil {
+		return nil
+	}
+	return scopes
 }
 
 // tokenBots and urlBots return a platform's bot provisioner when it is enabled and webhooks can be registered.

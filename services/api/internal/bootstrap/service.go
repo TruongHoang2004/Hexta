@@ -90,7 +90,7 @@ func newMessagingCommandService(repo repository.MessagingStore, bus *cache.Realt
 
 // newChannelSettings allows OAuth redirects only to the configured frontend origin (plus localhost outside production).
 func newChannelSettings(cfg *config.Config) service.ChannelSettings {
-	settings := service.ChannelSettings{AppID: cfg.Facebook.AppID, GraphVersion: cfg.Facebook.GraphVersion, DialogURL: cfg.Facebook.DialogURL, TestPlatformEnabled: cfg.Channels.TestPlatformEnabled}
+	settings := service.ChannelSettings{AppID: cfg.Facebook.AppID, GraphVersion: cfg.Facebook.GraphVersion, DialogURL: cfg.Facebook.DialogURL, TestPlatformEnabled: cfg.Channels.TestPlatformEnabled, PublishingEnabled: cfg.Facebook.PublishingEnabled}
 	if origin := strings.TrimRight(cfg.Server.FrontendURL, "/"); origin != "" {
 		settings.AllowedOrigins = append(settings.AllowedOrigins, origin)
 	}
