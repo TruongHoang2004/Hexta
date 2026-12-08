@@ -96,6 +96,10 @@ func (s *PublishingDispatchService) dispatch(ctx context.Context, r repository.P
 		ChannelID: post.ChannelID, Platform: target.Platform, AccountID: target.AccountID, Format: publishing.FormatText, Text: post.Content,
 		ExpiresAt: due.Add(types.PostMissedAfter).UTC()}
 	switch {
+	case post.MediaKind == "video" && post.Reel:
+		intent.Format, intent.MediaIDs = publishing.FormatReel, post.MediaIDs
+	case post.MediaKind == "video":
+		intent.Format, intent.MediaIDs = publishing.FormatVideo, post.MediaIDs
 	case len(post.MediaIDs) == 1:
 		intent.Format, intent.MediaIDs = publishing.FormatPhoto, post.MediaIDs
 	case len(post.MediaIDs) > 1:

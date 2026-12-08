@@ -322,3 +322,25 @@ func TestPublishResolvesPhotosOnlyWhenPublishing(t *testing.T) {
 		})
 	}
 }
+
+func TestAnotherWorkerTakesOverMidPoll(t *testing.T) {
+	ctx := context.Background()
+	f := newPublishFixture(t)
+	f.platform.async = true
+	f.deliver()
+	f.run() // preparing
+	f.run() // committed, processing
+	f.due()
+	stale, err := f.store.ClaimPublish(ctx)
+	if err != nil || stale == nil || stale.Stage != service.StageProcessing || stale.State["container"] != "c1" || stale.CommittedAt.IsZero() {
+		t.Fatal(stale, err)
+	}
+	// The first worker stalls; a second one finishes from the stored state without committing again.
+	f.run()
+	if err := f.store.SavePublish(ctx, *stale, service.PublishUpdate{Stage: service.StageProcessing}); !errors.Is(err, service.ErrLeaseLost) {
+		t.Fatal(err)
+	}
+	if got := f.reports(); len(got) != 2 || got[1].Status != publishing.StatusPublished || f.platform.Commits != 1 {
+		t.Fatalf("%+v %d", got, f.platform.Commits)
+	}
+}

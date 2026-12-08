@@ -48,6 +48,8 @@ export interface Post {
   content: string;
   link_url?: string;
   media_ids?: string[];
+  media_kind?: "image" | "video";
+  reel?: boolean;
   status: PostStatus;
   scheduled_at?: string;
   version: number;
@@ -75,6 +77,7 @@ export interface NewPost {
   content: string;
   link_url: string;
   media_ids: string[];
+  reel: boolean;
   intent: "draft" | "schedule";
   scheduled_at?: string;
   publish_now?: boolean;
@@ -85,6 +88,7 @@ export interface PostEdit {
   content: string;
   link_url: string;
   media_ids: string[];
+  reel: boolean;
   scheduled_at?: string;
 }
 

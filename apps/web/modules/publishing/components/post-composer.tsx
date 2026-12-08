@@ -34,7 +34,8 @@ export function PostComposer({ tenantID, channels, post, at, busy, onCreate, onE
   const [link, setLink] = useState(post?.link_url ?? "");
   const [when, setWhen] = useState<When>(initialTime ? "later" : post ? "draft" : "now");
   const [time, setTime] = useState(initialTime ? toLocalInput(initialTime) : "");
-  const uploads = usePhotoUploads(tenantID, post?.media_ids ?? []);
+  const uploads = usePhotoUploads(tenantID, post?.media_ids ?? [], post?.media_kind === "video");
+  const [reel, setReel] = useState(post?.reel ?? false);
   const hasPhotos = uploads.ids.length + uploads.uploading > 0;
   // Repeating an unchanged request reuses its key, so a lost response cannot create the posts twice.
   const request = useRef({ body: "", id: "" });
@@ -57,7 +58,7 @@ export function PostComposer({ tenantID, channels, post, at, busy, onCreate, onE
     (when !== "later" || !!time);
 
   function submit() {
-    const body = { content, link_url: link.trim(), media_ids: uploads.ids, scheduled_at: scheduledAt };
+    const body = { content, link_url: link.trim(), media_ids: uploads.ids, reel: uploads.video && reel, scheduled_at: scheduledAt };
     if (post) return onEdit(body);
     const input = {
       ...body,
@@ -102,6 +103,12 @@ export function PostComposer({ tenantID, channels, post, at, busy, onCreate, onE
         <Textarea rows={6} value={content} maxLength={maxPostText} onChange={(event) => setContent(event.target.value)} />
       </Field>
       <PhotoPicker uploads={uploads} disabled={!!link.trim()} />
+      {uploads.video && (
+        <label className="flex items-center gap-2 text-sm">
+          <Checkbox checked={reel} onCheckedChange={(next) => setReel(next === true)} />
+          {t("posts.photos.reel")}
+        </label>
+      )}
       {hasPhotos && link.trim() && <p className="text-sm text-error">{t("posts.photos.noLink")}</p>}
       <Field title={t("posts.link")}>
         <Input type="url" value={link} maxLength={2048} placeholder="https://" disabled={hasPhotos && !link} onChange={(event) => setLink(event.target.value)} />

@@ -9,6 +9,8 @@ type Post struct {
 	Content     string     `json:"content"`
 	LinkURL     string     `json:"link_url,omitempty"`
 	MediaIDs    []string   `json:"media_ids,omitempty"`
+	MediaKind   string     `json:"media_kind,omitempty" enums:"image,video"`
+	Reel        bool       `json:"reel,omitempty"`
 	Status      string     `json:"status" enums:"draft,pending_approval,rejected,scheduled,publishing,processing,published,failed,unknown,cancelled"`
 	ScheduledAt *time.Time `json:"scheduled_at,omitempty"`
 	Version     int64      `json:"version"`
@@ -45,6 +47,7 @@ type CreatePostRequest struct {
 	ScheduledAt *time.Time `json:"scheduled_at"`
 	PublishNow  bool       `json:"publish_now"`
 	MediaIDs    []string   `json:"media_ids" validate:"max=10,dive,uuid"`
+	Reel        bool       `json:"reel"`
 	// ClientRequestID makes a retried create return the first result.
 	ClientRequestID string `json:"client_request_id" validate:"required,uuid"`
 }
@@ -53,6 +56,7 @@ type EditPostRequest struct {
 	Content         string     `json:"content"`
 	LinkURL         string     `json:"link_url"`
 	MediaIDs        []string   `json:"media_ids" validate:"max=10,dive,uuid"`
+	Reel            bool       `json:"reel"`
 	ScheduledAt     *time.Time `json:"scheduled_at"`
 	ExpectedVersion int64      `json:"expected_version" validate:"required,min=1"`
 }

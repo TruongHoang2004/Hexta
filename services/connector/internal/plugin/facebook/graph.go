@@ -24,16 +24,23 @@ type Graph struct {
 	BaseURL, Version, AppID string
 	AppSecret               []byte
 	Client                  *http.Client
+	// VideoURL and UploadURL are Meta's separate hosts for video publishing and Reel uploads.
+	VideoURL, UploadURL string
 }
 
+// videoTimeout bounds a call during which Meta downloads a video.
+const videoTimeout = 5 * time.Minute
+
 func NewGraph(baseURL, version, appID string, secret []byte) *Graph {
+	// An overridden base (tests, mock platform) serves all three.
+	video, upload := baseURL, baseURL
 	if baseURL == "" {
-		baseURL = "https://graph.facebook.com"
+		baseURL, video, upload = "https://graph.facebook.com", "https://graph-video.facebook.com", "https://rupload.facebook.com"
 	}
 	if version == "" {
 		version = "v21.0"
 	}
-	return &Graph{BaseURL: strings.TrimRight(baseURL, "/"), Version: version, AppID: appID, AppSecret: secret, Client: &http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+	return &Graph{VideoURL: strings.TrimRight(video, "/"), UploadURL: strings.TrimRight(upload, "/"), BaseURL: strings.TrimRight(baseURL, "/"), Version: version, AppID: appID, AppSecret: secret, Client: &http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 }
 
 // Classify maps Meta error codes to outbound categories. See Messenger Send API error codes.

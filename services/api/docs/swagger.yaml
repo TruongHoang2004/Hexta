@@ -1004,6 +1004,8 @@ definitions:
         type: array
       publish_now:
         type: boolean
+      reel:
+        type: boolean
       scheduled_at:
         type: string
     required:
@@ -1054,6 +1056,8 @@ definitions:
           type: string
         maxItems: 10
         type: array
+      reel:
+        type: boolean
       scheduled_at:
         type: string
     required:
@@ -2181,6 +2185,13 @@ definitions:
         items:
           type: string
         type: array
+      media_kind:
+        enum:
+        - image
+        - video
+        type: string
+      reel:
+        type: boolean
       retry_at:
         description: RetryAt is when a failed attempt will be tried again.
         type: string
@@ -7877,8 +7888,8 @@ paths:
     post:
       consumes:
       - application/json
-      description: Presigns a PUT for one image (at most 10 MB). PUT the bytes, then
-        complete.
+      description: Presigns a PUT for one image (at most 10 MB) or video (at most
+        100 MB). PUT the bytes, then complete.
       parameters:
       - description: Tenant ID
         in: path
@@ -7920,7 +7931,7 @@ paths:
             $ref: '#/definitions/errors.ErrorResponse'
       security:
       - BearerAuth: []
-      summary: Upload a photo for a post
+      summary: Upload an image or video for a post
       tags:
       - Publishing
   /api/v1/tenants/{tenantID}/publishing/media/{id}/complete:

@@ -5524,7 +5524,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Presigns a PUT for one image (at most 10 MB). PUT the bytes, then complete.",
+                "description": "Presigns a PUT for one image (at most 10 MB) or video (at most 100 MB). PUT the bytes, then complete.",
                 "consumes": [
                     "application/json"
                 ],
@@ -5534,7 +5534,7 @@ const docTemplate = `{
                 "tags": [
                     "Publishing"
                 ],
-                "summary": "Upload a photo for a post",
+                "summary": "Upload an image or video for a post",
                 "parameters": [
                     {
                         "type": "string",
@@ -11009,6 +11009,9 @@ const docTemplate = `{
                 "publish_now": {
                     "type": "boolean"
                 },
+                "reel": {
+                    "type": "boolean"
+                },
                 "scheduled_at": {
                     "type": "string"
                 }
@@ -11077,6 +11080,9 @@ const docTemplate = `{
                     "items": {
                         "type": "string"
                     }
+                },
+                "reel": {
+                    "type": "boolean"
                 },
                 "scheduled_at": {
                     "type": "string"
@@ -12698,6 +12704,16 @@ const docTemplate = `{
                     "items": {
                         "type": "string"
                     }
+                },
+                "media_kind": {
+                    "type": "string",
+                    "enum": [
+                        "image",
+                        "video"
+                    ]
+                },
+                "reel": {
+                    "type": "boolean"
                 },
                 "retry_at": {
                     "description": "RetryAt is when a failed attempt will be tried again.",
