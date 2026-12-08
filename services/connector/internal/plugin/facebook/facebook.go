@@ -14,10 +14,26 @@ import (
 	"time"
 )
 
-type FacebookPlugin struct{ plugin.BasePlugin }
+// FacebookPlugin is the Facebook Page platform: webhook parsing here, provider calls through the embedded Graph
+// client. The zero value parses webhooks only.
+type FacebookPlugin struct {
+	*Graph
+	App plugin.App
+}
 
-func (FacebookPlugin) Platform() string                  { return "facebook" }
-func (FacebookPlugin) Capabilities() plugin.Capabilities { return plugin.Capabilities{Webhook: true} }
+func (FacebookPlugin) Describe() plugin.Descriptor {
+	return plugin.Descriptor{Platform: "facebook", ChannelKinds: []string{"page"}, Auth: plugin.AuthOAuthCode, Webhook: plugin.WebhookPerApp,
+		Messaging: &plugin.MessagingSpec{Scopes: []string{"pages_show_list", "pages_messaging", "pages_manage_metadata"}, ReplyWindowSeconds: 24 * 60 * 60, MediaKinds: []string{"image", "video", "file"}}}
+}
+
+func (p FacebookPlugin) Application() plugin.App { return p.App }
+
+// ValidConnection: the Page belongs to this app, carries no bot token, and a consent session cannot also unsubscribe.
+func (p FacebookPlugin) ValidConnection(c plugin.ConnectionConfig) bool {
+	return c.AppID == p.App.ID && c.BotToken == "" && !(c.OAuthSessionID != "" && c.UnsubscribeOnDisable)
+}
+
+func (FacebookPlugin) SignatureHeader() string { return "X-Hub-Signature-256" }
 func (FacebookPlugin) Verify(body []byte, signature string, secret []byte) error {
 	if len(secret) == 0 || !strings.HasPrefix(signature, "sha256=") {
 		return errors.New("invalid signature")

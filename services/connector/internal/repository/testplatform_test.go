@@ -79,10 +79,10 @@ func TestTestPlatformConnectionLifecycle(t *testing.T) {
 	defer server.Close()
 	// httptest listens on loopback, which only the development guard may call.
 	client := testplatform.NewClient(testplatform.Guard{AllowLoopback: true})
-	channels := &service.ChannelService{Store: s, Sealer: sealer, KeyVer: 1, WebhookBase: "https://hooks.example", TestPlatform: client}
+	channels := &service.ChannelService{Store: s, Platforms: testPlatforms(t, testplatform.Plugin{Client: client}), Sealer: sealer, KeyVer: 1, WebhookBase: "https://hooks.example"}
 
 	// Verification generates the bot and stages URL and token sealed; only identities come back.
-	session, err := channels.VerifyTestPlatform(ctx, server.URL, "")
+	session, err := channels.VerifyURLBot(ctx, testplatform.AppID, server.URL, "")
 	if err != nil || session.BotID == "" || session.DisplayName != "Mock Bot "+session.BotID || session.Username == "" {
 		t.Fatal("verify", err)
 	}
@@ -109,7 +109,7 @@ func TestTestPlatformConnectionLifecycle(t *testing.T) {
 	}
 
 	// A session for another bot cannot be bound to this connection.
-	other, err := channels.VerifyTestPlatform(ctx, server.URL, "")
+	other, err := channels.VerifyURLBot(ctx, testplatform.AppID, server.URL, "")
 	if err != nil || other.BotID == c.AccountID {
 		t.Fatal("second bot", err)
 	}
@@ -158,15 +158,15 @@ func TestTestPlatformConnectionLifecycle(t *testing.T) {
 	if got := results(t, s, intent.IntentID); len(got) != 1 || got[0].ErrorCode != "platform_unavailable" || platform.sends != 1 {
 		t.Fatal("disabled platform must fail without a call", got)
 	}
-	disabled := &service.ChannelService{Store: s, Sealer: sealer, KeyVer: 1, WebhookBase: "https://hooks.example"}
-	if _, err := disabled.VerifyTestPlatform(ctx, server.URL, ""); !errors.Is(err, service.ErrUnavailable) {
+	disabled := &service.ChannelService{Store: s, Platforms: testPlatforms(t, testplatform.Plugin{Disabled: true}), Sealer: sealer, KeyVer: 1, WebhookBase: "https://hooks.example"}
+	if _, err := disabled.VerifyURLBot(ctx, testplatform.AppID, server.URL, ""); !errors.Is(err, service.ErrUnavailable) {
 		t.Fatal("disabled verify", err)
 	}
 	c.Version, c.OAuthSessionID = 3, ""
 	if _, err := disabled.Upsert(ctx, c); !errors.Is(err, service.ErrUnavailable) {
 		t.Fatal("disabled resume/upsert", err)
 	}
-	held, err := channels.VerifyTestPlatform(ctx, server.URL, c.AccountID)
+	held, err := channels.VerifyURLBot(ctx, testplatform.AppID, server.URL, c.AccountID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,16 +177,16 @@ func TestTestPlatformConnectionLifecycle(t *testing.T) {
 	c.OAuthSessionID = ""
 
 	// A URL refused by the current guard is never called, however it was stored.
-	strict := &service.ChannelService{Store: s, Sealer: sealer, KeyVer: 1, WebhookBase: "https://hooks.example", TestPlatform: testplatform.NewClient(testplatform.Guard{})}
-	if _, err := strict.VerifyTestPlatform(ctx, server.URL, ""); !errors.Is(err, service.ErrCredential) {
+	strict := &service.ChannelService{Store: s, Platforms: testPlatforms(t, testplatform.Plugin{Client: testplatform.NewClient(testplatform.Guard{})}), Sealer: sealer, KeyVer: 1, WebhookBase: "https://hooks.example"}
+	if _, err := strict.VerifyURLBot(ctx, testplatform.AppID, server.URL, ""); !errors.Is(err, service.ErrCredential) {
 		t.Fatal("loopback URL must be refused in production", err)
 	}
-	if _, err := strict.VerifyTestPlatform(ctx, "https://169.254.169.254", ""); !errors.Is(err, service.ErrCredential) {
+	if _, err := strict.VerifyURLBot(ctx, testplatform.AppID, "https://169.254.169.254", ""); !errors.Is(err, service.ErrCredential) {
 		t.Fatal("metadata URL must be refused", err)
 	}
 
 	// Changing the URL keeps the bot and re-registers the webhook with a new secret.
-	moved, err := channels.VerifyTestPlatform(ctx, strings.Replace(server.URL, "127.0.0.1", "localhost", 1), c.AccountID)
+	moved, err := channels.VerifyURLBot(ctx, testplatform.AppID, strings.Replace(server.URL, "127.0.0.1", "localhost", 1), c.AccountID)
 	if err != nil || moved.BotID != c.AccountID {
 		t.Fatal("verify for the same bot", err)
 	}
@@ -226,7 +226,7 @@ func TestTestPlatformConnectionLifecycle(t *testing.T) {
 	}
 
 	// With the test platform disabled, an owner can still pause and disconnect; disconnect wipes the credential.
-	second, err := channels.VerifyTestPlatform(ctx, server.URL, "")
+	second, err := channels.VerifyURLBot(ctx, testplatform.AppID, server.URL, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -248,4 +248,13 @@ func TestTestPlatformConnectionLifecycle(t *testing.T) {
 	if _, sealed, _ := s.ConnectionCredential(ctx, d.ID); sealed != nil {
 		t.Fatal("disconnect while disabled must wipe the credential")
 	}
+}
+
+func testPlatforms(t *testing.T, p testplatform.Plugin) *plugin.Registry {
+	t.Helper()
+	r, err := plugin.NewRegistry(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
 }

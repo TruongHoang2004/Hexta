@@ -1,0 +1,130 @@
+# Publishing in Hexta on a platform plugin framework
+
+Date: 2026-12-08. Status: TARGET, approved by the owner on 2026-12-08; no runtime changes yet.
+
+## Decisions
+
+- DECIDED (owner): merge PostPilot's publishing into Hexta. This supersedes the part of the
+  [2026-10-27 SaaS platform proposal](2026-10-27_saas-app-platform_design.md) that keeps PostPilot a separate product
+  owning channel bindings and publishing.
+- DECIDED (owner): full PostPilot parity; separate processes where useful; start with empty data; build Facebook only.
+  Instagram, TikTok and Zalo OA must fit the plugin framework later.
+- PostPilot is a behavior reference only. Its auth, database driver, queue and storage are not ported.
+- Found in phase 0: `main` also has a `testplatform` connector plugin (2026-12-06, off by default). Phase 2 ports it to
+  the framework together with Facebook and Telegram, and phase 3 includes its connections in the backfill.
+- Phase 2 refinement: dropping the database CHECKs on `platform` moves to phase 3, so phase 2 has no migration.
+  `Discoverer` and `Inspector` are added with their first implementations (phases 3 and 4).
+
+## 1. Connection model (three layers)
+
+| Layer | Meaning | Stored |
+|---|---|---|
+| **Grant** | What the user consented to: secrets, scopes, expiry | `connector.grants`: sealed access + refresh token, scopes, `access_expires_at`, `refresh_expires_at`, status, version |
+| **Channel** | One platform account (Page, bot, IG account, TikTok creator, OA) | `channels` (API) + `connector.channels` (points to a grant). Unique per platform+account, stable across reconnect |
+| **Capability** | What Hexta may do with it: `messaging`, `publishing` | Independent status: `not_granted`, `active`, `paused`, `expired`, `error`, `unsupported` |
+
+- One grant can reach many channels; a channel can have one capability or both.
+- `messaging_connections` stays the source of truth for messaging (threads and inboxes reference it); it only gains `channel_id`. Publishing gets its own `channel_publishing` row and never depends on a messaging connection.
+- A publishing failure changes only publishing. Only a dead grant expires both.
+- Token refresh runs in the connector, one refresher per grant (row lock + version), so rotating refresh tokens are not used twice.
+
+## 2. Plugin framework (`services/connector/internal/plugin`)
+
+Replace the boolean `Capabilities` struct with a descriptor plus optional interfaces; `NewRegistry` keeps rejecting a plugin that declares what it does not implement.
+
+```go
+type Descriptor struct {
+    Platform     string
+    ChannelKinds []string
+    Auth         AuthKind        // OAuthCode, OAuthRefresh, StaticToken
+    Webhook      WebhookScope    // PerApp, PerChannel, None
+    Messaging    *MessagingSpec  // nil = unsupported; scopes, reply window, media kinds
+    Publishing   *PublishingSpec // nil = unsupported; scopes, formats, limits, extra option fields
+}
+```
+
+| Interface | Methods | Notes |
+|---|---|---|
+| `Authorizer` | `AuthURL`, `Exchange` | OAuth platforms |
+| `TokenVerifier` | `Verify(token)` | bot tokens (today's `GetMe`) |
+| `Discoverer` | `Discover(grant)` → accounts | one grant, many channels |
+| `Refresher` | `Refresh(grant)` | expiring tokens |
+| `Inspector` | `Permissions(grant, account)` | drives "Grant posting access" |
+| `Subscriber` | `Subscribe`, `Unsubscribe` | webhooks |
+| `Webhook`, senders | existing interfaces | unchanged |
+| `Publisher` | `Validate`, `Prepare`, `Commit`, `Poll` | see below |
+
+`Publisher` contract, which makes duplicate safety generic:
+- `Prepare`: repeatable, invisible to the public; may answer "not ready, retry later".
+- `Commit`: the single call that creates public content; never repeated.
+- `Poll`: read-only status after commit.
+
+The descriptor is served at `GET /internal/v1/platforms`; the API and web render connect buttons, composer limits and option fields from it. Per-channel post options are `jsonb`, validated by the plugin.
+
+Remove hard-coded platform branches: `transport/http.go` (~139, ~203), `service/channel.go` (~146), `bootstrap/run.go` (sender map), and the DB CHECKs on `platform` in `connector.connections` and `channel_oauth_states`.
+
+A shared contract test (`plugintest.Run`) is mandatory for every plugin, plus a **fake publish-only plugin with refresh tokens** to prove non-Facebook shapes work.
+
+### How future platforms fit (check official docs when built)
+| Platform | Auth | Capabilities | Publish shape |
+|---|---|---|---|
+| Facebook (now) | OAuth, Page token | both | commit; albums prepare; video polls |
+| Telegram (messaging today) | static bot token | messaging; channel posting later | commit |
+| Instagram | OAuth (Instagram or Facebook login) | both | create container (prepare) → `media_publish` (commit) |
+| TikTok | OAuth | publishing | init (commit) → poll. Unaudited apps post privately only |
+| Zalo OA | OAuth, refreshable | both | **unverified**: official docs not found |
+
+## 3. Processes
+| Process | Work |
+|---|---|
+| `api` | Publishing HTTP endpoints, AI caption proxy |
+| `publishing-worker` (new, `services/api/cmd/`) | Scheduler: dispatch due posts; consume results; reap stale attempts; unpin media |
+| `ingress` | Relays `domain_events`, including publish intents |
+| `connector-publisher` (new, `CONNECTOR_ROLE=publisher`) | Intents → `connector.publish_jobs`; leased pool runs `Prepare/Commit/Poll`; refreshes tokens |
+| `connector-worker` | Relays publish results |
+
+## 4. Publishing data and events
+- API: channel groups (+ channels, members), batches, posts, post media, attempts, reviews, library items.
+- Connector: `publish_jobs`; allow the result topic in `outbound_events` CHECK.
+- Media: `pinned` + `SetPinned` (non-avatar objects are deleted after 180 days).
+- `hexta.publishing.intent.v1` / `result.v1`, keyed on `channel_id`; content snapshot and media ids, no URLs or tokens.
+- States: draft, pending_approval, rejected, scheduled, publishing, processing, published, failed, unknown, cancelled.
+- Only the dispatcher moves scheduled → publishing (`SKIP LOCKED`, rechecks capability, media, approval). Results apply only to the current attempt.
+- Timeout/5xx at commit = `unknown`, resolved by a person. Auto-retry (1/5/15 min) only definite rejections and pre-commit failures.
+
+## 5. Role defaults (change if wrong)
+Owner and tenant `admin` = MANAGER; members take their highest group role; ungrouped channels are owner/admin only. Posts over 6 hours late fail as `missed_schedule`. Approvers may approve their own posts.
+
+## 6. Phases (one PR each)
+| # | Work | Verify |
+|---|---|---|
+| 0 | Design doc + EPIC-010 in `agentic-memory/` (supersedes the separate-app decision of 2026-10-27); connector in CI; start Meta App Review; test video/reel on a real Page | CI green |
+| 1 | Tenant box to sidebar bottom | lint, build, browser |
+| 2 | **Plugin framework**: descriptor, interfaces, port Facebook and Telegram, remove platform branches, contract tests. No behavior change | existing connector tests, mock platform end to end |
+| 3 | **Grants and channels**: new tables, backfill from existing connections, messaging reads through grant; keep old columns for rollback | backfill test; live Messenger and Telegram send/receive |
+| 4 | Publishing capability: scopes, "Grant posting access", `META_PUBLISHING_ENABLED`, Channels screen driven by descriptors, paginate Pages | missing/partial/full scopes; Messenger unaffected |
+| 5 | Channel groups and roles (`publishing_access.go`, quick-reply layer pattern) | role matrix, cross-tenant |
+| 6 | Posts: create, fan-out, edit, cancel, submit, review (port `domain/{post,schedule}.go`) | transitions, concurrency |
+| 7 | Event contracts + result relay. Deploy before 9: `relayOutbound` marks unknown topics as sent | catalog, relay tests |
+| 8 | Connector publisher: Facebook text and link | crash per stage, duplicates, timeout; fake plugin |
+| 9 | `publishing-worker`, publish now, retry, resolve unknown; Dockerfile, compose, Helm | two dispatchers; end to end |
+| 10 | Compose and calendar UI (2 PRs), nav group, i18n | browser, timezone edges |
+| 11 | Photos, albums, media pinning | pin survives sweep; live R2 |
+| 12 | Video and reels with polling | takeover mid-poll; live |
+| 13 | Approvals screen | roles; stale version 409 |
+| 14 | Content library | edits never change scheduled posts |
+| 15 | Bulk scheduling (100 items, 500 posts, atomic) | DST, conflicts |
+| 16 | AI captions (`providers/base.py`, `app.py`) | provider down, permission |
+| 17 | Release acceptance on a live Page | six formats, revoked permission, restart mid-video |
+
+First usable release: after phase 10 (text and link).
+
+## Risks
+- Phase 3 moves live messaging credentials: backfill, keep old columns, drop them in a later PR.
+- Meta App Review gates outside users.
+- A framework designed against one real publisher may need adjustment when Instagram or TikTok arrive; the fake plugin reduces but does not remove this.
+- Re-consent can drop other Pages if deselected; recheck all and warn.
+- Local media is unreachable by Facebook; production needs media + R2. Video limit 100 MB.
+
+## Verification (every phase)
+`sh scripts/check-gofmt.sh`; `go vet`, `go test -race` for api, shared, connector; `make migrate-diff` + `make migrate-validate`; `make swagger`; `pnpm --filter @hexta/sdk test`, `pnpm --filter web lint build`; AI `uv run pytest`. Follow `rules/api-service/08-verification.md`; record unavailable checks as NOT_RUN.

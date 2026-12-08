@@ -22,11 +22,32 @@ const AppID = events.PlatformTestPlatform
 // SecretHeader carries the per-connection secret_token registered through setWebhook (the Bot API header).
 const SecretHeader = telegram.SecretHeader
 
-// Plugin verifies and parses test platform webhooks. Updates use the Telegram Update format.
-type Plugin struct{ plugin.BasePlugin }
+// Plugin verifies and parses test platform webhooks (Telegram Update format) and calls platforms through the
+// embedded client. Disabled keeps existing connections removable while the platform is switched off.
+type Plugin struct {
+	*Client
+	Disabled bool
+}
 
-func (Plugin) Platform() string                  { return AppID }
-func (Plugin) Capabilities() plugin.Capabilities { return plugin.Capabilities{Webhook: true} }
+func (p Plugin) Describe() plugin.Descriptor {
+	return plugin.Descriptor{Platform: AppID, ChannelKinds: []string{"bot"}, Auth: plugin.AuthURLToken, Webhook: plugin.WebhookPerChannel,
+		Messaging: &plugin.MessagingSpec{MediaKinds: []string{"image", "video", "file"}}, Disabled: p.Disabled}
+}
+
+// ValidConnection: the credential arrives only as a staged session from the verify endpoint, to enable the connection.
+func (Plugin) ValidConnection(c plugin.ConnectionConfig) bool {
+	if c.AppID != AppID || c.BotToken != "" || c.CredentialRef != "" || !telegram.ValidBotID(c.AccountID) {
+		return false
+	}
+	return c.OAuthSessionID == "" || (c.Enabled && !c.UnsubscribeOnDisable)
+}
+
+// ValidInput bounds the platform URL; bot_id (optional) keeps an existing bot when its connection changes URL.
+func (Plugin) ValidInput(rawURL, botID string) bool {
+	return rawURL != "" && len(rawURL) <= MaxURLBytes && (botID == "" || telegram.ValidBotID(botID))
+}
+
+func (Plugin) SignatureHeader() string { return SecretHeader }
 
 // Verify compares the secret header with the connection's webhook secret in constant time.
 func (Plugin) Verify(_ []byte, header string, secret []byte) error {

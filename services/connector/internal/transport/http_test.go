@@ -24,11 +24,10 @@ func (unavailable) Accept(context.Context, string, string, string, []plugin.Item
 	return errors.New("private storage failure must not leak")
 }
 func TestNoACKOnStorageFailure(t *testing.T) {
-	p := facebook.FacebookPlugin{}
-	registry, _ := plugin.NewRegistry(p)
-	h := &Handler{Plugin: p, Secret: []byte("fixture"), Inbound: &service.InboundService{Registry: registry, Store: unavailable{}}}
+	registry := platforms(t, facebook.FacebookPlugin{App: plugin.App{ID: "app", Secret: []byte("fixture")}})
+	h := &Handler{Platforms: registry, Inbound: &service.InboundService{Registry: registry, Store: unavailable{}}}
 	body := `{"object":"page","entry":[{"id":"p","messaging":[{}]}]}`
-	mac := hmac.New(sha256.New, h.Secret)
+	mac := hmac.New(sha256.New, []byte("fixture"))
 	mac.Write([]byte(body))
 	r := httptest.NewRequest("POST", "/webhooks/facebook", strings.NewReader(body))
 	r.Header.Set("X-Hub-Signature-256", "sha256="+hex.EncodeToString(mac.Sum(nil)))
@@ -50,17 +49,17 @@ type channelsStub struct {
 	platform string
 }
 
-func (c channelsStub) Exchange(context.Context, string, string) (service.OAuthSession, error) {
+func (c channelsStub) Exchange(context.Context, string, string, string) (service.OAuthSession, error) {
 	return service.OAuthSession{OAuthSessionID: "s", Pages: []service.ExchangedPage{{PageID: "p", PageName: "Shop"}}}, c.err
 }
 func (c channelsStub) Upsert(_ context.Context, conn service.Connection) (service.UpsertResult, error) {
 	return service.UpsertResult{ID: conn.ID, Version: conn.Version, Enabled: conn.Enabled, Subscribed: true}, c.err
 }
 
-func (c channelsStub) VerifyBot(context.Context, string) (plugin.BotIdentity, error) {
+func (c channelsStub) VerifyBot(context.Context, string, string) (plugin.BotIdentity, error) {
 	return plugin.BotIdentity{ID: "123456", DisplayName: "Shop Bot", Username: "shop_bot"}, c.err
 }
-func (c channelsStub) VerifyTestPlatform(_ context.Context, baseURL, botID string) (service.TestPlatformSession, error) {
+func (c channelsStub) VerifyURLBot(_ context.Context, _, baseURL, botID string) (service.TestPlatformSession, error) {
 	if botID == "" {
 		botID = "1234567890"
 	}
@@ -88,10 +87,9 @@ func (s *recordingStore) Accept(_ context.Context, _, _, _ string, items []plugi
 }
 
 func TestTelegramWebhookSecretDropAndAcknowledge(t *testing.T) {
-	tg := telegram.TelegramPlugin{}
-	registry, _ := plugin.NewRegistry(tg)
+	registry := platforms(t, telegram.TelegramPlugin{})
 	store := &recordingStore{}
-	h := &Handler{Telegram: tg, Channels: channelsStub{}, Inbound: &service.InboundService{Registry: registry, Store: store}}
+	h := &Handler{Platforms: registry, Channels: channelsStub{}, Inbound: &service.InboundService{Registry: registry, Store: store}}
 	id := "6f1c2b52-8c86-4a39-9a51-1b7f6f8e1c11"
 	private := `{"update_id":1,"message":{"message_id":3,"date":1700000000,"from":{"id":42},"chat":{"id":42,"type":"private"},"text":"hi"}}`
 	group := `{"update_id":2,"message":{"message_id":4,"date":1700000000,"from":{"id":42},"chat":{"id":-5,"type":"group"},"text":"hi"}}`
@@ -134,7 +132,7 @@ func TestTelegramWebhookSecretDropAndAcknowledge(t *testing.T) {
 }
 
 func TestTelegramManagementValidation(t *testing.T) {
-	h := &Handler{AppID: "app", ManagementToken: "management-token-123456", Channels: channelsStub{}}
+	h := &Handler{Platforms: standard(t, true), ManagementToken: "management-token-123456", Channels: channelsStub{}}
 	call := func(method, path, body string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
 		r.Header.Set("Authorization", "Bearer "+h.ManagementToken)
@@ -178,7 +176,7 @@ func TestTelegramManagementValidation(t *testing.T) {
 }
 
 func TestManagementEndpointsRequireTokenAndHideTokens(t *testing.T) {
-	h := &Handler{AppID: "app", ManagementToken: "management-token-123456", Channels: channelsStub{}}
+	h := &Handler{Platforms: standard(t, true), ManagementToken: "management-token-123456", Channels: channelsStub{}}
 	call := func(method, path, body, token string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
 		if token != "" {
@@ -214,7 +212,7 @@ func TestManagementEndpointsRequireTokenAndHideTokens(t *testing.T) {
 }
 
 func TestTestPlatformRoutesHiddenWhenDisabled(t *testing.T) {
-	h := &Handler{AppID: "app", ManagementToken: "management-token-123456", Channels: channelsStub{platform: testplatform.AppID}, Telegram: telegram.TelegramPlugin{}}
+	h := &Handler{Platforms: standard(t, true), ManagementToken: "management-token-123456", Channels: channelsStub{platform: testplatform.AppID}}
 	for _, path := range []string{"/internal/testplatform/verify", "/webhooks/testplatform/6f1c2b52-8c86-4a39-9a51-1b7f6f8e1c11"} {
 		r := httptest.NewRequest("POST", path, strings.NewReader(`{"base_url":"https://x.trycloudflare.com"}`))
 		r.Header.Set("Authorization", "Bearer "+h.ManagementToken)
@@ -227,7 +225,7 @@ func TestTestPlatformRoutesHiddenWhenDisabled(t *testing.T) {
 }
 
 func TestTestPlatformManagementValidation(t *testing.T) {
-	h := &Handler{AppID: "app", ManagementToken: "management-token-123456", Channels: channelsStub{}, TestPlatform: testplatform.Plugin{}}
+	h := &Handler{Platforms: standard(t, false), ManagementToken: "management-token-123456", Channels: channelsStub{}}
 	call := func(method, path, body, token string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
 		if token != "" {
@@ -276,10 +274,9 @@ func TestTestPlatformManagementValidation(t *testing.T) {
 }
 
 func TestTestPlatformWebhook(t *testing.T) {
-	tp := testplatform.Plugin{}
-	registry, _ := plugin.NewRegistry(telegram.TelegramPlugin{}, tp)
+	registry := standard(t, false)
 	store := &recordingStore{}
-	h := &Handler{Telegram: telegram.TelegramPlugin{}, TestPlatform: tp, Channels: channelsStub{platform: testplatform.AppID}, Inbound: &service.InboundService{Registry: registry, Store: store}}
+	h := &Handler{Platforms: registry, Channels: channelsStub{platform: testplatform.AppID}, Inbound: &service.InboundService{Registry: registry, Store: store}}
 	id := "6f1c2b52-8c86-4a39-9a51-1b7f6f8e1c11"
 	private := `{"update_id":1,"message":{"message_id":3,"date":1700000000,"from":{"id":42},"chat":{"id":42,"type":"private"},"text":"hi"}}`
 	call := func(path, secret string) int {
@@ -308,5 +305,36 @@ func TestTestPlatformWebhook(t *testing.T) {
 	h.Channels = channelsStub{}
 	if call("/webhooks/testplatform/"+id, "webhook-secret") != 403 {
 		t.Fatal("Telegram connection accepted on the test platform path")
+	}
+}
+
+func platforms(t *testing.T, ps ...plugin.Plugin) *plugin.Registry {
+	t.Helper()
+	r, err := plugin.NewRegistry(ps...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+// standard is the production plugin set without provider clients; the test platform is off or on.
+func standard(t *testing.T, testPlatformOff bool) *plugin.Registry {
+	return platforms(t, facebook.FacebookPlugin{App: plugin.App{ID: "app"}}, telegram.TelegramPlugin{}, testplatform.Plugin{Disabled: testPlatformOff})
+}
+
+func TestPlatformsListHidesDisabledAndNeedsToken(t *testing.T) {
+	h := &Handler{Platforms: standard(t, true), ManagementToken: "management-token-123456"}
+	r := httptest.NewRequest("GET", "/internal/platforms", nil)
+	w := httptest.NewRecorder()
+	h.Routes().ServeHTTP(w, r)
+	if w.Code != 401 {
+		t.Fatal("platforms without management token", w.Code)
+	}
+	r.Header.Set("Authorization", "Bearer "+h.ManagementToken)
+	w = httptest.NewRecorder()
+	h.Routes().ServeHTTP(w, r)
+	body := w.Body.String()
+	if w.Code != 200 || !strings.Contains(body, `"platform":"facebook"`) || !strings.Contains(body, `"platform":"telegram"`) || strings.Contains(body, "testplatform") {
+		t.Fatal("platform list", w.Code, body)
 	}
 }
