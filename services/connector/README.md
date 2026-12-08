@@ -122,11 +122,15 @@ Optional: enabled when both `MEDIA_GRPC_ADDR` (host:port) and `MEDIA_INTERNAL_TO
 - On a binding change, stage the API version first. There is no atomic configuration transaction across services: older delayed events may be ignored during rollout. Never change a connection's tenant in place; provision a new ID after disabling the old binding. Operator tooling must enforce the same invariant in the API mirror.
 - API malformed envelopes/untrusted bindings are quarantined by hash. DB failures retry the current record before offset advancement. This single-record consumer trades throughput for simple commit safety; concurrent partition processing/metrics/alerting are follow-ups.
 
+## Channels and grants
+
+`connector.channels` is one tenant's platform account and `connector.grants` its sealed token; ids come from `events.ChannelID`. Messaging still reads `connector.connections`. Every connection change copies into them in the same transaction, disconnect deletes the grant, and startup reconciles all connections.
+
 ## Platform plugins
 
 Each platform is one plugin in `internal/plugin/<platform>`, registered in `internal/bootstrap/run.go`. Its `Describe()` declares authorization kind, webhook scope, messaging and publishing; everything else is an optional interface in `internal/plugin`. `NewRegistry` refuses a declaration the plugin does not implement, and HTTP routes, senders and connection validation are derived from it. `GET /internal/platforms` (management token) lists enabled platforms.
 
-To add a platform: write the plugin, add `contract_test.go` calling `plugintest.Run`, and register it. The database still restricts the `platform` column, so a new platform also needs a migration.
+To add a platform: write the plugin, add `contract_test.go` calling `plugintest.Run`, and register it. The database does not restrict `platform`; the API and `packages/shared/events/platform.go` still list the platforms they accept.
 
 ## Sync and outbound boundary
 
