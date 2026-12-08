@@ -300,6 +300,19 @@ export const en: Messages = {
     },
   },
   posts: {
+    approvals: {
+      title: "Approvals",
+      empty: "Nothing is waiting for approval",
+      noRole: "You cannot approve posts on any channel.",
+      selectAll: "Select all",
+      select: "Select the post on {channel}",
+      selected: "{count} selected",
+      note: "Note to the author (optional)",
+      approve: "Approve selected",
+      reject: "Reject selected",
+      author: "Written by {name}",
+      changed: "A selected post changed, so it was unselected. Read it again before selecting.",
+    },
     photos: {
       label: "Photos (up to {count}, 10 MB each) or one video (100 MB)",
       uploading: "Uploading {count} file(s)…",
@@ -1709,6 +1722,7 @@ export const en: Messages = {
     products: "Products",
     workflows: "Workflows",
     calendar: "Calendar",
+    approvals: "Approvals",
     posts: "Posts",
     members: "Members",
     channels: "Channels",

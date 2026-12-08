@@ -20,6 +20,9 @@ export interface PostView {
   /** Renders a post with its actions. */
   card: (post: Post) => ReactNode;
   compose: (at?: Date) => void;
+  busy: boolean;
+  /** Runs a change and reloads; resolves to whether it succeeded. */
+  run: (change: () => Promise<unknown>) => Promise<boolean>;
 }
 
 interface Props {
@@ -48,6 +51,8 @@ export function PostWorkspace({ title, query, toolbar, children }: Props) {
   const view: PostView = {
     posts: posts ?? [],
     channels,
+    busy,
+    run,
     compose: (at) => {
       if (writable) setComposing({ at });
     },

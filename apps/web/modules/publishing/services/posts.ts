@@ -32,10 +32,12 @@ export const publishingPosts = {
   async act(tenant: string, post: Post, action: "publish" | "submit" | "cancel"): Promise<void> {
     await sdk.client.post(target(tenant, post, action), { expected_version: post.version });
   },
-  async review(tenant: string, post: Post, decision: "approve" | "reject"): Promise<void> {
+  /** All or nothing: one stale or forbidden post rejects the whole request. */
+  async review(tenant: string, posts: Pick<Post, "id" | "version">[], decision: "approve" | "reject", note = ""): Promise<void> {
     await sdk.client.post(`${base(tenant)}/posts/review`, {
-      items: [{ id: post.id, expected_version: post.version }],
+      items: posts.map((post) => ({ id: post.id, expected_version: post.version })),
       decision,
+      note,
     });
   },
   async resolve(tenant: string, post: Post, published: boolean): Promise<void> {
