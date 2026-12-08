@@ -26,6 +26,8 @@ Date: 2026-12-08. Status: TARGET, approved by the owner on 2026-12-08; no runtim
   `manager` role grants no channel configuration. A group role ends when the person leaves the tenant.
 - Phase 6: `approved_revision` is set only by an approver's or manager's own action, so the dispatcher must recheck
   approval for posts an editor scheduled directly. Scheduling does not require posting access yet; dispatch checks it.
+- Phase 7: the intent is keyed on `channel_id` and carries text and link only; media references are added later as new
+  fields. A result may be retryable only when its status is `failed`.
 
 ## 1. Connection model (three layers)
 
