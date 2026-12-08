@@ -44,7 +44,13 @@ export function PostCard({ post, access, busy, onAction }: Props) {
     new Date(value).toLocaleString(locale === "vi" ? "vi-VN" : "en-US", { dateStyle: "medium", timeStyle: "short" });
   const category = knownErrors.find((key) => key === post.error_category);
   const problem: MessageKey | "" =
-    post.status === "unknown" ? "posts.errors.unknown" : category ? `posts.errors.${category}` : "";
+    post.status === "unknown"
+      ? "posts.errors.unknown"
+      : post.error_code === "confirmed_not_published"
+        ? "posts.errors.confirmed_missing"
+        : category
+          ? `posts.errors.${category}`
+          : "";
   const link = postLink(post);
   return (
     <article className="space-y-2 rounded-xl border border-border bg-surface p-4">

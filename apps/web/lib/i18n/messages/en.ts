@@ -340,6 +340,7 @@ export const en: Messages = {
       cancelled: "Cancelled",
     },
     errors: {
+      confirmed_missing: "Confirmed that the post is not on the Page.",
       auth_expired: "The Facebook session expired. Reconnect the Page in Settings › Channels.",
       permission_missing: "The Page has not granted posting access. Grant it in Settings › Channels.",
       rate_limit: "Facebook is limiting how often you can post.",
