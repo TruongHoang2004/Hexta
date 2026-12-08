@@ -100,6 +100,7 @@ type Server struct {
 
 	tenantCache tenantSnapshot
 	jobs        []*bulkJob
+	videos      map[string]*mockVideo
 }
 
 // New returns a mock. With cfg.StateFile set it restores the saved bots; use NewWithState to see a load error.
@@ -118,7 +119,7 @@ func NewWithState(cfg Config) (*Server, error) {
 	}
 	cfg.ConnectorURL = strings.TrimRight(cfg.ConnectorURL, "/")
 	cfg.MediaURL = strings.TrimRight(cfg.MediaURL, "/")
-	s := &Server{cfg: cfg, client: &http.Client{Timeout: 15 * time.Second}, bots: map[string]*Bot{}, codes: map[string]string{}, userToks: map[string]bool{}, counters: map[string]int64{}, startedAt: time.Now()}
+	s := &Server{cfg: cfg, client: &http.Client{Timeout: 15 * time.Second}, bots: map[string]*Bot{}, codes: map[string]string{}, userToks: map[string]bool{}, counters: map[string]int64{}, startedAt: time.Now(), videos: map[string]*mockVideo{}}
 	s.fetch = s.client
 	if cfg.TunnelBotAPIOnly {
 		s.fetch = publicOnlyClient()
@@ -166,7 +167,12 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("POST /{version}/{page}/subscribed_apps", s.subscribe)
 	m.HandleFunc("DELETE /{version}/{page}/subscribed_apps", s.unsubscribe)
 	m.HandleFunc("POST /{version}/{page}/messages", s.sendFacebook)
+	m.HandleFunc("POST /{version}/{page}/{edge}", s.publishing)
 	m.HandleFunc("GET /{version}/{psid}", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("fields") == "status" {
+			s.videoStatus(w, r)
+			return
+		}
 		if r.PathValue("psid") == "debug_token" {
 			s.debugToken(w, r)
 			return

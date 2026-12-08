@@ -76,3 +76,18 @@ Steps for the reviewer:
 - [ ] One successful call per permission with a role user, within 30 days of submitting.
 - [ ] Three recordings, use-case texts, reviewer notes; submit. Meta states a decision usually within a week.
 - [ ] Switch the app to Live only after approval.
+
+## Posting permissions (publishing, added 2026-12-08, not submitted)
+
+With `META_PUBLISHING_ENABLED=true` the app also requests `pages_manage_posts` and `pages_read_engagement`. Turn the
+flag on only for an app that has them; until approval they work for people with a role on the app. Draft use-case
+texts, to rewrite in your own words before submitting:
+
+- **pages_manage_posts.** A business owner or an authorized staff member writes a post in Hexta (text, link, photos or
+  video), publishes it now or schedules it, optionally after a colleague approves it. Hexta then creates that post on
+  the business's Page. Nothing is posted that a person did not write and schedule.
+- **pages_read_engagement.** Required by Meta together with posting; Hexta reads the processing status of a video it
+  published so it can tell the user whether the post went out.
+
+Recording for each: connect the Page and grant posting access (Settings › Channels), write a post, publish it, show it
+on the Page.

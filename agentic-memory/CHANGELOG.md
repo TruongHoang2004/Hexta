@@ -1,5 +1,11 @@
 # Consolidated Project Changelog
 
+## 2026-12-08 — Publishing acceptance (publishing phase 17, EPIC-010)
+
+- The mock platform now accepts Page posts, photos, videos and Reels; `./scripts/local.sh --mock` turns publishing on.
+- Release checklist `docs/testing/publishing-acceptance.md`; posting permissions added to `docs/meta-app-review.md`.
+- Local acceptance on the mock passed. **Not run on a real Facebook Page.**
+
 ## 2026-12-08 — AI caption suggestions (publishing phase 16, EPIC-010)
 
 - The composer can ask AI for post text; the person decides whether to use it. `POST /publishing/captions`, AI service `POST /internal/v1/caption`.

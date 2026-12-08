@@ -45,10 +45,11 @@ A phase is checked once its PR is merged into `main`.
 - [2026-12-08 phase 14](sessions/2026-12-08_phase-14.md)
 - [2026-12-08 phase 15](sessions/2026-12-08_phase-15.md)
 - [2026-12-08 phase 16](sessions/2026-12-08_phase-16.md)
+- [2026-12-08 phase 17](sessions/2026-12-08_phase-17.md)
 
 ## Next work
 
 Owner: start Meta App Review for `pages_manage_posts` and `pages_read_engagement`; provide a test Page for video/reel
 checks (owner will set up the Meta app later). P0–P2 are in #195 (the repository bot squash-merged #196 into it),
 P3–P9 in #201, #198, #199, #200, #202, #203, #204. Every PR of this epic belongs to GitHub stack #205 (owner
-2026-12-08). P10 is #206 (compose) and #207 (calendar). P11 is #208, P12 is #209, P13 is #210, P14 is #211, P15 is #212. Next: P17.
+2026-12-08). P10 is #206 (compose) and #207 (calendar). P11 is #208, P12 is #209, P13 is #210, P14 is #211, P15 is #212, P16 is #213, P17 is the last PR of the stack. Next: merge, deploy and the live Page checks.

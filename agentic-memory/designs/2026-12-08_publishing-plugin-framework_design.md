@@ -62,6 +62,8 @@ Date: 2026-12-08. Status: TARGET, approved by the owner on 2026-12-08; no runtim
 - Phase 16: suggestions are a synchronous internal AI call (no durable run, no retry), for people who may write posts.
   The suggestion is shown beside the draft and replaces it only on request. Nothing is saved or published by AI. There
   is no per-tenant rate or cost limit on this call yet.
+- Phase 17: the local mock platform serves publishing, so the release scenarios run on the container stack. The live
+  Page checks are listed in `docs/testing/publishing-acceptance.md` and are not run: there is no Meta app yet.
 
 ## 1. Connection model (three layers)
 

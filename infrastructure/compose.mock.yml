@@ -38,3 +38,8 @@ services:
       META_APP_ID: mock-app
       # The browser opens the mock consent page, so this is the host-published address.
       META_OAUTH_DIALOG_URL: http://localhost:58090
+      # Publishing works against the mock, so it is on here.
+      META_PUBLISHING_ENABLED: "true"
+  publishing-worker:
+    environment:
+      META_PUBLISHING_ENABLED: "true"
