@@ -299,6 +299,19 @@ export const vi = {
     },
   },
   posts: {
+    approvals: {
+      title: "Duyệt bài",
+      empty: "Không có bài nào chờ duyệt",
+      noRole: "Bạn không có quyền duyệt bài trên kênh nào.",
+      selectAll: "Chọn tất cả",
+      select: "Chọn bài trên {channel}",
+      selected: "Đã chọn {count} bài",
+      note: "Ghi chú cho người viết (không bắt buộc)",
+      approve: "Duyệt đã chọn",
+      reject: "Từ chối đã chọn",
+      author: "Người viết: {name}",
+      changed: "Có bài vừa thay đổi nên đã bỏ chọn. Xem lại rồi chọn lại.",
+    },
     photos: {
       label: "Ảnh (tối đa {count}, mỗi ảnh 10 MB) hoặc một video (100 MB)",
       uploading: "Đang tải lên {count} tệp…",
@@ -1688,6 +1701,7 @@ export const vi = {
     products: "Sản phẩm",
     workflows: "Quy trình",
     calendar: "Lịch đăng",
+    approvals: "Duyệt bài",
     posts: "Bài đăng",
     members: "Thành viên",
     channels: "Kênh kết nối",

@@ -20,7 +20,7 @@ export function usePostActions(
       switch (action) {
         case "approve":
         case "reject":
-          return publishingPosts.review(tenantID, post, action);
+          return publishingPosts.review(tenantID, [post], action);
         case "resolvePublished":
         case "resolveMissing":
           return publishingPosts.resolve(tenantID, post, action === "resolvePublished");

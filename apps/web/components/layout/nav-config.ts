@@ -5,6 +5,8 @@ export interface NavItem {
   /** Path below `/tenants/:tenantId/`. */
   path: string;
   label: MessageKey;
+  /** Shown only to people who may approve on some channel. */
+  approver?: boolean;
 }
 
 /** A sidebar group; one per frontend domain module. */
@@ -55,6 +57,7 @@ export const navGroups: NavGroup[] = [
     items: [
       { path: "publishing/calendar", label: "nav.calendar" },
       { path: "publishing/posts", label: "nav.posts" },
+      { path: "publishing/approvals", label: "nav.approvals", approver: true },
     ],
   },
   {

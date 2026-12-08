@@ -50,6 +50,8 @@ Date: 2026-12-08. Status: TARGET, approved by the owner on 2026-12-08; no runtim
   Publish steps may take 5 minutes (lease 6). Built from Meta's v27.0 docs, which do not document `file_url` in the
   video guide (only in the reference) nor a `status` field on the Video node (only in the Reels guide): both need a real
   Page. `META_GRAPH_VERSION` still defaults to v21.0.
+- Phase 13: Approvals is shown to people who may approve on some channel. A selection keeps the version that was seen,
+  so a post edited meanwhile drops out; bulk decisions stay all-or-nothing and carry one optional note.
 
 ## 1. Connection model (three layers)
 

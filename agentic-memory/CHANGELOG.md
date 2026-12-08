@@ -1,5 +1,9 @@
 # Consolidated Project Changelog
 
+## 2026-12-08 — Approvals screen (publishing phase 13, EPIC-010)
+
+- Publishing › Approvals: waiting posts with their author, approve or reject several at once with a note. Web only.
+
 ## 2026-12-08 — Video and Reels (publishing phase 12, EPIC-010)
 
 - A post can carry one video, published as a video or a Reel; its status shows processing until Facebook finishes. Events gain formats `video` and `reel`. API migration `20261208101817_publishing_video`.
