@@ -1,5 +1,11 @@
 # Consolidated Project Changelog
 
+## 2026-12-08 — Compose and calendar screens (publishing phase 10, EPIC-010)
+
+- New Publishing sidebar group with a calendar and a post list: write for several Pages, publish now, schedule or save a draft, edit, retry, cancel, approve or reject, and settle unknown outcomes. Text and link posts only.
+- The post list API now returns the latest scheduled first.
+- First usable release of publishing, once the deploy steps of phases 7–9 are done.
+
 ## 2026-12-08 — Publishing worker, publish now and unknown outcomes (publishing phase 9, EPIC-010)
 
 - New `publishing-worker` process sends due posts, applies publish results, retries safe failures and marks unanswered attempts unknown. Dispatching is off with `META_PUBLISHING_ENABLED`.
