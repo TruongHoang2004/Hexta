@@ -39,7 +39,10 @@ type PublishResult struct {
 //   - Prepare may be repeated and creates nothing public. A positive wait means call it again later.
 //   - Commit is the single call that creates public content. Callers record that they are about to make it and never
 //     repeat it; a ProviderError with Unknown set means the content may exist.
-//   - Poll only reads the status of committed content.
+//   - Poll only reads the status of committed content. A ProviderError in the invalid_content category without Unknown
+//     means the platform refused the content, so no post exists.
+//
+// ProviderError categories are those of the shared publishing events.
 type Publisher interface {
 	Validate(PublishDraft) []PublishIssue
 	Prepare(ctx context.Context, c PublishCredential, d PublishDraft, state PublishState) (PublishState, time.Duration, error)

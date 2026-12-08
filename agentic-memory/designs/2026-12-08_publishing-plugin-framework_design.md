@@ -28,6 +28,11 @@ Date: 2026-12-08. Status: TARGET, approved by the owner on 2026-12-08; no runtim
   approval for posts an editor scheduled directly. Scheduling does not require posting access yet; dispatch checks it.
 - Phase 7: the intent is keyed on `channel_id` and carries text and link only; media references are added later as new
   fields. A result may be retryable only when its status is `failed`.
+- Phase 8: the connector publisher records `committing` before the public call, so a lost worker means `unknown`, never
+  a second call. Retryable only for `rate_limit` and `transport` failures known to have created nothing. A post still
+  processing one hour after commit is `unknown`. `processing` and the final result are separate events and may arrive
+  out of order: the consumer ignores `processing` after a final status. Permissions are not rechecked against stored
+  scopes; the provider's answer decides.
 
 ## 1. Connection model (three layers)
 
