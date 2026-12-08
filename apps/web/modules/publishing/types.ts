@@ -29,3 +29,60 @@ export interface ChannelGroups {
   groups: ChannelGroup[];
   channels: PublishingChannel[];
 }
+
+export type PostStatus =
+  | "draft"
+  | "pending_approval"
+  | "rejected"
+  | "scheduled"
+  | "publishing"
+  | "processing"
+  | "published"
+  | "failed"
+  | "unknown"
+  | "cancelled";
+
+export interface Post {
+  id: string;
+  channel_id: string;
+  content: string;
+  link_url?: string;
+  status: PostStatus;
+  scheduled_at?: string;
+  version: number;
+  review_note?: string;
+  external_post_id?: string;
+  error_category?: string;
+  error_code?: string;
+  retry_at?: string;
+  updated_at: string;
+}
+
+export interface ChannelAccess {
+  channel_id: string;
+  platform: string;
+  name: string;
+  role: PublishingRole;
+  require_approval: boolean;
+  can_create: boolean;
+  can_approve: boolean;
+  can_publish_directly: boolean;
+}
+
+export interface NewPost {
+  channel_ids: string[];
+  content: string;
+  link_url: string;
+  intent: "draft" | "schedule";
+  scheduled_at?: string;
+  publish_now?: boolean;
+  client_request_id: string;
+}
+
+export interface PostEdit {
+  content: string;
+  link_url: string;
+  scheduled_at?: string;
+}
+
+export type PostAction = "edit" | "publish" | "submit" | "approve" | "reject" | "cancel" | "resolvePublished" | "resolveMissing";

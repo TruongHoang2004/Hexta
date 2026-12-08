@@ -89,7 +89,7 @@ func (r *PublishingPostRepository) Posts(ctx context.Context, tenant string, fil
 		q = q.Where("scheduled_at < ?", *filter.To)
 	}
 	var rows []publishingmodel.Post
-	if err := q.Order("scheduled_at NULLS FIRST, created_at, id").Limit(types.PostMaxList).Find(&rows).Error; err != nil {
+	if err := q.Order("scheduled_at DESC NULLS FIRST, created_at DESC, id").Limit(types.PostMaxList).Find(&rows).Error; err != nil {
 		return nil, postDBError(ctx)
 	}
 	return posts(rows), nil
