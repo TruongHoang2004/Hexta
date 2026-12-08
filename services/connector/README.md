@@ -122,6 +122,12 @@ Optional: enabled when both `MEDIA_GRPC_ADDR` (host:port) and `MEDIA_INTERNAL_TO
 - On a binding change, stage the API version first. There is no atomic configuration transaction across services: older delayed events may be ignored during rollout. Never change a connection's tenant in place; provision a new ID after disabling the old binding. Operator tooling must enforce the same invariant in the API mirror.
 - API malformed envelopes/untrusted bindings are quarantined by hash. DB failures retry the current record before offset advancement. This single-record consumer trades throughput for simple commit safety; concurrent partition processing/metrics/alerting are follow-ups.
 
+## Platform plugins
+
+Each platform is one plugin in `internal/plugin/<platform>`, registered in `internal/bootstrap/run.go`. Its `Describe()` declares authorization kind, webhook scope, messaging and publishing; everything else is an optional interface in `internal/plugin`. `NewRegistry` refuses a declaration the plugin does not implement, and HTTP routes, senders and connection validation are derived from it. `GET /internal/platforms` (management token) lists enabled platforms.
+
+To add a platform: write the plugin, add `contract_test.go` calling `plugintest.Run`, and register it. The database still restricts the `platform` column, so a new platform also needs a migration.
+
 ## Sync and outbound boundary
 
 `SyncService` and durable `sync_jobs` implement page fetching, mode, bounded limits, checkpoint-after-durable-data, lease/fence, retry-after, bounded attempts and terminal cursor-expired recovery. A crash between page storage and checkpoint refetches that page and deduplicates by provider identity. Cancellation sets state=cancelled and increments fence; an already fetched page can persist but cannot advance the checkpoint. History and incremental reconciliation never open active turns or schedule AI. Fixture tests cover the framework; no runtime sync scheduler/management API is wired. Facebook advertises Fetch=false and returns unsupported. Empty/expired cursors must not silently restart a full history: create an explicit reconciliation job after provider-specific recovery is defined.

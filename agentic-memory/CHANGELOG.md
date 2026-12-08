@@ -1,5 +1,10 @@
 # Consolidated Project Changelog
 
+## 2026-12-08 — Connector platform plugin framework (publishing phase 2, EPIC-010)
+
+- Platforms are described by a `Descriptor` and optional interfaces; routes, senders, connection validation and authorization flows come from the registry instead of platform switches. Facebook, Telegram and the test platform are ported with no intended behavior change.
+- Added the `Publisher` (prepare / commit / poll) and `Refresher` contracts, a shared plugin contract test, a fake publish-only platform and `GET /internal/platforms`.
+
 ## 2026-12-08 — Workspace switcher at the bottom of the sidebar (publishing phase 1, EPIC-010)
 
 - The current-workspace box moved below the navigation; its list opens upward.

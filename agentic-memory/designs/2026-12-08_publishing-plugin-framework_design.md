@@ -12,6 +12,8 @@ Date: 2026-12-08. Status: TARGET, approved by the owner on 2026-12-08; no runtim
 - PostPilot is a behavior reference only. Its auth, database driver, queue and storage are not ported.
 - Found in phase 0: `main` also has a `testplatform` connector plugin (2026-12-06, off by default). Phase 2 ports it to
   the framework together with Facebook and Telegram, and phase 3 includes its connections in the backfill.
+- Phase 2 refinement: dropping the database CHECKs on `platform` moves to phase 3, so phase 2 has no migration.
+  `Discoverer` and `Inspector` are added with their first implementations (phases 3 and 4).
 
 ## 1. Connection model (three layers)
 

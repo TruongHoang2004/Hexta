@@ -6,8 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/TruongHoang2004/Hexta/services/connector/internal/plugin"
-	"github.com/TruongHoang2004/Hexta/services/connector/internal/plugin/telegram"
-	"github.com/TruongHoang2004/Hexta/services/connector/internal/plugin/testplatform"
 	"github.com/TruongHoang2004/Hexta/services/connector/internal/service"
 	"github.com/google/uuid"
 	"io"
@@ -18,68 +16,92 @@ import (
 
 // Channels is the machine-only control plane used by the API after it has authorized the tenant owner.
 type Channels interface {
-	Exchange(ctx context.Context, code, redirectURI string) (service.OAuthSession, error)
+	Exchange(ctx context.Context, platform, code, redirectURI string) (service.OAuthSession, error)
 	Upsert(ctx context.Context, c service.Connection) (service.UpsertResult, error)
-	VerifyBot(ctx context.Context, token string) (plugin.BotIdentity, error)
-	VerifyTestPlatform(ctx context.Context, baseURL, botID string) (service.TestPlatformSession, error)
+	VerifyBot(ctx context.Context, platform, token string) (plugin.BotIdentity, error)
+	VerifyURLBot(ctx context.Context, platform, baseURL, botID string) (service.TestPlatformSession, error)
 	WebhookSecret(ctx context.Context, id string) (service.Connection, []byte, error)
 }
 type Handler struct {
-	Inbound                             *service.InboundService
-	Plugin                              plugin.Webhook
-	AppID, VerifyToken, ManagementToken string
-	Secret                              []byte
-	Channels                            Channels
-	// Telegram verifies per-connection webhook secrets.
-	Telegram plugin.Webhook
-	// TestPlatform verifies test platform webhooks; nil (TEST_PLATFORM_ENABLED unset) hides its routes (404).
-	TestPlatform plugin.Webhook
+	Inbound         *service.InboundService
+	Platforms       *plugin.Registry
+	ManagementToken string
+	Channels        Channels
 }
 
+// Routes mounts each enabled platform's authorization and webhook endpoints; a disabled platform has none (404).
 func (h *Handler) Routes() http.Handler {
 	m := http.NewServeMux()
-	m.HandleFunc("/webhooks/facebook", h.Webhook)
 	m.HandleFunc("/internal/connections", h.Manage)
-	m.HandleFunc("/internal/facebook/oauth/exchange", h.Exchange)
-	m.HandleFunc("/internal/telegram/bots/verify", h.VerifyBot)
-	m.HandleFunc("/webhooks/telegram/{connectionID}", h.TelegramWebhook)
-	if h.TestPlatform != nil {
-		m.HandleFunc("/internal/testplatform/verify", h.VerifyTestPlatform)
-		m.HandleFunc("/webhooks/testplatform/{connectionID}", h.TestPlatformWebhook)
+	m.HandleFunc("/internal/platforms", h.ListPlatforms)
+	for _, d := range h.Platforms.Platforms() {
+		name := d.Platform
+		switch d.Auth {
+		case plugin.AuthOAuthCode:
+			m.HandleFunc("/internal/"+name+"/oauth/exchange", h.exchange(name))
+		case plugin.AuthStaticToken:
+			m.HandleFunc("/internal/"+name+"/bots/verify", h.verifyBot(name))
+		case plugin.AuthURLToken:
+			m.HandleFunc("/internal/"+name+"/verify", h.verifyURLBot(name))
+		}
+		switch d.Webhook {
+		case plugin.WebhookPerApp:
+			m.HandleFunc("/webhooks/"+name, h.appWebhook(name))
+		case plugin.WebhookPerChannel:
+			m.HandleFunc("/webhooks/"+name+"/{connectionID}", h.channelWebhook(name))
+		}
 	}
 	return m
 }
-func (h *Handler) Webhook(w http.ResponseWriter, r *http.Request) {
-	if r.Method == http.MethodGet {
-		challenge, err := h.Plugin.Challenge(r.URL.Query(), h.VerifyToken)
+
+// ListPlatforms returns the enabled platforms and what each can do; it carries no credentials.
+func (h *Handler) ListPlatforms(w http.ResponseWriter, r *http.Request) {
+	if !h.authorized(w, r, http.MethodGet) {
+		return
+	}
+	writeJSON(w, h.Platforms.Platforms())
+}
+
+// appWebhook serves a platform's single app-wide callback.
+func (h *Handler) appWebhook(platform string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		p, err := h.Platforms.Webhook(platform)
 		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		app := h.Platforms.Application(platform)
+		if r.Method == http.MethodGet {
+			challenge, err := p.Challenge(r.URL.Query(), app.VerifyToken)
+			if err != nil {
+				http.Error(w, "verification failed", 403)
+				return
+			}
+			w.Header().Set("Content-Type", "text/plain")
+			io.WriteString(w, challenge)
+			return
+		}
+		if r.Method != http.MethodPost {
+			w.WriteHeader(405)
+			return
+		}
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
+		if err != nil {
+			http.Error(w, "body limit", 413)
+			return
+		}
+		if p.Verify(body, r.Header.Get(p.SignatureHeader()), app.Secret) != nil {
 			http.Error(w, "verification failed", 403)
 			return
 		}
-		w.Header().Set("Content-Type", "text/plain")
-		io.WriteString(w, challenge)
-		return
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		if h.Inbound.Receive(ctx, app.ID, platform, body) != nil {
+			http.Error(w, "acceptance unavailable", 503)
+			return
+		}
+		w.WriteHeader(200)
 	}
-	if r.Method != http.MethodPost {
-		w.WriteHeader(405)
-		return
-	}
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
-	if err != nil {
-		http.Error(w, "body limit", 413)
-		return
-	}
-	if h.Plugin.Verify(body, r.Header.Get("X-Hub-Signature-256"), h.Secret) != nil {
-		http.Error(w, "verification failed", 403)
-		return
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
-	defer cancel()
-	if h.Inbound.Receive(ctx, h.AppID, "facebook", body) != nil {
-		http.Error(w, "acceptance unavailable", 503)
-		return
-	}
-	w.WriteHeader(200)
 }
 func (h *Handler) authorized(w http.ResponseWriter, r *http.Request, method string) bool {
 	if h.ManagementToken == "" || !hmac.Equal([]byte(r.Header.Get("Authorization")), []byte("Bearer "+h.ManagementToken)) {
@@ -122,7 +144,7 @@ func (h *Handler) Manage(w http.ResponseWriter, r *http.Request) {
 	var c service.Connection
 	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192))
 	d.DisallowUnknownFields()
-	if d.Decode(&c) != nil || c.Version < 1 || c.TenantID == "" || c.AccountID == "" || !validConnection(c, h.AppID) {
+	if d.Decode(&c) != nil || c.Version < 1 || c.TenantID == "" || c.AccountID == "" || !h.Platforms.ValidConnection(c.Platform, plugin.ConnectionConfig{AppID: c.AppID, AccountID: c.AccountID, OAuthSessionID: c.OAuthSessionID, BotToken: c.BotToken, CredentialRef: c.CredentialRef, Enabled: c.Enabled, UnsubscribeOnDisable: c.UnsubscribeOnDisable}) {
 		http.Error(w, "invalid connection", 400)
 		return
 	}
@@ -140,156 +162,134 @@ func (h *Handler) Manage(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, result)
 }
 
-// validConnection enforces per-platform identity and credential fields. A Bot Token is accepted only to enable a
-// Telegram connection whose account is that token's bot.
-func validConnection(c service.Connection, facebookApp string) bool {
-	switch c.Platform {
-	case "facebook":
-		return c.AppID == facebookApp && c.BotToken == "" && !(c.OAuthSessionID != "" && c.UnsubscribeOnDisable)
-	case "telegram":
-		if c.AppID != telegram.AppID || c.OAuthSessionID != "" || c.CredentialRef != "" || !telegram.ValidBotID(c.AccountID) {
-			return false
+// verifyURLBot generates a bot token for a platform URL, checks it and stages it sealed; it returns the session ID
+// and bot identity, never the URL or token.
+func (h *Handler) verifyURLBot(platform string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !h.authorized(w, r, http.MethodPost) {
+			return
 		}
-		return c.BotToken == "" || (c.Enabled && telegram.ValidToken(c.BotToken) && telegram.TokenBotID(c.BotToken) == c.AccountID)
-	case testplatform.AppID:
-		// The credential arrives only as a staged session from /internal/testplatform/verify, to enable the connection.
-		if c.AppID != testplatform.AppID || c.BotToken != "" || c.CredentialRef != "" || !telegram.ValidBotID(c.AccountID) {
-			return false
+		var input struct {
+			BaseURL string `json:"base_url"`
+			BotID   string `json:"bot_id"`
 		}
-		return c.OAuthSessionID == "" || (c.Enabled && !c.UnsubscribeOnDisable)
+		d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
+		d.DisallowUnknownFields()
+		if d.Decode(&input) != nil || !h.Platforms.ValidInput(platform, input.BaseURL, input.BotID) {
+			http.Error(w, "invalid test platform", 400)
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		defer cancel()
+		session, err := h.Channels.VerifyURLBot(ctx, platform, input.BaseURL, input.BotID)
+		if err != nil {
+			channelError(w, err)
+			return
+		}
+		writeJSON(w, session)
 	}
-	return false
 }
 
-// VerifyTestPlatform generates a bot token for a test platform URL, checks it with getMe and stages it sealed;
-// it returns the session ID and bot identity, never the URL or token. bot_id (optional) keeps an existing bot when
-// its connection changes URL.
-func (h *Handler) VerifyTestPlatform(w http.ResponseWriter, r *http.Request) {
-	if !h.authorized(w, r, http.MethodPost) {
-		return
+// verifyBot checks a pasted bot token and returns only the bot identity.
+func (h *Handler) verifyBot(platform string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !h.authorized(w, r, http.MethodPost) {
+			return
+		}
+		var input struct {
+			BotToken string `json:"bot_token"`
+		}
+		d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
+		d.DisallowUnknownFields()
+		if d.Decode(&input) != nil || !h.Platforms.ValidToken(platform, input.BotToken) {
+			http.Error(w, "invalid bot token", 400)
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		defer cancel()
+		bot, err := h.Channels.VerifyBot(ctx, platform, input.BotToken)
+		if err != nil {
+			channelError(w, err)
+			return
+		}
+		writeJSON(w, map[string]string{"bot_id": bot.ID, "display_name": bot.DisplayName, "username": bot.Username})
 	}
-	var input struct {
-		BaseURL string `json:"base_url"`
-		BotID   string `json:"bot_id"`
-	}
-	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
-	d.DisallowUnknownFields()
-	if d.Decode(&input) != nil || input.BaseURL == "" || len(input.BaseURL) > testplatform.MaxURLBytes || (input.BotID != "" && !telegram.ValidBotID(input.BotID)) {
-		http.Error(w, "invalid test platform", 400)
-		return
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
-	defer cancel()
-	session, err := h.Channels.VerifyTestPlatform(ctx, input.BaseURL, input.BotID)
-	if err != nil {
-		channelError(w, err)
-		return
-	}
-	writeJSON(w, session)
 }
 
-// VerifyBot checks a Telegram Bot Token with getMe and returns only the bot identity.
-func (h *Handler) VerifyBot(w http.ResponseWriter, r *http.Request) {
-	if !h.authorized(w, r, http.MethodPost) {
-		return
-	}
-	var input struct {
-		BotToken string `json:"bot_token"`
-	}
-	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
-	d.DisallowUnknownFields()
-	if d.Decode(&input) != nil || !telegram.ValidToken(input.BotToken) {
-		http.Error(w, "invalid bot token", 400)
-		return
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
-	defer cancel()
-	bot, err := h.Channels.VerifyBot(ctx, input.BotToken)
-	if err != nil {
-		channelError(w, err)
-		return
-	}
-	writeJSON(w, map[string]string{"bot_id": bot.ID, "display_name": bot.DisplayName, "username": bot.Username})
-}
-
-// TelegramWebhook accepts one Update for one Telegram connection.
-func (h *Handler) TelegramWebhook(w http.ResponseWriter, r *http.Request) {
-	h.botWebhook(w, r, "telegram", h.Telegram)
-}
-
-// TestPlatformWebhook accepts one Update for one test platform connection.
-func (h *Handler) TestPlatformWebhook(w http.ResponseWriter, r *http.Request) {
-	h.botWebhook(w, r, testplatform.AppID, h.TestPlatform)
-}
-
-// botWebhook accepts one Update for one bot connection of a platform. The secret header is checked before parsing;
+// channelWebhook accepts one update for one connection of a platform. The secret header is checked before parsing;
 // dropped updates (group/channel chats, non-message updates) return 200 so the platform does not retry them.
 // Accepted updates return 200 only after the receipt and outbox commit.
-func (h *Handler) botWebhook(w http.ResponseWriter, r *http.Request, platform string, p plugin.Webhook) {
-	if r.Method != http.MethodPost {
-		w.WriteHeader(405)
-		return
-	}
-	id := r.PathValue("connectionID")
-	if _, err := uuid.Parse(id); err != nil || p == nil {
-		http.NotFound(w, r)
-		return
-	}
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
-	if err != nil {
-		http.Error(w, "body limit", 413)
-		return
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
-	defer cancel()
-	c, secret, err := h.Channels.WebhookSecret(ctx, id)
-	switch {
-	case errors.Is(err, service.ErrConnectionMissing), errors.Is(err, service.ErrCredential):
-		http.Error(w, "verification failed", 403)
-		return
-	case err != nil:
-		http.Error(w, "acceptance unavailable", 503)
-		return
-	}
-	if c.Platform != platform || p.Verify(body, r.Header.Get(telegram.SecretHeader), secret) != nil {
-		http.Error(w, "verification failed", 403)
-		return
-	}
-	err = h.Inbound.ReceiveConnection(ctx, c, body)
-	switch {
-	case errors.Is(err, service.ErrInvalidPayload):
-		http.Error(w, "invalid update", 400)
-	case err != nil:
-		http.Error(w, "acceptance unavailable", 503)
-	default:
-		w.WriteHeader(200)
+func (h *Handler) channelWebhook(platform string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			w.WriteHeader(405)
+			return
+		}
+		id := r.PathValue("connectionID")
+		p, unsupported := h.Platforms.Webhook(platform)
+		if _, err := uuid.Parse(id); err != nil || unsupported != nil {
+			http.NotFound(w, r)
+			return
+		}
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
+		if err != nil {
+			http.Error(w, "body limit", 413)
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		c, secret, err := h.Channels.WebhookSecret(ctx, id)
+		switch {
+		case errors.Is(err, service.ErrConnectionMissing), errors.Is(err, service.ErrCredential):
+			http.Error(w, "verification failed", 403)
+			return
+		case err != nil:
+			http.Error(w, "acceptance unavailable", 503)
+			return
+		}
+		if c.Platform != platform || p.Verify(body, r.Header.Get(p.SignatureHeader()), secret) != nil {
+			http.Error(w, "verification failed", 403)
+			return
+		}
+		err = h.Inbound.ReceiveConnection(ctx, c, body)
+		switch {
+		case errors.Is(err, service.ErrInvalidPayload):
+			http.Error(w, "invalid update", 400)
+		case err != nil:
+			http.Error(w, "acceptance unavailable", 503)
+		default:
+			w.WriteHeader(200)
+		}
 	}
 }
 
-func (h *Handler) Exchange(w http.ResponseWriter, r *http.Request) {
-	if !h.authorized(w, r, http.MethodPost) {
-		return
+// exchange trades a consent code for staged account tokens.
+func (h *Handler) exchange(platform string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !h.authorized(w, r, http.MethodPost) {
+			return
+		}
+		var input struct {
+			Code        string `json:"code"`
+			RedirectURI string `json:"redirect_uri"`
+		}
+		d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192))
+		d.DisallowUnknownFields()
+		if d.Decode(&input) != nil || input.Code == "" || len(input.Code) > 2048 || input.RedirectURI == "" || len(input.RedirectURI) > 2048 {
+			http.Error(w, "invalid exchange", 400)
+			return
+		}
+		if u, err := url.Parse(input.RedirectURI); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+			http.Error(w, "invalid exchange", 400)
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		defer cancel()
+		session, err := h.Channels.Exchange(ctx, platform, input.Code, input.RedirectURI)
+		if err != nil {
+			channelError(w, err)
+			return
+		}
+		writeJSON(w, session)
 	}
-	var input struct {
-		Code        string `json:"code"`
-		RedirectURI string `json:"redirect_uri"`
-	}
-	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192))
-	d.DisallowUnknownFields()
-	if d.Decode(&input) != nil || input.Code == "" || len(input.Code) > 2048 || input.RedirectURI == "" || len(input.RedirectURI) > 2048 {
-		http.Error(w, "invalid exchange", 400)
-		return
-	}
-	if u, err := url.Parse(input.RedirectURI); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
-		http.Error(w, "invalid exchange", 400)
-		return
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
-	defer cancel()
-	session, err := h.Channels.Exchange(ctx, input.Code, input.RedirectURI)
-	if err != nil {
-		channelError(w, err)
-		return
-	}
-	writeJSON(w, session)
 }

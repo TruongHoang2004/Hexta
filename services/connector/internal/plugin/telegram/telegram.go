@@ -23,10 +23,26 @@ const AppID = "telegram"
 // SecretHeader carries the per-connection secret_token registered through setWebhook.
 const SecretHeader = "X-Telegram-Bot-Api-Secret-Token"
 
-type TelegramPlugin struct{ plugin.BasePlugin }
+// TelegramPlugin is the Telegram bot platform: webhook parsing here, Bot API calls through the embedded client. The
+// zero value parses webhooks only.
+type TelegramPlugin struct{ *BotAPI }
 
-func (TelegramPlugin) Platform() string                  { return "telegram" }
-func (TelegramPlugin) Capabilities() plugin.Capabilities { return plugin.Capabilities{Webhook: true} }
+func (TelegramPlugin) Describe() plugin.Descriptor {
+	return plugin.Descriptor{Platform: "telegram", ChannelKinds: []string{"bot"}, Auth: plugin.AuthStaticToken, Webhook: plugin.WebhookPerChannel,
+		Messaging: &plugin.MessagingSpec{MediaKinds: []string{"image", "video", "file"}}}
+}
+
+// ValidConnection: a Bot Token is accepted only to enable a connection whose account is that token's bot.
+func (TelegramPlugin) ValidConnection(c plugin.ConnectionConfig) bool {
+	if c.AppID != AppID || c.OAuthSessionID != "" || c.CredentialRef != "" || !ValidBotID(c.AccountID) {
+		return false
+	}
+	return c.BotToken == "" || (c.Enabled && ValidToken(c.BotToken) && TokenBotID(c.BotToken) == c.AccountID)
+}
+
+func (TelegramPlugin) ValidToken(token string) bool { return ValidToken(token) }
+
+func (TelegramPlugin) SignatureHeader() string { return SecretHeader }
 
 // Verify compares the secret header with the connection's webhook secret in constant time.
 func (TelegramPlugin) Verify(_ []byte, header string, secret []byte) error {

@@ -52,6 +52,17 @@ func (f *fakeProvider) SendMedia(_ context.Context, _, token, _ string, m plugin
 	return "mid.media", f.sendErr
 }
 
+// fakePage presents the fake provider as the Facebook platform of one app.
+type fakePage struct {
+	*fakeProvider
+	app string
+}
+
+func (fakePage) Describe() plugin.Descriptor {
+	return plugin.Descriptor{Platform: "facebook", Auth: plugin.AuthOAuthCode}
+}
+func (f fakePage) Application() plugin.App { return plugin.App{ID: f.app} }
+
 type stubMediaURLs struct{ err error }
 
 func (s stubMediaURLs) SendURL(context.Context, string, string, string) (string, string, error) {
@@ -65,13 +76,17 @@ func channelFixture(t *testing.T) (*Store, *service.ChannelService, *fakeProvide
 		t.Fatal(err)
 	}
 	provider := &fakeProvider{pages: []plugin.PageCredential{{ID: c.AccountID, Name: "Shop", Token: "page-token"}}}
-	return s, &service.ChannelService{Store: s, Provider: provider, Sealer: sealer, KeyVer: 1, AppID: c.AppID}, provider, c
+	registry, err := plugin.NewRegistry(fakePage{provider, c.AppID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s, &service.ChannelService{Store: s, Platforms: registry, Sealer: sealer, KeyVer: 1}, provider, c
 }
 
 func TestCredentialLifecycleReplayAndPageHandover(t *testing.T) {
 	s, channels, provider, c := channelFixture(t)
 	ctx := context.Background()
-	session, err := channels.Exchange(ctx, "code", "https://app.example/cb")
+	session, err := channels.Exchange(ctx, "facebook", "code", "https://app.example/cb")
 	if err != nil || len(session.Pages) != 1 || session.Pages[0].PageName != "Shop" {
 		t.Fatal("exchange", err)
 	}
@@ -149,7 +164,7 @@ func results(t *testing.T, s *Store, intent string) []delivery.SendCompleted {
 func TestOutboundSingleAttemptAndClassification(t *testing.T) {
 	s, channels, provider, c := channelFixture(t)
 	ctx := context.Background()
-	session, _ := channels.Exchange(ctx, "code", "https://app.example/cb")
+	session, _ := channels.Exchange(ctx, "facebook", "code", "https://app.example/cb")
 	c.Version++
 	c.OAuthSessionID = session.OAuthSessionID
 	if _, err := channels.Upsert(ctx, c); err != nil {
@@ -224,7 +239,7 @@ func TestOutboundSingleAttemptAndClassification(t *testing.T) {
 func TestOutboundMediaAttempt(t *testing.T) {
 	s, channels, provider, c := channelFixture(t)
 	ctx := context.Background()
-	session, _ := channels.Exchange(ctx, "code", "https://app.example/cb")
+	session, _ := channels.Exchange(ctx, "facebook", "code", "https://app.example/cb")
 	c.Version++
 	c.OAuthSessionID = session.OAuthSessionID
 	if _, err := channels.Upsert(ctx, c); err != nil {
