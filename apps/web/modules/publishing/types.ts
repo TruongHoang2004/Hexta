@@ -82,6 +82,8 @@ export interface NewPost {
   intent: "draft" | "schedule";
   scheduled_at?: string;
   publish_now?: boolean;
+  library_item_id?: string;
+  archive_item?: boolean;
   client_request_id: string;
 }
 
@@ -106,4 +108,26 @@ export interface PhotoUpload {
   media_id: string;
   put_url: string;
   put_headers: Record<string, string>;
+}
+
+export interface LibraryInput {
+  /** Preferred channel; empty for any. */
+  channel_id: string;
+  title: string;
+  content: string;
+  link_url: string;
+  media_ids: string[];
+  reel: boolean;
+}
+
+export interface LibraryItem extends Omit<LibraryInput, "channel_id" | "link_url" | "media_ids" | "reel"> {
+  id: string;
+  channel_id?: string;
+  link_url?: string;
+  media_ids?: string[];
+  media_kind?: "image" | "video";
+  reel?: boolean;
+  publish_count: number;
+  archived_at?: string;
+  version: number;
 }

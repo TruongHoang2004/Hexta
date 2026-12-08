@@ -50,6 +50,10 @@ type CreatePostRequest struct {
 	Reel        bool       `json:"reel"`
 	// ClientRequestID makes a retried create return the first result.
 	ClientRequestID string `json:"client_request_id" validate:"required,uuid"`
+	// LibraryItemID is the item this content was copied from.
+	LibraryItemID string `json:"library_item_id" validate:"omitempty,uuid"`
+	// ArchiveItem archives that item once a copy is published.
+	ArchiveItem bool `json:"archive_item"`
 }
 
 type EditPostRequest struct {
@@ -105,4 +109,35 @@ type Photo struct {
 
 type PhotosResponse struct {
 	Items []Photo `json:"items"`
+}
+
+type LibraryItem struct {
+	ID              string     `json:"id"`
+	ChannelID       string     `json:"channel_id,omitempty"`
+	Title           string     `json:"title"`
+	Content         string     `json:"content"`
+	LinkURL         string     `json:"link_url,omitempty"`
+	MediaIDs        []string   `json:"media_ids,omitempty"`
+	MediaKind       string     `json:"media_kind,omitempty" enums:"image,video"`
+	Reel            bool       `json:"reel,omitempty"`
+	PublishCount    int        `json:"publish_count"`
+	LastPublishedAt *time.Time `json:"last_published_at,omitempty"`
+	ArchivedAt      *time.Time `json:"archived_at,omitempty"`
+	Version         int64      `json:"version"`
+	UpdatedAt       time.Time  `json:"updated_at"`
+}
+
+type LibraryItemsResponse struct {
+	Items []LibraryItem `json:"items"`
+}
+
+type SaveLibraryItemRequest struct {
+	ChannelID string   `json:"channel_id" validate:"omitempty,uuid"`
+	Title     string   `json:"title"`
+	Content   string   `json:"content"`
+	LinkURL   string   `json:"link_url"`
+	MediaIDs  []string `json:"media_ids" validate:"max=10,dive,uuid"`
+	Reel      bool     `json:"reel"`
+	// ExpectedVersion is required when updating.
+	ExpectedVersion int64 `json:"expected_version" validate:"min=0"`
 }

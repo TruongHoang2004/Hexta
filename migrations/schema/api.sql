@@ -712,6 +712,9 @@ CREATE TABLE "publishing_posts" (
  retry_count int NOT NULL DEFAULT 0,
  -- Delays an automatic retry past scheduled_at.
  retry_at timestamptz NULL,
+ -- The library item this post was copied from; the flag archives that item once the post is published.
+ library_item_id uuid NULL,
+ archive_item boolean NOT NULL DEFAULT false,
  UNIQUE(tenant_id,id),
  CHECK(status NOT IN ('pending_approval','scheduled','publishing','processing','published') OR scheduled_at IS NOT NULL),
  CONSTRAINT "publishing_posts_channel_fkey" FOREIGN KEY(tenant_id,channel_id) REFERENCES channels(tenant_id,id)
@@ -719,6 +722,38 @@ CREATE TABLE "publishing_posts" (
 CREATE INDEX "idx_publishing_posts_calendar" ON "publishing_posts" (tenant_id, scheduled_at);
 CREATE INDEX "idx_publishing_posts_due" ON "publishing_posts" ((COALESCE(retry_at, scheduled_at))) WHERE status = 'scheduled';
 CREATE UNIQUE INDEX "uq_publishing_posts_request" ON "publishing_posts" (tenant_id, created_by, client_request_id, channel_id) WHERE client_request_id IS NOT NULL;
+-- Reusable content. Scheduling copies it into posts, so editing an item never changes a post. archived_at is set by
+-- "archive after publish"; the item can be restored.
+CREATE TABLE "publishing_library_items" (
+ id uuid PRIMARY KEY,
+ tenant_id varchar(36) NOT NULL REFERENCES tenants(id),
+ -- Preferred channel; NULL for any.
+ channel_id uuid NULL,
+ title text NOT NULL DEFAULT '',
+ content text NOT NULL DEFAULT '',
+ link_url text NOT NULL DEFAULT '',
+ media_kind text NOT NULL DEFAULT '' CHECK(media_kind IN ('','image','video')),
+ reel boolean NOT NULL DEFAULT false,
+ publish_count int NOT NULL DEFAULT 0,
+ last_published_at timestamptz NULL,
+ archived_at timestamptz NULL,
+ version bigint NOT NULL CHECK(version>0),
+ created_by varchar(255) NOT NULL,
+ created_at timestamptz NOT NULL,
+ updated_at timestamptz NOT NULL,
+ UNIQUE(tenant_id,id),
+ CONSTRAINT "publishing_library_items_channel_fkey" FOREIGN KEY(tenant_id,channel_id) REFERENCES channels(tenant_id,id)
+);
+CREATE INDEX "idx_publishing_library_items_list" ON "publishing_library_items" (tenant_id, updated_at DESC);
+CREATE TABLE "publishing_library_media" (
+ tenant_id varchar(36) NOT NULL,
+ item_id uuid NOT NULL,
+ position int NOT NULL,
+ media_id uuid NOT NULL,
+ PRIMARY KEY(item_id,position),
+ CONSTRAINT "publishing_library_media_item_fkey" FOREIGN KEY(tenant_id,item_id) REFERENCES publishing_library_items(tenant_id,id) ON DELETE CASCADE
+);
+CREATE INDEX "idx_publishing_library_media_object" ON "publishing_library_media" (tenant_id, media_id);
 -- Photos of a post, in order; the objects live in the media service.
 CREATE TABLE "publishing_post_media" (
  tenant_id varchar(36) NOT NULL,

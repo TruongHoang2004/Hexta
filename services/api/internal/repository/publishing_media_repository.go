@@ -14,9 +14,9 @@ type PublishingUploads interface {
 	// Uploads returns the tenant's uploads among ids.
 	Uploads(ctx context.Context, tenant string, ids []string) (map[string]types.PublishingUpload, *apperrors.Error)
 	SetUploadPinned(ctx context.Context, tenant string, ids []string, pinned bool) *apperrors.Error
-	// UsedMedia reports which of ids an unfinished post uses.
+	// UsedMedia reports which of ids an unfinished post or a library item uses.
 	UsedMedia(ctx context.Context, tenant string, ids []string) (map[string]bool, *apperrors.Error)
-	// MediaChannels lists the channels of posts using each of ids.
+	// MediaChannels lists the channels of posts and library items using each of ids; "" is an item for any channel.
 	MediaChannels(ctx context.Context, tenant string, ids []string) (map[string][]string, *apperrors.Error)
 }
 
@@ -100,8 +100,9 @@ const unfinished = "p.status NOT IN ('published','cancelled')"
 func (r *PublishingPostRepository) UsedMedia(ctx context.Context, tenant string, ids []string) (map[string]bool, *apperrors.Error) {
 	var used []string
 	if len(ids) > 0 {
-		if err := r.db.WithContext(ctx).Raw(`SELECT DISTINCT m.media_id FROM publishing_post_media m JOIN publishing_posts p ON p.tenant_id = m.tenant_id AND p.id = m.post_id
-			WHERE m.tenant_id = ? AND m.media_id IN ? AND `+unfinished, tenant, ids).Scan(&used).Error; err != nil {
+		if err := r.db.WithContext(ctx).Raw(`SELECT m.media_id FROM publishing_post_media m JOIN publishing_posts p ON p.tenant_id = m.tenant_id AND p.id = m.post_id
+			WHERE m.tenant_id = ? AND m.media_id IN ? AND `+unfinished+`
+			UNION SELECT media_id FROM publishing_library_media WHERE tenant_id = ? AND media_id IN ?`, tenant, ids, tenant, ids).Scan(&used).Error; err != nil {
 			return nil, postDBError(ctx)
 		}
 	}
@@ -115,8 +116,10 @@ func (r *PublishingPostRepository) UsedMedia(ctx context.Context, tenant string,
 func (r *PublishingPostRepository) MediaChannels(ctx context.Context, tenant string, ids []string) (map[string][]string, *apperrors.Error) {
 	var rows []struct{ MediaID, ChannelID string }
 	if len(ids) > 0 {
-		if err := r.db.WithContext(ctx).Raw(`SELECT DISTINCT m.media_id, p.channel_id FROM publishing_post_media m JOIN publishing_posts p ON p.tenant_id = m.tenant_id AND p.id = m.post_id
-			WHERE m.tenant_id = ? AND m.media_id IN ?`, tenant, ids).Scan(&rows).Error; err != nil {
+		if err := r.db.WithContext(ctx).Raw(`SELECT m.media_id, p.channel_id::text AS channel_id FROM publishing_post_media m JOIN publishing_posts p ON p.tenant_id = m.tenant_id AND p.id = m.post_id
+			WHERE m.tenant_id = ? AND m.media_id IN ?
+			UNION SELECT l.media_id, COALESCE(i.channel_id::text, '') FROM publishing_library_media l JOIN publishing_library_items i ON i.tenant_id = l.tenant_id AND i.id = l.item_id
+			WHERE l.tenant_id = ? AND l.media_id IN ?`, tenant, ids, tenant, ids).Scan(&rows).Error; err != nil {
 			return nil, postDBError(ctx)
 		}
 	}
@@ -131,7 +134,8 @@ func (r *PublishingDispatchRepository) IdlePins(ctx context.Context, before time
 	var rows []uploadRow
 	if err := r.db.WithContext(ctx).Raw(`SELECT u.* FROM publishing_uploads u WHERE u.pinned AND u.created_at < ? AND NOT EXISTS(
 		SELECT 1 FROM publishing_post_media m JOIN publishing_posts p ON p.tenant_id = m.tenant_id AND p.id = m.post_id
-		WHERE m.tenant_id = u.tenant_id AND m.media_id = u.media_id AND `+unfinished+`) ORDER BY u.created_at LIMIT ?`, before, limit).Scan(&rows).Error; err != nil {
+		WHERE m.tenant_id = u.tenant_id AND m.media_id = u.media_id AND `+unfinished+`)
+		AND NOT EXISTS(SELECT 1 FROM publishing_library_media l WHERE l.tenant_id = u.tenant_id AND l.media_id = u.media_id) ORDER BY u.created_at LIMIT ?`, before, limit).Scan(&rows).Error; err != nil {
 		return nil, postDBError(ctx)
 	}
 	result := make([]types.PublishingUpload, len(rows))

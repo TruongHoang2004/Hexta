@@ -66,6 +66,8 @@ type Post struct {
 	AttemptID, ExternalPostID, ErrorCategory, ErrorCode string
 	RetryCount                                          int
 	RetryAt                                             *time.Time
+	LibraryItemID                                       string
+	ArchiveItem                                         bool
 }
 
 // PostReview is one recorded approval decision.

@@ -230,6 +230,12 @@ func (s *PublishingDispatchService) apply(ctx context.Context, tenant, postID, a
 			return nil
 		}
 		post.UpdatedAt = now
-		return r.SavePost(ctx, *post)
+		if err := r.SavePost(ctx, *post); err != nil {
+			return err
+		}
+		if post.Status != types.PostPublished || post.LibraryItemID == "" {
+			return nil
+		}
+		return r.RecordLibraryPublish(ctx, tenant, post.LibraryItemID, post.ArchiveItem, now)
 	})
 }

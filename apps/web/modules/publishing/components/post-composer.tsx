@@ -5,7 +5,7 @@ import { Checkbox, Input, Textarea } from "@hexta/ui";
 import { Field, SegmentedFilter, buttonClass, secondaryClass } from "@/components/primitives";
 import { useT } from "@/lib/i18n/provider";
 import { usePhotoUploads } from "../hooks/use-photo-uploads";
-import type { ChannelAccess, NewPost, Post, PostEdit } from "../types";
+import type { ChannelAccess, LibraryItem, NewPost, Post, PostEdit } from "../types";
 import { maxPostText, toLocalInput } from "../utils";
 import { PhotoPicker } from "./photo-picker";
 
@@ -16,6 +16,8 @@ interface Props {
   channels: ChannelAccess[];
   /** Set when editing; a post keeps its channel. */
   post?: Post;
+  /** A library item a new post starts from; the post gets its own copy. */
+  template?: LibraryItem;
   /** Preselected time of a new post. */
   at?: Date;
   busy: boolean;
@@ -25,17 +27,22 @@ interface Props {
 }
 
 /** Writes one post for one or more channels, or edits an existing one. */
-export function PostComposer({ tenantID, channels, post, at, busy, onCreate, onEdit, onCancel }: Props) {
+export function PostComposer({ tenantID, channels, post, template, at, busy, onCreate, onEdit, onCancel }: Props) {
   const t = useT();
   const writable = channels.filter((c) => c.can_create);
   const initialTime = post?.scheduled_at ? new Date(post.scheduled_at) : at;
-  const [chosen, setChosen] = useState<string[]>(writable.length === 1 ? [writable[0].channel_id] : []);
-  const [content, setContent] = useState(post?.content ?? "");
-  const [link, setLink] = useState(post?.link_url ?? "");
+  const source = post ?? template;
+  const preferred = writable.find((c) => c.channel_id === template?.channel_id) ?? (writable.length === 1 ? writable[0] : undefined);
+  const [chosen, setChosen] = useState<string[]>(preferred ? [preferred.channel_id] : []);
+  const [content, setContent] = useState(source?.content ?? "");
+  const [link, setLink] = useState(source?.link_url ?? "");
+  const [archive, setArchive] = useState(false);
+  // Archiving needs the right to edit the item.
+  const mayArchive = !!template && (!template.channel_id || writable.some((c) => c.channel_id === template.channel_id));
   const [when, setWhen] = useState<When>(initialTime ? "later" : post ? "draft" : "now");
   const [time, setTime] = useState(initialTime ? toLocalInput(initialTime) : "");
-  const uploads = usePhotoUploads(tenantID, post?.media_ids ?? [], post?.media_kind === "video");
-  const [reel, setReel] = useState(post?.reel ?? false);
+  const uploads = usePhotoUploads(tenantID, source?.media_ids ?? [], source?.media_kind === "video");
+  const [reel, setReel] = useState(source?.reel ?? false);
   const hasPhotos = uploads.ids.length + uploads.uploading > 0;
   // Repeating an unchanged request reuses its key, so a lost response cannot create the posts twice.
   const request = useRef({ body: "", id: "" });
@@ -65,6 +72,8 @@ export function PostComposer({ tenantID, channels, post, at, busy, onCreate, onE
       channel_ids: picked.map((c) => c.channel_id),
       intent: when === "draft" ? ("draft" as const) : ("schedule" as const),
       publish_now: when === "now",
+      library_item_id: template?.id,
+      archive_item: mayArchive && archive,
     };
     const signature = JSON.stringify(input);
     if (request.current.body !== signature) request.current = { body: signature, id: crypto.randomUUID() };
@@ -121,6 +130,12 @@ export function PostComposer({ tenantID, channels, post, at, busy, onCreate, onE
           </Field>
         )}
       </div>
+      {mayArchive && when !== "draft" && (
+        <label className="flex items-center gap-2 text-sm">
+          <Checkbox checked={archive} onCheckedChange={(next) => setArchive(next === true)} />
+          {t("posts.library.archiveAfter")}
+        </label>
+      )}
       {needsApproval && <p className="text-sm text-muted">{t("posts.needsApproval")}</p>}
       <div className="flex flex-wrap gap-2">
         <button className={buttonClass} disabled={busy || !ready}>
