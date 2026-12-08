@@ -52,6 +52,10 @@ Date: 2026-12-08. Status: TARGET, approved by the owner on 2026-12-08; no runtim
   Page. `META_GRAPH_VERSION` still defaults to v21.0.
 - Phase 13: Approvals is shown to people who may approve on some channel. A selection keeps the version that was seen,
   so a post edited meanwhile drops out; bulk decisions stay all-or-nothing and carry one optional note.
+- Phase 14: a library item is copied into posts through the normal create (`library_item_id`), so the same roles and
+  approval apply and the composer can adjust the copy. "Archive after publish" needs the right to edit the item. Items
+  keep their media pinned, archived ones too, until deleted. Items bound to a disconnected channel are hidden until it
+  reconnects. The list holds the 200 most recently changed; search narrows it.
 
 ## 1. Connection model (three layers)
 

@@ -32,7 +32,7 @@ func Post(r publishingmodel.Post) types.Post {
 		Content: r.Content, LinkURL: r.LinkURL, MediaKind: r.MediaKind, Reel: r.Reel, Status: r.Status, ScheduledAt: r.ScheduledAt, Version: r.Version, ContentRevision: r.ContentRevision,
 		ApprovedRevision: r.ApprovedRevision, CreatedBy: r.CreatedBy, ScheduledBy: r.ScheduledBy, ReviewedBy: r.ReviewedBy, ReviewNote: r.ReviewNote,
 		ReviewedAt: r.ReviewedAt, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, AttemptID: text(r.AttemptID), ExternalPostID: r.ExternalPostID,
-		ErrorCategory: r.ErrorCategory, ErrorCode: r.ErrorCode, RetryCount: r.RetryCount, RetryAt: r.RetryAt}
+		ErrorCategory: r.ErrorCategory, ErrorCode: r.ErrorCode, RetryCount: r.RetryCount, RetryAt: r.RetryAt, LibraryItemID: text(r.LibraryItemID), ArchiveItem: r.ArchiveItem}
 }
 
 func PostRow(p types.Post) publishingmodel.Post {
@@ -40,7 +40,7 @@ func PostRow(p types.Post) publishingmodel.Post {
 		Content: p.Content, LinkURL: p.LinkURL, MediaKind: p.MediaKind, Reel: p.Reel, Status: p.Status, ScheduledAt: p.ScheduledAt, Version: p.Version, ContentRevision: p.ContentRevision,
 		ApprovedRevision: p.ApprovedRevision, CreatedBy: p.CreatedBy, ScheduledBy: p.ScheduledBy, ReviewedBy: p.ReviewedBy, ReviewNote: p.ReviewNote,
 		ReviewedAt: p.ReviewedAt, CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt, AttemptID: optional(p.AttemptID), ExternalPostID: p.ExternalPostID,
-		ErrorCategory: p.ErrorCategory, ErrorCode: p.ErrorCode, RetryCount: p.RetryCount, RetryAt: p.RetryAt}
+		ErrorCategory: p.ErrorCategory, ErrorCode: p.ErrorCode, RetryCount: p.RetryCount, RetryAt: p.RetryAt, LibraryItemID: optional(p.LibraryItemID), ArchiveItem: p.ArchiveItem}
 }
 
 func ReviewRow(r types.PostReview) publishingmodel.Review {
@@ -51,4 +51,16 @@ func ReviewRow(r types.PostReview) publishingmodel.Review {
 func GroupRow(value types.PublishingGroup) publishingmodel.Group {
 	return publishingmodel.Group{ID: value.ID, TenantID: value.TenantID, Name: value.Name, NameKey: strings.ToLower(value.Name),
 		RequireApproval: value.RequireApproval, Version: value.Version, CreatedAt: value.CreatedAt, UpdatedAt: value.UpdatedAt}
+}
+
+func LibraryItem(r publishingmodel.LibraryItem) types.LibraryItem {
+	return types.LibraryItem{ID: r.ID, TenantID: r.TenantID, ChannelID: text(r.ChannelID), Title: r.Title, Content: r.Content, LinkURL: r.LinkURL,
+		MediaKind: r.MediaKind, Reel: r.Reel, PublishCount: r.PublishCount, LastPublishedAt: r.LastPublishedAt, ArchivedAt: r.ArchivedAt,
+		Version: r.Version, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
+}
+
+func LibraryRow(v types.LibraryItem) publishingmodel.LibraryItem {
+	return publishingmodel.LibraryItem{ID: v.ID, TenantID: v.TenantID, ChannelID: optional(v.ChannelID), Title: v.Title, Content: v.Content, LinkURL: v.LinkURL,
+		MediaKind: v.MediaKind, Reel: v.Reel, PublishCount: v.PublishCount, LastPublishedAt: v.LastPublishedAt, ArchivedAt: v.ArchivedAt,
+		Version: v.Version, CreatedBy: v.CreatedBy, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt}
 }

@@ -72,3 +72,21 @@ func Photos(values []types.PublishingPhoto) dto.PhotosResponse {
 	}
 	return result
 }
+
+func LibraryItem(v types.LibraryItem) dto.LibraryItem {
+	return dto.LibraryItem{ID: v.ID, ChannelID: v.ChannelID, Title: v.Title, Content: v.Content, LinkURL: v.LinkURL, MediaIDs: v.MediaIDs,
+		MediaKind: v.MediaKind, Reel: v.Reel, PublishCount: v.PublishCount, LastPublishedAt: v.LastPublishedAt, ArchivedAt: v.ArchivedAt,
+		Version: v.Version, UpdatedAt: v.UpdatedAt}
+}
+
+func LibraryItems(values []types.LibraryItem) dto.LibraryItemsResponse {
+	result := dto.LibraryItemsResponse{Items: make([]dto.LibraryItem, len(values))}
+	for i, v := range values {
+		result.Items[i] = LibraryItem(v)
+	}
+	return result
+}
+
+func LibraryInput(v dto.SaveLibraryItemRequest) types.LibraryInput {
+	return types.LibraryInput{ChannelID: v.ChannelID, Title: v.Title, Content: v.Content, LinkURL: v.LinkURL, MediaIDs: v.MediaIDs, Reel: v.Reel}
+}

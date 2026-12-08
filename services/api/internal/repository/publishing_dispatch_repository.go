@@ -35,6 +35,7 @@ type PublishingDispatchStore interface {
 	// IdlePins lists photos pinned before the time that no unfinished post uses.
 	IdlePins(ctx context.Context, before time.Time, limit int) ([]types.PublishingUpload, *apperrors.Error)
 	PublishingUploads
+	RecordLibraryPublish(ctx context.Context, tenant, id string, archive bool, at time.Time) *apperrors.Error
 	// EnqueuePublish writes the intent to the outbox of the current transaction.
 	EnqueuePublish(context.Context, publishing.PublishRequested) *apperrors.Error
 }

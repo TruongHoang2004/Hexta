@@ -79,7 +79,7 @@ func (s *PublishingPostService) CreatePhoto(ctx context.Context, tenant, actor s
 
 // CompletePhoto confirms the actor's upload reached storage and queues its processing.
 func (s *PublishingPostService) CompletePhoto(ctx context.Context, tenant, actor, id string) (types.PublishingPhoto, *apperrors.Error) {
-	if err := s.ownPhotos(ctx, tenant, actor, "", []string{id}); err != nil {
+	if err := s.ownPhotos(ctx, tenant, actor, mediaHolder{}, []string{id}); err != nil {
 		return types.PublishingPhoto{}, err
 	}
 	if s.media == nil {
@@ -115,8 +115,7 @@ func (s *PublishingPostService) Photos(ctx context.Context, tenant, actor string
 		for _, id := range ids {
 			seen := uploads[id].ActorID == actor && canAuthor(access)
 			for _, channel := range channels[id] {
-				_, ok := access[channel]
-				seen = seen || ok
+				seen = seen || types.LibraryVisible(types.LibraryItem{ChannelID: channel}, access)
 			}
 			if seen {
 				visible = append(visible, id)
@@ -150,8 +149,11 @@ func (s *PublishingPostService) Photos(ctx context.Context, tenant, actor string
 	return result, nil
 }
 
-// ownPhotos checks every id is the actor's upload, or already on the post being edited.
-func (s *PublishingPostService) ownPhotos(ctx context.Context, tenant, actor, post string, ids []string) *apperrors.Error {
+// mediaHolder names what already holds media the actor may reuse without having uploaded it.
+type mediaHolder struct{ post, item string }
+
+// ownPhotos checks every id is the actor's upload, or already on the holder.
+func (s *PublishingPostService) ownPhotos(ctx context.Context, tenant, actor string, holder mediaHolder, ids []string) *apperrors.Error {
 	return s.within(ctx, tenant, actor, func(r repository.PublishingPostStore, access map[string]types.ChannelAccess) *apperrors.Error {
 		for _, id := range ids {
 			if _, err := uuid.Parse(id); err != nil {
@@ -159,12 +161,21 @@ func (s *PublishingPostService) ownPhotos(ctx context.Context, tenant, actor, po
 			}
 		}
 		attached := map[string]bool{}
-		if post != "" {
-			current, _, err := visiblePost(ctx, r, access, tenant, post, false)
+		if holder.post != "" {
+			current, _, err := visiblePost(ctx, r, access, tenant, holder.post, false)
 			if err != nil {
 				return err
 			}
 			for _, id := range current.MediaIDs {
+				attached[id] = true
+			}
+		}
+		if holder.item != "" {
+			item, err := visibleItem(ctx, r, access, tenant, holder.item, false)
+			if err != nil {
+				return err
+			}
+			for _, id := range item.MediaIDs {
 				attached[id] = true
 			}
 		}
@@ -183,7 +194,7 @@ func (s *PublishingPostService) ownPhotos(ctx context.Context, tenant, actor, po
 
 // holdMedia checks the media can be posted and pins them before the post is saved, so none can expire while it
 // waits. It returns their kind. A save that then fails leaves a pin the worker releases.
-func (s *PublishingPostService) holdMedia(ctx context.Context, tenant, actor, post string, ids []string, reel bool) (string, *apperrors.Error) {
+func (s *PublishingPostService) holdMedia(ctx context.Context, tenant, actor string, holder mediaHolder, ids []string, reel bool) (string, *apperrors.Error) {
 	if len(ids) == 0 {
 		if reel {
 			return "", apperrors.ErrBadRequest(ctx).SetDetail("a Reel needs a video")
@@ -197,7 +208,7 @@ func (s *PublishingPostService) holdMedia(ctx context.Context, tenant, actor, po
 		}
 		seen[id] = true
 	}
-	if err := s.ownPhotos(ctx, tenant, actor, post, ids); err != nil {
+	if err := s.ownPhotos(ctx, tenant, actor, holder, ids); err != nil {
 		return "", err
 	}
 	kinds := make([]string, len(ids))

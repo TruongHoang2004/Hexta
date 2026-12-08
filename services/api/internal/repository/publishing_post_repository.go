@@ -37,6 +37,7 @@ type PublishingPostStore interface {
 	// SetPostMedia replaces a post's photos.
 	SetPostMedia(ctx context.Context, tenant, post string, media []string) *apperrors.Error
 	PublishingUploads
+	PublishingLibrary
 	// SavePost updates a post still at value.Version-1.
 	SavePost(context.Context, types.Post) *apperrors.Error
 	InsertReview(context.Context, types.PostReview) *apperrors.Error
