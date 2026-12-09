@@ -27,7 +27,7 @@ export function ContactAvatar({ name, avatarURL, className }: { name: string; av
   return (
     <span
       aria-hidden="true"
-      className={`grid place-items-center rounded-full bg-primary/90 text-sm font-bold text-white ${className}`}
+      className={`grid place-items-center rounded-full bg-primary/90 text-sm font-bold text-primary-foreground ${className}`}
     >
       {initialOf(name)}
     </span>
