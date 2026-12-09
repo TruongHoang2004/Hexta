@@ -14,6 +14,8 @@ export function HeroSection() {
 
   return (
     <section className="relative pt-28 pb-16 md:pt-36 md:pb-24 overflow-hidden">
+      <div className="absolute inset-0 bg-grid -z-20 pointer-events-none" />
+      <div className="absolute -top-24 right-0 w-[420px] h-[420px] bg-accent/15 blur-[120px] rounded-full pointer-events-none -z-10" />
       {/* Subtle ambient light */}
       <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[300px] md:w-[700px] md:h-[400px] bg-primary/10 blur-[100px] rounded-full pointer-events-none -z-10" />
 
@@ -23,35 +25,34 @@ export function HeroSection() {
           <div className="lg:col-span-7 space-y-6 text-left">
             {/* Main Headline */}
             <h1 className="text-3xl sm:text-4xl md:text-5xl lg:text-[54px] font-extrabold tracking-tight text-foreground leading-[1.18]">
-              Từ tư vấn đến hoàn tất đơn hàng. <br />
-              <span className="text-primary">
-                Luôn rõ việc, rõ người phụ trách.
+              Tư vấn, bán hàng và đăng bài. <br />
+              <span className="text-gradient">
+                Một nền tảng cho cửa hàng online.
               </span>
             </h1>
 
             {/* Subhead */}
             <p className="text-base sm:text-lg text-muted leading-relaxed max-w-2xl">
-              Hexta kết nối tư vấn khách hàng, tạo đơn và bàn giao công việc trên cùng một nền tảng.
-              Mỗi bước đều có người phụ trách rõ ràng; AI hỗ trợ soạn tin và lập đơn nháp, nhân viên duyệt trước khi gửi.
+              Hexta gom hộp thư đa kênh, bot AI, đơn hàng và bàn giao công việc cùng lịch đăng bài, duyệt nội dung và đăng hàng loạt lên Facebook Page. Mỗi bước có người phụ trách rõ ràng; AI đề xuất, con người quyết định.
             </p>
 
             {/* CTAs */}
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-2">
               <a
-                href="#demo"
-                onClick={scrollTo("demo")}
+                href="#features"
+                onClick={scrollTo("features")}
                 className="inline-flex items-center justify-center gap-2 px-6 py-3.5 text-sm font-semibold text-primary-foreground bg-primary hover:bg-primary-hover rounded-xl shadow-xs transition-all cursor-pointer"
               >
-                <span>Xem quy trình mẫu</span>
+                <span>Khám phá tính năng</span>
                 <ArrowDown className="w-4 h-4" />
               </a>
 
               <a
-                href="#values"
-                onClick={scrollTo("values")}
+                href="#publishing"
+                onClick={scrollTo("publishing")}
                 className="inline-flex items-center justify-center gap-2 px-5 py-3.5 text-sm font-medium text-foreground bg-surface border border-border hover:bg-surface-hover rounded-xl transition-all cursor-pointer"
               >
-                <span>Hexta giải quyết vấn đề gì?</span>
+                <span>Xem lịch đăng bài</span>
               </a>
             </div>
 
@@ -59,7 +60,7 @@ export function HeroSection() {
             <div className="pt-4 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs text-muted border-t border-border/70">
               <div className="flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-primary shrink-0" />
-                <span>Rõ người phụ trách từng bước</span>
+                <span>Tin nhắn, đơn hàng, bài đăng một nơi</span>
               </div>
               <div className="flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-primary shrink-0" />
@@ -67,7 +68,7 @@ export function HeroSection() {
               </div>
               <div className="flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-primary shrink-0" />
-                <span>Tập trung trên một nền tảng</span>
+                <span>Rõ người phụ trách từng bước</span>
               </div>
             </div>
           </div>

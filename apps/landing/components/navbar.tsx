@@ -7,9 +7,9 @@ import { ThemeToggle } from "@hexta/ui";
 import { Menu, X, ChevronRight, ArrowDown } from "lucide-react";
 
 const NAV_LINKS = [
-  { name: "Vấn đề", href: "/#problems" },
-  { name: "Giải pháp", href: "/#values" },
-  { name: "Quy trình mẫu", href: "/#demo" },
+  { name: "Tính năng", href: "/#features" },
+  { name: "Bán hàng", href: "/#values" },
+  { name: "Đăng bài", href: "/#publishing" },
   { name: "AI có kiểm soát", href: "/#controlled-ai" },
   { name: "Theo vai trò", href: "/#roles" },
   { name: "Hỏi đáp", href: "/#faq" },
@@ -28,7 +28,7 @@ export function Navbar() {
   }, []);
 
   const scrollToDemo = (e: React.MouseEvent<HTMLAnchorElement>) => {
-    const el = document.getElementById("demo");
+    const el = document.getElementById("features");
     if (el) {
       e.preventDefault();
       el.scrollIntoView({ behavior: "smooth" });
@@ -72,11 +72,11 @@ export function Navbar() {
             <ThemeToggle />
 
             <a
-              href="#demo"
+              href="#features"
               onClick={scrollToDemo}
               className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs md:text-sm font-semibold text-primary-foreground bg-primary hover:bg-primary-hover rounded-lg transition-all shadow-xs cursor-pointer"
             >
-              <span>Xem quy trình mẫu</span>
+              <span>Khám phá tính năng</span>
               <ArrowDown className="w-3.5 h-3.5" />
             </a>
           </div>
@@ -121,11 +121,11 @@ export function Navbar() {
 
           <div className="pt-3 border-t border-border">
             <a
-              href="#demo"
+              href="#features"
               onClick={scrollToDemo}
               className="w-full flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-primary-foreground bg-primary rounded-lg shadow-xs"
             >
-              <span>Xem quy trình mẫu</span>
+              <span>Khám phá tính năng</span>
               <ArrowDown className="w-4 h-4" />
             </a>
           </div>

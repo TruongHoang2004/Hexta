@@ -1,4 +1,4 @@
-import { Briefcase, MessageSquare, Package, Check } from "lucide-react";
+import { Briefcase, MessageSquare, Package, PenSquare, Check } from "lucide-react";
 
 export function RolesValueSection() {
   const roles = [
@@ -35,6 +35,17 @@ export function RolesValueSection() {
         "Bàn giao sang bước tiếp theo đúng thứ tự",
       ],
     },
+    {
+      icon: PenSquare,
+      role: "Người làm nội dung",
+      subtitle: "Lên lịch một lần, đăng đúng giờ",
+      benefits: [
+        "Soạn bài chữ, ảnh, album, video hoặc Reels và chọn nhiều Page cùng lúc",
+        "Dùng thư viện mẫu và AI gợi ý caption để viết nhanh hơn",
+        "Gửi duyệt trước khi đăng, xem kết quả đăng ngay trên lịch",
+        "Đăng hàng loạt theo kế hoạch, không dồn bài cùng giờ",
+      ],
+    },
   ];
 
   return (
@@ -55,7 +66,7 @@ export function RolesValueSection() {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
           {roles.map((item, idx) => {
             const Icon = item.icon;
             return (

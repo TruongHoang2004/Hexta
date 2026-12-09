@@ -20,19 +20,24 @@ export const FAQS = [
       "Không. AI chỉ soạn câu trả lời đề xuất và trích xuất thông tin để lập đơn nháp; nhân viên kiểm tra và bấm gửi. Khi nhân viên đã nhận hội thoại, hệ thống ngừng hoàn toàn việc tự động gửi tin.",
   },
   {
-    question: "Hexta kết nối với những kênh nhắn tin nào?",
+    question: "Hexta kết nối với những kênh nào?",
     answer:
-      "Hexta đang thử nghiệm kết nối với các kênh nhắn tin phổ biến để đưa hội thoại về một giao diện chung. Danh sách kênh hỗ trợ sẽ được công bố khi sản phẩm phát hành chính thức.",
+      "Hiện tại Hexta hỗ trợ Facebook (Messenger và đăng bài lên Page) và Telegram (nhắn tin). Các nền tảng khác như Instagram, TikTok, Zalo OA nằm trong kế hoạch và sẽ được công bố khi sẵn sàng.",
+  },
+  {
+    question: "Hexta có đăng bài và lên lịch nội dung không?",
+    answer:
+      "Có. Bạn có thể soạn bài chữ, liên kết, ảnh, album, video hoặc Reels, chọn một hoặc nhiều Facebook Page, hẹn giờ đăng, xem lịch nội dung, gửi duyệt, lưu thư viện mẫu và đăng hàng loạt. AI chỉ gợi ý caption, không tự đăng.",
   },
   {
     question: "Hexta có quản lý kho, kế toán hay tính lương không?",
     answer:
-      "Không. Hexta tập trung vào một bài toán: từ tư vấn đến hoàn tất đơn hàng, luôn rõ việc và rõ người phụ trách. Kế toán chuyên sâu, chấm công, tính lương hay thanh toán phức tạp nằm ngoài phạm vi, để sản phẩm gọn nhẹ và dễ dùng với doanh nghiệp nhỏ.",
+      "Không. Hexta tập trung vào hai việc: tư vấn - bán hàng (đến khi đơn được bàn giao) và đăng bài - nội dung, luôn rõ việc và rõ người phụ trách. Kế toán chuyên sâu, chấm công, tính lương hay thanh toán phức tạp nằm ngoài phạm vi, để sản phẩm gọn nhẹ và dễ dùng với doanh nghiệp nhỏ.",
   },
   {
     question: "Làm thế nào để liên hệ với Hexta?",
     answer:
-      "Quý doanh nghiệp có thể xem phần Quy trình mẫu trên trang này hoặc gửi email tới contact@hexta.org để trao đổi về nhu cầu vận hành thực tế.",
+      "Quý doanh nghiệp có thể xem phần Tính năng trên trang này hoặc gửi email tới contact@hexta.org để trao đổi về nhu cầu vận hành thực tế.",
   },
 ];
 
