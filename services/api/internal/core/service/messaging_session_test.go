@@ -176,7 +176,7 @@ func TestSessionManualCloseCancelsUnstartedSendsAndNextMessageOpensNewTurn(t *te
 	unstarted := sendChannel(t, f, turn, "not dispatched")
 	turn = loadTurn(t, f.db, f.tenant, turn.ID)
 	dispatched := sendChannel(t, f, turn, "already dispatched")
-	if err := f.db.Model(&model.DomainEvent{}).Where("aggregate_id = ?", dispatched.IntentID).Update("state", "published").Error; err != nil {
+	if err := f.db.Table("conversation_outbox").Where("aggregate_id = ?", dispatched.IntentID).Update("state", "published").Error; err != nil {
 		t.Fatal(err)
 	}
 	turn = loadTurn(t, f.db, f.tenant, turn.ID)

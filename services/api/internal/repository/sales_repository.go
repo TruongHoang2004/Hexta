@@ -254,7 +254,7 @@ func (r *SalesRepository) SaveOrder(ctx context.Context, row *model.Order, expec
 
 // SaveOutboxEvent must run inside Transaction so the event commits or rolls back with its business change.
 func (r *SalesRepository) SaveOutboxEvent(ctx context.Context, event *model.DomainEvent) *apperrors.Error {
-	if err := r.db.WithContext(ctx).Create(event).Error; err != nil {
+	if err := r.db.WithContext(ctx).Table(event.OutboxTable()).Create(event).Error; err != nil {
 		return salesDBError(ctx, err)
 	}
 	return nil

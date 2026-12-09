@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/TruongHoang2004/Hexta/packages/shared/pkg/outbox"
 	"strings"
 	"time"
 
@@ -33,6 +34,8 @@ func BuildPublishingWorker() fx.Option {
 		// Queries carry post text; keep SQL out of the logs.
 		fx.Decorate(silenceSQL),
 		fx.Provide(func() *config.Config { return config.AppConfig }),
+		// publishing_outbox is relayed here, not by the ingress worker, so publishing no longer depends on ingress.
+		BuildOutbox(outbox.Publishing),
 		fx.Invoke(registerPublishingWorker),
 	)
 }

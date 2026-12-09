@@ -292,7 +292,7 @@ func TestChannelSendAndDeliveryResults(t *testing.T) {
 	_, err = m.SendChannel(ctx, f.tenant, f.sale, turn.ID, changed)
 	requireSalesStatus(t, err, 409)
 	var outbox []model.DomainEvent
-	f.db.Where("tenant_id = ? AND event_type = ?", f.tenant, model.DomainEventOutboundIntent).Find(&outbox)
+	f.db.Table("conversation_outbox").Where("tenant_id = ? AND event_type = ?", f.tenant, model.DomainEventOutboundIntent).Find(&outbox)
 	var intent delivery.SendRequested
 	if len(outbox) != 1 || json.Unmarshal([]byte(outbox[0].Payload), &intent) != nil || intent.Validate() != nil || intent.RecipientID != "psid-1" || intent.AccountID != "page-a" || intent.ConnectionVersion != conn.Version {
 		t.Fatal("outbox intent", outbox)

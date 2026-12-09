@@ -41,7 +41,7 @@ func (r *MessagingRepository) flushConversationEvents(ctx context.Context) *appe
 			return apperrors.ErrSystemError(ctx, "conversation event encoding failed")
 		}
 		event := model.DomainEvent{ID: uuid.NewString(), TenantID: key.tenant, EventType: model.DomainEventConversationChanged, AggregateID: key.thread, Payload: string(payload), State: model.DomainEventStatePending}
-		if err := r.db.WithContext(ctx).Create(&event).Error; err != nil {
+		if err := r.db.WithContext(ctx).Table(event.OutboxTable()).Create(&event).Error; err != nil {
 			return salesDBError(ctx, err)
 		}
 	}

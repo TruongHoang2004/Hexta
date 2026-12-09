@@ -75,7 +75,7 @@ func (d dispatchFixture) dispatch() bool {
 func (d dispatchFixture) intents(post string) []publishing.PublishRequested {
 	d.t.Helper()
 	var payloads []string
-	if err := d.f.db.Raw("SELECT payload FROM domain_events WHERE event_type=? AND aggregate_id=? ORDER BY created_at", publishing.PublishRequestedEventType, post).Scan(&payloads).Error; err != nil {
+	if err := d.f.db.Raw("SELECT payload FROM publishing_outbox WHERE event_type=? AND aggregate_id=? ORDER BY created_at", publishing.PublishRequestedEventType, post).Scan(&payloads).Error; err != nil {
 		d.t.Fatal(err)
 	}
 	result := make([]publishing.PublishRequested, len(payloads))

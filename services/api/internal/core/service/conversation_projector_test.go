@@ -19,7 +19,7 @@ import (
 func conversationEvents(t *testing.T, db *gorm.DB, tenant string) []model.DomainEvent {
 	t.Helper()
 	var events []model.DomainEvent
-	if err := db.Where("tenant_id = ? AND event_type = ?", tenant, model.DomainEventConversationChanged).Order("created_at").Find(&events).Error; err != nil {
+	if err := db.Table("conversation_outbox").Where("tenant_id = ? AND event_type = ?", tenant, model.DomainEventConversationChanged).Order("created_at").Find(&events).Error; err != nil {
 		t.Fatal(err)
 	}
 	return events

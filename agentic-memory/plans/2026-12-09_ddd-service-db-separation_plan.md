@@ -1,7 +1,7 @@
 # Hexta DDD Modularization, Service & Database Separation Plan
 
 - **Date**: 2026-12-09
-- **Status**: `TARGET` — in execution on `feat/ddd-separation` ([EPIC-011](../epics/EPIC-011-ddd-separation/README.md)). Phase 0 VERIFIED, Phase 1 IMPLEMENTED (local/demo; unmerged). Phase 2.1 IMPLEMENTED (29 cross-BC FKs dropped; unmerged). Phase 2.2+ not started.
+- **Status**: `TARGET` — in execution on `feat/ddd-separation` ([EPIC-011](../epics/EPIC-011-ddd-separation/README.md)). Phase 0 VERIFIED, Phase 1 IMPLEMENTED (local/demo; unmerged). Phase 2.1 IMPLEMENTED (29 cross-BC FKs dropped; unmerged). Phase 2.2 IMPLEMENTED (per-context outboxes; unmerged). Phase 2.3+ not started.
 - **Decisions (2026-12-09)**: integration branch from `main`; scope through Phase 6; gateway = Traefik (k3s).
 - **Author**: Architecture & Engineering Planning
 - **Evidence Snapshot**:

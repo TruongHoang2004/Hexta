@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/TruongHoang2004/Hexta/packages/shared/events"
+	"github.com/TruongHoang2004/Hexta/packages/shared/pkg/outbox"
 	"os"
 	"testing"
 	"time"
@@ -12,7 +13,6 @@ import (
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/order"
 	"github.com/TruongHoang2004/Hexta/packages/shared/kafkatransport"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/core/model"
-	"github.com/TruongHoang2004/Hexta/services/api/internal/core/service"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/repository"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/testutil"
 	"github.com/google/uuid"
@@ -37,8 +37,9 @@ func TestOutboxRelayPublishesCommittedEventToKafka(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	event := orderEvent(t, uuid.NewString())
-	if err = db.Create(event).Error; err != nil {
+	fixture := orderEvent(t, uuid.NewString())
+	event := &model.DomainEvent{ID: fixture.ID, TenantID: fixture.TenantID, EventType: fixture.EventType, AggregateID: fixture.AggregateID, Payload: fixture.Payload}
+	if err = db.Table(event.OutboxTable()).Create(event).Error; err != nil {
 		t.Fatal(err)
 	}
 	publisher := kafkatransport.NewMultiTopicPublisher([]string{broker})
@@ -46,7 +47,7 @@ func TestOutboxRelayPublishesCommittedEventToKafka(t *testing.T) {
 	// process would not yet know a newly created topic and the single relay attempt would fail as unknown topic.
 	publisher.Writer.Transport = &kafka.Transport{}
 	defer publisher.Writer.Close()
-	claimed, failure := service.NewOutboxRelay(repository.NewOutboxRepository(db), publisher).RelayOne(ctx)
+	claimed, failure := outbox.NewRelay(repository.NewOutboxRepository(db), publisher).RelayOne(ctx)
 	if failure != nil || !claimed {
 		t.Fatal("relay", claimed, failure)
 	}
@@ -70,7 +71,7 @@ func TestOutboxRelayPublishesCommittedEventToKafka(t *testing.T) {
 		break
 	}
 	var stored model.DomainEvent
-	if err = db.First(&stored, "id = ?", event.ID).Error; err != nil || stored.State != model.DomainEventStatePublished {
+	if err = db.Table(event.OutboxTable()).First(&stored, "id = ?", event.ID).Error; err != nil || stored.State != model.DomainEventStatePublished {
 		t.Fatal("event not marked published", stored.State, err)
 	}
 }

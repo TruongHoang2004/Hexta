@@ -2,64 +2,90 @@ package repository
 
 import (
 	"context"
+	"sync/atomic"
+	"time"
 
 	apperrors "github.com/TruongHoang2004/Hexta/packages/shared/pkg/errors"
-	"github.com/TruongHoang2004/Hexta/services/api/internal/core/model"
+	"github.com/TruongHoang2004/Hexta/packages/shared/pkg/outbox"
 	"gorm.io/gorm"
 )
 
-const (
-	outboxMaxAttempts  = 12
-	outboxLeaseSeconds = 30
-)
+// IOutboxRepository is the lease store the shared relay drives (packages/shared/pkg/outbox).
+type IOutboxRepository = outbox.Store
 
-type IOutboxRepository interface {
-	ClaimEvent(context.Context) (*model.DomainEvent, *apperrors.Error)
-	FinishEvent(context.Context, *model.DomainEvent, bool) *apperrors.Error
+// OutboxRepository leases events for publication from one or more outbox tables. Each bounded context owns its own
+// table (DDD plan phase 2.2); a process relays only the tables of the contexts it hosts. A lease is a committed fence,
+// so no transaction or row lock is held while the relay performs network I/O.
+type OutboxRepository struct {
+	db     *gorm.DB
+	tables []string
+	next   atomic.Uint64
 }
 
-// OutboxRepository leases domain events for publication. A lease is a committed fence, so no
-// transaction or row lock is held while the relay performs network I/O.
-type OutboxRepository struct{ db *gorm.DB }
-
-func NewOutboxRepository(db *gorm.DB) *OutboxRepository { return &OutboxRepository{db: db} }
+// NewOutboxRepository relays the given outbox tables, or every outbox when none is named. A table name that is not an
+// outbox table panics at wiring time.
+func NewOutboxRepository(db *gorm.DB, tables ...string) *OutboxRepository {
+	if len(tables) == 0 {
+		tables = outbox.Tables()
+	}
+	for _, table := range tables {
+		if !outbox.ValidTable(table) {
+			panic("outbox: unknown table " + table)
+		}
+	}
+	return &OutboxRepository{db: db, tables: tables}
+}
 
 func outboxError(ctx context.Context) *apperrors.Error {
 	return apperrors.ErrSystemError(ctx, "outbox persistence operation failed")
 }
 
-// ClaimEvent leases the oldest due event, including one whose earlier lease expired. It returns nil when none is due.
-func (r *OutboxRepository) ClaimEvent(ctx context.Context) (*model.DomainEvent, *apperrors.Error) {
+type outboxRow struct {
+	ID          string
+	TenantID    string
+	EventType   string
+	AggregateID string
+	Payload     string
+	Fence       int64
+	Attempts    int
+	CreatedAt   time.Time
+}
+
+// ClaimEvent leases the oldest due event of the next outbox that has one, including an event whose earlier lease
+// expired. Tables are tried round-robin so one busy context cannot starve another. It returns nil when none is due.
+func (r *OutboxRepository) ClaimEvent(ctx context.Context) (*outbox.Event, *apperrors.Error) {
 	db := r.db.WithContext(ctx)
-	if err := db.Exec(`UPDATE domain_events SET state='failed' WHERE state IN ('pending','leased') AND attempts>=? AND available_at<=clock_timestamp()`, outboxMaxAttempts).Error; err != nil {
-		return nil, outboxError(ctx)
+	start := int(r.next.Add(1))
+	for i := range r.tables {
+		table := r.tables[(start+i)%len(r.tables)]
+		if err := db.Exec(outbox.ExhaustSQL(table), outbox.MaxAttempts).Error; err != nil {
+			return nil, outboxError(ctx)
+		}
+		var rows []outboxRow
+		if err := db.Raw(outbox.ClaimSQL(table), outbox.LeaseSeconds, outbox.MaxAttempts).Scan(&rows).Error; err != nil {
+			return nil, outboxError(ctx)
+		}
+		if len(rows) == 0 {
+			continue
+		}
+		row := rows[0]
+		return &outbox.Event{ID: row.ID, TenantID: row.TenantID, EventType: row.EventType, AggregateID: row.AggregateID, Payload: row.Payload,
+			Fence: row.Fence, Attempts: row.Attempts, CreatedAt: row.CreatedAt, Table: table}, nil
 	}
-	var rows []model.DomainEvent
-	err := db.Raw(`UPDATE domain_events SET state='leased', fence=fence+1, attempts=attempts+1,
-		available_at=clock_timestamp()+make_interval(secs=>?)
-		WHERE id=(SELECT id FROM domain_events WHERE state IN ('pending','leased') AND available_at<=clock_timestamp() AND attempts<?
-			ORDER BY available_at, id FOR UPDATE SKIP LOCKED LIMIT 1)
-		RETURNING *`, outboxLeaseSeconds, outboxMaxAttempts).Scan(&rows).Error
-	if err != nil {
-		return nil, outboxError(ctx)
-	}
-	if len(rows) == 0 {
-		return nil, nil
-	}
-	return &rows[0], nil
+	return nil, nil
 }
 
 // FinishEvent records the publication outcome only while the caller still holds the lease. A failed attempt backs
 // off exponentially (capped at 300 seconds) and is marked failed after the final attempt.
-func (r *OutboxRepository) FinishEvent(ctx context.Context, event *model.DomainEvent, published bool) *apperrors.Error {
+func (r *OutboxRepository) FinishEvent(ctx context.Context, event *outbox.Event, published bool) *apperrors.Error {
+	if !outbox.ValidTable(event.Table) {
+		return outboxError(ctx)
+	}
 	var result *gorm.DB
 	if published {
-		result = r.db.WithContext(ctx).Exec(`UPDATE domain_events SET state='published', published_at=clock_timestamp()
-			WHERE id=? AND fence=? AND state='leased' AND available_at>clock_timestamp()`, event.ID, event.Fence)
+		result = r.db.WithContext(ctx).Exec(outbox.PublishedSQL(event.Table), event.ID, event.Fence)
 	} else {
-		result = r.db.WithContext(ctx).Exec(`UPDATE domain_events SET state=CASE WHEN attempts>=? THEN 'failed' ELSE 'pending' END,
-			available_at=clock_timestamp()+make_interval(secs=>LEAST(300, power(2, attempts)::int))
-			WHERE id=? AND fence=? AND state='leased' AND available_at>clock_timestamp()`, outboxMaxAttempts, event.ID, event.Fence)
+		result = r.db.WithContext(ctx).Exec(outbox.RetrySQL(event.Table), outbox.MaxAttempts, event.ID, event.Fence)
 	}
 	if result.Error != nil {
 		return outboxError(ctx)

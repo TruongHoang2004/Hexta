@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	stderrors "errors"
+	"github.com/TruongHoang2004/Hexta/packages/shared/pkg/outbox"
 	"io"
 	"net"
 	"net/http"
@@ -197,7 +198,7 @@ func TestConnectorFacebookOAuthSendAndDeliveryResults(t *testing.T) {
 	defer func() { cancel(); <-consumerDone }()
 	intents := kafkatransport.NewTopicPublisher([]string{broker}, delivery.SendRequestedTopic)
 	defer intents.Writer.Close()
-	relay := service.NewOutboxRelay(repository.NewOutboxRepository(db), intentsOnly{intents})
+	relay := outbox.NewRelay(repository.NewOutboxRepository(db), intentsOnly{intents})
 
 	inbox := newMessagingFacade(repository.NewMessagingRepository(db))
 	for _, psid := range []string{"psid-ok", "psid-window"} {

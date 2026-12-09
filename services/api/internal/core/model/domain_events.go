@@ -7,6 +7,8 @@ import (
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/delivery"
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/messaging"
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/order"
+	"github.com/TruongHoang2004/Hexta/packages/shared/events/publishing"
+	"github.com/TruongHoang2004/Hexta/packages/shared/pkg/outbox"
 )
 
 // Outbox event types name shared events (packages/shared/events); the relay resolves each one's single topic.
@@ -40,6 +42,26 @@ type DomainEvent struct {
 	PublishedAt *time.Time `gorm:"column:published_at" json:"published_at,omitempty"`
 }
 
+// TableName is the legacy shared outbox, kept only so existing history stays readable until the contract migration
+// drops it. Producers write to OutboxTable(event type) instead, one outbox per bounded context.
 func (DomainEvent) TableName() string {
 	return "domain_events"
 }
+
+// OutboxTable names the outbox of the bounded context that owns the event type (DDD plan phase 2.2): order events
+// belong to core-platform, delivery intents, conversation snapshots and agent events to the conversation context, and
+// publish requests to publishing. An unmapped type falls back to the core outbox, which the ingress relay drains, so
+// an event is never stranded in a table no relay reads.
+func OutboxTable(eventType string) string {
+	switch eventType {
+	case DomainEventOutboundIntent, DomainEventConversationChanged, DomainEventAgentEvent:
+		return outbox.Conversation
+	case publishing.PublishRequestedEventType:
+		return outbox.Publishing
+	default:
+		return outbox.Core
+	}
+}
+
+// OutboxTable is the outbox this event is written to.
+func (e DomainEvent) OutboxTable() string { return OutboxTable(e.EventType) }

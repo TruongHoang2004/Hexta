@@ -112,7 +112,7 @@ func TestStaffUploadsAndSendsAttachments(t *testing.T) {
 		t.Fatal("one message per part, attachment first", len(outbound))
 	}
 	var rows []model.DomainEvent
-	f.db.Where("tenant_id = ? AND event_type = ?", f.tenant, model.DomainEventOutboundIntent).Order("created_at, id").Find(&rows)
+	f.db.Table("conversation_outbox").Where("tenant_id = ? AND event_type = ?", f.tenant, model.DomainEventOutboundIntent).Order("created_at, id").Find(&rows)
 	if len(rows) != 2 {
 		t.Fatal("one intent per part", len(rows))
 	}

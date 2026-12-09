@@ -914,6 +914,76 @@ CREATE TABLE "domain_events" (
 );
 -- Create index "idx_domain_events_pending" to table: "domain_events"
 CREATE INDEX "idx_domain_events_pending" ON "domain_events" ("available_at") WHERE ((state)::text = ANY ((ARRAY['pending'::character varying, 'leased'::character varying])::text[]));
+-- Per-context transactional outboxes (DDD separation plan 2.2). Each bounded context owns one and its own relay drains
+-- it; domain_events above is the legacy shared outbox, no longer written, kept until a contract migration drops it.
+-- Outbox of the core-platform context.
+CREATE TABLE "core_outbox" (
+  "id" uuid NOT NULL,
+  "tenant_id" character varying(36) NOT NULL,
+  "event_type" character varying(64) NOT NULL,
+  "aggregate_id" character varying(36) NOT NULL,
+  "payload" jsonb NOT NULL,
+  "state" character varying(20) NOT NULL DEFAULT 'pending',
+  "attempts" integer NOT NULL DEFAULT 0,
+  "fence" bigint NOT NULL DEFAULT 0,
+  "available_at" timestamptz NOT NULL DEFAULT clock_timestamp(),
+  "created_at" timestamptz NOT NULL DEFAULT clock_timestamp(),
+  "published_at" timestamptz NULL,
+  PRIMARY KEY ("id"),
+  CONSTRAINT "chk_core_outbox_state" CHECK ((state)::text = ANY ((ARRAY['pending'::character varying, 'leased'::character varying, 'published'::character varying, 'failed'::character varying, 'cancelled'::character varying])::text[]))
+);
+CREATE INDEX "idx_core_outbox_pending" ON "core_outbox" ("available_at") WHERE ((state)::text = ANY ((ARRAY['pending'::character varying, 'leased'::character varying])::text[]));
+-- Outbox of the conversation context.
+CREATE TABLE "conversation_outbox" (
+  "id" uuid NOT NULL,
+  "tenant_id" character varying(36) NOT NULL,
+  "event_type" character varying(64) NOT NULL,
+  "aggregate_id" character varying(36) NOT NULL,
+  "payload" jsonb NOT NULL,
+  "state" character varying(20) NOT NULL DEFAULT 'pending',
+  "attempts" integer NOT NULL DEFAULT 0,
+  "fence" bigint NOT NULL DEFAULT 0,
+  "available_at" timestamptz NOT NULL DEFAULT clock_timestamp(),
+  "created_at" timestamptz NOT NULL DEFAULT clock_timestamp(),
+  "published_at" timestamptz NULL,
+  PRIMARY KEY ("id"),
+  CONSTRAINT "chk_conversation_outbox_state" CHECK ((state)::text = ANY ((ARRAY['pending'::character varying, 'leased'::character varying, 'published'::character varying, 'failed'::character varying, 'cancelled'::character varying])::text[]))
+);
+CREATE INDEX "idx_conversation_outbox_pending" ON "conversation_outbox" ("available_at") WHERE ((state)::text = ANY ((ARRAY['pending'::character varying, 'leased'::character varying])::text[]));
+-- Outbox of the bot runtime context.
+CREATE TABLE "bot_outbox" (
+  "id" uuid NOT NULL,
+  "tenant_id" character varying(36) NOT NULL,
+  "event_type" character varying(64) NOT NULL,
+  "aggregate_id" character varying(36) NOT NULL,
+  "payload" jsonb NOT NULL,
+  "state" character varying(20) NOT NULL DEFAULT 'pending',
+  "attempts" integer NOT NULL DEFAULT 0,
+  "fence" bigint NOT NULL DEFAULT 0,
+  "available_at" timestamptz NOT NULL DEFAULT clock_timestamp(),
+  "created_at" timestamptz NOT NULL DEFAULT clock_timestamp(),
+  "published_at" timestamptz NULL,
+  PRIMARY KEY ("id"),
+  CONSTRAINT "chk_bot_outbox_state" CHECK ((state)::text = ANY ((ARRAY['pending'::character varying, 'leased'::character varying, 'published'::character varying, 'failed'::character varying, 'cancelled'::character varying])::text[]))
+);
+CREATE INDEX "idx_bot_outbox_pending" ON "bot_outbox" ("available_at") WHERE ((state)::text = ANY ((ARRAY['pending'::character varying, 'leased'::character varying])::text[]));
+-- Outbox of the publishing context.
+CREATE TABLE "publishing_outbox" (
+  "id" uuid NOT NULL,
+  "tenant_id" character varying(36) NOT NULL,
+  "event_type" character varying(64) NOT NULL,
+  "aggregate_id" character varying(36) NOT NULL,
+  "payload" jsonb NOT NULL,
+  "state" character varying(20) NOT NULL DEFAULT 'pending',
+  "attempts" integer NOT NULL DEFAULT 0,
+  "fence" bigint NOT NULL DEFAULT 0,
+  "available_at" timestamptz NOT NULL DEFAULT clock_timestamp(),
+  "created_at" timestamptz NOT NULL DEFAULT clock_timestamp(),
+  "published_at" timestamptz NULL,
+  PRIMARY KEY ("id"),
+  CONSTRAINT "chk_publishing_outbox_state" CHECK ((state)::text = ANY ((ARRAY['pending'::character varying, 'leased'::character varying, 'published'::character varying, 'failed'::character varying, 'cancelled'::character varying])::text[]))
+);
+CREATE INDEX "idx_publishing_outbox_pending" ON "publishing_outbox" ("available_at") WHERE ((state)::text = ANY ((ARRAY['pending'::character varying, 'leased'::character varying])::text[]));
 -- Bot reply scripts (MVP 5). A script has at most one active version pointer; versions are never deleted so
 -- proposals can keep their source version. A version's content is frozen from its first activation (published_at).
 CREATE TABLE "scripts" (

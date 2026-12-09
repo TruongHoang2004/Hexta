@@ -1,5 +1,9 @@
 # Consolidated Project Changelog
 
+## 2026-12-09 — Per-context outboxes (EPIC-011 phase 2.2)
+
+- `core_outbox`, `conversation_outbox`, `bot_outbox`, `publishing_outbox` replace the shared `domain_events` for writes (legacy table kept until a contract migration); the relay moved to `packages/shared/pkg/outbox`; `publishing-worker` relays its own outbox instead of relying on ingress.
+
 ## 2026-12-09 — Cross-BC foreign keys dropped (EPIC-011 phase 2.1)
 
 - Migration `20261209130926_drop_cross_bc_foreign_keys` drops 29 FKs between bounded-context table groups (api: 84 -> 55 FKs, none cross-BC). Grants/memberships are validated by services, not by cascade; see the session for the behavior change.

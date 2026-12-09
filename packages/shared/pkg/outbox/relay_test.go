@@ -1,4 +1,4 @@
-package service
+package outbox
 
 import (
 	"context"
@@ -13,17 +13,16 @@ import (
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/order"
 
 	apperrors "github.com/TruongHoang2004/Hexta/packages/shared/pkg/errors"
-	"github.com/TruongHoang2004/Hexta/services/api/internal/core/model"
 	"github.com/stretchr/testify/require"
 )
 
 type fakeOutboxStore struct {
-	events   []*model.DomainEvent
+	events   []*Event
 	claimErr *apperrors.Error
 	finished map[string]bool
 }
 
-func (s *fakeOutboxStore) ClaimEvent(ctx context.Context) (*model.DomainEvent, *apperrors.Error) {
+func (s *fakeOutboxStore) ClaimEvent(ctx context.Context) (*Event, *apperrors.Error) {
 	if s.claimErr != nil {
 		return nil, s.claimErr
 	}
@@ -35,7 +34,7 @@ func (s *fakeOutboxStore) ClaimEvent(ctx context.Context) (*model.DomainEvent, *
 	return event, nil
 }
 
-func (s *fakeOutboxStore) FinishEvent(ctx context.Context, event *model.DomainEvent, published bool) *apperrors.Error {
+func (s *fakeOutboxStore) FinishEvent(ctx context.Context, event *Event, published bool) *apperrors.Error {
 	if s.finished == nil {
 		s.finished = map[string]bool{}
 	}
@@ -59,21 +58,21 @@ func (p *fakePublisher) PublishTo(ctx context.Context, topic, key string, value 
 	return p.err
 }
 
-func row(t *testing.T, id, eventType, aggregate string, payload any) *model.DomainEvent {
+func row(t *testing.T, id, eventType, aggregate string, payload any) *Event {
 	b, err := json.Marshal(payload)
 	require.NoError(t, err)
-	return &model.DomainEvent{ID: id, TenantID: "tenant", EventType: eventType, AggregateID: aggregate, Payload: string(b), Fence: 1, CreatedAt: time.Date(2026, 11, 14, 10, 0, 0, 0, time.UTC)}
+	return &Event{ID: id, TenantID: "tenant", EventType: eventType, AggregateID: aggregate, Payload: string(b), Fence: 1, CreatedAt: time.Date(2026, 11, 14, 10, 0, 0, 0, time.UTC)}
 }
 
-func outboxEvent(t *testing.T) *model.DomainEvent {
-	return row(t, "8b0f1c1e-0000-4000-8000-000000000001", model.DomainEventOrderConfirmed, "order-1", order.OrderConfirmed{OrderID: "order-1", OrderNumber: "SO-1", Version: 2, TotalAmount: "10.00", ConfirmedBy: "owner"})
+func outboxEvent(t *testing.T) *Event {
+	return row(t, "8b0f1c1e-0000-4000-8000-000000000001", order.OrderConfirmedEventType, "order-1", order.OrderConfirmed{OrderID: "order-1", OrderNumber: "SO-1", Version: 2, TotalAmount: "10.00", ConfirmedBy: "owner"})
 }
 
 func TestOutboxRelayPublishesVersionedEnvelopeKeyedByAggregate(t *testing.T) {
 	event := outboxEvent(t)
-	store := &fakeOutboxStore{events: []*model.DomainEvent{event}}
+	store := &fakeOutboxStore{events: []*Event{event}}
 	publisher := &fakePublisher{}
-	claimed, err := NewOutboxRelay(store, publisher).RelayOne(context.Background())
+	claimed, err := NewRelay(store, publisher).RelayOne(context.Background())
 	require.Nil(t, err)
 	require.True(t, claimed)
 	require.True(t, publisher.ctxOK, "publication must be bounded by a timeout")
@@ -84,7 +83,7 @@ func TestOutboxRelayPublishesVersionedEnvelopeKeyedByAggregate(t *testing.T) {
 	require.NoError(t, json.Unmarshal(publisher.values[0], &envelope))
 	require.Equal(t, 1, envelope.SchemaVersion)
 	require.Equal(t, event.ID, envelope.EventID)
-	require.Equal(t, model.DomainEventOrderConfirmed, envelope.EventType)
+	require.Equal(t, order.OrderConfirmedEventType, envelope.EventType)
 	require.Equal(t, "tenant", envelope.TenantID)
 	require.Equal(t, "order-1", envelope.AggregateID)
 	require.JSONEq(t, event.Payload, string(envelope.Data))
@@ -93,8 +92,8 @@ func TestOutboxRelayPublishesVersionedEnvelopeKeyedByAggregate(t *testing.T) {
 
 func TestOutboxRelayReleasesFailedPublicationForRetry(t *testing.T) {
 	event := outboxEvent(t)
-	store := &fakeOutboxStore{events: []*model.DomainEvent{event}}
-	claimed, err := NewOutboxRelay(store, &fakePublisher{err: stderrors.New("broker unavailable")}).RelayOne(context.Background())
+	store := &fakeOutboxStore{events: []*Event{event}}
+	claimed, err := NewRelay(store, &fakePublisher{err: stderrors.New("broker unavailable")}).RelayOne(context.Background())
 	require.True(t, claimed)
 	require.NotNil(t, err)
 	require.NotContains(t, err.GetDetail(), "broker unavailable")
@@ -103,12 +102,12 @@ func TestOutboxRelayReleasesFailedPublicationForRetry(t *testing.T) {
 
 func TestOutboxRelayIdleAndClaimFailure(t *testing.T) {
 	publisher := &fakePublisher{}
-	claimed, err := NewOutboxRelay(&fakeOutboxStore{}, publisher).RelayOne(context.Background())
+	claimed, err := NewRelay(&fakeOutboxStore{}, publisher).RelayOne(context.Background())
 	require.False(t, claimed)
 	require.Nil(t, err)
 
 	failing := &fakeOutboxStore{claimErr: apperrors.ErrSystemError(context.Background(), "outbox persistence operation failed")}
-	claimed, err = NewOutboxRelay(failing, publisher).RelayOne(context.Background())
+	claimed, err = NewRelay(failing, publisher).RelayOne(context.Background())
 	require.False(t, claimed)
 	require.NotNil(t, err)
 	require.Empty(t, publisher.keys)
@@ -116,11 +115,11 @@ func TestOutboxRelayIdleAndClaimFailure(t *testing.T) {
 
 func TestOutboxRelayRoutesEachEventToItsOwnTopic(t *testing.T) {
 	now := time.Date(2026, 11, 14, 10, 0, 0, 0, time.UTC)
-	intent := row(t, "8b0f1c1e-0000-4000-8000-000000000002", model.DomainEventOutboundIntent, "i", delivery.SendRequested{Meta: events.Meta{EventID: "8b0f1c1e-0000-4000-8000-000000000002", CorrelationID: "8b0f1c1e-0000-4000-8000-0000000000ff", TenantID: "8b0f1c1e-0000-4000-8000-0000000000aa", OccurredAt: now}, IntentID: "8b0f1c1e-0000-4000-8000-000000000010", AttemptID: "8b0f1c1e-0000-4000-8000-000000000011", ConnectionID: "8b0f1c1e-0000-4000-8000-000000000012", ConnectionVersion: 1, Platform: "facebook", AccountID: "page", RecipientID: "psid", Text: "hi", ExpiresAt: now.Add(5 * time.Minute)})
-	change := row(t, "8b0f1c1e-0000-4000-8000-000000000003", model.DomainEventConversationChanged, "thread-1", messaging.ConversationChanged{ThreadID: "thread-1", TurnID: "turn-1", TurnVersion: 1})
-	store := &fakeOutboxStore{events: []*model.DomainEvent{intent, change}}
+	intent := row(t, "8b0f1c1e-0000-4000-8000-000000000002", delivery.SendRequestedEventType, "i", delivery.SendRequested{Meta: events.Meta{EventID: "8b0f1c1e-0000-4000-8000-000000000002", CorrelationID: "8b0f1c1e-0000-4000-8000-0000000000ff", TenantID: "8b0f1c1e-0000-4000-8000-0000000000aa", OccurredAt: now}, IntentID: "8b0f1c1e-0000-4000-8000-000000000010", AttemptID: "8b0f1c1e-0000-4000-8000-000000000011", ConnectionID: "8b0f1c1e-0000-4000-8000-000000000012", ConnectionVersion: 1, Platform: "facebook", AccountID: "page", RecipientID: "psid", Text: "hi", ExpiresAt: now.Add(5 * time.Minute)})
+	change := row(t, "8b0f1c1e-0000-4000-8000-000000000003", messaging.ConversationChangedEventType, "thread-1", messaging.ConversationChanged{ThreadID: "thread-1", TurnID: "turn-1", TurnVersion: 1})
+	store := &fakeOutboxStore{events: []*Event{intent, change}}
 	publisher := &fakePublisher{}
-	relay := NewOutboxRelay(store, publisher)
+	relay := NewRelay(store, publisher)
 	for range 2 {
 		claimed, err := relay.RelayOne(context.Background())
 		require.True(t, claimed)
@@ -131,15 +130,15 @@ func TestOutboxRelayRoutesEachEventToItsOwnTopic(t *testing.T) {
 	require.JSONEq(t, intent.Payload, string(publisher.values[0]), "the connector reads the raw shared contract, not an envelope")
 	var envelope events.Envelope
 	require.NoError(t, json.Unmarshal(publisher.values[1], &envelope))
-	require.Equal(t, model.DomainEventConversationChanged, envelope.EventType)
+	require.Equal(t, messaging.ConversationChangedEventType, envelope.EventType)
 }
 
 func TestOutboxRelayNeverPublishesUnknownTypesOrInvalidPayloads(t *testing.T) {
-	unknown := &model.DomainEvent{ID: "8b0f1c1e-0000-4000-8000-000000000004", TenantID: "tenant", EventType: "order.cancelled", Payload: `{}`, Fence: 1}
-	invalid := &model.DomainEvent{ID: "8b0f1c1e-0000-4000-8000-000000000005", TenantID: "tenant", EventType: model.DomainEventOrderConfirmed, Payload: `{"order_id":"o"}`, Fence: 1}
-	store := &fakeOutboxStore{events: []*model.DomainEvent{unknown, invalid}}
+	unknown := &Event{ID: "8b0f1c1e-0000-4000-8000-000000000004", TenantID: "tenant", EventType: "order.cancelled", Payload: `{}`, Fence: 1}
+	invalid := &Event{ID: "8b0f1c1e-0000-4000-8000-000000000005", TenantID: "tenant", EventType: order.OrderConfirmedEventType, Payload: `{"order_id":"o"}`, Fence: 1}
+	store := &fakeOutboxStore{events: []*Event{unknown, invalid}}
 	publisher := &fakePublisher{}
-	relay := NewOutboxRelay(store, publisher)
+	relay := NewRelay(store, publisher)
 	for range 2 {
 		claimed, err := relay.RelayOne(context.Background())
 		require.True(t, claimed)

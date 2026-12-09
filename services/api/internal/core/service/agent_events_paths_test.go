@@ -45,7 +45,7 @@ func (l *agentEventLog) name(id *string) string {
 func (l *agentEventLog) expect(t *testing.T, step string, want ...string) {
 	t.Helper()
 	var rows []model.DomainEvent
-	if err := l.b.db.Where("tenant_id = ? AND event_type = ?", l.b.tenant, model.DomainEventAgentEvent).Order("created_at, id").Find(&rows).Error; err != nil {
+	if err := l.b.db.Table("conversation_outbox").Where("tenant_id = ? AND event_type = ?", l.b.tenant, model.DomainEventAgentEvent).Order("created_at, id").Find(&rows).Error; err != nil {
 		t.Fatal(err)
 	}
 	got := []string{}
@@ -202,7 +202,7 @@ func TestAgentEventsOnEveryWritePath(t *testing.T) {
 
 	// Another tenant's writes never appear in this tenant's events (tenant-scoped rows).
 	var foreign int64
-	if err := b.db.Raw(`SELECT count(*) FROM domain_events WHERE event_type = ? AND tenant_id <> ? AND aggregate_id IN (SELECT id::text FROM messaging_turns WHERE tenant_id = ?)`,
+	if err := b.db.Raw(`SELECT count(*) FROM conversation_outbox WHERE event_type = ? AND tenant_id <> ? AND aggregate_id IN (SELECT id::text FROM messaging_turns WHERE tenant_id = ?)`,
 		model.DomainEventAgentEvent, b.tenant, b.tenant).Scan(&foreign).Error; err != nil || foreign != 0 {
 		t.Fatalf("agent events crossed tenants: %d %v", foreign, err)
 	}

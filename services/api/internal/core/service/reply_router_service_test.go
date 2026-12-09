@@ -170,7 +170,7 @@ func (b botFixture) route(t *testing.T) int {
 	ctx := context.Background()
 	before := b.doneDecisions(t)
 	var rows []struct{ ID, Payload string }
-	if err := b.db.Raw(`SELECT id, payload FROM domain_events WHERE tenant_id = ? AND event_type = ? ORDER BY created_at, id`,
+	if err := b.db.Raw(`SELECT id, payload FROM conversation_outbox WHERE tenant_id = ? AND event_type = ? ORDER BY created_at, id`,
 		b.tenant, model.DomainEventAgentEvent).Scan(&rows).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -640,7 +640,7 @@ func TestAutoSendChannelIntentIsCancelledByTakeoverUntilDispatched(t *testing.T)
 	}
 	intent, msg := intentOf(turn)
 	var event model.DomainEvent
-	f.db.Where("aggregate_id = ?", intent.ID).First(&event)
+	f.db.Table("conversation_outbox").Where("aggregate_id = ?", intent.ID).First(&event)
 	if intent.Status != types.IntentCancelled || msg.DeliveryStatus != types.DeliveryFailed || deref(msg.DeliveryErrorReason) != types.DeliveryCancelledReason || event.State != model.DomainEventStateCancelled {
 		t.Fatalf("takeover must cancel the undispatched bot send: %+v %+v %s", intent, msg, event.State)
 	}
@@ -648,7 +648,7 @@ func TestAutoSendChannelIntentIsCancelledByTakeoverUntilDispatched(t *testing.T)
 	// Dispatched: once the relay published the event, the send is reconciled from the connector, not cancelled.
 	turn = receive("psid-2", "m2")
 	intent, _ = intentOf(turn)
-	if err := f.db.Model(&model.DomainEvent{}).Where("aggregate_id = ?", intent.ID).Update("state", "published").Error; err != nil {
+	if err := f.db.Table("conversation_outbox").Where("aggregate_id = ?", intent.ID).Update("state", "published").Error; err != nil {
 		t.Fatal(err)
 	}
 	if _, err := b.messaging.Command(ctx, f.tenant, f.sale, turn.ID, "claim", types.MessagingCommand{ExpectedVersion: turn.Version}); err != nil {

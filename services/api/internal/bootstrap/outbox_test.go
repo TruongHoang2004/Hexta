@@ -3,6 +3,7 @@ package bootstrap
 import (
 	"context"
 	"encoding/json"
+	"github.com/TruongHoang2004/Hexta/packages/shared/pkg/outbox"
 
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/order"
 	"testing"
@@ -11,7 +12,6 @@ import (
 	apperrors "github.com/TruongHoang2004/Hexta/packages/shared/pkg/errors"
 	"github.com/TruongHoang2004/Hexta/services/api/config"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/core/model"
-	"github.com/TruongHoang2004/Hexta/services/api/internal/core/service"
 	"go.uber.org/fx"
 	"go.uber.org/fx/fxtest"
 	"go.uber.org/zap"
@@ -31,11 +31,11 @@ func TestOutboxRelayDisabledWithoutBrokers(t *testing.T) {
 }
 
 type relayStore struct {
-	pending  []*model.DomainEvent
+	pending  []*outbox.Event
 	finished chan string
 }
 
-func (s *relayStore) ClaimEvent(context.Context) (*model.DomainEvent, *apperrors.Error) {
+func (s *relayStore) ClaimEvent(context.Context) (*outbox.Event, *apperrors.Error) {
 	if len(s.pending) == 0 {
 		return nil, nil
 	}
@@ -44,7 +44,7 @@ func (s *relayStore) ClaimEvent(context.Context) (*model.DomainEvent, *apperrors
 	return event, nil
 }
 
-func (s *relayStore) FinishEvent(_ context.Context, event *model.DomainEvent, published bool) *apperrors.Error {
+func (s *relayStore) FinishEvent(_ context.Context, event *outbox.Event, published bool) *apperrors.Error {
 	if published {
 		s.finished <- event.ID
 	}
@@ -56,21 +56,21 @@ type relayPublisher struct{}
 func (relayPublisher) PublishTo(context.Context, string, string, []byte) error { return nil }
 
 // orderEvent is a publishable outbox row carrying a valid shared order.confirmed payload.
-func orderEvent(t *testing.T, id string) *model.DomainEvent {
+func orderEvent(t *testing.T, id string) *outbox.Event {
 	payload, err := json.Marshal(order.OrderConfirmed{OrderID: "order", OrderNumber: "SO-1", Version: 2, TotalAmount: "10.00", ConfirmedBy: "owner"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &model.DomainEvent{ID: id, TenantID: "tenant", EventType: model.DomainEventOrderConfirmed, AggregateID: "order", Payload: string(payload)}
+	return &outbox.Event{ID: id, TenantID: "tenant", EventType: model.DomainEventOrderConfirmed, AggregateID: "order", Payload: string(payload)}
 }
 
 func TestRunOutboxRelayDrainsAndStops(t *testing.T) {
-	store := &relayStore{pending: []*model.DomainEvent{orderEvent(t, "a"), orderEvent(t, "b")}, finished: make(chan string, 2)}
+	store := &relayStore{pending: []*outbox.Event{orderEvent(t, "a"), orderEvent(t, "b")}, finished: make(chan string, 2)}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		runOutboxRelay(ctx, service.NewOutboxRelay(store, relayPublisher{}), zap.NewNop().Sugar())
+		runOutboxRelay(ctx, outbox.NewRelay(store, relayPublisher{}), zap.NewNop().Sugar())
 	}()
 	// Due events are drained back to back, without waiting for the poll interval between them.
 	for _, want := range []string{"a", "b"} {

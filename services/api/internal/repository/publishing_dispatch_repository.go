@@ -144,7 +144,7 @@ func (r *PublishingDispatchRepository) EnqueuePublish(ctx context.Context, inten
 	}
 	event := model.DomainEvent{ID: intent.EventID, TenantID: intent.TenantID, EventType: publishing.PublishRequestedEventType, AggregateID: intent.PostID,
 		Payload: string(payload), State: model.DomainEventStatePending}
-	if err := r.db.WithContext(ctx).Create(&event).Error; err != nil {
+	if err := r.db.WithContext(ctx).Table(event.OutboxTable()).Create(&event).Error; err != nil {
 		return postDBError(ctx)
 	}
 	return nil
