@@ -288,3 +288,59 @@ func TestPublishRefusesExpiredAndForeignChannels(t *testing.T) {
 		})
 	}
 }
+
+type photoURLs struct{ err error }
+
+func (p photoURLs) SendURL(_ context.Context, _, id, kind string) (string, string, error) {
+	return "https://r2.example/" + id + "?sig=x", "", p.err
+}
+
+func TestPublishResolvesPhotosOnlyWhenPublishing(t *testing.T) {
+	for name, c := range map[string]struct {
+		media    service.MediaURLs
+		status   string
+		category string
+		retry    bool
+		commits  int
+	}{
+		"ready":       {media: photoURLs{}, status: publishing.StatusPublished, commits: 1},
+		"gone":        {media: photoURLs{err: &service.MediaUnavailableError{Code: service.MediaCodeNotFound}}, status: publishing.StatusFailed, category: publishing.ErrorInvalidContent},
+		"unreachable": {media: photoURLs{err: errors.New("down")}, status: publishing.StatusFailed, category: publishing.ErrorTransport, retry: true},
+		"disabled":    {status: publishing.StatusFailed, category: publishing.ErrorTransport},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newPublishFixture(t)
+			f.service.Media = c.media
+			f.intent.Format, f.intent.MediaIDs = publishing.FormatPhoto, []string{uuid.NewString()}
+			f.deliver()
+			f.run()
+			f.only(c.status, c.category, c.retry, c.commits)
+			var stored string
+			if err := f.store.Pool.QueryRow(context.Background(), "SELECT convert_from(intent,'UTF8') || provider_state::text FROM connector.publish_jobs WHERE attempt_id=$1", f.intent.AttemptID).Scan(&stored); err != nil || strings.Contains(stored, "sig=") {
+				t.Fatal("a photo URL was stored", err)
+			}
+		})
+	}
+}
+
+func TestAnotherWorkerTakesOverMidPoll(t *testing.T) {
+	ctx := context.Background()
+	f := newPublishFixture(t)
+	f.platform.async = true
+	f.deliver()
+	f.run() // preparing
+	f.run() // committed, processing
+	f.due()
+	stale, err := f.store.ClaimPublish(ctx)
+	if err != nil || stale == nil || stale.Stage != service.StageProcessing || stale.State["container"] != "c1" || stale.CommittedAt.IsZero() {
+		t.Fatal(stale, err)
+	}
+	// The first worker stalls; a second one finishes from the stored state without committing again.
+	f.run()
+	if err := f.store.SavePublish(ctx, *stale, service.PublishUpdate{Stage: service.StageProcessing}); !errors.Is(err, service.ErrLeaseLost) {
+		t.Fatal(err)
+	}
+	if got := f.reports(); len(got) != 2 || got[1].Status != publishing.StatusPublished || f.platform.Commits != 1 {
+		t.Fatalf("%+v %d", got, f.platform.Commits)
+	}
+}

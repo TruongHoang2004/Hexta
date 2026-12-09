@@ -740,6 +740,84 @@ definitions:
           $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.Bot'
         type: array
     type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.BulkPostItem:
+    properties:
+      content:
+        type: string
+      library_item_id:
+        type: string
+      link_url:
+        type: string
+      media_ids:
+        items:
+          type: string
+        maxItems: 10
+        type: array
+      reel:
+        type: boolean
+      scheduled_at:
+        type: string
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.BulkPostsRequest:
+    properties:
+      channel_ids:
+        items:
+          type: string
+        maxItems: 50
+        minItems: 1
+        type: array
+      client_request_id:
+        description: ClientRequestID is required to create; a retried create returns
+          the first result.
+        type: string
+      intent:
+        enum:
+        - draft
+        - schedule
+        type: string
+      items:
+        items:
+          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.BulkPostItem'
+        maxItems: 100
+        minItems: 1
+        type: array
+      plan:
+        $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.SchedulePlan'
+    required:
+    - channel_ids
+    - intent
+    - items
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.BulkPreviewResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlannedTime'
+        type: array
+      total_posts:
+        type: integer
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.Caption:
+    properties:
+      simulated:
+        type: boolean
+      text:
+        type: string
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.CaptionRequest:
+    properties:
+      brief:
+        type: string
+      draft:
+        type: string
+      language:
+        enum:
+        - vi
+        - en
+        type: string
+      tone:
+        type: string
+    type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ChannelAccess:
     properties:
       can_approve:
@@ -958,8 +1036,29 @@ definitions:
     - body
     - title
     type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.CreatePhotoRequest:
+    properties:
+      client_upload_id:
+        description: ClientUploadID makes a retried request return the same upload.
+        type: string
+      content_type:
+        type: string
+      filename:
+        type: string
+      size_bytes:
+        minimum: 1
+        type: integer
+    required:
+    - client_upload_id
+    - content_type
+    - filename
+    - size_bytes
+    type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.CreatePostRequest:
     properties:
+      archive_item:
+        description: ArchiveItem archives that item once a copy is published.
+        type: boolean
       channel_ids:
         items:
           type: string
@@ -977,9 +1076,19 @@ definitions:
         - schedule
         - submit
         type: string
+      library_item_id:
+        description: LibraryItemID is the item this content was copied from.
+        type: string
       link_url:
         type: string
+      media_ids:
+        items:
+          type: string
+        maxItems: 10
+        type: array
       publish_now:
+        type: boolean
+      reel:
         type: boolean
       scheduled_at:
         type: string
@@ -1026,6 +1135,13 @@ definitions:
         type: integer
       link_url:
         type: string
+      media_ids:
+        items:
+          type: string
+        maxItems: 10
+        type: array
+      reel:
+        type: boolean
       scheduled_at:
         type: string
     required:
@@ -1171,6 +1287,47 @@ definitions:
       tags:
         items:
           type: string
+        type: array
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.LibraryItem:
+    properties:
+      archived_at:
+        type: string
+      channel_id:
+        type: string
+      content:
+        type: string
+      id:
+        type: string
+      last_published_at:
+        type: string
+      link_url:
+        type: string
+      media_ids:
+        items:
+          type: string
+        type: array
+      media_kind:
+        enum:
+        - image
+        - video
+        type: string
+      publish_count:
+        type: integer
+      reel:
+        type: boolean
+      title:
+        type: string
+      updated_at:
+        type: string
+      version:
+        type: integer
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.LibraryItemsResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.LibraryItem'
         type: array
     type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ListConnectionsResponse:
@@ -1870,12 +2027,57 @@ definitions:
       waiting:
         type: integer
     type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.Photo:
+    properties:
+      media_id:
+        type: string
+      status:
+        type: string
+      url:
+        type: string
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PhotoUpload:
+    properties:
+      expires_at:
+        type: string
+      media_id:
+        type: string
+      put_headers:
+        additionalProperties:
+          type: string
+        type: object
+      put_url:
+        type: string
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PhotosResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.Photo'
+        type: array
+    type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlaceholderMetaDTO:
     properties:
       media_kinds:
         items:
           type: string
         type: array
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlannedTime:
+    properties:
+      explicit:
+        type: boolean
+      index:
+        type: integer
+      note:
+        enum:
+        - conflicts_skipped
+        - past_time
+        type: string
+      scheduled_at:
+        type: string
+      skipped:
+        type: integer
     type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PlatformAccessResponse:
     properties:
@@ -2120,6 +2322,17 @@ definitions:
         type: string
       link_url:
         type: string
+      media_ids:
+        items:
+          type: string
+        type: array
+      media_kind:
+        enum:
+        - image
+        - video
+        type: string
+      reel:
+        type: boolean
       retry_at:
         description: RetryAt is when a failed attempt will be tried again.
         type: string
@@ -2739,6 +2952,28 @@ definitions:
     - content
     - name
     type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.SaveLibraryItemRequest:
+    properties:
+      channel_id:
+        type: string
+      content:
+        type: string
+      expected_version:
+        description: ExpectedVersion is required when updating.
+        minimum: 0
+        type: integer
+      link_url:
+        type: string
+      media_ids:
+        items:
+          type: string
+        maxItems: 10
+        type: array
+      reel:
+        type: boolean
+      title:
+        type: string
+    type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.SavePlaybookDraftRequest:
     properties:
       content:
@@ -2792,6 +3027,27 @@ definitions:
     - answer
     - name
     - triggers
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.SchedulePlan:
+    properties:
+      avoid_conflicts:
+        type: boolean
+      min_gap_minutes:
+        type: integer
+      start_date:
+        type: string
+      time_slots:
+        items:
+          type: string
+        maxItems: 12
+        type: array
+      timezone:
+        type: string
+      weekdays:
+        items:
+          type: integer
+        maxItems: 7
+        type: array
     type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ScriptDTO:
     properties:
@@ -3550,6 +3806,18 @@ definitions:
         $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.BotsResponse'
       meta: {}
     type: object
+  ? github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_BulkPreviewResponse
+  : properties:
+      data:
+        $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.BulkPreviewResponse'
+      meta: {}
+    type: object
+  ? github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_Caption
+  : properties:
+      data:
+        $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.Caption'
+      meta: {}
+    type: object
   ? github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_ChannelTypesResponse
   : properties:
       data:
@@ -3614,6 +3882,18 @@ definitions:
   : properties:
       data:
         $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.KnowledgeTagsResponse'
+      meta: {}
+    type: object
+  ? github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_LibraryItem
+  : properties:
+      data:
+        $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.LibraryItem'
+      meta: {}
+    type: object
+  ? github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_LibraryItemsResponse
+  : properties:
+      data:
+        $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.LibraryItemsResponse'
       meta: {}
     type: object
   ? github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_ListConnectionsResponse
@@ -3698,6 +3978,24 @@ definitions:
   : properties:
       data:
         $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.OverviewResponse'
+      meta: {}
+    type: object
+  ? github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_Photo
+  : properties:
+      data:
+        $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.Photo'
+      meta: {}
+    type: object
+  ? github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_PhotoUpload
+  : properties:
+      data:
+        $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PhotoUpload'
+      meta: {}
+    type: object
+  ? github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_PhotosResponse
+  : properties:
+      data:
+        $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PhotosResponse'
       meta: {}
     type: object
   ? github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_PlatformAccessResponse
@@ -7573,6 +7871,52 @@ paths:
       summary: What the caller may publish where
       tags:
       - Publishing
+  /api/v1/tenants/{tenantID}/publishing/captions:
+    post:
+      consumes:
+      - application/json
+      description: Saves and publishes nothing; the caller decides whether to use
+        the text.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.CaptionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_Caption'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Suggest post text with AI
+      tags:
+      - Publishing
   /api/v1/tenants/{tenantID}/publishing/groups:
     get:
       description: Active tenant membership required. Owners and admins get the groups
@@ -7752,10 +8096,397 @@ paths:
       summary: Replace a channel group
       tags:
       - Publishing
+  /api/v1/tenants/{tenantID}/publishing/library:
+    get:
+      description: Items the caller can see, most recently changed first, at most
+        200.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Archived items
+        in: query
+        name: archived
+        type: boolean
+      - description: Search title and text
+        in: query
+        name: q
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_LibraryItemsResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List library items
+      tags:
+      - Publishing
+    post:
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.SaveLibraryItemRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_LibraryItem'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Save a library item
+      tags:
+      - Publishing
+  /api/v1/tenants/{tenantID}/publishing/library/{id}:
+    delete:
+      description: Posts made from it stay.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Item ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Version
+        in: query
+        name: expected_version
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Delete a library item
+      tags:
+      - Publishing
+    put:
+      description: Posts already made from it do not change.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Item ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.SaveLibraryItemRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_LibraryItem'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Edit a library item
+      tags:
+      - Publishing
+  /api/v1/tenants/{tenantID}/publishing/library/{id}/restore:
+    post:
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Item ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.PostVersionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_LibraryItem'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Restore an archived item
+      tags:
+      - Publishing
+  /api/v1/tenants/{tenantID}/publishing/media:
+    get:
+      description: Own uploads and photos of visible posts; other IDs are left out.
+        URLs are short-lived.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Comma-separated photo IDs, at most 100
+        in: query
+        name: ids
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_PhotosResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Read photo thumbnails
+      tags:
+      - Publishing
+    post:
+      consumes:
+      - application/json
+      description: Presigns a PUT for one image (at most 10 MB) or video (at most
+        100 MB). PUT the bytes, then complete.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.CreatePhotoRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_PhotoUpload'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Upload an image or video for a post
+      tags:
+      - Publishing
+  /api/v1/tenants/{tenantID}/publishing/media/{id}/complete:
+    post:
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Photo ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_Photo'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Complete a photo upload
+      tags:
+      - Publishing
   /api/v1/tenants/{tenantID}/publishing/posts:
     get:
-      description: Posts on channels the caller can see, by scheduled time, at most
-        500. from/to are RFC 3339 and bound scheduled_at.
+      description: Posts on channels the caller can see, latest scheduled first (unscheduled
+        before them), at most 500. from/to are RFC 3339 and bound scheduled_at.
       parameters:
       - description: Tenant ID
         in: path
@@ -8161,6 +8892,96 @@ paths:
       security:
       - BearerAuth: []
       summary: Submit a draft or rejected post
+      tags:
+      - Publishing
+  /api/v1/tenants/{tenantID}/publishing/posts/bulk:
+    post:
+      consumes:
+      - application/json
+      description: Every item on every channel, at most 500 posts, all or none.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.BulkPostsRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_PostsResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Create posts in bulk
+      tags:
+      - Publishing
+  /api/v1/tenants/{tenantID}/publishing/posts/bulk/preview:
+    post:
+      consumes:
+      - application/json
+      description: Saves nothing.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.BulkPostsRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_BulkPreviewResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Preview bulk schedule times
       tags:
       - Publishing
   /api/v1/tenants/{tenantID}/publishing/posts/review:

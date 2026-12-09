@@ -32,7 +32,14 @@ type PublishingPostStore interface {
 	Post(ctx context.Context, tenant, id string, lock bool) (*types.Post, *apperrors.Error)
 	// Requested returns the posts one create request already made, after serializing that request key.
 	Requested(ctx context.Context, tenant, actor, request string) ([]types.Post, *apperrors.Error)
+	// TakenTimes lists when the channels already have posts waiting or going out, in the window.
+	TakenTimes(ctx context.Context, tenant string, channels []string, from, to time.Time) (types.Occupancy, *apperrors.Error)
+	// InsertPost stores a post with its photos.
 	InsertPost(context.Context, types.Post) *apperrors.Error
+	// SetPostMedia replaces a post's photos.
+	SetPostMedia(ctx context.Context, tenant, post string, media []string) *apperrors.Error
+	PublishingUploads
+	PublishingLibrary
 	// SavePost updates a post still at value.Version-1.
 	SavePost(context.Context, types.Post) *apperrors.Error
 	InsertReview(context.Context, types.PostReview) *apperrors.Error
@@ -89,10 +96,10 @@ func (r *PublishingPostRepository) Posts(ctx context.Context, tenant string, fil
 		q = q.Where("scheduled_at < ?", *filter.To)
 	}
 	var rows []publishingmodel.Post
-	if err := q.Order("scheduled_at NULLS FIRST, created_at, id").Limit(types.PostMaxList).Find(&rows).Error; err != nil {
+	if err := q.Order("scheduled_at DESC NULLS FIRST, created_at DESC, id").Limit(types.PostMaxList).Find(&rows).Error; err != nil {
 		return nil, postDBError(ctx)
 	}
-	return posts(rows), nil
+	return r.withMedia(ctx, tenant, posts(rows))
 }
 
 func (r *PublishingPostRepository) Post(ctx context.Context, tenant, id string, lock bool) (*types.Post, *apperrors.Error) {
@@ -107,8 +114,11 @@ func (r *PublishingPostRepository) Post(ctx context.Context, tenant, id string, 
 		}
 		return nil, postDBError(ctx)
 	}
-	value := persistencemap.Post(row)
-	return &value, nil
+	result, appErr := r.withMedia(ctx, tenant, []types.Post{persistencemap.Post(row)})
+	if appErr != nil {
+		return nil, appErr
+	}
+	return &result[0], nil
 }
 
 func (r *PublishingPostRepository) Requested(ctx context.Context, tenant, actor, request string) ([]types.Post, *apperrors.Error) {
@@ -117,10 +127,26 @@ func (r *PublishingPostRepository) Requested(ctx context.Context, tenant, actor,
 		return nil, postDBError(ctx)
 	}
 	var rows []publishingmodel.Post
-	if err := db.Where("tenant_id = ? AND created_by = ? AND client_request_id = ?", tenant, actor, request).Order("channel_id").Find(&rows).Error; err != nil {
+	if err := db.Where("tenant_id = ? AND created_by = ? AND client_request_id = ?", tenant, actor, request).Order("bulk_index, channel_id").Find(&rows).Error; err != nil {
 		return nil, postDBError(ctx)
 	}
-	return posts(rows), nil
+	return r.withMedia(ctx, tenant, posts(rows))
+}
+
+func (r *PublishingPostRepository) TakenTimes(ctx context.Context, tenant string, channels []string, from, to time.Time) (types.Occupancy, *apperrors.Error) {
+	var rows []struct {
+		ChannelID   string
+		ScheduledAt time.Time
+	}
+	if err := r.db.WithContext(ctx).Raw(`SELECT channel_id, scheduled_at FROM publishing_posts WHERE tenant_id = ? AND channel_id IN ?
+		AND status NOT IN ('cancelled','rejected') AND scheduled_at BETWEEN ? AND ?`, tenant, channels, from, to).Scan(&rows).Error; err != nil {
+		return nil, postDBError(ctx)
+	}
+	result := types.Occupancy{}
+	for _, row := range rows {
+		result[row.ChannelID] = append(result[row.ChannelID], row.ScheduledAt)
+	}
+	return result, nil
 }
 
 func (r *PublishingPostRepository) InsertPost(ctx context.Context, value types.Post) *apperrors.Error {
@@ -128,13 +154,13 @@ func (r *PublishingPostRepository) InsertPost(ctx context.Context, value types.P
 	if err := r.db.WithContext(ctx).Create(&row).Error; err != nil {
 		return postDBError(ctx)
 	}
-	return nil
+	return r.SetPostMedia(ctx, value.TenantID, value.ID, value.MediaIDs)
 }
 
 func (r *PublishingPostRepository) SavePost(ctx context.Context, value types.Post) *apperrors.Error {
 	row := persistencemap.PostRow(value)
 	result := r.db.WithContext(ctx).Model(&publishingmodel.Post{}).Where("tenant_id = ? AND id = ? AND version = ?", value.TenantID, value.ID, value.Version-1).
-		Select("content", "link_url", "status", "scheduled_at", "version", "content_revision", "approved_revision", "scheduled_by", "reviewed_by", "review_note", "reviewed_at", "updated_at",
+		Select("content", "link_url", "media_kind", "reel", "status", "scheduled_at", "version", "content_revision", "approved_revision", "scheduled_by", "reviewed_by", "review_note", "reviewed_at", "updated_at",
 			"attempt_id", "external_post_id", "error_category", "error_code", "retry_count", "retry_at").Updates(&row)
 	if result.Error != nil {
 		return postDBError(ctx)

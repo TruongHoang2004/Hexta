@@ -35,7 +35,7 @@ func Input(value dto.SavePublishingGroupRequest) types.PublishingGroupInput {
 }
 
 func Post(p types.Post) dto.Post {
-	return dto.Post{ID: p.ID, ChannelID: p.ChannelID, BatchID: p.BatchID, Content: p.Content, LinkURL: p.LinkURL, Status: p.Status, ScheduledAt: p.ScheduledAt,
+	return dto.Post{ID: p.ID, ChannelID: p.ChannelID, BatchID: p.BatchID, Content: p.Content, LinkURL: p.LinkURL, MediaIDs: p.MediaIDs, MediaKind: p.MediaKind, Reel: p.Reel, Status: p.Status, ScheduledAt: p.ScheduledAt,
 		Version: p.Version, CreatedBy: p.CreatedBy, ReviewedBy: p.ReviewedBy, ReviewNote: p.ReviewNote, ReviewedAt: p.ReviewedAt, CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt,
 		ExternalPostID: p.ExternalPostID, ErrorCategory: p.ErrorCategory, ErrorCode: p.ErrorCode, RetryAt: p.RetryAt}
 }
@@ -53,6 +53,56 @@ func Access(values []types.ChannelAccess) dto.PublishingAccessResponse {
 	for i, a := range values {
 		result.Items[i] = dto.ChannelAccess{ChannelID: a.ID, Platform: a.Platform, Name: a.Name, Role: a.Role, RequireApproval: a.RequireApproval,
 			CanCreate: a.CanCreate(), CanApprove: a.CanApprove(), CanPublishDirectly: a.CanPublishDirectly()}
+	}
+	return result
+}
+
+func PhotoUpload(v types.MediaUpload) dto.PhotoUpload {
+	return dto.PhotoUpload{MediaID: v.MediaID, PutURL: v.PutURL, PutHeaders: v.PutHeaders, ExpiresAt: v.ExpiresAt}
+}
+
+func Photo(v types.PublishingPhoto) dto.Photo {
+	return dto.Photo{MediaID: v.MediaID, Status: v.Status, URL: v.URL}
+}
+
+func Photos(values []types.PublishingPhoto) dto.PhotosResponse {
+	result := dto.PhotosResponse{Items: make([]dto.Photo, len(values))}
+	for i, v := range values {
+		result.Items[i] = Photo(v)
+	}
+	return result
+}
+
+func LibraryItem(v types.LibraryItem) dto.LibraryItem {
+	return dto.LibraryItem{ID: v.ID, ChannelID: v.ChannelID, Title: v.Title, Content: v.Content, LinkURL: v.LinkURL, MediaIDs: v.MediaIDs,
+		MediaKind: v.MediaKind, Reel: v.Reel, PublishCount: v.PublishCount, LastPublishedAt: v.LastPublishedAt, ArchivedAt: v.ArchivedAt,
+		Version: v.Version, UpdatedAt: v.UpdatedAt}
+}
+
+func LibraryItems(values []types.LibraryItem) dto.LibraryItemsResponse {
+	result := dto.LibraryItemsResponse{Items: make([]dto.LibraryItem, len(values))}
+	for i, v := range values {
+		result.Items[i] = LibraryItem(v)
+	}
+	return result
+}
+
+func LibraryInput(v dto.SaveLibraryItemRequest) types.LibraryInput {
+	return types.LibraryInput{ChannelID: v.ChannelID, Title: v.Title, Content: v.Content, LinkURL: v.LinkURL, MediaIDs: v.MediaIDs, Reel: v.Reel}
+}
+
+func Plan(v *dto.SchedulePlan) *types.SchedulePlan {
+	if v == nil {
+		return nil
+	}
+	return &types.SchedulePlan{StartDate: v.StartDate, Timezone: v.Timezone, TimeSlots: v.TimeSlots, Weekdays: v.Weekdays,
+		MinGapMinutes: v.MinGapMinutes, AvoidConflicts: v.AvoidConflicts}
+}
+
+func Preview(times []types.PlannedTime, channels int) dto.BulkPreviewResponse {
+	result := dto.BulkPreviewResponse{Items: make([]dto.PlannedTime, len(times)), TotalPosts: len(times) * channels}
+	for i, p := range times {
+		result.Items[i] = dto.PlannedTime{Index: i, ScheduledAt: p.At, Explicit: p.Explicit, Note: p.Note, Skipped: p.Skipped}
 	}
 	return result
 }

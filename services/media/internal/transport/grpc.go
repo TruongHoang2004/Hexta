@@ -95,6 +95,14 @@ func (s *Server) DeleteTenant(ctx context.Context, r *mediav1.DeleteTenantReques
 	return &mediav1.DeleteTenantResponse{Deleted: int32(n)}, nil
 }
 
+func (s *Server) SetPinned(ctx context.Context, r *mediav1.SetPinnedRequest) (*mediav1.SetPinnedResponse, error) {
+	n, err := s.Media.SetPinned(ctx, r.GetTenantId(), r.GetMediaIds(), r.GetPinned())
+	if err != nil {
+		return nil, toStatus(err)
+	}
+	return &mediav1.SetPinnedResponse{Updated: int32(n)}, nil
+}
+
 func kindFromProto(k mediav1.Kind) model.Kind {
 	switch k {
 	case mediav1.Kind_KIND_AVATAR:

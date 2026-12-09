@@ -18,6 +18,8 @@ service MediaService {
   rpc GetMedia(GetMediaRequest) returns (GetMediaResponse);  // api (Desk), connector (outbound URL)
   rpc DeleteMedia(DeleteMediaRequest) returns (DeleteMediaResponse);
   rpc DeleteTenant(DeleteTenantRequest) returns (DeleteTenantResponse);
+  // api, publishing-worker: a pinned object is kept past its retention period while a post still needs it.
+  rpc SetPinned(SetPinnedRequest) returns (SetPinnedResponse);
 }
 
 enum Kind {
@@ -109,4 +111,15 @@ message DeleteTenantRequest {
 
 message DeleteTenantResponse {
   int32 deleted = 1;
+}
+
+message SetPinnedRequest {
+  string tenant_id = 1;
+  repeated string media_ids = 2;
+  bool pinned = 3;
+}
+
+message SetPinnedResponse {
+  // Objects of this tenant that exist and are not deleted; fewer than asked means some are gone.
+  int32 updated = 1;
 }

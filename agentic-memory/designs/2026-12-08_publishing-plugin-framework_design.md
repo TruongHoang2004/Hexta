@@ -38,6 +38,32 @@ Date: 2026-12-08. Status: TARGET, approved by the owner on 2026-12-08; no runtim
   result two hours past its send deadline is `unknown`. A person publishes again or resolves `unknown`. An
   `auth_expired` publish result does not yet mark the channel's connection expired (the result carries no connection
   version to fence it), and `permission_missing` does not clear the recorded permissions.
+- Phase 10: the Publishing sidebar group shows only to people with a channel, so it is hidden while publishing is off.
+  Times are shown and entered in the browser's time zone (there is no workspace time zone). Posts list latest scheduled
+  first. Single-post approve and reject are on the post card; the bulk approvals screen stays phase 13. The composer
+  does not warn beforehand that a channel lacks posting access; such a post fails with that reason.
+- Phase 11: a post has up to 10 images (a photo or an album), never together with a link. Media pins them when the
+  post is saved; the worker releases them hourly once no unfinished post uses them. Only the uploader (or an edit of the
+  post already holding it) can attach an image. The connector resolves image URLs at publish time and stores none.
+- Phase 12: a post takes one video (100 MB) instead of images, optionally as a Reel (3–90 s when the duration is
+  readable). A video is one `file_url` call and then polled; a Reel is uploaded unpublished, published once, then polled.
+  Publish steps may take 5 minutes (lease 6). Built from Meta's v27.0 docs, which do not document `file_url` in the
+  video guide (only in the reference) nor a `status` field on the Video node (only in the Reels guide): both need a real
+  Page. `META_GRAPH_VERSION` still defaults to v21.0.
+- Phase 13: Approvals is shown to people who may approve on some channel. A selection keeps the version that was seen,
+  so a post edited meanwhile drops out; bulk decisions stay all-or-nothing and carry one optional note.
+- Phase 14: a library item is copied into posts through the normal create (`library_item_id`), so the same roles and
+  approval apply and the composer can adjust the copy. "Archive after publish" needs the right to edit the item. Items
+  keep their media pinned, archived ones too, until deleted. Items bound to a disconnected channel are hidden until it
+  reconnects. The list holds the 200 most recently changed; search narrows it.
+- Phase 15: every item goes to every chosen channel (at most 100 items, 500 posts), all or none, after a preview. Items
+  without their own time take the plan's slots in the chosen time zone; nearby posts on those channels push a slot on.
+  Library items can be added to a bulk request; bulk does not archive them.
+- Phase 16: suggestions are a synchronous internal AI call (no durable run, no retry), for people who may write posts.
+  The suggestion is shown beside the draft and replaces it only on request. Nothing is saved or published by AI. There
+  is no per-tenant rate or cost limit on this call yet.
+- Phase 17: the local mock platform serves publishing, so the release scenarios run on the container stack. The live
+  Page checks are listed in `docs/testing/publishing-acceptance.md` and are not run: there is no Meta app yet.
 
 ## 1. Connection model (three layers)
 

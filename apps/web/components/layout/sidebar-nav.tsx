@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { usePathname } from "next/navigation";
 import { useT } from "@/lib/i18n/provider";
+import { usePublishingAccess } from "@/modules/publishing";
 import { navGroups } from "./nav-config";
 import { useWorkspace } from "./workspace-context";
 import { NavGroupSection } from "./nav-group-section";
@@ -13,7 +14,10 @@ export function SidebarNav({ tenantID }: { tenantID: string }) {
   const t = useT();
   const pathname = usePathname();
   const { isOwner } = useWorkspace();
-  const groups = navGroups.filter((group) => isOwner || !group.ownerOnly);
+  const channels = usePublishingAccess(tenantID).channels;
+  const publishing = !!channels?.length;
+  const approves = !!channels?.some((channel) => channel.can_approve);
+  const groups = navGroups.filter((group) => (isOwner || !group.ownerOnly) && (publishing || !group.publishing));
   const base = `/tenants/${tenantID}`;
   const isActive = (path: string) => pathname === `${base}/${path}` || pathname.startsWith(`${base}/${path}/`);
   const activeGroup = groups.find((group) => group.items.some((item) => isActive(item.path)))?.id ?? null;
@@ -35,7 +39,7 @@ export function SidebarNav({ tenantID }: { tenantID: string }) {
           containsActive={group.id === activeGroup}
           onToggle={() => toggle(group.id)}
         >
-          {group.items.map((item) => (
+          {group.items.filter((item) => approves || !item.approver).map((item) => (
             <NavLink key={item.path} href={`${base}/${item.path}`} active={isActive(item.path)}>
               {t(item.label)}
             </NavLink>

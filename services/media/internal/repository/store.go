@@ -148,6 +148,12 @@ func (s *Store) MarkDeleted(ctx context.Context, tenantID string, ids []string) 
 	return s.markDeleted(ctx, `tenant_id=$1 AND id=ANY($2::uuid[])`, tenantID, ids)
 }
 
+// SetPinned holds or releases the tenant's live objects against retention and returns how many it found.
+func (s *Store) SetPinned(ctx context.Context, tenantID string, ids []string, pinned bool) (int, error) {
+	tag, err := s.Pool.Exec(ctx, `UPDATE media.objects SET pinned=$3,updated_at=now() WHERE tenant_id=$1 AND id=ANY($2::uuid[]) AND status<>'deleted'`, tenantID, ids, pinned)
+	return int(tag.RowsAffected()), err
+}
+
 // MarkTenantDeleted marks every object of a tenant deleted.
 func (s *Store) MarkTenantDeleted(ctx context.Context, tenantID string) (int, error) {
 	return s.markDeleted(ctx, `tenant_id=$1`, tenantID)
@@ -298,7 +304,7 @@ func (s *Store) Status(ctx context.Context, id string) (model.Status, error) {
 // Sweep marks at most limit objects deleted that are due under the cutoffs (see model.Cutoffs.Due).
 func (s *Store) Sweep(ctx context.Context, c model.Cutoffs, limit int) (int, error) {
 	var n int
-	err := s.Pool.QueryRow(ctx, `WITH due AS (SELECT id FROM media.objects WHERE status<>'deleted' AND (expires_at<=$1 OR (status='pending' AND created_at<$2) OR (status='failed' AND updated_at<$3))
+	err := s.Pool.QueryRow(ctx, `WITH due AS (SELECT id FROM media.objects WHERE status<>'deleted' AND ((expires_at<=$1 AND NOT pinned) OR (status='pending' AND created_at<$2) OR (status='failed' AND updated_at<$3))
 		ORDER BY id LIMIT $4 FOR UPDATE SKIP LOCKED),
 		d AS (UPDATE media.objects o SET status='deleted',deleted_at=now(),updated_at=now(),fence=o.fence+1,lease_until=NULL FROM due WHERE o.id=due.id RETURNING o.id),
 		r AS (DELETE FROM media.remote_sources s USING d WHERE s.object_id=d.id)

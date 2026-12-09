@@ -32,6 +32,10 @@ type PublishingDispatchStore interface {
 	SaveAttempt(context.Context, types.PostAttempt) *apperrors.Error
 	// OverdueAttempts lists attempts still without a final result whose deadline passed before the time.
 	OverdueAttempts(ctx context.Context, before time.Time, limit int) ([]types.PostAttempt, *apperrors.Error)
+	// IdlePins lists photos pinned before the time that no unfinished post uses.
+	IdlePins(ctx context.Context, before time.Time, limit int) ([]types.PublishingUpload, *apperrors.Error)
+	PublishingUploads
+	RecordLibraryPublish(ctx context.Context, tenant, id string, archive bool, at time.Time) *apperrors.Error
 	// EnqueuePublish writes the intent to the outbox of the current transaction.
 	EnqueuePublish(context.Context, publishing.PublishRequested) *apperrors.Error
 }
@@ -68,8 +72,11 @@ func (r *PublishingDispatchRepository) NextDue(ctx context.Context, now time.Tim
 	if len(rows) == 0 {
 		return nil, nil
 	}
-	value := persistencemap.Post(rows[0])
-	return &value, nil
+	result, err := r.withMedia(ctx, rows[0].TenantID, []types.Post{persistencemap.Post(rows[0])})
+	if err != nil {
+		return nil, err
+	}
+	return &result[0], nil
 }
 
 func (r *PublishingDispatchRepository) Target(ctx context.Context, tenant, channel string) (types.PublishTarget, *apperrors.Error) {

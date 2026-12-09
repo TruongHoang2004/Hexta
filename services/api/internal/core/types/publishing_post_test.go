@@ -44,10 +44,10 @@ func TestPostTransitions(t *testing.T) {
 	// An approved post goes back to review when an editor changes what it says, not when only the time moves.
 	p := start(PostIntentSchedule, approver, &later)
 	again := later.Add(time.Hour)
-	if err := p.Edit("hello", "", &again, editor, "e", now); err != nil || p.Status != PostScheduled || p.ApprovedRevision != 1 {
+	if err := p.Edit("hello", "", nil, "", false, &again, editor, "e", now); err != nil || p.Status != PostScheduled || p.ApprovedRevision != 1 {
 		t.Fatal("time only", p, err)
 	}
-	if err := p.Edit("changed", "", &again, editor, "e", now); err != nil || p.Status != PostPendingApproval || p.ApprovedRevision != 0 || p.ContentRevision != 2 {
+	if err := p.Edit("changed", "", nil, "", false, &again, editor, "e", now); err != nil || p.Status != PostPendingApproval || p.ApprovedRevision != 0 || p.ContentRevision != 2 {
 		t.Fatal("content change needs approval again", p, err)
 	}
 	if err := p.Review(true, "", editor, "e", now); !errors.Is(err, ErrPostForbidden) {
@@ -68,16 +68,16 @@ func TestPostTransitions(t *testing.T) {
 
 	// A failed post is retried only by giving it a new time.
 	failed := Post{Content: "x", Status: PostFailed, ScheduledAt: &earlier, Version: 3, ContentRevision: 1}
-	if err := failed.Edit("y", "", &earlier, free, "e", now); err != nil || failed.Status != PostFailed {
+	if err := failed.Edit("y", "", nil, "", false, &earlier, free, "e", now); err != nil || failed.Status != PostFailed {
 		t.Fatal("content alone stays failed", failed, err)
 	}
-	if err := failed.Edit("y", "", &later, free, "e", now); err != nil || failed.Status != PostScheduled {
+	if err := failed.Edit("y", "", nil, "", false, &later, free, "e", now); err != nil || failed.Status != PostScheduled {
 		t.Fatal("new time", failed, err)
 	}
 
 	for _, status := range []string{PostPublishing, PostProcessing, PostPublished, PostUnknown, PostCancelled} {
 		busy := Post{Content: "x", Status: status, ScheduledAt: &later}
-		if busy.Edit("y", "", &later, approver, "a", now) == nil || busy.Cancel(approver) == nil || busy.Submit(approver, "a", now) == nil || busy.Review(true, "", approver, "a", now) == nil || busy.Status != status {
+		if busy.Edit("y", "", nil, "", false, &later, approver, "a", now) == nil || busy.Cancel(approver) == nil || busy.Submit(approver, "a", now) == nil || busy.Review(true, "", approver, "a", now) == nil || busy.Status != status {
 			t.Fatal("nothing may change a post that is", status)
 		}
 	}
@@ -91,7 +91,7 @@ func TestValidPostContent(t *testing.T) {
 		{"hi", "", true}, {"", "https://example.com/a", true}, {"  ", "", false}, {"hi", "javascript:alert(1)", false},
 		{"hi", "https://user:pw@example.com", false}, {strings.Repeat("a", PostMaxText+1), "", false},
 	} {
-		if ValidPostContent(c.content, c.link) != c.ok {
+		if ValidPostContent(c.content, c.link, nil) != c.ok {
 			t.Fatal(len(c.content), c.link)
 		}
 	}

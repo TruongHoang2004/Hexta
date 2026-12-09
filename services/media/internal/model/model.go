@@ -150,7 +150,8 @@ func SweepCutoffs(now time.Time) Cutoffs {
 	return Cutoffs{Expired: now, StalePending: now.Add(-24 * time.Hour), StaleFailed: now.Add(-7 * 24 * time.Hour)}
 }
 
-// Due reports whether the sweep deletes an object; it mirrors repository.Store.Sweep.
+// Due reports whether the sweep deletes an unpinned object; it mirrors repository.Store.Sweep, which never expires a
+// pinned one.
 func (c Cutoffs) Due(status Status, created, updated time.Time, expires *time.Time) bool {
 	if status == StatusDeleted {
 		return false

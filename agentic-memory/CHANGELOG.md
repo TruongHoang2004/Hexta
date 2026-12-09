@@ -1,5 +1,49 @@
 # Consolidated Project Changelog
 
+## 2026-12-08 — Publishing acceptance (publishing phase 17, EPIC-010)
+
+- The mock platform now accepts Page posts, photos, videos and Reels; `./scripts/local.sh --mock` turns publishing on.
+- Release checklist `docs/testing/publishing-acceptance.md`; posting permissions added to `docs/meta-app-review.md`.
+- Local acceptance on the mock passed. **Not run on a real Facebook Page.**
+
+## 2026-12-08 — AI caption suggestions (publishing phase 16, EPIC-010)
+
+- The composer can ask AI for post text; the person decides whether to use it. `POST /publishing/captions`, AI service `POST /internal/v1/caption`.
+- Uses the existing `AI_CONSULT_URL` and `AI_INTERNAL_TOKEN`; with AI disabled the button reports it is unavailable.
+- **Deploy:** the AI service before the API. No rate limit per tenant yet: each request is a paid model call when a real provider is set.
+
+## 2026-12-08 — Bulk scheduling (publishing phase 15, EPIC-010)
+
+- Publishing › Bulk schedule: many posts at once, spread over times of day, with a preview; all or none.
+- Endpoints `/publishing/posts/bulk` and `/bulk/preview`; API migration `20261208103701_publishing_bulk`.
+
+## 2026-12-08 — Content library (publishing phase 14, EPIC-010)
+
+- Publishing › Library: save reusable content, make posts from it, optionally archive it once published; restore or delete. Editing an item never changes posts already made.
+- Endpoints `/publishing/library`; API migration `20261208103045_publishing_library`.
+
+## 2026-12-08 — Approvals screen (publishing phase 13, EPIC-010)
+
+- Publishing › Approvals: waiting posts with their author, approve or reject several at once with a note. Web only.
+
+## 2026-12-08 — Video and Reels (publishing phase 12, EPIC-010)
+
+- A post can carry one video, published as a video or a Reel; its status shows processing until Facebook finishes. Events gain formats `video` and `reel`. API migration `20261208101817_publishing_video`.
+- **Deploy:** connector before the API and worker. The connector must reach `graph-video.facebook.com` and `rupload.facebook.com`.
+- Not yet verified against a real Facebook Page.
+
+## 2026-12-08 — Photos and albums (publishing phase 11, EPIC-010)
+
+- Posts take up to 10 images, published as a photo or an album. Endpoints `/publishing/media`; events `hexta.publishing.intent.v1` gain `media_ids` and formats `photo`, `album`.
+- Media service: `SetPinned` RPC; pinned objects survive retention. Migrations: media `20261208100725_pinned`, API `20261208101011_publishing_media`.
+- **Deploy:** media first, then the connector, then the API and worker (an older connector rejects the new formats). The publisher and `publishing-worker` need `MEDIA_GRPC_ADDR` and `MEDIA_INTERNAL_TOKEN`.
+
+## 2026-12-08 — Compose and calendar screens (publishing phase 10, EPIC-010)
+
+- New Publishing sidebar group with a calendar and a post list: write for several Pages, publish now, schedule or save a draft, edit, retry, cancel, approve or reject, and settle unknown outcomes. Text and link posts only.
+- The post list API now returns the latest scheduled first.
+- First usable release of publishing, once the deploy steps of phases 7–9 are done.
+
 ## 2026-12-08 — Publishing worker, publish now and unknown outcomes (publishing phase 9, EPIC-010)
 
 - New `publishing-worker` process sends due posts, applies publish results, retries safe failures and marks unanswered attempts unknown. Dispatching is off with `META_PUBLISHING_ENABLED`.

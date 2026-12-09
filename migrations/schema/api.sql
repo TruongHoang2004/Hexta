@@ -689,6 +689,9 @@ CREATE TABLE "publishing_posts" (
  client_request_id uuid NULL,
  content text NOT NULL DEFAULT '',
  link_url text NOT NULL DEFAULT '',
+ -- Kind of the post's media ('' without any); reel posts a video as a Reel.
+ media_kind text NOT NULL DEFAULT '' CHECK(media_kind IN ('','image','video')),
+ reel boolean NOT NULL DEFAULT false,
  status text NOT NULL CHECK(status IN ('draft','pending_approval','rejected','scheduled','publishing','processing','published','failed','unknown','cancelled')),
  scheduled_at timestamptz NULL,
  version bigint NOT NULL CHECK(version>0),
@@ -709,13 +712,71 @@ CREATE TABLE "publishing_posts" (
  retry_count int NOT NULL DEFAULT 0,
  -- Delays an automatic retry past scheduled_at.
  retry_at timestamptz NULL,
+ -- The library item this post was copied from; the flag archives that item once the post is published.
+ library_item_id uuid NULL,
+ archive_item boolean NOT NULL DEFAULT false,
+ -- Position of the item in the bulk request that made the post; 0 otherwise.
+ bulk_index int NOT NULL DEFAULT 0,
  UNIQUE(tenant_id,id),
  CHECK(status NOT IN ('pending_approval','scheduled','publishing','processing','published') OR scheduled_at IS NOT NULL),
  CONSTRAINT "publishing_posts_channel_fkey" FOREIGN KEY(tenant_id,channel_id) REFERENCES channels(tenant_id,id)
 );
 CREATE INDEX "idx_publishing_posts_calendar" ON "publishing_posts" (tenant_id, scheduled_at);
 CREATE INDEX "idx_publishing_posts_due" ON "publishing_posts" ((COALESCE(retry_at, scheduled_at))) WHERE status = 'scheduled';
-CREATE UNIQUE INDEX "uq_publishing_posts_request" ON "publishing_posts" (tenant_id, created_by, client_request_id, channel_id) WHERE client_request_id IS NOT NULL;
+CREATE UNIQUE INDEX "uq_publishing_posts_request" ON "publishing_posts" (tenant_id, created_by, client_request_id, channel_id, bulk_index) WHERE client_request_id IS NOT NULL;
+-- Reusable content. Scheduling copies it into posts, so editing an item never changes a post. archived_at is set by
+-- "archive after publish"; the item can be restored.
+CREATE TABLE "publishing_library_items" (
+ id uuid PRIMARY KEY,
+ tenant_id varchar(36) NOT NULL REFERENCES tenants(id),
+ -- Preferred channel; NULL for any.
+ channel_id uuid NULL,
+ title text NOT NULL DEFAULT '',
+ content text NOT NULL DEFAULT '',
+ link_url text NOT NULL DEFAULT '',
+ media_kind text NOT NULL DEFAULT '' CHECK(media_kind IN ('','image','video')),
+ reel boolean NOT NULL DEFAULT false,
+ publish_count int NOT NULL DEFAULT 0,
+ last_published_at timestamptz NULL,
+ archived_at timestamptz NULL,
+ version bigint NOT NULL CHECK(version>0),
+ created_by varchar(255) NOT NULL,
+ created_at timestamptz NOT NULL,
+ updated_at timestamptz NOT NULL,
+ UNIQUE(tenant_id,id),
+ CONSTRAINT "publishing_library_items_channel_fkey" FOREIGN KEY(tenant_id,channel_id) REFERENCES channels(tenant_id,id)
+);
+CREATE INDEX "idx_publishing_library_items_list" ON "publishing_library_items" (tenant_id, updated_at DESC);
+CREATE TABLE "publishing_library_media" (
+ tenant_id varchar(36) NOT NULL,
+ item_id uuid NOT NULL,
+ position int NOT NULL,
+ media_id uuid NOT NULL,
+ PRIMARY KEY(item_id,position),
+ CONSTRAINT "publishing_library_media_item_fkey" FOREIGN KEY(tenant_id,item_id) REFERENCES publishing_library_items(tenant_id,id) ON DELETE CASCADE
+);
+CREATE INDEX "idx_publishing_library_media_object" ON "publishing_library_media" (tenant_id, media_id);
+-- Photos of a post, in order; the objects live in the media service.
+CREATE TABLE "publishing_post_media" (
+ tenant_id varchar(36) NOT NULL,
+ post_id uuid NOT NULL,
+ position int NOT NULL,
+ media_id uuid NOT NULL,
+ PRIMARY KEY(post_id,position),
+ CONSTRAINT "publishing_post_media_post_fkey" FOREIGN KEY(tenant_id,post_id) REFERENCES publishing_posts(tenant_id,id) ON DELETE CASCADE
+);
+CREATE INDEX "idx_publishing_post_media_object" ON "publishing_post_media" (tenant_id, media_id);
+-- Who uploaded a publishing photo. pinned: media keeps it past retention because a post still needs it.
+CREATE TABLE "publishing_uploads" (
+ tenant_id varchar(36) NOT NULL REFERENCES tenants(id),
+ media_id uuid NOT NULL,
+ actor_id varchar(255) NOT NULL,
+ kind text NOT NULL DEFAULT 'image' CHECK(kind IN ('image','video')),
+ pinned boolean NOT NULL DEFAULT false,
+ created_at timestamptz NOT NULL,
+ PRIMARY KEY(tenant_id,media_id)
+);
+CREATE INDEX "idx_publishing_uploads_pinned" ON "publishing_uploads" (created_at) WHERE pinned;
 -- One row per publication request sent to the connector.
 CREATE TABLE "publishing_attempts" (
  id uuid PRIMARY KEY,

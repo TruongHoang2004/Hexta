@@ -21,6 +21,14 @@ type PublishingDispatchService struct {
 	store   repository.PublishingDispatchStore
 	enabled bool
 	now     func() time.Time
+	// media releases the pins of finished posts; nil leaves them.
+	media PublishingMedia
+}
+
+// WithMedia lets the worker release photos no unfinished post needs.
+func (s *PublishingDispatchService) WithMedia(media PublishingMedia) *PublishingDispatchService {
+	s.media = media
+	return s
 }
 
 func NewPublishingDispatchService(store repository.PublishingDispatchStore, settings ChannelSettings) *PublishingDispatchService {
@@ -87,7 +95,16 @@ func (s *PublishingDispatchService) dispatch(ctx context.Context, r repository.P
 	intent := publishing.PublishRequested{Meta: events.NewMeta(post.TenantID, post.ID, now), PostID: post.ID, AttemptID: uuid.NewString(),
 		ChannelID: post.ChannelID, Platform: target.Platform, AccountID: target.AccountID, Format: publishing.FormatText, Text: post.Content,
 		ExpiresAt: due.Add(types.PostMissedAfter).UTC()}
-	if post.LinkURL != "" {
+	switch {
+	case post.MediaKind == "video" && post.Reel:
+		intent.Format, intent.MediaIDs = publishing.FormatReel, post.MediaIDs
+	case post.MediaKind == "video":
+		intent.Format, intent.MediaIDs = publishing.FormatVideo, post.MediaIDs
+	case len(post.MediaIDs) == 1:
+		intent.Format, intent.MediaIDs = publishing.FormatPhoto, post.MediaIDs
+	case len(post.MediaIDs) > 1:
+		intent.Format, intent.MediaIDs = publishing.FormatAlbum, post.MediaIDs
+	case post.LinkURL != "":
 		intent.Format, intent.LinkURL = publishing.FormatLink, post.LinkURL
 	}
 	// A post that cannot be sent must not stay at the head of the queue.
@@ -118,6 +135,48 @@ func mayPublish(ctx context.Context, r repository.PublishingDispatchStore, post 
 	}
 	access := types.ResolvePublishingAccess(admin, post.ScheduledBy, []types.PublishingChannel{{ID: post.ChannelID}}, groups)
 	return len(access) == 1 && access[0].CanPublishDirectly(), nil
+}
+
+// ReleasePhotos unpins photos no unfinished post uses, returning them to the media retention period. A post that
+// takes one up meanwhile gets it pinned again.
+func (s *PublishingDispatchService) ReleasePhotos(ctx context.Context) *apperrors.Error {
+	if s.media == nil {
+		return nil
+	}
+	idle, err := s.store.IdlePins(ctx, s.now().Add(-publishingPinGrace), publishingReapBatch)
+	if err != nil {
+		return err
+	}
+	tenants := map[string][]string{}
+	for _, u := range idle {
+		tenants[u.TenantID] = append(tenants[u.TenantID], u.MediaID)
+	}
+	for tenant, ids := range tenants {
+		if _, err := s.media.SetPinned(ctx, tenant, ids, false); err != nil {
+			return mediaUnavailable(ctx)
+		}
+		used, err := s.store.UsedMedia(ctx, tenant, ids)
+		if err != nil {
+			return err
+		}
+		released, again := []string{}, []string{}
+		for _, id := range ids {
+			if used[id] {
+				again = append(again, id)
+			} else {
+				released = append(released, id)
+			}
+		}
+		if len(again) > 0 {
+			if _, err := s.media.SetPinned(ctx, tenant, again, true); err != nil {
+				return mediaUnavailable(ctx)
+			}
+		}
+		if err := s.store.SetUploadPinned(ctx, tenant, released, false); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // ConsumeResult applies one connector report. Reports for unknown or superseded attempts change nothing.
@@ -171,6 +230,12 @@ func (s *PublishingDispatchService) apply(ctx context.Context, tenant, postID, a
 			return nil
 		}
 		post.UpdatedAt = now
-		return r.SavePost(ctx, *post)
+		if err := r.SavePost(ctx, *post); err != nil {
+			return err
+		}
+		if post.Status != types.PostPublished || post.LibraryItemID == "" {
+			return nil
+		}
+		return r.RecordLibraryPublish(ctx, tenant, post.LibraryItemID, post.ArchiveItem, now)
 	})
 }

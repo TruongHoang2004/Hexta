@@ -20,6 +20,10 @@ type PublishingPostService struct {
 	store   repository.PublishingPostStore
 	enabled bool
 	now     func() time.Time
+	// media is nil without a media service: posts then cannot carry photos.
+	media PublishingMedia
+	// captions is nil without an AI service.
+	captions CaptionWriter
 }
 
 func NewPublishingPostService(store repository.PublishingPostStore, settings ChannelSettings) *PublishingPostService {
@@ -32,6 +36,11 @@ type NewPost struct {
 	Content, LinkURL, Intent, ClientRequestID string
 	ScheduledAt                               *time.Time
 	PublishNow                                bool
+	MediaIDs                                  []string
+	Reel                                      bool
+	// LibraryItemID is the item the content was copied from; ArchiveItem archives it once a copy is published.
+	LibraryItemID string
+	ArchiveItem   bool
 }
 
 // PostVersion names a post as the caller last saw it.
@@ -91,14 +100,14 @@ func (s *PublishingPostService) due(ctx context.Context, at *time.Time) (*time.T
 	return &utc, nil
 }
 
-func checkContent(ctx context.Context, content, link string) *apperrors.Error {
-	if !types.ValidPostContent(content, link) {
-		return apperrors.ErrBadRequest(ctx).SetDetail("a post needs text (at most 63206 characters) or an http(s) link")
+func checkContent(ctx context.Context, content, link string, media []string) *apperrors.Error {
+	if !types.ValidPostContent(content, link, media) {
+		return apperrors.ErrBadRequest(ctx).SetDetail("a post needs text (at most 63206 characters), an http(s) link, or 1–10 photos without a link")
 	}
 	return nil
 }
 
-// List returns posts on channels the actor can see, by scheduled time.
+// List returns posts on channels the actor can see, latest scheduled first.
 func (s *PublishingPostService) List(ctx context.Context, tenant, actor string, channel, status string, from, to *time.Time) ([]types.Post, *apperrors.Error) {
 	result := []types.Post{}
 	err := s.within(ctx, tenant, actor, func(r repository.PublishingPostStore, access map[string]types.ChannelAccess) *apperrors.Error {
@@ -144,7 +153,7 @@ func visiblePost(ctx context.Context, r repository.PublishingPostStore, access m
 // Create makes one post per channel, all or none. Repeating a request key returns what it made the first time.
 func (s *PublishingPostService) Create(ctx context.Context, tenant, actor string, input NewPost) ([]types.Post, *apperrors.Error) {
 	input.LinkURL = strings.TrimSpace(input.LinkURL)
-	if err := checkContent(ctx, input.Content, input.LinkURL); err != nil {
+	if err := checkContent(ctx, input.Content, input.LinkURL, input.MediaIDs); err != nil {
 		return nil, err
 	}
 	channels := slices.Clone(input.ChannelIDs)
@@ -167,6 +176,10 @@ func (s *PublishingPostService) Create(ctx context.Context, tenant, actor string
 	if input.Intent != types.PostIntentDraft && at == nil {
 		return nil, apperrors.ErrBadRequest(ctx).SetDetail("scheduled_at or publish_now is required")
 	}
+	kind, mediaErr := s.holdMedia(ctx, tenant, actor, mediaHolder{item: input.LibraryItemID}, input.MediaIDs, input.Reel)
+	if mediaErr != nil {
+		return nil, mediaErr
+	}
 	var result []types.Post
 	err := s.within(ctx, tenant, actor, func(r repository.PublishingPostStore, access map[string]types.ChannelAccess) *apperrors.Error {
 		existing, err := r.Requested(ctx, tenant, actor, input.ClientRequestID)
@@ -184,6 +197,22 @@ func (s *PublishingPostService) Create(ctx context.Context, tenant, actor string
 			result = existing
 			return nil
 		}
+		if input.LibraryItemID == "" && input.ArchiveItem {
+			return apperrors.ErrBadRequest(ctx).SetDetail("only a library item can be archived after publishing")
+		}
+		if input.LibraryItemID != "" {
+			item, err := visibleItem(ctx, r, access, tenant, input.LibraryItemID, false)
+			if err != nil {
+				return err
+			}
+			if item.ArchivedAt != nil {
+				return apperrors.ErrConflict(ctx, "library item", "is archived; restore it first")
+			}
+			// Archiving hides the item from everyone, so it needs the right to edit it.
+			if input.ArchiveItem && !types.LibraryAuthor(item.ChannelID, access) {
+				return apperrors.ErrForbidden(ctx).SetDetail("you cannot archive this library item")
+			}
+		}
 		batch := ""
 		if len(channels) > 1 {
 			batch = uuid.NewString()
@@ -194,7 +223,7 @@ func (s *PublishingPostService) Create(ctx context.Context, tenant, actor string
 				return apperrors.ErrForbidden(ctx).SetDetail("you cannot post to one of these channels")
 			}
 			post := types.Post{ID: uuid.NewString(), TenantID: tenant, ChannelID: channel, BatchID: batch, ClientRequestID: input.ClientRequestID,
-				Content: input.Content, LinkURL: input.LinkURL, ScheduledAt: at, CreatedBy: actor, CreatedAt: now, UpdatedAt: now}
+				Content: input.Content, LinkURL: input.LinkURL, MediaIDs: input.MediaIDs, MediaKind: kind, Reel: input.Reel, LibraryItemID: input.LibraryItemID, ArchiveItem: input.ArchiveItem, ScheduledAt: at, CreatedBy: actor, CreatedAt: now, UpdatedAt: now}
 			if err := post.Start(input.Intent, a, actor, now); err != nil {
 				return postError(ctx, err)
 			}
@@ -206,7 +235,7 @@ func (s *PublishingPostService) Create(ctx context.Context, tenant, actor string
 			}
 			result = append(result, post)
 		}
-		return nil
+		return r.SetUploadPinned(ctx, tenant, input.MediaIDs, true)
 	})
 	return result, err
 }
@@ -242,18 +271,34 @@ func transition(ctx context.Context, r repository.PublishingPostStore, access ma
 }
 
 // Edit changes a post's content or time.
-func (s *PublishingPostService) Edit(ctx context.Context, tenant, actor string, target PostVersion, content, link string, at *time.Time) (*types.Post, *apperrors.Error) {
+func (s *PublishingPostService) Edit(ctx context.Context, tenant, actor string, target PostVersion, content, link string, media []string, reel bool, at *time.Time) (*types.Post, *apperrors.Error) {
 	link = strings.TrimSpace(link)
-	if err := checkContent(ctx, content, link); err != nil {
+	if err := checkContent(ctx, content, link, media); err != nil {
 		return nil, err
 	}
 	due, err := s.due(ctx, at)
 	if err != nil {
 		return nil, err
 	}
-	return s.change(ctx, tenant, actor, "post.edited", target, func(p *types.Post, a types.ChannelAccess, now time.Time) error {
-		return p.Edit(content, link, due, a, actor, now)
+	kind, mediaErr := s.holdMedia(ctx, tenant, actor, mediaHolder{post: target.ID}, media, reel)
+	if mediaErr != nil {
+		return nil, mediaErr
+	}
+	var result *types.Post
+	err = s.within(ctx, tenant, actor, func(r repository.PublishingPostStore, access map[string]types.ChannelAccess) *apperrors.Error {
+		var err *apperrors.Error
+		result, err = transition(ctx, r, access, tenant, actor, "post.edited", target, s.now().Truncate(time.Microsecond), func(p *types.Post, a types.ChannelAccess, now time.Time) error {
+			return p.Edit(content, link, media, kind, reel, due, a, actor, now)
+		})
+		if err != nil {
+			return err
+		}
+		if err := r.SetPostMedia(ctx, tenant, target.ID, media); err != nil {
+			return err
+		}
+		return r.SetUploadPinned(ctx, tenant, media, true)
 	})
+	return result, err
 }
 
 // Submit sends a draft or rejected post towards publication.
@@ -280,9 +325,19 @@ func (s *PublishingPostService) PublishNow(ctx context.Context, tenant, actor st
 // Resolve records what a person found on the platform for an unknown outcome.
 func (s *PublishingPostService) Resolve(ctx context.Context, tenant, actor string, target PostVersion, published bool, externalID string) (*types.Post, *apperrors.Error) {
 	externalID = strings.TrimSpace(externalID)
-	return s.change(ctx, tenant, actor, "post.resolved", target, func(p *types.Post, a types.ChannelAccess, _ time.Time) error {
-		return p.Resolve(published, externalID, a)
+	var result *types.Post
+	err := s.within(ctx, tenant, actor, func(r repository.PublishingPostStore, access map[string]types.ChannelAccess) *apperrors.Error {
+		now := s.now().Truncate(time.Microsecond)
+		var err *apperrors.Error
+		result, err = transition(ctx, r, access, tenant, actor, "post.resolved", target, now, func(p *types.Post, a types.ChannelAccess, _ time.Time) error {
+			return p.Resolve(published, externalID, a)
+		})
+		if err != nil || !published || result.LibraryItemID == "" {
+			return err
+		}
+		return r.RecordLibraryPublish(ctx, tenant, result.LibraryItemID, result.ArchiveItem, now)
 	})
+	return result, err
 }
 
 // Review approves or rejects waiting posts, all or none.

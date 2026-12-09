@@ -33,7 +33,7 @@ func BuildService() fx.Option {
 		service.NewKnowledgeService,
 		service.NewQuickReplyService,
 		service.NewPublishingGroupService,
-		service.NewPublishingPostService,
+		newPublishingPostService,
 		service.NewAIInstructionsService,
 		service.NewBotPlaybookService,
 		service.NewBotPlaygroundService,
@@ -63,6 +63,7 @@ func BuildService() fx.Option {
 			ai.NewPreviewClient,
 			fx.As(new(service.AIPreviewer)),
 		),
+		ai.NewCaptionClient,
 		fx.Annotate(
 			service.NewConsultantService,
 			fx.As(new(service.IAIAgentService)),
@@ -100,4 +101,9 @@ func newChannelSettings(cfg *config.Config) service.ChannelSettings {
 		settings.AllowedOrigins = append(settings.AllowedOrigins, "http://localhost:3000", "http://127.0.0.1:3000")
 	}
 	return settings
+}
+
+// newPublishingPostService lets posts carry photos stored by the media service.
+func newPublishingPostService(store repository.PublishingPostStore, settings service.ChannelSettings, client *media.Client, captions *ai.CaptionClient) *service.PublishingPostService {
+	return service.NewPublishingPostService(store, settings).WithMedia(client).WithCaptions(captions)
 }

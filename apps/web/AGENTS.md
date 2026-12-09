@@ -25,7 +25,7 @@ Owner decision 2026-11-21: business code is grouped into domain modules matching
 | `modules/scripts` | bot reply scripts and their versions, Settings › Script permissions |
 | `modules/quick-replies` | Settings › Quick replies (canned staff texts; owner writes, members read) and the desk reply-box picker |
 | `modules/knowledge` | Settings › Documents (business FAQ/policy texts the bot may answer from; owner writes, members read) |
-| `modules/publishing` | channel groups and publishing roles (shown on Settings › Channels) |
+| `modules/publishing` | posts (compose, schedule, outcomes), channel groups and publishing roles (shown on Settings › Channels) |
 | `modules/overview` | owner-only read-only overview (order and work counts, waiting/stuck work) |
 
 The workspace shell is layout, not a domain: `components/layout/` owns the dashboard shell, sidebar and its groups (`nav-config.ts`), workspace switcher and `useWorkspace` context.
