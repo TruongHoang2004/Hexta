@@ -19,7 +19,7 @@ at `5405456` (one commit ahead of `main`, not merged).
 ## Starting evidence
 
 Writers of `messaging_messages`, turns, threads and outbound intents outside `messaging-command`: the ingress worker
-(`IngressService`, `DeliveryService`, the reply router since P10, turn expiry) and, in the public API,
+(`IngressService`, `DeliveryService`, turn expiry; the bot worker already sends through the command HTTP API) and, in the public API,
 `ChannelRepository.CancelPendingIntents` and `MessagingRepository.RealignTurns`. All processes shared one write-capable
 `MessagingStore` on one database role.
 
@@ -33,8 +33,8 @@ IMPLEMENTED in the branch (not merged):
   (`MESSAGING_WRITE_*`); constant-time bearer check; storage failure is `Unavailable` so callers retry.
 - Ingress worker: the inbound and delivery-result consumers forward to the write boundary and commit the Kafka offset
   only after the call succeeds (dedup by event identity keeps retries safe). It keeps the quarantine ledger, the
-  conversation-view projector, the outbox relay and knowledge sync. The reply router loop and turn expiry moved to
-  messaging-command (`BuildRunCallback` now includes the router, `BuildTurnExpiry` is part of the command process).
+  conversation-view projector, the outbox relay and knowledge sync. Turn expiry moved to
+  messaging-command (`BuildTurnExpiry` is part of the command process). The reply router loop no longer exists on main (P9b).
 - Public API: `ChannelService` and `ReplySettingsService` take `WithMaintenance`; when set (production wiring) the
   cascade runs after the settings transaction commits through the gRPC client instead of inside it. A pause repeated on an
   already paused connection requests the cancellation again, so a retry repairs a failed request.
@@ -43,8 +43,8 @@ IMPLEMENTED in the branch (not merged):
 - Database side, optional per environment: migration `20261209100000_messaging_write_boundary` (guarded, a no-op when the
   role `hexta_api_app` does not exist) gives that role read/write everywhere except the eight conversation tables, which
   it may only read. With `API_APP_DB_USER`/`DEMO_APP_DB_USER` empty every process keeps the owner role as before.
-  messaging-command always connects as the owner. Roles are created by `local/init.sql`, `prod/init-db.sh` and
-  `shared-infra/provision-hexta.sh`; runbook in `infrastructure/README.deploy.md`, "Messaging write boundary".
+  messaging-command always connects as the owner. The role is created by `local/init.sql`; production runs on k3s from Hexta-infra, so creating the role and setting
+  the env there is a follow-up (the Compose prod files were removed on main). Demo notes are in `infrastructure/README.demo.md`.
 - Repository test `TestConversationTableWritesStayInTheWriterFiles` pins which repository files may write conversation
   tables.
 
@@ -55,7 +55,7 @@ Behavior changes to know about:
   realignment (`cmd/turn-assignment-check` reports the drift). A retried identical settings change does not realign again.
 - The `realigned_turns` count was removed from the `messaging.inbox_updated` and `messaging.inbox_connection_moved` audit
   details (unknown inside the transaction).
-- Production needs a new secret `MESSAGING_WRITE_TOKEN` (compose prod requires it); the ingress worker and the API cannot
+- Every deployment needs a new secret `MESSAGING_WRITE_TOKEN` (set it in Hexta-infra for k3s); the ingress worker and the API cannot
   apply events or cascades without a reachable messaging-command.
 
 ## Verification and evidence
@@ -71,12 +71,10 @@ Disposable infrastructure only (`infrastructure/compose.connector-test.yml` Post
   restricted role; the cascade without maintenance under the restricted role; a fake conversation writer file.
 - PASS: `make migrate-hash svc=api`, `make migrate-validate svc=api`, `scripts/check-agent-instructions.py`,
   `docker compose config` for demo (default and restricted) and prod (dummy secrets).
-- Six tests fail identically on a clean `5405456` (verified in a clean worktree) because the unmerged commit makes the bot
-  auto-send where they expect a draft: `TestBotRuntimeActsForV2Tenant`, `TestCharacterizationReplyBaselineReport` (its
+- The branch was rebased onto main without the unmerged commit `5405456`, so the six tests that failed on it no longer apply: all pass. They were: `TestBotRuntimeActsForV2Tenant`, `TestCharacterizationReplyBaselineReport` (its
   panic aborts the package binary), `TestBotSendAutoSendGatesAndHandoff`, `TestAutoSendNeverSendsAIWrittenAnswers`,
-  `TestRouterKnowledgeAnswerStaysPendingWithCitations`, `TestAutoSendHoldsModelWrittenClarifications`. They were skipped,
-  not fixed.
-- NOT_RUN: the live Telegram test, the Redis realtime tests, the full demo or prod stack (images, runtime), a load test of
+  `TestRouterKnowledgeAnswerStaysPendingWithCitations`, `TestAutoSendHoldsModelWrittenClarifications`. (Historical note.)
+- NOT_RUN: the live Telegram test, the Redis realtime tests, the three connector subprocess integration tests (the connector fixture migration was not applied), the full demo stack (images, runtime), a load test of
   the extra gRPC hop on the inbound path (RQ2), the migration against a real production-shaped database.
 - Not covered: the uncommitted `cmd/navigator` of the original working tree is not part of this branch and may build its
   own router; check it before merging if it lands.
