@@ -98,12 +98,22 @@ The 2026-11-10 implementation is the bounded simulator/control slice. Real routi
 Owner decisions for MVP 5 bot replies (PRD `docs/specs/prd/mvp-5-bot-replies.md`, FR-5.1–FR-5.3). They supersede the earlier interim rule "bot configured = a saved reply-mode row, no on/off switch".
 
 - **D1 — DECIDED: reply mode `off` is the default.** Modes are `off` | `suggest` | `auto_send`; every tenant starts at `off`, including tenants without a settings row (tenants that already saved a mode keep it). Only the owner changes it, with the existing optimistic version. With `off`, new turns start WAITING_STAFF with needs_human raised exactly as before the bot (no routing job, no AI call); with `suggest`/`auto_send` new turns start BOT_ACTIVE. Return-to-bot is refused (409) while the mode is `off`, and so is a staff regenerate request. Switching to `off` does not move existing BOT_ACTIVE turns: their pending proposals stay for staff to send or discard; a still-queued routing job is dropped when applied (mode rechecked under the thread lock) and its turn handed to staff; the next customer message on a BOT_ACTIVE turn hands it to WAITING_STAFF with needs_human reason `bot_off`.
-- **D2 — DECIDED: auto_send eligibility.** In `auto_send` only script answers (a trigger match, or an AI-selected script whose version is still active) and AI clarifying questions are sent automatically. AI-written free-text answers always become a pending proposal for staff review, in every mode.
+- **D2 — DECIDED, SUPERSEDED 2026-12-06 (see "Auto-send gates removed"): auto_send eligibility.** In `auto_send` only script answers (a trigger match, or an AI-selected script whose version is still active) and AI clarifying questions are sent automatically. AI-written free-text answers always become a pending proposal for staff review, in every mode.
 - **D3 — DECIDED: suggest-mode safety.** A BOT_ACTIVE turn whose live bot proposal is pending counts in the waiting-for-staff count, appears under the Desk `waiting` ("Chờ nhân viên") filter, and is not eligible for the 24-hour expiry while that proposal is pending. Once the proposal is sent, discarded or superseded (or control changes), normal rules resume.
 
 IMPLEMENTED (unmerged, branch `integrate/mvp5-6`): migration `20261126800000_reply_mode_off_and_review_pending` (`off` mode, `bot_off` reason, `messaging_turns.review_pending` with a CHECK that it is only set on open BOT_ACTIVE turns, projected to `messaging_conversation_views.review_pending` through `messaging.conversation.changed`). See the EPIC-004 reply-mode session.
 
-## Automatic AI answers — owner 2026-11-30
+## Auto-send gates removed — owner 2026-12-06
+
+DECIDED: the owner removed the auto-send gates. This supersedes D2, the 2026-11-30 section and the 2026-12-04 and 2026-12-06 per-bot opt-ins below. In `auto_send` mode the bot sends every real candidate itself: scripts, clarifying questions and AI-written answers.
+
+- **Still held:** handoffs and simulated (shadow) candidates. The bot sends only on a `BOT_ACTIVE` turn, under the inbox's `auto_send` routing rule, with the control fence and an active script version.
+- **Content holds kept (later owner decisions, not readiness gates):** a candidate whose text shows an internal identifier (B2, reason `internal_id_in_text`) and a reply a playbook rule marks `require_review` (reason `playbook_review` on an AI candidate; a script with `requires_review`) wait for staff.
+- **Removed:** the per-answer gates (citation, Jev routing, confidence and probability bars), the readiness bar for the opt-ins and for creating or editing a bot's opt-ins, the playbook test gate on enabling the opt-ins, the daily cap, and the opt-in cards in the reply-mode screen and the bot form.
+- **Kept for compatibility:** the `auto_send_answers` and `auto_send_written_answers` fields, the readiness stats, the playbook publish test gate and `PlaybookTestsGate` stay in the API and database. The opt-ins no longer affect routing; remove them in a later contract change.
+- **Risk accepted:** an AI-written answer that staff never reviewed can reach the customer. Chapter 3 and 4 of the thesis (RQ3) must describe this decision.
+
+## Automatic AI answers — owner 2026-11-30 (SUPERSEDED by 2026-12-06 above)
 
 DECIDED: the owner chose "opt-in + gates + review data" to replace D2 for tenants that opt in. D2 stays the default: without the opt-in, AI-written answers wait for staff in every mode.
 

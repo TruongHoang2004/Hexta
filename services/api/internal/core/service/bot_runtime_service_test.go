@@ -89,11 +89,11 @@ func TestBotRuntimeActs(t *testing.T) {
 		t.Fatalf("woken run advances: %d %v", n, err)
 	}
 	decisions = botDecisions(t, b, turn.ID)
-	if last := decisions[len(decisions)-1]; last.Status != types.BotDecisionDone || last.Outcome != types.ProposalPending {
-		t.Fatalf("AI answer drafted for review: %+v", last)
+	if last := decisions[len(decisions)-1]; last.Status != types.BotDecisionDone || last.Outcome != types.ProposalAutoSent {
+		t.Fatalf("AI answer sent by the bot in auto_send: %+v", last)
 	}
-	if len(outbound(b.detail(t, second.ThreadID))) != 1 {
-		t.Fatal("the AI answer is not sent automatically")
+	if len(outbound(b.detail(t, second.ThreadID))) != 2 {
+		t.Fatal("the AI answer is sent automatically")
 	}
 
 	// A stale event (the conversation moved on) is recorded and dropped without acting.

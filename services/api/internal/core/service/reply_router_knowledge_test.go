@@ -12,7 +12,7 @@ import (
 )
 
 func TestRouterKnowledgeAnswerStaysPendingWithCitations(t *testing.T) {
-	b := newBotFixture(t, types.ReplyModeAutoSend)
+	b := newBotFixture(t, types.ReplyModeSuggest)
 	ctx := context.Background()
 	product, err := b.service.SaveProduct(ctx, b.tenant, b.owner, "", types.ProductInput{Name: "Áo thun basic", SKU: "AO-1", VariantName: "M"})
 	if err != nil {
@@ -37,7 +37,7 @@ func TestRouterKnowledgeAnswerStaysPendingWithCitations(t *testing.T) {
 	}
 	detail := b.detail(t, message.ThreadID)
 	if len(outbound(detail)) != 0 || !detail.Conversation.Turn.ReviewPending {
-		t.Fatal("a knowledge answer must never be sent automatically, even in auto_send")
+		t.Fatal("a knowledge answer waits for staff in suggest mode")
 	}
 	rows := b.proposals(t, detail.Conversation.Turn.ID)
 	if rows[0].Status != types.ProposalPending || deref(rows[0].Route) != types.RouteAnswer || deref(rows[0].Source) != types.SourceAI {
@@ -59,7 +59,7 @@ func TestRouterKnowledgeAnswerStaysPendingWithCitations(t *testing.T) {
 	}
 }
 
-func TestAutoSendHoldsModelWrittenClarifications(t *testing.T) {
+func TestAutoSendSendsModelWrittenClarifications(t *testing.T) {
 	cases := []struct {
 		name string
 		run  types.AIRun
@@ -75,8 +75,8 @@ func TestAutoSendHoldsModelWrittenClarifications(t *testing.T) {
 			b.route(t)
 			detail := b.detail(t, message.ThreadID)
 			rows := b.proposals(t, detail.Conversation.Turn.ID)
-			if len(outbound(detail)) != 0 || rows[0].Status != types.ProposalPending || deref(rows[0].Route) != types.RouteClarify {
-				t.Fatalf("a model-written clarification must wait for review: %+v", rows[0])
+			if len(outbound(detail)) != 1 || rows[0].Status != types.ProposalAutoSent || deref(rows[0].Route) != types.RouteClarify {
+				t.Fatalf("a model-written clarification is sent in auto_send: %+v", rows[0])
 			}
 		})
 	}

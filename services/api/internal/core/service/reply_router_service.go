@@ -82,8 +82,7 @@ const (
 //  2. otherwise the AI service is asked for a candidate (StartRun, then the completion callback or a sparse GetRun);
 //  3. a handoff (or an AI failure) moves the turn to WAITING_STAFF with a reason.
 //
-// decideJob turns a candidate into a pending proposal with its draft or, when every gate passes (autoSendEligible,
-// autoAnswerEligible and AutoAnswerPolicy), an automatic send; fenced work is superseded.
+// decideJob turns a candidate into a pending proposal with its draft or, when every gate passes (autoSendEligible), an automatic send; fenced work is superseded.
 type ReplyRouterService struct {
 	store        repository.ReplyRouterStore
 	scripts      ReplyScriptSource
@@ -368,7 +367,7 @@ func buildAIRequest(job types.ReplyProposal, message types.MessagingMessage, his
 	}
 	// Generation and knowledge answers are opted in: the AI service answers only from the tenant knowledge Go pushed
 	// (products, active scripts, knowledge documents) and every such answer comes back requiring review: it is a
-	// pending proposal for staff unless the tenant's AI answer opt-in and autoAnswerEligible allow sending it.
+	// pending proposal that auto_send mode sends at once (autoSendEligible).
 	return types.AIRunRequest{TenantID: job.TenantID, RunID: job.ID, TurnID: job.TurnID, ContextRevision: job.ContextRevision,
 		ControlGeneration: job.ControlGeneration, Message: string(body), Scripts: scripts, History: history, AllowGeneration: true,
 		AllowKnowledgeAnswer: true, Constraints: instructionConstraints(instructions)}
@@ -491,80 +490,18 @@ func aiPollDelay(attempts int) time.Duration {
 	return min(delay, replyAIPollDelay)
 }
 
-// autoSendEligible is the auto_send gate for a candidate (owner decision D2, 2026-11-26): only a script answer (a
-// trigger match or an AI-selected script; apply also requires the version to still be active) and an AI clarifying
-// question may be sent automatically. An AI-written answer is otherwise a pending proposal for staff review; the
-// owner's opt-in (2026-11-30) adds autoAnswerEligible on top. Whether a newly activated script needs a test step first (PRD Q5.2) is OPEN; add that rule here.
+// autoSendEligible is the auto_send gate for a candidate. In auto_send mode the bot sends every real candidate itself
+// (owner decision 2026-12-06, replacing D2 and the 2026-11-30 and 2026-12-04 opt-ins): scripts, clarifying questions
+// and AI answers, with no readiness bar, per-bot opt-in, playbook test gate or daily cap. A simulated (shadow)
+// candidate and a handoff are never sent. Two content holds stay: a candidate whose text shows an internal identifier
+// (owner decision B2) and a reply a playbook rule marks require_review wait for staff. Apply still checks BOT_ACTIVE,
+// the inbox routing rule, script activity and fencing.
 func autoSendEligible(candidate types.ReplyCandidate) bool {
-	if candidate.RequiresReview {
-		// Model-authored text (a generated answer or a model-written clarifying question) is never sent automatically.
+	if candidate.Route == types.RouteHandoff || candidate.Simulated || candidate.Reason == ReasonInternalIDInText || candidate.Reason == ReasonPlaybookReview {
 		return false
 	}
-	return candidate.Route == types.RouteScript || candidate.Route == types.RouteClarify
-}
-
-// autoAnswerEligible is the per-answer gate for sending an AI answer automatically (owner decisions 2026-11-30 and
-// 2026-12-03): a real (not simulated) knowledge answer with reason knowledge_answer, which the AI service gives only to
-// its fixed price template filled from one cited product's data (model-written text is always
-// knowledge_answer_review), with at least one valid citation, routed by Jev itself (no
-// fallback router) with enough probability, and with enough answer confidence. The tenant opt-in, the readiness bar
-// and the daily cap are checked by apply.
-func autoAnswerEligible(candidate types.ReplyCandidate) bool {
-	return candidate.Route == types.RouteAnswer && candidate.Source == types.SourceAI && !candidate.Simulated &&
-		candidate.Reason == "knowledge_answer" && len(candidate.CitedSourceIDs) > 0 &&
-		candidate.Router == "jev" && candidate.RouterFallbackReason == "" &&
-		candidate.RouteProbability >= types.AutoAnswerMinRouteProbability && candidate.RouteProbability <= 1 &&
-		candidate.Confidence >= types.AutoAnswerMinConfidence && candidate.Confidence <= 1
-}
-
-// autoWrittenEligible is the per-answer gate for sending a model-written AI answer automatically (owner decision
-// 2026-12-04, opted-in tenants only): a real knowledge answer with reason knowledge_answer_review (the AI service marks
-// an answer in which it masked a contact knowledge_answer_masked, which never qualifies), at least one citation, routed
-// by Jev itself with enough probability and with enough answer confidence. Every number in it was already checked
-// against the cited records by the AI service; Go rechecks the citations (safeCitations) before this gate.
-func autoWrittenEligible(candidate types.ReplyCandidate) bool {
-	return candidate.Route == types.RouteAnswer && candidate.Source == types.SourceAI && !candidate.Simulated &&
-		candidate.Reason == "knowledge_answer_review" && len(candidate.CitedSourceIDs) > 0 &&
-		candidate.Router == "jev" && candidate.RouterFallbackReason == "" &&
-		candidate.RouteProbability >= types.AutoAnswerMinRouteProbability && candidate.RouteProbability <= 1 &&
-		candidate.Confidence >= types.AutoAnswerMinConfidence && candidate.Confidence <= 1
-}
-
-// autoAnswerAllowed applies the bot-level conditions for an eligible AI answer (channel routing plan B1): the owner
-// opted the inbox's bot in, staff reviews of that bot's answers still meet the readiness bar, and the tenant has not
-// reached its daily AI answer cap. The settings row is read
-// again under a row lock, so an owner opt-out (or routing rule change, which takes the same lock first) waits for an
-// in-flight automatic answer and every later one sees it; it also serializes a tenant's automatic AI answers, which
-// keeps the daily cap exact. The bot's opt-ins and review policy are read again under that lock (every bot change
-// takes it first).
-// written selects the model-written answer opt-in instead of the price template opt-in.
-func autoAnswerAllowed(ctx context.Context, r repository.MessagingStore, tenant, thread string, written bool, now time.Time) (bool, string, *apperrors.Error) {
-	settings, err := r.ReplySettings(ctx, tenant, true)
-	if err != nil {
-		return false, "", err
-	}
-	routing, err := r.ThreadRouting(ctx, tenant, thread)
-	if err != nil {
-		return false, "", err
-	}
-	optedIn := routing.AutoSendAnswers
-	if written {
-		optedIn = routing.AutoSendWrittenAnswers
-	}
-	if !routing.AutoSend() || !optedIn {
-		return false, "", nil
-	}
-	stats, err := r.AIAnswerStats(ctx, settings.TenantID, routing.BotAgentID, now.Add(-types.AutoAnswerWindow), now.Add(-24*time.Hour))
-	if err != nil {
-		return false, "", err
-	}
-	if !stats.Ready() {
-		return false, "auto_answer_not_ready", nil
-	}
-	if stats.AutoSent >= types.AutoAnswerDailyLimit {
-		return false, "auto_answer_daily_limit", nil
-	}
-	return true, "", nil
+	// A script is never model-written, so its RequiresReview comes only from a require_review rule.
+	return !(candidate.Source == types.SourceScript && candidate.RequiresReview)
 }
 
 // insertBotDraft records a pending proposal's candidate as the turn's pending draft, authored by the bot, and links it
@@ -632,18 +569,6 @@ func decideJob(ctx context.Context, r repository.MessagingStore, thread types.Me
 	case state == "BOT_ACTIVE" || (state == "STAFF_ACTIVE" && person):
 		p.Status = types.ProposalPending
 		eligible := autoSendEligible(*candidate)
-		template, written := autoAnswerEligible(*candidate), autoWrittenEligible(*candidate)
-		if !eligible && state == "BOT_ACTIVE" && !person && routing.AutoSend() && (template || written) {
-			allowed, reason, err := autoAnswerAllowed(ctx, r, p.TenantID, p.ThreadID, written, now)
-			if err != nil {
-				return false, err
-			}
-			eligible = allowed
-			if reason != "" {
-				// Kept for review: why this grounded answer waits for staff instead of being sent.
-				p.Reason = reason
-			}
-		}
 		if state == "BOT_ACTIVE" && !person && routing.AutoSend() && eligible {
 			active := true
 			var err *apperrors.Error

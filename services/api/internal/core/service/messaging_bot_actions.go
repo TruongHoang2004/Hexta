@@ -132,6 +132,9 @@ func traceRuleIDs(values []string) []string {
 // ReasonInternalIDInText marks a bot candidate whose text shows an internal identifier (owner decision B2).
 const ReasonInternalIDInText = "internal_id_in_text"
 
+// ReasonPlaybookReview marks an AI candidate a playbook rule holds for staff review; the candidate never auto-sends.
+const ReasonPlaybookReview = "playbook_review"
+
 // internalIDPattern matches citation labels (product:<id>, tool:order:<id>, ...) and UUIDs.
 var internalIDPattern = regexp.MustCompile(`\b(?:tool:)?(?:product|document|script|fact|order):[A-Za-z0-9_-]+|\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b`)
 

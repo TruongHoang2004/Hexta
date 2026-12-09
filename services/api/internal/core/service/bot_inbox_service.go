@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	apperrors "github.com/TruongHoang2004/Hexta/packages/shared/pkg/errors"
@@ -94,10 +93,6 @@ func (s *ReplySettingsService) CreateBot(ctx context.Context, tenant, actor stri
 	input.Name = name
 	if input.Brain != types.BotBrainAI && input.Brain != types.BotBrainScript && input.Brain != types.BotBrainTeam {
 		return types.Bot{}, apperrors.ErrBadRequest(ctx).SetDetail("brain must be ai, script or team")
-	}
-	if (input.AutoSendAnswers != nil && *input.AutoSendAnswers) || (input.AutoSendWrittenAnswers != nil && *input.AutoSendWrittenAnswers) {
-		// A new bot has no reviewed answers of its own, so it can never meet the readiness bar yet.
-		return types.Bot{}, apperrors.ErrConflict(ctx, "automatic AI answers", "are not ready: staff must first review enough of this bot's AI answers")
 	}
 	input.AutoSendAnswers, input.AutoSendWrittenAnswers = nil, nil
 	var result types.Bot
@@ -197,24 +192,6 @@ func (s *ReplySettingsService) botAutoAnswers(ctx context.Context, r repository.
 	}
 	if !input.Enabled || input.ReviewRequired {
 		answers, written = false, false
-	}
-	if (answers && !before.AutoSendAnswers) || (written && !before.AutoSendWrittenAnswers) {
-		now := s.now()
-		stats, err := r.AIAnswerStats(ctx, tenant, before.AgentID, now.Add(-types.AutoAnswerWindow), now.Add(-24*time.Hour))
-		if err != nil {
-			return err
-		}
-		if !stats.Ready() {
-			return apperrors.ErrConflict(ctx, "automatic AI answers", "are not ready: staff must first review enough of this bot's AI answers and send most of them unedited")
-		}
-		// A bot with a published playbook also needs that playbook to pass the shop's test cases (owner decision B7).
-		gated, passing, err := r.PlaybookTestsGate(ctx, tenant, before.AgentID)
-		if err != nil {
-			return err
-		}
-		if gated && !passing {
-			return apperrors.ErrConflict(ctx, "automatic AI answers", "need the published playbook to pass the bot's test cases: run the tests on the published version first")
-		}
 	}
 	input.AutoSendAnswers, input.AutoSendWrittenAnswers = &answers, &written
 	return nil

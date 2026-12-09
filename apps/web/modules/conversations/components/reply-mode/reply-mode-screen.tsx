@@ -9,7 +9,6 @@ import { useAIInstructions } from "../../hooks/use-ai-instructions";
 import { useReplyMode } from "../../hooks/use-reply-mode";
 import type { ReplyMode } from "../../services/reply-mode";
 import { AIInstructionsCard } from "./ai-instructions-card";
-import { AutoAnswerCard } from "./auto-answer-card";
 import { ReplyModeFlow } from "./reply-mode-flow";
 import { ReplyModeOption } from "./reply-mode-option";
 
@@ -38,14 +37,7 @@ export function ReplyModeScreen() {
       {state.conflict ? (
         <ConflictBanner message={t("replyMode.conflict")} actionLabel={t("replyMode.reload")} onReload={state.reload} />
       ) : (
-        <Notice error={state.error} success={
-            state.saved
-              ? t("replyMode.saved", { mode: t(`replyMode.modes.${state.saved}.name`) })
-              : state.savedAnswers === null
-                ? ""
-                : t(`replyMode.${state.savedAnswers.kind}.${state.savedAnswers.on ? "savedOn" : "savedOff"}`)
-          }
-        />
+        <Notice error={state.error} success={state.saved ? t("replyMode.saved", { mode: t(`replyMode.modes.${state.saved}.name`) }) : ""} />
       )}
       {!isOwner && <p className="text-sm text-muted">{t("replyMode.ownerOnly")}</p>}
       {state.loading && !settings ? (
@@ -73,12 +65,6 @@ export function ReplyModeScreen() {
             </ToggleGroup>
           </div>
         )
-      )}
-      {settings?.reply_mode === "auto_send" && (
-        <>
-          <AutoAnswerCard kind="written" settings={settings} isOwner={isOwner} saving={state.saving} onSave={state.saveAnswers} />
-          <AutoAnswerCard kind="answers" settings={settings} isOwner={isOwner} saving={state.saving} onSave={state.saveAnswers} />
-        </>
       )}
       <AIInstructionsCard state={instructions} isOwner={isOwner} />
       <ReplyModeFlow />

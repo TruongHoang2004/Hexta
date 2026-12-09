@@ -64,10 +64,14 @@ func TestCharacterizationAutoSendGateMatrix(t *testing.T) {
 		{"ai selected active script", *aiCandidate(job, run(types.AIRun{Route: "script", ScriptID: "v-ship"}), versions), types.RouteScript, true, ""},
 		{"ai selected unknown script", *aiCandidate(job, run(types.AIRun{Route: "script", ScriptID: "v-gone"}), versions), types.RouteHandoff, false, "insufficient_information"},
 		{"static clarifying question", *aiCandidate(job, run(types.AIRun{Route: "clarify", Text: "Bạn hỏi mẫu nào ạ?"}), versions), types.RouteClarify, true, ""},
-		{"clarify requires_review", *aiCandidate(job, run(types.AIRun{Route: "clarify", Text: "Bạn hỏi mẫu nào ạ?", RequiresReview: true}), versions), types.RouteClarify, false, ""},
-		{"clarify generated kind", *aiCandidate(job, run(types.AIRun{Route: "clarify", Text: "Bạn hỏi mẫu nào ạ?", CandidateKind: "generated"}), versions), types.RouteClarify, false, ""},
-		// The AI's own labels cannot lift review from AI-written text.
-		{"ai written answer", *aiCandidate(job, run(types.AIRun{Route: "generate", Text: "Dạ áo len còn ạ", RequiresReview: false, CandidateKind: "static"}), versions), types.RouteAnswer, false, ""},
+		{"clarify requires_review", *aiCandidate(job, run(types.AIRun{Route: "clarify", Text: "Bạn hỏi mẫu nào ạ?", RequiresReview: true}), versions), types.RouteClarify, true, ""},
+		{"clarify generated kind", *aiCandidate(job, run(types.AIRun{Route: "clarify", Text: "Bạn hỏi mẫu nào ạ?", CandidateKind: "generated"}), versions), types.RouteClarify, true, ""},
+		// Owner decision 2026-12-06: auto_send sends AI-written text too; the candidate still records RequiresReview.
+		{"ai written answer", *aiCandidate(job, run(types.AIRun{Route: "generate", Text: "Dạ áo len còn ạ", RequiresReview: false, CandidateKind: "static"}), versions), types.RouteAnswer, true, ""},
+		{"internal id in text", types.ReplyCandidate{Route: types.RouteAnswer, Source: types.SourceAI, Text: "x", Reason: ReasonInternalIDInText, RequiresReview: true}, types.RouteAnswer, false, ""},
+		{"playbook review on an AI answer", types.ReplyCandidate{Route: types.RouteAnswer, Source: types.SourceAI, Text: "x", Reason: ReasonPlaybookReview, RequiresReview: true}, types.RouteAnswer, false, ""},
+		{"playbook review on a script", types.ReplyCandidate{Route: types.RouteScript, Source: types.SourceScript, Text: "x", RequiresReview: true}, types.RouteScript, false, ""},
+		{"simulated answer", types.ReplyCandidate{Route: types.RouteAnswer, Source: types.SourceAI, Text: "x", RequiresReview: true, Simulated: true}, types.RouteAnswer, false, ""},
 		{"ai handoff", *aiCandidate(job, run(types.AIRun{Route: "human", HandoffReason: "business_review"}), versions), types.RouteHandoff, false, "business_review"},
 		{"ai unknown route", *aiCandidate(job, run(types.AIRun{Route: "sell", Text: "x"}), versions), types.RouteHandoff, false, "insufficient_information"},
 		{"ai empty clarify", *aiCandidate(job, run(types.AIRun{Route: "clarify", Text: "  "}), versions), types.RouteHandoff, false, "insufficient_information"},
@@ -77,8 +81,8 @@ func TestCharacterizationAutoSendGateMatrix(t *testing.T) {
 		if tc.candidate.Route != tc.route || autoSendEligible(tc.candidate) != tc.autoSend || tc.candidate.HandoffReason != tc.handoffReason {
 			t.Fatalf("%s: route=%q autoSend=%v handoff=%q, candidate %+v", tc.name, tc.route, tc.autoSend, tc.handoffReason, tc.candidate)
 		}
-		if tc.candidate.Route == types.RouteAnswer && (!tc.candidate.RequiresReview || autoAnswerEligible(tc.candidate)) {
-			t.Fatalf("%s: AI-written text must require review and is not auto-answer eligible without grounding metadata", tc.name)
+		if tc.candidate.Route == types.RouteAnswer && !tc.candidate.RequiresReview {
+			t.Fatalf("%s: AI-written text must require review", tc.name)
 		}
 	}
 	// The AI may only propose these handoff categories; staff_handoff and bot_off stay Go-owned.
@@ -541,7 +545,8 @@ func TestCharacterizationReplyBaselineReport(t *testing.T) {
 	b.ai.run = types.AIRun{Route: "human", HandoffReason: "customer_requested_staff"}
 	b.customer(t, "handoff", "cho gặp nhân viên") // handed_off
 	b.route(t)
-	b.ai.run = types.AIRun{Route: "generate", Text: "Dạ áo len còn ạ"}
+	// A playbook review hold keeps these AI answers pending (auto_send sends every other real candidate).
+	b.ai.run = types.AIRun{Route: "generate", Text: "Dạ áo len còn ạ", Reason: ReasonPlaybookReview}
 	sent := b.customer(t, "sent", "áo len còn không")
 	discarded := b.customer(t, "discarded", "áo len còn không")
 	b.customer(t, "superseded", "áo len còn không")

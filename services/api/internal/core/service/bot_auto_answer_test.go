@@ -8,7 +8,8 @@ import (
 	"github.com/TruongHoang2004/Hexta/services/api/internal/repository"
 )
 
-// Per-bot AI answer opt-ins (channel routing plan B1): each AI bot has its own opt-ins and its own readiness.
+// Per-bot AI answer opt-ins (channel routing plan B1). Since the owner decision of 2026-12-06 the opt-ins no longer
+// affect sending and need no readiness; the fields keep their structural rules (AI bot, enabled, no review).
 
 func botOptIns(t *testing.T, b botFixture, id string) types.Bot {
 	t.Helper()
@@ -22,7 +23,6 @@ func botOptIns(t *testing.T, b botFixture, id string) types.Bot {
 func TestAIAnswerOptInsArePerBot(t *testing.T) {
 	ctx := context.Background()
 	b := newBotFixture(t, types.ReplyModeAutoSend)
-	b.reviewAnswers(t, int(types.AutoAnswerMinReviewed), 0)
 	defaultBot := scanID(t, b, `SELECT id FROM bots WHERE tenant_id = ? AND is_default`, b.tenant)
 
 	// The reply-mode facade opts the default inbox's bot (the default bot) in; its readiness is its own answers.
@@ -30,21 +30,19 @@ func TestAIAnswerOptInsArePerBot(t *testing.T) {
 		t.Fatalf("facade opt-in: %+v %v", view, err)
 	}
 	first := botOptIns(t, b, defaultBot)
-	if !first.AutoSendAnswers || first.AutoSendWrittenAnswers || first.Stats.Reviewed != types.AutoAnswerMinReviewed || !first.Stats.Ready() {
+	if !first.AutoSendAnswers || first.AutoSendWrittenAnswers {
 		t.Fatalf("the default bot carries the opt-in and its readiness: %+v", first)
 	}
 
-	// Another AI bot has no reviewed answers of its own: it cannot opt in, at creation or later.
+	// A new bot is created without opt-ins (any requested value is ignored); a later update may set one, with no
+	// readiness bar.
 	on := true
-	if _, err := b.settings.CreateBot(ctx, b.tenant, b.owner, types.BotInput{Name: "Telegram AI", Brain: types.BotBrainAI, Enabled: true, AutoSendAnswers: &on}); err == nil || err.GetHttpStatus() != 409 {
-		t.Fatalf("a new bot is never ready: %v", err)
-	}
-	second, err := b.settings.CreateBot(ctx, b.tenant, b.owner, types.BotInput{Name: "Telegram AI", Brain: types.BotBrainAI, Enabled: true})
+	second, err := b.settings.CreateBot(ctx, b.tenant, b.owner, types.BotInput{Name: "Telegram AI", Brain: types.BotBrainAI, Enabled: true, AutoSendAnswers: &on})
 	if err != nil || second.AutoSendAnswers || second.Stats.Reviewed != 0 {
 		t.Fatalf("create: %+v %v", second, err)
 	}
-	if _, err := b.settings.UpdateBot(ctx, b.tenant, b.owner, second.ID, types.BotInput{Name: second.Name, Enabled: true, AutoSendWrittenAnswers: &on}); err == nil || err.GetHttpStatus() != 409 {
-		t.Fatalf("another bot's readiness must not count: %v", err)
+	if updated, err := b.settings.UpdateBot(ctx, b.tenant, b.owner, second.ID, types.BotInput{Name: second.Name, Enabled: true, AutoSendWrittenAnswers: &on}); err != nil || !updated.AutoSendWrittenAnswers {
+		t.Fatalf("an opt-in needs no readiness: %+v %v", updated, err)
 	}
 	// Opt-ins need the bot enabled without review, and only an AI bot has them.
 	if _, err := b.settings.UpdateBot(ctx, b.tenant, b.owner, defaultBot, types.BotInput{Name: first.Name, Enabled: true, ReviewRequired: true, AutoSendAnswers: &on}); err == nil || err.GetHttpStatus() != 400 {
