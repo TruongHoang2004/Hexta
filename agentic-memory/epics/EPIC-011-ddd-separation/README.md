@@ -27,6 +27,10 @@ A phase is checked once its PR is merged into `main`.
 - [ ] Phase 5 — conversation-service + `hexta_conversation`
 - [ ] Phase 6 — core-platform, Traefik gateway, cleanup
 
+## Open problems
+
+- E2E `TestBotRepliesThroughTheReplyRouter` fails on `main` and on this branch (inbound events do not become threads in the local mock stack); investigate before relying on E2E as a gate.
+
 ## Sessions
 
 - [2026-12-09 phase 0–1](sessions/2026-12-09_phase-0-1.md)
