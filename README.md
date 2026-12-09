@@ -65,8 +65,25 @@ Hexta is architected with a decoupled frontend, high-throughput Go backend servi
   - `packages/sdk`: `@ubi/sdk` TypeScript client SDK with silent token refresh interceptors
   - `packages/ui`: `@hexta/ui` shared React/Tailwind component library
   - `packages/shared`: Go shared packages (`gitlab.com/ecommercehub1/shared`) for telemetry and errors
-- **`infrastructure/`**: Docker Compose configuration for PostgreSQL, Redis, Elasticsearch, Kafka, and Qdrant
+- **`infrastructure/`**: Docker Compose configuration for PostgreSQL, Redis, Elasticsearch, Kafka, and Qdrant (see `infrastructure/README.demo.md` for the demo stack)
 - **`migrations/`**: Declarative schema migrations managed via Atlas CLI
+
+### Messaging Processes & Write Boundary
+
+The conversation (inbox) side of `services/api` runs as separate processes that share one PostgreSQL database:
+
+| Process | Command | Role |
+|---|---|---|
+| Public API | `services/api/cmd` | HTTP reads, auth, settings; forwards conversation writes to the command process |
+| Messaging command | `services/api/cmd/messaging-command` | **The only process that writes the conversation tables** (HTTP write side, internal gRPC write endpoint, turn expiry job) |
+| Ingress worker | `services/api/cmd/ingress` | Kafka consumers (inbound messages, delivery results), outbox relay, conversation-view projector, knowledge sync |
+| Bot worker | `services/api/cmd/bot-worker` | Runs the AI bots; sends replies through the command process's HTTP API |
+| Connector | `services/connector` | Platform webhooks and sends (Facebook, Telegram) through Kafka |
+
+- The conversation tables are `messaging_threads`, `messaging_turns`, `messaging_messages`, `messaging_message_attachments`, `messaging_uploads`, `messaging_ingress`, `outbound_intents` and `outbound_attempts`.
+- The ingress worker and the public API call the command process over the internal gRPC service `hexta.messaging.v1.MessagingWriteService` (`proto/hexta/messaging/v1/write.proto`, bearer token). Configure it with `messaging.write_listen_address` (command), `messaging.write_address` and `messaging.write_token` (callers; at least 24 characters, set `MESSAGING_WRITE_TOKEN` in the deployment). The ingress worker commits a Kafka offset only after the command process has applied the event.
+- Enforcement in the database: migration `20261209100000_messaging_write_boundary` revokes write access on those tables from the restricted role `hexta_api_app`, if that role exists. It is opt-in per environment: create the role, then point every process except the command process at it (`API_APP_DB_USER` / `API_APP_DB_PASSWORD`; `DEMO_APP_DB_*` for the demo). With the variables empty every process keeps the owner role. A repository test also pins which files may write these tables.
+- Reply modes (`off`, `suggest`, `auto_send`): in `auto_send` the bot sends every real candidate itself, including AI-written answers. Handoffs, simulated candidates, replies with an internal identifier and replies a playbook rule holds for review still wait for staff.
 
 ---
 
