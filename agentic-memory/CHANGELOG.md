@@ -1,5 +1,9 @@
 # Consolidated Project Changelog
 
+## 2026-12-09 — Cross-BC foreign keys dropped (EPIC-011 phase 2.1)
+
+- Migration `20261209130926_drop_cross_bc_foreign_keys` drops 29 FKs between bounded-context table groups (api: 84 -> 55 FKs, none cross-BC). Grants/memberships are validated by services, not by cascade; see the session for the behavior change.
+
 ## 2026-12-09 — `hexta_ai` database split (EPIC-011 phase 1)
 
 - Local/demo AI now runs in its own `hexta_ai` database (isolated role, pgvector); the shared API database no longer accepts the AI, connector or media logins. `scripts/ai-db-split.sh` copies existing `ai_runtime` data with row-count verification. Production provisioning is in Hexta-infra and still OPEN.

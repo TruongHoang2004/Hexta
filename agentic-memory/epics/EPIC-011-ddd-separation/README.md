@@ -21,7 +21,7 @@ A phase is checked once its PR is merged into `main`.
 
 - [ ] Phase 0 — baseline on `main` (verified 2026-12-09, see session)
 - [ ] Phase 1 — `hexta_ai` database (implemented on `feat/ddd-separation`, not merged)
-- [ ] Phase 2 — drop cross-BC FKs, split outboxes, modular monolith
+- [ ] Phase 2 — 2.1 drop cross-BC FKs (implemented, unmerged); 2.2 split outboxes; 2.3 modular monolith; 2.4 role boundaries
 - [ ] Phase 3 — publishing-service + `hexta_publishing`
 - [ ] Phase 4 — bot-runtime-service + `hexta_bot`
 - [ ] Phase 5 — conversation-service + `hexta_conversation`
@@ -30,3 +30,4 @@ A phase is checked once its PR is merged into `main`.
 ## Sessions
 
 - [2026-12-09 phase 0–1](sessions/2026-12-09_phase-0-1.md)
+- [2026-12-09 phase 2.1](sessions/2026-12-09_phase-2-1.md)
