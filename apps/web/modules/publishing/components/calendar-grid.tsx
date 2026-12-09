@@ -51,7 +51,7 @@ export function CalendarGrid({ days, month, posts, channels, selected, onSelect,
               <div className="flex items-center justify-between gap-1">
                 <time
                   dateTime={key}
-                  className={`text-xs ${key === dayKey(now) ? "rounded-full bg-primary px-1.5 py-0.5 text-white" : outside ? "text-muted" : "font-medium"}`}
+                  className={`text-xs ${key === dayKey(now) ? "rounded-full bg-primary px-1.5 py-0.5 text-primary-foreground" : outside ? "text-muted" : "font-medium"}`}
                 >
                   <span className="md:hidden">{day.toLocaleDateString(locale, { weekday: "short", day: "numeric" })}</span>
                   <span className="hidden md:inline">{day.getDate()}</span>

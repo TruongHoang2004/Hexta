@@ -34,7 +34,7 @@ export function MessageBubble({
     ? "rounded-bl-sm border border-border bg-surface"
     : bot
       ? "rounded-br-sm bg-primary/10"
-      : "rounded-br-sm bg-primary text-white [&_a]:text-white";
+      : "rounded-br-sm bg-primary text-primary-foreground [&_a]:text-primary-foreground";
   const created = new Date(message.created_at);
   const showStatus = outbound || message.status === "simulated";
   return (

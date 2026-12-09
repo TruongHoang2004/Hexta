@@ -4,38 +4,40 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  /* Light Mode (Default) */
-  --background: #F8FAFC;
-  --foreground: #0F172A;
-  --primary: #2563EB;
-  --dark: #0F172A;
+  /* PostPilot palette - light */
+  --background: #F6F7F8;
+  --foreground: #162536;
+  --primary: #2554B8;
+  --primary-foreground: #FFFFFF;
+  --dark: #15191E;
   --surface: #FFFFFF;
-  --border: #E2E8F0;
-  --muted: #64748B;
+  --border: #DCE1E6;
+  --muted: #5E6B79;
   --success: #22C55E;
   --warning: #F59E0B;
   --error: #EF4444;
 }
 
 .dark {
-  /* Dark Mode */
-  --background: #020617;
-  --foreground: #F8FAFC;
-  --primary: #3B82F6;
-  --dark: #0F172A;
-  --surface: #0E1526;
-  --border: #1E293B;
-  --muted: #94A3B8;
+  /* PostPilot palette - dark */
+  --background: #15191E;
+  --foreground: #E7EDF4;
+  --primary: #A8C4FF;
+  --primary-foreground: #172745;
+  --dark: #15191E;
+  --surface: #1D232A;
+  --border: #37424E;
+  --muted: #A5B1C0;
   --success: #22C55E;
   --warning: #F59E0B;
   --error: #EF4444;
 }
 
-
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
   --color-dark: var(--dark);
   --color-surface: var(--surface);
   --color-border: var(--border);
@@ -45,10 +47,23 @@
   --color-error: var(--error);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  /* PostPilot "dispatch" shape language: small, restrained radii */
+  --radius-xs: 3px;
+  --radius-sm: 4px;
+  --radius-md: 5px;
+  --radius-lg: 6px;
+  --radius-xl: 7px;
+  --radius-2xl: 8px;
+  --radius-3xl: 8px;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans), Arial, Helvetica, sans-serif;
+}
+
+::selection {
+  background: #2554B8;
+  color: #fff;
 }

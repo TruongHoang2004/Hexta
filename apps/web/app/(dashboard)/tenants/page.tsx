@@ -152,7 +152,7 @@ export default function TenantsPage() {
                 >
                   <div>
                     <div className="flex items-start justify-between gap-3">
-                      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-white">
+                      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
                         <Building2 className="w-5 h-5" />
                       </div>
                       <StatusChip tone="success">{t("workspaces.active")}</StatusChip>
