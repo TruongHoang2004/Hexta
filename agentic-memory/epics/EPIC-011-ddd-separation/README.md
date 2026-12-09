@@ -29,7 +29,8 @@ A phase is checked once its PR is merged into `main`.
 
 ## Open problems
 
-- E2E `TestBotRepliesThroughTheReplyRouter` fails on `main` and on this branch (inbound events do not become threads in the local mock stack); investigate before relying on E2E as a gate.
+- `test/e2e` is stale against the agent action API (404 on `/turns/:id/claim`, `/proposals/:id/send`) and the pre-#216 auto-send gate; update before using it as a gate. The messaging and bot-reply paths themselves pass (see phase 2.3/2.4 session).
+- Publishing outbox relay has no automated E2E.
 
 ## Sessions
 
