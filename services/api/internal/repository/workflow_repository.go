@@ -5,14 +5,24 @@ import (
 	stderrors "errors"
 
 	apperrors "github.com/TruongHoang2004/Hexta/packages/shared/pkg/errors"
+	"github.com/TruongHoang2004/Hexta/services/api/internal/core/types"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
 
-type WorkflowRepository struct{ *SalesRepository }
+type WorkflowRepository struct {
+	*SalesRepository
+	orders OrderEligibilityPort
+}
 
 func NewWorkflowRepository(db *gorm.DB) *WorkflowRepository {
-	return &WorkflowRepository{NewSalesRepository(db)}
+	sales := NewSalesRepository(db)
+	return &WorkflowRepository{SalesRepository: sales, orders: salesOrderEligibility{sales}}
+}
+
+// OrderForWork reads the order through the eligibility port.
+func (r *WorkflowRepository) OrderForWork(ctx context.Context, tenant, orderID string) (*types.WorkEligibleOrder, *apperrors.Error) {
+	return r.orders.OrderForWork(ctx, tenant, orderID)
 }
 
 func (r *WorkflowRepository) Within(ctx context.Context, fn func(*WorkflowRepository) *apperrors.Error) *apperrors.Error {

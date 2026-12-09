@@ -198,7 +198,7 @@ func (s *WorkflowService) Create(ctx context.Context, tenant, actor, key string,
 			return err
 		}
 		// Lock the source order before key lookup so identical concurrent creates serialize.
-		order, err := r.Order(ctx, tenant, input.OrderID)
+		order, err := r.OrderForWork(ctx, tenant, input.OrderID)
 		if err != nil {
 			return err
 		}
@@ -212,7 +212,7 @@ func (s *WorkflowService) Create(ctx context.Context, tenant, actor, key string,
 			}
 			return nil
 		}
-		if order.Status != model.OrderStatusConfirmed {
+		if !order.Confirmed {
 			return apperrors.ErrConflict(ctx, "order", "must be confirmed before creating work")
 		}
 		if err := workflowMember(ctx, r, tenant, input.ResponsibleID); err != nil {
