@@ -5,7 +5,9 @@ server:
   trace: false
   frontend_url: http://localhost:3000
 database:
-  url: postgresql://hexta_demo:local-demo-only@postgres:5432/hexta_demo?sslmode=disable
+  # messaging-command connects as the owner hexta_demo; the other API processes as DEMO_APP_DB_USER, which is
+  # hexta_api_app when the messaging write boundary is enabled (README.demo.md) and hexta_demo otherwise.
+  url: postgresql://${API_DB_USER}:${API_DB_PASSWORD}@postgres:5432/hexta_demo?sslmode=disable
 redis:
   addr: redis:6379
   # Optional AUTH and TLS (remote data host); empty keeps plaintext without AUTH.
@@ -42,6 +44,10 @@ messaging:
   run_callback_address: ${MESSAGING_RUN_CALLBACK_ADDRESS}
   # Minimum staff-reviewed AI answers before automatic AI answers (5–1000); empty keeps 30.
   auto_answer_min_reviewed: ${REPLY_AUTO_ANSWER_MIN_REVIEWED}
+  # Messaging write boundary (gRPC): the command process listens, the ingress worker dials.
+  write_listen_address: ${MESSAGING_WRITE_LISTEN_ADDRESS}
+  write_address: ${MESSAGING_WRITE_ADDRESS}
+  write_token: ${MESSAGING_WRITE_TOKEN}
 kafka:
   brokers: kafka:9092
   # Optional SASL (PLAIN, SCRAM-SHA-256, SCRAM-SHA-512) and TLS (remote data host); empty keeps plaintext.

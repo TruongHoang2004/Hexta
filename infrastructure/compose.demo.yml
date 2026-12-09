@@ -185,8 +185,8 @@ services:
       - /data
     security_opt:
       - no-new-privileges:true
-  # API background worker (no HTTP): Kafka consumers (ingress events, outbound results, conversation changes), the
-  # domain event outbox relay, 24-hour turn expiry and AI knowledge sync. Configured from local/api.yaml.
+  # API background worker (no HTTP, never writes conversation tables): Kafka consumers (ingress events, outbound
+  # results, conversation changes), the domain event outbox relay and AI knowledge sync. Writes go to messaging-command. Configured from local/api.yaml.
   ingress:
     build:
       context: ..
@@ -198,8 +198,10 @@ services:
       kafka-topics:
         condition: service_completed_successfully
     environment:
+      API_DB_USER: ${DEMO_APP_DB_USER:-hexta_demo}
+      API_DB_PASSWORD: ${DEMO_APP_DB_PASSWORD:-local-demo-only}
       # Read directly by the Kafka consumers and by ./knowledge-resync run in this container.
-      API_DATABASE_URL: postgresql://hexta_demo:local-demo-only@postgres:5432/hexta_demo?sslmode=disable&search_path=public
+      API_DATABASE_URL: postgresql://${DEMO_APP_DB_USER:-hexta_demo}:${DEMO_APP_DB_PASSWORD:-local-demo-only}@postgres:5432/hexta_demo?sslmode=disable&search_path=public
       KAFKA_BROKERS: kafka:9092
       REDIS_ADDR: redis:6379
       # Knowledge sync calls the AI service over gRPC (ai.run_addr in local/api.yaml).
@@ -226,6 +228,10 @@ services:
       MESSAGING_BOT_TOKEN_SECRET: ${LOCAL_BOT_TOKEN_SECRET:?Set LOCAL_BOT_TOKEN_SECRET}
       REPLY_AUTO_ANSWER_MIN_REVIEWED: ${REPLY_AUTO_ANSWER_MIN_REVIEWED:-}
       MESSAGING_RUN_CALLBACK_ADDRESS: ":50061"
+      # Conversation tables are written only by messaging-command: consumed inbound messages and delivery
+      # results are forwarded to its write boundary (gRPC) before the Kafka offset is committed.
+      MESSAGING_WRITE_ADDRESS: messaging-command:50062
+      MESSAGING_WRITE_TOKEN: ${DEMO_AI_INTERNAL_TOKEN:?Set DEMO_AI_INTERNAL_TOKEN to a random local service token}
     volumes:
       - ./local/api.yaml:/app/config/config.yaml:ro
   # Publishing worker: sends due posts to the connector and applies publish results. Posting stays off unless
@@ -256,6 +262,8 @@ services:
       redis:
         condition: service_healthy
     environment:
+      API_DB_USER: hexta_demo
+      API_DB_PASSWORD: local-demo-only
       JWT_ACCESS_TOKEN_SECRET: ${LOCAL_JWT_ACCESS_SECRET:?Set LOCAL_JWT_ACCESS_SECRET}
       JWT_REFRESH_TOKEN_SECRET: ${LOCAL_JWT_REFRESH_SECRET:?Set LOCAL_JWT_REFRESH_SECRET}
       CONNECTOR_MANAGEMENT_TOKEN: ${LOCAL_CONNECTOR_MANAGEMENT_TOKEN:?Set LOCAL_CONNECTOR_MANAGEMENT_TOKEN}
@@ -266,6 +274,9 @@ services:
       # Bot action endpoints (P8a) for the bot worker.
       MESSAGING_BOT_TOKEN_SECRET: ${LOCAL_BOT_TOKEN_SECRET:?Set LOCAL_BOT_TOKEN_SECRET}
       REPLY_AUTO_ANSWER_MIN_REVIEWED: ${REPLY_AUTO_ANSWER_MIN_REVIEWED:-}
+      # Write boundary listener (gRPC); only the ingress worker calls it.
+      MESSAGING_WRITE_LISTEN_ADDRESS: ":50062"
+      MESSAGING_WRITE_TOKEN: ${DEMO_AI_INTERNAL_TOKEN:?Set DEMO_AI_INTERNAL_TOKEN to a random local service token}
     volumes:
       - ./local/api.yaml:/app/config/config.yaml:ro
     healthcheck:
@@ -286,6 +297,8 @@ services:
         condition: service_healthy
     environment:
       REPLY_AUTO_ANSWER_MIN_REVIEWED: ${REPLY_AUTO_ANSWER_MIN_REVIEWED:-}
+      API_DB_USER: ${DEMO_APP_DB_USER:-hexta_demo}
+      API_DB_PASSWORD: ${DEMO_APP_DB_PASSWORD:-local-demo-only}
       # Overridden by compose.mock.yml; the placeholder keeps Facebook connect inert.
       META_APP_ID: facebook-disabled
       META_OAUTH_DIALOG_URL: ""
@@ -299,6 +312,10 @@ services:
       # Optional Google login; empty values keep it disabled.
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      # Cascades of settings changes (turn realignment, send cancellation) go to messaging-command, the only writer
+      # of conversation tables, after the API's own transaction commits.
+      MESSAGING_WRITE_ADDRESS: messaging-command:50062
+      MESSAGING_WRITE_TOKEN: ${DEMO_AI_INTERNAL_TOKEN:?Set DEMO_AI_INTERNAL_TOKEN to a random local service token}
     volumes:
       - ./local/api.yaml:/app/config/config.yaml:ro
     ports:

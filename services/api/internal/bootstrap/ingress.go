@@ -9,9 +9,10 @@ import (
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/messaging"
 	"github.com/TruongHoang2004/Hexta/packages/shared/kafkatransport"
 	apperrors "github.com/TruongHoang2004/Hexta/packages/shared/pkg/errors"
+	"github.com/TruongHoang2004/Hexta/services/api/config"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/core/service"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/infrastructure/cache"
-	"github.com/TruongHoang2004/Hexta/services/api/internal/infrastructure/media"
+	messagingwrite "github.com/TruongHoang2004/Hexta/services/api/internal/infrastructure/messaging"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/repository"
 	"github.com/segmentio/kafka-go"
 	"gorm.io/gorm"
@@ -34,18 +35,15 @@ func RunIngress(ctx context.Context, db *gorm.DB) error {
 		return err
 	}
 	store := repository.NewIngressRepository(db)
-	ingressService := service.NewIngressService(store)
-	// Replaced avatars are deleted from the media service when it is configured (MEDIA_GRPC_ADDR).
-	mediaClient, err := media.NewClient(os.Getenv("MEDIA_GRPC_ADDR"), os.Getenv("MEDIA_INTERNAL_TOKEN"))
+	// The conversation tables are written only by the messaging command process: inbound messages and delivery
+	// results are forwarded to its write boundary, and the offset commits only after that call succeeds. This worker
+	// keeps just the quarantine ledger (malformed envelopes) and the read-model projector.
+	writer, err := messagingwrite.NewClient(writeEndpoint())
 	if err != nil {
 		return err
 	}
-	defer mediaClient.Close()
-	if os.Getenv("MEDIA_GRPC_ADDR") != "" {
-		ingressService.WithMedia(mediaClient)
-	}
+	defer writer.Close()
 	deliveryStore := repository.NewDeliveryRepository(db)
-	deliveries := service.NewDeliveryService(deliveryStore)
 	views := repository.NewConversationViewRepository(db)
 	projector := service.NewConversationProjector(views)
 	// Realtime hints are optional: without REDIS_ADDR the process still projects, clients just don't get pushes.
@@ -61,8 +59,6 @@ func RunIngress(ctx context.Context, db *gorm.DB) error {
 		}
 		defer bus.Close()
 		projector.WithPublisher(bus)
-		ingressService.WithPublisher(bus)
-		deliveries.WithPublisher(bus)
 	}
 	consumers := []struct {
 		group, topic string
@@ -74,14 +70,14 @@ func RunIngress(ctx context.Context, db *gorm.DB) error {
 			if json.Unmarshal(value, &e) != nil || e.Validate() != nil {
 				return false, nil
 			}
-			return true, func() *apperrors.Error { return ingressService.Consume(ctx, e) }
+			return true, func() *apperrors.Error { return writer.Consume(ctx, e) }
 		}},
 		{"hexta-api-outbound-result-v1", delivery.SendCompletedTopic, deliveryStore.Quarantine, func(value []byte) (bool, func() *apperrors.Error) {
 			var e delivery.SendCompleted
 			if json.Unmarshal(value, &e) != nil || e.Validate() != nil {
 				return false, nil
 			}
-			return true, func() *apperrors.Error { return deliveries.ConsumeResult(ctx, e) }
+			return true, func() *apperrors.Error { return writer.ConsumeResult(ctx, e) }
 		}},
 		{"hexta-api-conversation-view-v1", messaging.ConversationChangedTopic, views.Quarantine, func(value []byte) (bool, func() *apperrors.Error) {
 			tenant, change, ok := projector.Decode(value)
@@ -143,4 +139,13 @@ func consumeTopic(ctx context.Context, reader *kafka.Reader, quarantine func(con
 			return err
 		}
 	}
+}
+
+// writeEndpoint is the messaging command process's write boundary address and token from configuration. Without
+// loaded configuration both are empty, which yields an unconfigured client whose calls fail and are retried.
+func writeEndpoint() (address, token string) {
+	if config.AppConfig == nil {
+		return "", ""
+	}
+	return config.AppConfig.Messaging.WriteAddress, config.AppConfig.Messaging.WriteToken
 }

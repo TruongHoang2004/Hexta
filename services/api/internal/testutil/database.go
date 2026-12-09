@@ -216,3 +216,43 @@ func createDatabase(admin *gorm.DB, name, template string) error {
 	}
 	return err
 }
+
+// AppRole is the restricted login role of the API-family processes other than messaging-command. Its grants come from
+// the messaging write boundary migration, which applies them only where the role already exists.
+const AppRole = "hexta_api_app"
+
+// AppRoleDatabase connects to the same disposable database as db as the restricted API login role, so a test can run
+// code the way the public API, the ingress worker or the bot worker run it in production: with read access to the
+// conversation tables and no write access. It skips unless API_TEST_APP_ROLE_PASSWORD names the password of a role
+// created in the test server before the disposable database was migrated.
+func AppRoleDatabase(t *testing.T, db *gorm.DB) *gorm.DB {
+	t.Helper()
+	password := os.Getenv("API_TEST_APP_ROLE_PASSWORD")
+	if password == "" {
+		t.Skip("API_TEST_APP_ROLE_PASSWORD is required for restricted-role database tests")
+	}
+	dsn := os.Getenv("API_TEST_DATABASE_URL")
+	if dsn == "" {
+		dsn = os.Getenv("SALES_TEST_DATABASE_URL")
+	}
+	parsed, err := url.Parse(dsn)
+	if err != nil {
+		t.Fatal("test database URL must be a PostgreSQL URL")
+	}
+	var name string
+	if err := db.Raw("SELECT current_database()").Scan(&name).Error; err != nil || name == "" {
+		t.Fatal("cannot read the disposable database name")
+	}
+	parsed.User = url.UserPassword(AppRole, password)
+	parsed.Path = "/" + name
+	query := parsed.Query()
+	query.Set("search_path", "public")
+	parsed.RawQuery = query.Encode()
+	app, err := gorm.Open(postgres.Open(parsed.String()), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+	if err != nil {
+		t.Fatal("cannot connect as the restricted API role; create it before the disposable database is migrated")
+	}
+	sqlDB, _ := app.DB()
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	return app
+}

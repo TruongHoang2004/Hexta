@@ -10,6 +10,7 @@ import (
 	"github.com/TruongHoang2004/Hexta/services/api/internal/infrastructure/cache"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/infrastructure/connector"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/infrastructure/media"
+	messagingwrite "github.com/TruongHoang2004/Hexta/services/api/internal/infrastructure/messaging"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/repository"
 	"go.uber.org/fx"
 )
@@ -26,10 +27,11 @@ func BuildService() fx.Option {
 		newMediaClient,
 		newMessagingQueryService,
 		newMessagingCommandService,
-		service.NewChannelService,
+		newMessagingWriteClient,
+		newChannelService,
 		newChannelSettings,
 		service.NewScriptService,
-		service.NewReplySettingsService,
+		newReplySettingsService,
 		service.NewKnowledgeService,
 		service.NewQuickReplyService,
 		service.NewPublishingGroupService,
@@ -89,6 +91,27 @@ func newMessagingQueryService(repo repository.MessagingQueryStore, client *media
 // newMessagingCommandService announces committed messages to connected clients over the realtime bus.
 func newMessagingCommandService(repo repository.MessagingStore, bus *cache.RealtimeBus, client *media.Client) *service.MessagingCommandService {
 	return service.NewMessagingCommandService(repo).WithPublisher(bus).WithMedia(client)
+}
+
+// newMessagingWriteClient connects to the messaging command process's write boundary (messaging.write_address). The
+// public API holds no write access to conversation tables, so cascades of its settings changes go through it.
+func newMessagingWriteClient(lc fx.Lifecycle, cfg *config.Config) (*messagingwrite.Client, error) {
+	client, err := messagingwrite.NewClient(cfg.Messaging.WriteAddress, cfg.Messaging.WriteToken)
+	if err != nil {
+		return nil, err
+	}
+	lc.Append(fx.Hook{OnStop: func(context.Context) error { return client.Close() }})
+	return client, nil
+}
+
+// newChannelService cancels a paused or disconnected connection's undelivered sends in the command process.
+func newChannelService(store repository.ChannelStore, connector service.IChannelConnector, settings service.ChannelSettings, writer *messagingwrite.Client) *service.ChannelService {
+	return service.NewChannelService(store, connector, settings).WithMaintenance(writer)
+}
+
+// newReplySettingsService realigns turns in the command process after a bot, inbox or reply mode change commits.
+func newReplySettingsService(store repository.ReplySettingsStore, writer *messagingwrite.Client) *service.ReplySettingsService {
+	return service.NewReplySettingsService(store).WithMaintenance(writer)
 }
 
 // newChannelSettings allows OAuth redirects only to the configured frontend origin (plus localhost outside production).

@@ -154,11 +154,15 @@ Use only disposable infrastructure. The fixture Compose file is independent from
 ```sh
 docker compose -f infrastructure/compose.connector-test.yml up -d
 docker compose -f infrastructure/compose.connector-test.yml exec postgres psql -U postgres -c 'CREATE DATABASE connector_fixture;'
+# Restricted API role of the messaging write boundary. Create it BEFORE any API test runs: the migration grants it
+# access to each disposable database only if the role already exists. Without it those tests are skipped (NOT_RUN).
+docker compose -f infrastructure/compose.connector-test.yml exec postgres psql -U postgres -c "CREATE ROLE hexta_api_app LOGIN PASSWORD 'fixture-app';"
 # Then:
 export CONNECTOR_DATABASE_URL='postgres://postgres:fixture@127.0.0.1:55439/connector_fixture?sslmode=disable'
 make migrate-apply-local svc=connector
 export CONNECTOR_TEST_DATABASE_URL="$CONNECTOR_DATABASE_URL"
 export API_TEST_DATABASE_URL='postgres://postgres:fixture@127.0.0.1:55439/postgres?sslmode=disable'
+export API_TEST_APP_ROLE_PASSWORD=fixture-app
 export KAFKA_TEST_BROKERS=127.0.0.1:59092
 go test -race -p 1 ./services/connector/... ./services/api/... ./packages/shared/...
 make migrate-validate

@@ -80,6 +80,7 @@ One session per phase (other parallel sessions add their own files here).
   per-tenant `bot_runtime` switch, act mode through the bot actions.
 - [2026-12-03 P10 deployable split](sessions/2026-12-03_p10-deployable-split.md) — in-review.
 - [2026-12-03 P9 decommission](sessions/2026-12-03_p9-decommission.md) — in-progress: P9a merged, P9b in review.
+- [2026-12-09 messaging write boundary](sessions/2026-12-09_messaging-write-boundary.md) — in-review: messaging-command is the only writer of conversation tables (gRPC write boundary, router and turn expiry moved, optional restricted DB role); not merged.
 - [2026-12-03 P7 agent events](sessions/2026-12-03_p7-agent-events.md) — merged (#142): `agent.AgentEvent` contract;
   repository-level outbox emission on every turn/message write.
 - [2026-12-04 channel routing](sessions/2026-12-04_channel-routing.md) — merged: Bot definition, bot kinds,

@@ -183,6 +183,11 @@
 
 - New `AIToolService.ExecuteTool` (`proto/hexta/ai/v1/tools.proto`), served by messaging-command next to the run callback. Go authorizes every call against a waiting act-mode bot decision of an active tenant and exposes `search_products`, `get_stock` and `get_order_status` as bounded records without cost prices or customer data. Owner rule: the AI never chooses whose data it reads; orders come only from the run's own conversation thread, and the tool phase masks phones, emails and addresses.
 - The answer model may call these tools before answering (`AI_TOOLS_ENABLED`, off by default; at most 3 rounds, 15 s). Tool records are cited like knowledge (`tool:*`), so the citation and number checks still apply. The Desk labels them as the product name or order number. Tool answers stay review-only. Details: [session](epics/EPIC-002-ai-runtime/sessions/2026-12-04_ai-live-tools.md).
+## 2026-12-09 — Messaging write boundary: messaging-command is the only conversation writer (in review, EPIC-009)
+
+- New internal gRPC `hexta.messaging.v1.MessagingWriteService` served by messaging-command. The ingress worker forwards inbound messages and delivery results to it (offset committed after success); the public API asks it to cancel a paused connection's sends and to realign turns after a bot or inbox change commits. The reply router and turn expiry now run in messaging-command.
+- Optional database enforcement: migration `20261209100000_messaging_write_boundary` and a restricted login role `hexta_api_app` that cannot write the eight conversation tables. Off unless `API_APP_DB_USER` is set. Production needs the new secret `MESSAGING_WRITE_TOKEN`.
+- Realignment is no longer atomic with the settings change and its audit count was dropped. Six auto-send tests already fail on the base commit and were skipped. Load impact of the extra hop NOT_RUN. Details: [session](epics/EPIC-009-agent-conversation/sessions/2026-12-09_messaging-write-boundary.md).
 
 ## 2026-12-03 — Agent conversation migration P0 safety net (in review, EPIC-009)
 

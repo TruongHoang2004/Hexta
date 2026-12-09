@@ -22,6 +22,15 @@ import (
 type ReplySettingsService struct {
 	store repository.ReplySettingsStore
 	now   func() time.Time
+	// maintenance, when set, runs the turn realignment of a bot or inbox change after the settings transaction
+	// commits (the public API never writes turns). Unset, the realignment runs inside the transaction.
+	maintenance TurnMaintenance
+}
+
+// WithMaintenance defers turn realignment to the messaging command process, after the settings commit.
+func (s *ReplySettingsService) WithMaintenance(m TurnMaintenance) *ReplySettingsService {
+	s.maintenance = m
+	return s
 }
 
 func NewReplySettingsService(store repository.ReplySettingsStore) *ReplySettingsService {
@@ -35,7 +44,10 @@ func (s *ReplySettingsService) within(ctx context.Context, tenant, actor string,
 	if _, err := uuid.Parse(tenant); err != nil {
 		return apperrors.ErrBadRequest(ctx).SetDetail("valid tenant ID required")
 	}
-	return s.store.WithinReplySettings(ctx, func(r repository.ReplySettingsStore) *apperrors.Error {
+	var deferred []realignRequest
+	err := s.store.WithinReplySettings(ctx, func(r repository.ReplySettingsStore) *apperrors.Error {
+		// A retried transaction starts over, so its recorded requests do too.
+		deferred = nil
 		scope, err := r.Scope(ctx, tenant, actor)
 		if err != nil {
 			return err
@@ -43,8 +55,22 @@ func (s *ReplySettingsService) within(ctx context.Context, tenant, actor string,
 		if !scope.Active || !scope.Member {
 			return apperrors.ErrForbidden(ctx).SetDetail("active tenant membership required")
 		}
+		if s.maintenance != nil {
+			r = &deferredRealign{ReplySettingsStore: r, out: &deferred}
+		}
 		return fn(r, scope)
 	})
+	if err != nil {
+		return err
+	}
+	// The settings are committed; the cascade recomputes from them. If it fails the caller sees the error and the
+	// turns keep their previous derived inbox and bot until the next realignment (see cmd/turn-assignment-check).
+	for _, request := range deferred {
+		if _, err := s.maintenance.RealignTurns(ctx, tenant, request.inbox, request.connection); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // currentSettings reads the settings row (locked when lock) with the mode and AI answer opt-ins derived from the

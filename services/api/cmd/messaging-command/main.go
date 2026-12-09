@@ -1,6 +1,9 @@
-// Command messaging-command serves the conversation write side (claim, assign, handoff, resolve, replies, simulator
-// input, bot proposal send/discard/regenerate) and runs the bot reply router. The turn expiry and AI knowledge sync
-// jobs run in the ingress worker (cmd/ingress).
+// Command messaging-command is the only process that writes conversation tables. It serves the write side (claim,
+// assign, handoff, resolve, replies, simulator input, bot proposal send/discard/regenerate), the write boundary the
+// ingress worker forwards inbound messages and delivery results to, and the turn expiry job (the bot worker, which
+// answers customers, sends through this process's HTTP API). The
+// AI knowledge sync job and the Kafka consumers run in the ingress worker (cmd/ingress), which never writes
+// conversation tables itself.
 // The public API forwards those routes here and keeps serving reads; both share the API database.
 package main
 
@@ -49,9 +52,12 @@ func main() {
 		bootstrap.BuildMiddleware(),
 		bootstrap.ServerModule,
 		bootstrap.MessagingCommandRouterModule,
-		// HTTP plus the internal AI run completion callback (gRPC); the reply router loop runs in the ingress worker
-		// since EPIC-009 P10.
+		// HTTP and the internal AI run completion callback (gRPC); the bot worker answers (P9b).
 		bootstrap.BuildRunCallback(),
+		// The 24-hour turn expiry job closes turns and cancels undispatched sends, so it runs where writes live.
+		bootstrap.BuildTurnExpiry(),
+		// The only writer of conversation tables for inbound messages and delivery results (ingress forwards here).
+		bootstrap.BuildMessagingWrite(),
 	)
 
 	startCtx, cancel := context.WithTimeout(context.Background(), gracefulTimeout)

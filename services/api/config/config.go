@@ -91,6 +91,14 @@ type Config struct {
 		// AutoAnswerMinReviewed overrides how many staff-reviewed AI answers automatic AI answers need (5–1000);
 		// empty keeps the default (30). A demo deployment lowers it; the accept rate bar is unchanged.
 		AutoAnswerMinReviewed string `yaml:"auto_answer_min_reviewed" mapstructure:"auto_answer_min_reviewed"`
+		// WriteListenAddress is the listen address (host:port) of the messaging write gRPC server in the messaging
+		// command process, the only process that writes conversation tables. The ingress worker forwards consumed
+		// inbound messages and delivery results to WriteAddress with WriteToken (at least 24 bytes). Empty
+		// WriteListenAddress disables the server; an ingress worker without WriteAddress cannot apply events and
+		// keeps retrying without committing offsets.
+		WriteListenAddress string `yaml:"write_listen_address" mapstructure:"write_listen_address"`
+		WriteAddress       string `yaml:"write_address" mapstructure:"write_address"`
+		WriteToken         string `yaml:"write_token" mapstructure:"write_token"`
 	} `yaml:"messaging" mapstructure:"messaging"`
 	// Media is the internal media service (attachments and avatars); an empty address disables media reads, so
 	// attachments read as unavailable and conversations show no avatar.

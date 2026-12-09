@@ -1,4 +1,12 @@
 -- Idempotent local-only role provisioning; works with existing demo volumes.
+-- Messaging write boundary: the login role of the API processes other than messaging-command. The migration
+-- 20261209100000_messaging_write_boundary revokes its write access to conversation tables, but only if the role
+-- exists when it runs, so this file creates it first. The demo connects as it only when DEMO_APP_DB_USER is set.
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='hexta_api_app') THEN
+        CREATE ROLE hexta_api_app LOGIN PASSWORD 'local-app-only';
+    END IF;
+END $$;
 DO $$ BEGIN
     IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='hexta_ai') THEN
         CREATE ROLE hexta_ai LOGIN PASSWORD 'local-ai-only';

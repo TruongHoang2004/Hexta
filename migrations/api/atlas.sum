@@ -1,4 +1,4 @@
-h1:A6FywedVVm2a/AbV4NAAwRKNaOpdyrk0h+VJ0EYQ3yo=
+h1:ebeXsEP0niqk3MPf1ecTZp9enZbaAUA3Qu0H1reHopE=
 20260220100303_init.sql h1:3mrrsr6I3qwGgyLmb2B1MG8H9gBz3AqVqp0N6wILozY=
 20260912083721_fix_identities_provider_unique_index.sql h1:FxTqqoD+3fmcLRIzvGQvYV+9h439t7soY5YzOdHOGB4=
 20260912160000_create_tenants.sql h1:gdVoZsjwEkuNmhQRMI6NbiXqUbCzSfxT1XGNXw28HZo=
@@ -66,3 +66,4 @@ h1:A6FywedVVm2a/AbV4NAAwRKNaOpdyrk0h+VJ0EYQ3yo=
 20261208101817_publishing_video.sql h1:ZvFYgWNjG/yd6xyb7auABG6Tc/e8frUkLCyTCa4j5uM=
 20261208103045_publishing_library.sql h1:bjpzSnWWeNb0V4HQFOrygZEpwcxhgUMX7rb8ORMM8Qk=
 20261208103701_publishing_bulk.sql h1:VtPDs1gAzBMPlW4FZo0YsdicJU6AehA5Rbo/ZPNgu8Q=
+20261209100000_messaging_write_boundary.sql h1:fVet1yWlNA3scnvVqMkpWv1nQ1AoUq4qDGqStVO0XIc=
