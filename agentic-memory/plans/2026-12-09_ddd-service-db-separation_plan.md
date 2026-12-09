@@ -1,7 +1,8 @@
 # Hexta DDD Modularization, Service & Database Separation Plan
 
 - **Date**: 2026-12-09
-- **Status**: `TARGET` (master plan requested by owner; not yet executed)
+- **Status**: `TARGET` — in execution on `feat/ddd-separation` ([EPIC-011](../epics/EPIC-011-ddd-separation/README.md)). Phase 0 VERIFIED, Phase 1 IMPLEMENTED (local/demo; unmerged). Phases 2–6 not started.
+- **Decisions (2026-12-09)**: integration branch from `main`; scope through Phase 6; gateway = Traefik (k3s).
 - **Author**: Architecture & Engineering Planning
 - **Evidence Snapshot**:
   - `Hexta-publishing` branch `feat/publishing-p17` (`3aaac00`): `migrations/schema/api.sql` (69 tables), `connector.sql` (10 tables), `ai.sql` (4 tables), `media.sql` (3 tables) — **86 tables total**; `atlas.hcl`; `migrations/api/20261209100000_messaging_write_boundary.sql`; `infrastructure/compose.demo.yml`; `infrastructure/local/init.sql`.

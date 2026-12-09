@@ -1,5 +1,9 @@
 # Consolidated Project Changelog
 
+## 2026-12-09 — `hexta_ai` database split (EPIC-011 phase 1)
+
+- Local/demo AI now runs in its own `hexta_ai` database (isolated role, pgvector); the shared API database no longer accepts the AI, connector or media logins. `scripts/ai-db-split.sh` copies existing `ai_runtime` data with row-count verification. Production provisioning is in Hexta-infra and still OPEN.
+
 ## 2026-12-09 — Auto-send gates removed (EPIC-009)
 
 - Owner decision 2026-12-06: in `auto_send` mode the bot sends every real candidate, including AI-written answers. Removed the readiness bar, per-answer gates, per-bot opt-ins' effect, daily cap, the opt-in UI and the playbook test gate on enabling opt-ins. Handoffs and simulated candidates are never sent.

@@ -103,7 +103,7 @@ services:
         condition: service_completed_successfully
     environment:
       MIGRATE_TARGET: ai
-      AI_DATABASE_URL: postgres://hexta_ai:local-ai-only@postgres:5432/hexta_demo?sslmode=disable
+      AI_DATABASE_URL: postgres://hexta_ai:local-ai-only@postgres:5432/hexta_ai?sslmode=disable
     volumes:
       - ../atlas.hcl:/workspace/atlas.hcl:ro
       - ../migrations:/workspace/migrations:ro
@@ -115,7 +115,7 @@ services:
     environment:
       MIGRATE_TARGET: all
       API_DATABASE_URL: postgres://hexta_demo:local-demo-only@postgres:5432/hexta_demo?sslmode=disable&search_path=public
-      AI_DATABASE_URL: postgres://hexta_ai:local-ai-only@postgres:5432/hexta_demo?sslmode=disable
+      AI_DATABASE_URL: postgres://hexta_ai:local-ai-only@postgres:5432/hexta_ai?sslmode=disable
       API_DEV_URL: postgres://hexta_demo:local-demo-only@postgres:5432/hexta_atlas_dev_api?sslmode=disable&search_path=public
       AI_DEV_URL: postgres://hexta_demo:local-demo-only@postgres:5432/hexta_atlas_dev_ai?sslmode=disable
       CONNECTOR_DATABASE_URL: postgres://hexta_connector:local-connector-only@postgres:5432/hexta_connector?sslmode=disable
@@ -348,7 +348,7 @@ services:
     build:
       context: ../services/ai
     environment:
-      AI_DATABASE_URL: postgresql://hexta_ai:local-ai-only@postgres:5432/hexta_demo?sslmode=disable
+      AI_DATABASE_URL: postgresql://hexta_ai:local-ai-only@postgres:5432/hexta_ai?sslmode=disable
       AI_PROVIDER: fake
       AI_INTERNAL_TOKEN: ${DEMO_AI_INTERNAL_TOKEN:?Set DEMO_AI_INTERNAL_TOKEN to a random local service token}
       # Run completion callback to the reply router (P8b); empty keeps Go polling GetRun.

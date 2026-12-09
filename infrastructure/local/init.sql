@@ -12,13 +12,26 @@ DO $$ BEGIN
         CREATE ROLE hexta_ai LOGIN PASSWORD 'local-ai-only';
     END IF;
 END $$;
-CREATE SCHEMA IF NOT EXISTS ai_runtime AUTHORIZATION hexta_ai;
--- pgvector for the AI knowledge store. It is not a trusted extension, so the superuser creates it here; the
--- non-superuser AI migration then finds it (CREATE EXTENSION IF NOT EXISTS is a no-op).
+-- AI owns a separate database that no other application login can reach (mirrors connector and media isolation).
+-- Phase 1 of the DDD separation plan: ai_runtime no longer lives in the shared hexta_demo database.
+SELECT 'CREATE DATABASE hexta_ai OWNER hexta_ai' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname='hexta_ai')
+\gexec
+REVOKE CONNECT ON DATABASE hexta_ai FROM PUBLIC;
+GRANT CONNECT ON DATABASE hexta_ai TO hexta_ai;
+-- pgvector for the AI knowledge store. It is not a trusted extension, so the superuser creates it inside hexta_ai; the
+-- non-superuser AI migration then finds it (CREATE EXTENSION IF NOT EXISTS is a no-op). The schemas below are the AI
+-- owner's: ai_runtime for data and atlas_ai_revisions for Atlas metadata, separate from API revisions.
+\connect hexta_ai
 CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA public;
-
--- Independent Atlas metadata for the AI owner, separate from API revisions.
+CREATE SCHEMA IF NOT EXISTS ai_runtime AUTHORIZATION hexta_ai;
 CREATE SCHEMA IF NOT EXISTS atlas_ai_revisions AUTHORIZATION hexta_ai;
+\connect hexta_demo
+-- The shared API database is no longer reachable by the AI, connector or media logins: only the owner/superuser and
+-- the restricted API app role keep CONNECT (the other service roles never held a grant of their own, only PUBLIC's).
+DO $$ BEGIN
+    EXECUTE format('REVOKE CONNECT ON DATABASE %I FROM PUBLIC', current_database());
+    EXECUTE format('GRANT CONNECT ON DATABASE %I TO hexta_api_app', current_database());
+END $$;
 -- Disposable developer databases are never application databases.
 SELECT 'CREATE DATABASE hexta_atlas_dev_api' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname='hexta_atlas_dev_api')
 \gexec
