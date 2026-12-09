@@ -51,6 +51,19 @@ GRANT CONNECT ON DATABASE hexta_connector TO hexta_connector;
 SELECT 'CREATE DATABASE hexta_atlas_dev_connector' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname='hexta_atlas_dev_connector')
 \gexec
 
+-- Publishing owns a separate database (DDD plan phase 3); its login cannot reach any other database.
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='hexta_publishing') THEN
+        CREATE ROLE hexta_publishing LOGIN PASSWORD 'local-publishing-only';
+    END IF;
+END $$;
+SELECT 'CREATE DATABASE hexta_publishing OWNER hexta_publishing' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname='hexta_publishing')
+\gexec
+REVOKE CONNECT ON DATABASE hexta_publishing FROM PUBLIC;
+GRANT CONNECT ON DATABASE hexta_publishing TO hexta_publishing;
+SELECT 'CREATE DATABASE hexta_atlas_dev_publishing' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname='hexta_atlas_dev_publishing')
+\gexec
+
 -- Media owns a separate database as well (local only; the demo runs no media service yet).
 DO $$ BEGIN
     IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='hexta_media') THEN
