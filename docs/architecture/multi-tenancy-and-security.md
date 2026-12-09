@@ -23,7 +23,7 @@ Hexta adopts a **Pooled Multi-Tenancy model with Defense-in-Depth isolation**:
 1. **Application Layer (Context Propagation)**: Middleware parses and validates tenant context on every request and injects it into Go's `context.Context`.
 2. **Repository Layer (GORM Auto-Scopes)**: Repositories enforce `tenant_id` predicates across all CRUD operations.
 3. **Database Layer (PostgreSQL Row-Level Security - RLS)**: Native PostgreSQL policies prevent cross-tenant queries even in the event of an application-layer bug.
-4. **Cache & Vector Layer (Key Namespacing & Tenant Metadata)**: Redis keys and Qdrant payloads are strictly namespaced by `tenant_id`.
+4. **Cache & Vector Layer (Key Namespacing & Tenant Metadata)**: Redis keys are namespaced by `tenant_id`, and the AI knowledge vectors live in PostgreSQL (pgvector, `ai_runtime.knowledge_chunks`) with `tenant_id` in the primary key.
 
 ---
 

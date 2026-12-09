@@ -6,7 +6,7 @@ Local development and test Compose files. The current complete local stack and i
 | :--- | :--- |
 | `compose.demo.yml` | The full local stack: web, API, ingress, AI, connector, Postgres (pgvector), Redis, Kafka and the migration jobs |
 | `compose.mock.yml` | Adds the simulated Meta and Telegram providers (`scripts/local.sh --mock`) |
-| `compose.media.local.yml` | Adds the media service on MinIO (`scripts/local.sh --media`, implies `--mock`) |
+| `compose.media.local.yml` | Adds the media service on a local S3 gateway (Versity) instead of Cloudflare R2 (`scripts/local.sh --media`, implies `--mock`) |
 | `compose.connector-test.yml` | Disposable database for the connector's integration tests |
 | `local/` | Local API config, Postgres init, webhook proxy and S3 init |
 | `.env.example` | Local environment template (copy to `.env.local`) |

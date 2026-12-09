@@ -38,7 +38,7 @@ for pair in connector_management_token:LOCAL_CONNECTOR_MANAGEMENT_TOKEN connecto
     (umask 022; grep "^$key=" "$env_file" | head -n 1 | cut -d= -f2- | tr -d '\n' > "$secrets_dir/$name")
 done
 # --mock adds the simulated Meta/Telegram providers (infrastructure/compose.mock.yml); --media adds the media
-# service on MinIO (infrastructure/compose.media.local.yml) and implies --mock.
+# service on a local S3 gateway (infrastructure/compose.media.local.yml) and implies --mock.
 files="-f infrastructure/compose.demo.yml"
 mock=false
 media=false

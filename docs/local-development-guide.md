@@ -1,109 +1,64 @@
-# Local Development Guide: How to Run the Hexta System Locally
+# Local development guide
 
-This document provides detailed setup instructions, execution workflows, and operational references for running the Hexta monorepo on a local workstation.
+The supported way to run Hexta locally is the Docker stack. The complete runbook (secrets, mock providers, Google login, verification, troubleshooting) is [`infrastructure/README.demo.md`](../infrastructure/README.demo.md); this page is the short version.
 
----
+## Tools
 
-## 1. Quick Reference Matrix
+- Docker with Compose v2 (enough to run the whole system)
+- Go (version in `go.work`), Node.js 20+ with pnpm 10, Atlas CLI and GNU Make, for working on code outside Docker
+- Python with uv, only for `services/ai` outside Docker
 
-| Service | Port | Protocol | Credentials / Details |
-|---|---|---|---|
-| **PostgreSQL 17** | `5433` | TCP | `postgres / postgres` (DBs: `api`, `user`, `catalog`, `dev`, `order`) |
-| **Redis** | `6379` | TCP | Standard cache (no password) |
-| **Elasticsearch 8**| `9200` | HTTP | Search service (`http://localhost:9200`) |
-| **MinIO S3** | `9000` / `9001` | HTTP | User: `minioadmin`, Pass: `minioadmin` (Console: `localhost:9001`) |
-| **Kafka** | `9092` | TCP | Broker at `localhost:9092` |
-| **Qdrant** | `6333` | HTTP | Vector DB dashboard at `http://localhost:6333/dashboard` |
-| **RedisInsight** | `5540` | HTTP | GUI at `http://localhost:5540` |
-| **API Gateway** | `8080` | HTTP | REST API at `http://localhost:8080/api/v1` |
-| **Web Storefront** | `3000` | HTTP | Next.js Storefront at `http://localhost:3000` |
-| **Admin Portal** | `3001` | HTTP | Next.js Admin at `http://localhost:3001` |
-| **Docs Portal** | `3002` | HTTP | Next.js Documentation at `http://localhost:3002` |
-| **Landing Site** | `3003` | HTTP | Next.js Marketing Landing at `http://localhost:3003` |
+## Run the stack
 
----
-
-## 2. Tooling Prerequisites
-
-Install the following tools before starting:
-- **Docker** (v24+) & **Docker Compose** (v2+)
-- **Go** (v1.24+ recommended, or v1.22+)
-- **Node.js** (v20+ LTS)
-- **pnpm** (v10+): `corepack enable && corepack prepare pnpm@latest --activate`
-- **Atlas CLI**: `curl -sSf https://atlasgo.sh | sh`
-- **GNU Make**
-
----
-
-## 3. Execution Workflows
-
-### Mode A: Full Containerized Stack
-Best for full-system smoke testing and CI integration.
-
-```bash
-# Start all infrastructure and backend services in Docker
-make up
-
-# Follow logs
-make logs
-
-# Teardown stack
-make down
+```sh
+make up        # build and start everything, wait until healthy
+make logs s="api connector"
+make down      # stop, keep data
+make reset     # stop and delete all local data (asks first)
 ```
 
----
+Add simulated Facebook and Telegram providers with `./scripts/local.sh --mock up --build -d --wait`, and a local S3 gateway for the media service with `--media` (implies `--mock`).
 
-### Mode B: Hybrid Local Setup (Recommended)
-Best for active feature development with hot reload and fast feedback loops.
+## Local addresses
 
-#### Step 1: Infrastructure
-```bash
-./scripts/local.sh up -d --wait postgres redis kafka
+| Service | Address | Notes |
+| --- | --- | --- |
+| Web | http://localhost:3000 | Register at `/register` |
+| API | http://localhost:8080/api/v1/health | Swagger at `/api/v1/swagger/index.html` |
+| AI HTTP / gRPC | http://localhost:58000/health/ready, 127.0.0.1:55051 | |
+| PostgreSQL (pgvector) | 127.0.0.1:55433 | database `hexta_demo`, user `hexta_demo`, password `local-demo-only` |
+| Redis | 127.0.0.1:56379 | |
+| Kafka | 127.0.0.1:59092 | containers use `kafka:9092` |
+| Connector | http://127.0.0.1:58091 | webhook proxy on 58092 |
+
+## Frontend
+
+```sh
+make ts-install
+make ts-dev filter=web     # web, landing or docs
 ```
 
-#### Step 2: Database Migrations
-```bash
-make migrate-apply svc=api
+`NEXT_PUBLIC_API_URL` defaults to `http://localhost:8080` (`apps/web/.env.example`).
+
+## Migrations
+
+```sh
+make migrate svc=api            # api, ai, connector, media, or omit for all
+make migrate-hash svc=api       # after editing a migration: fixes atlas.sum
+make migrate-validate svc=api
 ```
 
-#### Step 3: Backend (`services/api`)
-```bash
-cp services/api/.env.example services/api/.env
-cd services/api && go run cmd/main.go
-```
-The Go API service starts on `http://localhost:8080`.
+## Tests
 
-#### Step 4: Frontend (`apps/web`)
-```bash
-pnpm install
-cp apps/web/.env.example apps/web/.env
-make ts-dev filter=web
-```
-The Web storefront starts on `http://localhost:3000`.
-
----
-
-## 4. Health Verification & Testing
-
-```bash
-# Health check
-curl -s http://localhost:8080/api/v1/health | jq
-
-# Interactive Swagger UI
-open http://localhost:8080/api/v1/swagger/index.html
-
-# Run backend unit tests
-go test ./services/api/...
-
-# Run frontend builds
-pnpm run --recursive build
+```sh
+go test ./services/api/... ./services/connector/... ./services/media/... ./packages/shared/...
+./scripts/local.sh --profile test run --build --rm ai-tests
 ```
 
----
+Tests that need PostgreSQL skip themselves unless a disposable database URL is provided; see the service READMEs and [`test/README.md`](../test/README.md).
 
-## 5. Troubleshooting & FAQs
+## Common problems
 
-- **Postgres Port Collision**: Always connect to port `5433` on the host machine.
-- **Atlas Migration Hash Mismatch**: Execute `make migrate-hash svc=api` to update `atlas.sum`.
-- **Wiping Local Volumes**: Execute `make reset` to stop containers and clear persistent storage.
-- **Google OAuth Setup**: Ensure Google Cloud Console contains `http://localhost:8080/api/v1/auth/google/callback` in authorized redirect URIs.
+- **Atlas hash mismatch:** run `make migrate-hash svc=<service>`.
+- **Port already in use:** the stack uses 3000, 8080, 55433, 56379, 58000, 55051, 58091, 58092 and 59092.
+- **Google login:** needs credentials; see [Google login](../infrastructure/README.demo.md#google-login).

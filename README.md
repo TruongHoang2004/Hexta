@@ -70,7 +70,7 @@ make ts-build                   # build every workspace
 pnpm --filter web lint
 ```
 
-Backend: the Go services run most easily inside the Docker stack above (`make up` rebuilds them). To run one on the host, start the infrastructure with `./scripts/local.sh up -d --wait postgres redis kafka`, apply migrations, and read the service's own README (`services/api/README.md`, `services/connector/README.md`, `services/media/README.md`). `make swagger` regenerates the API docs.
+Backend: the Go services and the AI service run inside the Docker stack above, and `make up` rebuilds them from your working tree. `make swagger` regenerates the API docs. The service READMEs (`services/connector/README.md`, `services/media/README.md`, `services/ai/README.md`) describe each service's settings and tests.
 
 Migrations are Atlas files under `migrations/`; the local database is the same one `make up` starts.
 
