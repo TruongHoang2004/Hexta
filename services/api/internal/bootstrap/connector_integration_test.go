@@ -120,7 +120,8 @@ func TestConnectorFacebookToInbox(t *testing.T) {
 	}
 	t.Setenv("KAFKA_BROKERS", broker)
 	consumerDone := make(chan error, 1)
-	go func() { consumerDone <- RunIngress(ctx, db) }()
+	startMessagingWrite(t, db)
+	go func() { consumerDone <- RunIngress(ctx, ingressDatabase(t, db)) }()
 	defer func() { cancel(); <-consumerDone }()
 	body, _ := json.Marshal(map[string]any{"object": "page", "entry": []any{map[string]any{"id": page, "messaging": []any{map[string]any{"sender": map[string]string{"id": "customer"}, "recipient": map[string]string{"id": page}, "timestamp": time.Now().UnixMilli(), "message": map[string]string{"mid": uuid.NewString(), "text": "Fixture from Facebook"}}}}}})
 	mac := hmac.New(sha256.New, []byte(secret))

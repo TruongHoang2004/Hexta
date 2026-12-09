@@ -449,9 +449,8 @@ func (s *ReplySettingsService) UpdateInbox(ctx context.Context, tenant, actor, i
 		if err := r.SaveInbox(ctx, tenant, id, input, first, s.now()); err != nil {
 			return err
 		}
-		realigned := 0
 		if after := agentRef(first); after != before.FirstAgentID {
-			if realigned, err = r.RealignTurns(ctx, tenant, id, ""); err != nil {
+			if _, err = r.RealignTurns(ctx, tenant, id, ""); err != nil {
 				return err
 			}
 		}
@@ -462,7 +461,6 @@ func (s *ReplySettingsService) UpdateInbox(ctx context.Context, tenant, actor, i
 			"before_name": before.Name, "after_name": input.Name, "before_first_agent_id": before.FirstAgentID, "after_first_agent_id": agentRef(first),
 			"before_fallback_team_id": before.FallbackTeamID, "after_fallback_team_id": input.FallbackTeamID,
 			"before_turn_inactivity_minutes": before.InactivityMinutes, "after_turn_inactivity_minutes": input.InactivityMinutes,
-			"realigned_turns": realigned,
 		})
 	})
 	return result, err
@@ -493,12 +491,11 @@ func (s *ReplySettingsService) MoveConnection(ctx context.Context, tenant, actor
 			if err := r.MoveConnection(ctx, tenant, connection, inboxID); err != nil {
 				return err
 			}
-			realigned, err := r.RealignTurns(ctx, tenant, "", connection)
-			if err != nil {
+			if _, err := r.RealignTurns(ctx, tenant, "", connection); err != nil {
 				return err
 			}
 			if err := r.Audit(ctx, tenant, actor, "messaging.inbox_connection_moved", "inbox", inboxID, map[string]any{
-				"connection_id": connection, "from_inbox_id": from, "to_inbox_id": inboxID, "realigned_turns": realigned,
+				"connection_id": connection, "from_inbox_id": from, "to_inbox_id": inboxID,
 			}); err != nil {
 				return err
 			}

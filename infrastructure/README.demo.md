@@ -99,6 +99,19 @@ reset the local data (`make reset`) or rebuild every index once, before using th
 A unique-index error during REINDEX means duplicates were written under the wrong order: `make reset` instead.
 `db-init` creates the `vector` extension. Production (k3s) has its own guarded procedure in the Hexta-infra repository.
 
+## Messaging write boundary (optional)
+
+Only `messaging-command` writes conversation tables (messages, turns, threads, outbound sends). The ingress worker and
+the API reach it over gRPC (`MESSAGING_WRITE_*`, reusing `DEMO_AI_INTERNAL_TOKEN` as the token). To also enforce it in
+PostgreSQL, run the other API processes as the restricted role that `local/init.sql` creates:
+
+```sh
+DEMO_APP_DB_USER=hexta_api_app DEMO_APP_DB_PASSWORD=local-app-only ./scripts/local.sh up -d --build
+```
+
+The role needs to exist when the `migrate` job runs, which `db-init` guarantees on a fresh stack. On an older volume run
+`./scripts/local.sh up -d db-init migrate` once first. Without these variables every process uses `hexta_demo`.
+
 ## Logs, rebuild, stop and data
 
 ```sh

@@ -1,0 +1,58 @@
+syntax = "proto3";
+
+package hexta.messaging.v1;
+option go_package = "github.com/TruongHoang2004/Hexta/services/api/internal/infrastructure/messaging/rpc;messagingv1";
+
+// Internal write boundary of the messaging command process (EPIC-009 write-boundary change). The messaging command
+// process is the only one that opens write transactions on the conversation tables (threads, turns, messages,
+// outbound intents and attempts). The ingress worker keeps its Kafka consumers and forwards each validated event here,
+// committing the offset only after the call succeeds. Both calls are idempotent: a retried or redelivered event is a
+// no-op (inbound dedup by event identity, results by pending attempt).
+//
+// Each request carries the event exactly as it travels on Kafka (the JSON of events/messaging.MessageReceived or
+// events/delivery.SendCompleted) so the contract has one source of truth in packages/shared/events. The server
+// validates it again; the caller is authenticated with the shared internal token.
+service MessagingWriteService {
+  rpc ApplyInbound(ApplyInboundRequest) returns (ApplyInboundResponse);
+  rpc ApplySendResult(ApplySendResultRequest) returns (ApplySendResultResponse);
+  // Cascades of settings changes made by the public API. They run after the API's settings transaction commits (the
+  // API holds no write access to conversation tables) and are idempotent: both recompute from current state.
+  // CancelPendingIntents fails the undelivered sends of a connection that was paused or disconnected.
+  rpc CancelPendingIntents(CancelPendingIntentsRequest) returns (CancelPendingIntentsResponse);
+  // RealignTurns recomputes the inbox and bot of the turns of one inbox or of one connection's threads.
+  rpc RealignTurns(RealignTurnsRequest) returns (RealignTurnsResponse);
+}
+
+message ApplyInboundRequest {
+  // JSON of messaging.MessageReceived.
+  bytes event = 1;
+}
+
+message ApplyInboundResponse {}
+
+message ApplySendResultRequest {
+  // JSON of delivery.SendCompleted.
+  bytes event = 1;
+}
+
+message ApplySendResultResponse {}
+
+message CancelPendingIntentsRequest {
+  string tenant_id = 1;
+  string connection_id = 2;
+  // "connection_" plus the new connection status, recorded as the intents' error category.
+  string reason = 3;
+}
+
+message CancelPendingIntentsResponse {}
+
+message RealignTurnsRequest {
+  string tenant_id = 1;
+  // Exactly one of inbox_id and connection_id is set.
+  string inbox_id = 2;
+  string connection_id = 3;
+}
+
+message RealignTurnsResponse {
+  int32 realigned = 1;
+}

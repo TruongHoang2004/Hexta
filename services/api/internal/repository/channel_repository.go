@@ -264,21 +264,4 @@ func (r *ChannelRepository) RecordConnectionError(ctx context.Context, tenant, i
 	return nil
 }
 
-// CancelPendingIntents cancels undelivered intents and marks their messages failed with the given reason.
-func (r *ChannelRepository) CancelPendingIntents(ctx context.Context, tenant, connection, reason string, now time.Time) *apperrors.Error {
-	db := r.db.WithContext(ctx)
-	if err := db.Exec(`UPDATE messaging_messages m SET delivery_status=?, delivery_error_reason=? FROM outbound_intents i
-		WHERE i.tenant_id=? AND i.connection_id=? AND i.status=? AND m.tenant_id=i.tenant_id AND m.id=i.message_id`, types.DeliveryFailed, reason, tenant, connection, types.IntentPending).Error; err != nil {
-		return channelDBError(ctx, err)
-	}
-	if err := db.Exec(`UPDATE outbound_attempts a SET status=?, completed_at=? FROM outbound_intents i
-		WHERE i.tenant_id=? AND i.connection_id=? AND i.status=? AND a.tenant_id=i.tenant_id AND a.intent_id=i.id AND a.status=?`, types.IntentCancelled, now, tenant, connection, types.IntentPending, types.IntentPending).Error; err != nil {
-		return channelDBError(ctx, err)
-	}
-	if err := db.Exec(`UPDATE outbound_intents SET status=?, error_category=?, updated_at=? WHERE tenant_id=? AND connection_id=? AND status=?`, types.IntentCancelled, reason, now, tenant, connection, types.IntentPending).Error; err != nil {
-		return channelDBError(ctx, err)
-	}
-	return nil
-}
-
 var _ ChannelStore = (*ChannelRepository)(nil)

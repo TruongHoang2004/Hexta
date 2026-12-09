@@ -54,6 +54,16 @@ type ChannelService struct {
 	connector IChannelConnector
 	settings  ChannelSettings
 	now       func() time.Time
+	// maintenance, when set, cancels a paused or disconnected connection's undelivered sends in the messaging command
+	// process after the status commit (the public API never writes conversation tables). Unset, they are cancelled
+	// inside the transaction.
+	maintenance TurnMaintenance
+}
+
+// WithMaintenance defers the cancellation of undelivered sends to the messaging command process.
+func (s *ChannelService) WithMaintenance(m TurnMaintenance) *ChannelService {
+	s.maintenance = m
+	return s
 }
 
 func NewChannelService(store repository.ChannelStore, connector IChannelConnector, settings ChannelSettings) *ChannelService {
@@ -516,7 +526,7 @@ func (s *ChannelService) updateConnection(ctx context.Context, platform, tenant,
 		if err := r.SaveConnection(ctx, result, c.Version); err != nil {
 			return err
 		}
-		if !result.Enabled {
+		if !result.Enabled && s.maintenance == nil {
 			if err := r.CancelPendingIntents(ctx, tenant, id, "connection_"+target, now); err != nil {
 				return err
 			}
@@ -525,6 +535,13 @@ func (s *ChannelService) updateConnection(ctx context.Context, platform, tenant,
 	})
 	if err != nil {
 		return nil, err
+	}
+	// Also when the connection already had the target status, so a retry repairs a cancellation that failed after the
+	// status committed; the cancellation only touches the connection's undelivered sends.
+	if !result.Enabled && s.maintenance != nil {
+		if err := s.maintenance.CancelPendingIntents(ctx, tenant, id, "connection_"+target); err != nil {
+			return nil, err
+		}
 	}
 	if err := s.sync(ctx, result, types.ConnectorConnection{UnsubscribeOnDisable: action == "disconnect"}); err != nil {
 		return nil, err

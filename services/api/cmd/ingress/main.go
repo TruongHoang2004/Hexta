@@ -1,6 +1,7 @@
 // Command ingress is the API background worker: Kafka consumers (inbound messages, delivery results, conversation
-// view), the domain event outbox relay, the 24-hour turn expiry job and the AI knowledge sync job. It serves no HTTP
-// and shares the API database. SIGINT/SIGTERM stop it gracefully; a consumer or startup failure exits with code 1.
+// view), the domain event outbox relay and the AI knowledge sync job. It serves no HTTP and shares the API database,
+// but never writes conversation tables: consumed inbound messages and delivery results are forwarded to the messaging
+// command process (cmd/messaging-command), the only writer, which also runs the reply router and turn expiry. SIGINT/SIGTERM stop it gracefully; a consumer or startup failure exits with code 1.
 package main
 
 import (

@@ -192,7 +192,8 @@ func TestConnectorFacebookOAuthSendAndDeliveryResults(t *testing.T) {
 
 	t.Setenv("KAFKA_BROKERS", broker)
 	consumerDone := make(chan error, 1)
-	go func() { consumerDone <- RunIngress(ctx, db) }()
+	startMessagingWrite(t, db)
+	go func() { consumerDone <- RunIngress(ctx, ingressDatabase(t, db)) }()
 	defer func() { cancel(); <-consumerDone }()
 	intents := kafkatransport.NewTopicPublisher([]string{broker}, delivery.SendRequestedTopic)
 	defer intents.Writer.Close()
