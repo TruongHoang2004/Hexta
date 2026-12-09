@@ -170,6 +170,9 @@ func planReply(playbook *types.PlaybookContent, facts ruleFacts, message types.M
 		// A rule may only make the reply stricter: it then waits for staff review.
 		if review && candidate.Route != types.RouteHandoff {
 			candidate.RequiresReview = true
+			if candidate.Source == types.SourceAI {
+				candidate.Reason = ReasonPlaybookReview
+			}
 		}
 		plan.candidate = candidate
 		return plan.traced()

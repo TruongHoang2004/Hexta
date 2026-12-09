@@ -90,15 +90,15 @@ func TestBotSendAutoSendGatesAndHandoff(t *testing.T) {
 		t.Fatal("the bot's reply is authored by its agent")
 	}
 
-	// A model-written answer is never sent automatically without the AI answer policy, even in auto_send.
+	// Owner decision 2026-12-06: a model-written answer is sent automatically in auto_send.
 	b.customer(t, "c1", "còn size M không")
 	turn = b.turnOf(t, message.ThreadID)
-	drafted, err := botSend(b, refs.bot, turn, types.BotSendInput{Route: types.RouteAnswer, Source: types.SourceAI, Text: "Dạ còn ạ"})
-	if err != nil || drafted.Status != types.ProposalPending || drafted.DraftMessageID == "" {
-		t.Fatalf("AI answer must wait for review: %+v %v", drafted, err)
+	sentAI, err := botSend(b, refs.bot, turn, types.BotSendInput{Route: types.RouteAnswer, Source: types.SourceAI, Text: "Dạ còn ạ"})
+	if err != nil || sentAI.Status != types.ProposalAutoSent || sentAI.SentMessageID == "" {
+		t.Fatalf("AI answer is sent in auto_send: %+v %v", sentAI, err)
 	}
-	if len(outbound(b.detail(t, message.ThreadID))) != 1 {
-		t.Fatal("the AI answer must not be sent")
+	if len(outbound(b.detail(t, message.ThreadID))) != 2 {
+		t.Fatal("the AI answer must be sent")
 	}
 
 	// A handoff candidate moves the conversation to staff with a known reason; unknown reasons are insufficient

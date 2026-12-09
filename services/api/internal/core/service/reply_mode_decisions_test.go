@@ -233,7 +233,7 @@ func TestBotOffHandsOffChannelMessageOnBotTurn(t *testing.T) {
 	}
 }
 
-func TestAutoSendNeverSendsAIWrittenAnswers(t *testing.T) {
+func TestAutoSendSendsAIWrittenAnswers(t *testing.T) {
 	b := newBotFixture(t, types.ReplyModeAutoSend)
 	b.activeScript(t, "giá áo", "Dạ áo giá 200k ạ")
 	shipping := b.activeScript(t, "phí ship", "Phí ship 30k ạ")
@@ -246,7 +246,7 @@ func TestAutoSendNeverSendsAIWrittenAnswers(t *testing.T) {
 		{"script hit", "giá áo", types.AIRun{}, "Dạ áo giá 200k ạ", types.ProposalAutoSent},
 		{"ai selected script", "ship bao nhiêu", types.AIRun{Route: "script", ScriptID: shipping.ID}, "Phí ship 30k ạ", types.ProposalAutoSent},
 		{"ai clarification", "alo", types.AIRun{Route: "clarify", Text: "Bạn hỏi mẫu nào ạ?"}, "Bạn hỏi mẫu nào ạ?", types.ProposalAutoSent},
-		{"ai written answer", "áo len còn không", types.AIRun{Route: "generate", Text: "Dạ áo len còn ạ"}, "", types.ProposalPending},
+		{"ai written answer", "áo len còn không", types.AIRun{Route: "generate", Text: "Dạ áo len còn ạ"}, "Dạ áo len còn ạ", types.ProposalAutoSent},
 	}
 	for i, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

@@ -41,9 +41,6 @@ export function BotList({
                   {bot.review_required ? t("botsInboxes.bot.reviewed") : t("botsInboxes.bot.autoSend")}
                 </StatusChip>
               )}
-              {bot.enabled && !bot.review_required && (bot.auto_send_answers || bot.auto_send_written_answers) && (
-                <StatusChip tone="success">{t("botsInboxes.bot.aiAutoSend")}</StatusChip>
-              )}
             </p>
             <p className="text-sm text-muted">
               {t(`botsInboxes.brain.${bot.brain}`)}

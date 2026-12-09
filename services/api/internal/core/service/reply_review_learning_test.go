@@ -23,31 +23,6 @@ func writtenAnswer() types.AIRun {
 	return run
 }
 
-func TestAutoWrittenEligibleGates(t *testing.T) {
-	base := aiCandidate(types.ReplyProposal{ID: "j"}, writtenAnswer(), nil)
-	if !autoWrittenEligible(*base) || autoAnswerEligible(*base) {
-		t.Fatalf("a written answer is eligible only for the written opt-in: %+v", base)
-	}
-	for name, change := range map[string]func(*types.ReplyCandidate){
-		"masked contact":  func(c *types.ReplyCandidate) { c.Reason = "knowledge_answer_masked" },
-		"template":        func(c *types.ReplyCandidate) { c.Reason = "knowledge_answer" },
-		"simulated":       func(c *types.ReplyCandidate) { c.Simulated = true },
-		"no citation":     func(c *types.ReplyCandidate) { c.CitedSourceIDs = nil },
-		"keyword router":  func(c *types.ReplyCandidate) { c.Router = "deterministic" },
-		"router fallback": func(c *types.ReplyCandidate) { c.RouterFallbackReason = "jev_low_probability" },
-		"low probability": func(c *types.ReplyCandidate) { c.RouteProbability = types.AutoAnswerMinRouteProbability - 0.01 },
-		"low confidence":  func(c *types.ReplyCandidate) { c.Confidence = types.AutoAnswerMinConfidence - 0.01 },
-		"clarify":         func(c *types.ReplyCandidate) { c.Route = types.RouteClarify },
-	} {
-		candidate := *base
-		candidate.CitedSourceIDs = append([]string(nil), base.CitedSourceIDs...)
-		change(&candidate)
-		if autoWrittenEligible(candidate) {
-			t.Errorf("%s: must not be eligible", name)
-		}
-	}
-}
-
 func TestMaskReviewText(t *testing.T) {
 	text := "Chào chị Lan, Nguyễn Thị Lan ơi đơn HX-1042 giao tới 0912 345 678 hoặc +84912345678, mail lan.nguyen@gmail.com. Lanh lợi"
 	got := maskReviewText(text, customerNames("Nguyễn Thị Lan"), []string{"HX-1042"})
@@ -105,53 +80,6 @@ func (b botFixture) optInWritten(t *testing.T, on bool) (types.ReplySettingsView
 		return view, appErr
 	}
 	return view, nil
-}
-
-func TestWrittenAnswersAutoSendOnlyForOptedInReadyTenant(t *testing.T) {
-	b := newBotFixture(t, types.ReplyModeAutoSend)
-	if _, err := b.optInWritten(t, true); err == nil {
-		t.Fatal("the written opt-in requires the readiness bar")
-	}
-	b.reviewAnswers(t, int(types.AutoAnswerMinReviewed), 0)
-	// The template opt-in alone does not send written answers.
-	if _, err := b.optIn(t, true); err != nil {
-		t.Fatal(err)
-	}
-	b.ai.run = writtenAnswer()
-	held := b.customer(t, "written-held", "size L còn không")
-	b.route(t)
-	if d := b.detail(t, held.ThreadID); len(outbound(d)) != 0 || !d.Conversation.Turn.ReviewPending {
-		t.Fatal("a written answer must wait for staff without the written opt-in")
-	}
-	view, err := b.optInWritten(t, true)
-	if err != nil || !view.AutoSendWrittenAnswers {
-		t.Fatalf("a ready tenant may opt in: %+v %v", view, err)
-	}
-	b.ai.run = writtenAnswer()
-	sent := b.customer(t, "written-sent", "size L còn không")
-	b.route(t)
-	detail := b.detail(t, sent.ThreadID)
-	rows := b.proposals(t, detail.Conversation.Turn.ID)
-	if len(outbound(detail)) != 1 || rows[0].Status != types.ProposalAutoSent {
-		t.Fatalf("an opted-in written answer must be sent by the bot: %+v", rows[0])
-	}
-	masked := writtenAnswer()
-	masked.Reason = "knowledge_answer_masked"
-	b.ai.run = masked
-	m := b.customer(t, "written-masked", "size L còn không")
-	b.route(t)
-	if d := b.detail(t, m.ThreadID); len(outbound(d)) != 0 {
-		t.Fatal("an answer with a masked contact must wait for staff")
-	}
-	// Leaving auto_send clears both opt-ins.
-	b.setMode(t, types.ReplyModeSuggest)
-	if view, _ := b.settings.Get(context.Background(), b.tenant, b.owner); view.AutoSendWrittenAnswers || view.AutoSendAnswers {
-		t.Fatal("leaving auto_send must clear the opt-ins")
-	}
-	on := true
-	if _, err := b.settings.Update(context.Background(), b.tenant, b.owner, types.ReplySettingsUpdate{Mode: types.ReplyModeSuggest, ExpectedVersion: view.Version + 1, AutoSendWrittenAnswers: &on}); err == nil || err.HTTPStatus != http.StatusBadRequest {
-		t.Fatalf("the written opt-in requires auto_send: %v", err)
-	}
 }
 
 func (b botFixture) examples(t *testing.T) []knowledgemodel.ReviewExample {

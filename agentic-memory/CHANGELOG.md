@@ -1,5 +1,11 @@
 # Consolidated Project Changelog
 
+## 2026-12-09 — Auto-send gates removed (EPIC-009)
+
+- Owner decision 2026-12-06: in `auto_send` mode the bot sends every real candidate, including AI-written answers. Removed the readiness bar, per-answer gates, per-bot opt-ins' effect, daily cap, the opt-in UI and the playbook test gate on enabling opt-ins. Handoffs and simulated candidates are never sent.
+- Kept as holds: internal identifier in text (B2) and playbook `require_review` rules. The opt-in fields stay in the API for compatibility.
+- Rewritten on the current `main` (the first attempt, commit 5405456, predated per-bot opt-ins and playbooks). Go tests pass; the web type check shows only the existing `LayoutProps` error. **Risk accepted by the owner:** unreviewed AI text can reach customers.
+
 ## 2026-12-08 — Publishing acceptance (publishing phase 17, EPIC-010)
 
 - The mock platform now accepts Page posts, photos, videos and Reels; `./scripts/local.sh --mock` turns publishing on.

@@ -177,7 +177,6 @@ func TestPlaygroundShowsWhatTheBotWouldDo(t *testing.T) {
 func TestTestCasesRunAndGateAutomaticAIAnswers(t *testing.T) {
 	b := newBotFixture(t, types.ReplyModeAutoSend)
 	ctx := context.Background()
-	b.reviewAnswers(t, int(types.AutoAnswerMinReviewed), 0) // readiness first, before any playbook exists
 	preview := &stubPreview{}
 	playground, playbooks, bot := playgroundFixture(t, b, preview)
 	hold := func(name string) types.BotTestCaseContent {
@@ -224,9 +223,6 @@ func TestTestCasesRunAndGateAutomaticAIAnswers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, aerr := b.optIn(t, true); aerr == nil || aerr.HTTPStatus != http.StatusConflict || !strings.Contains(aerr.Message, "test cases") {
-		t.Fatalf("untested playbook blocks the opt-in: %v", aerr)
-	}
 	run, err := playground.RunTests(ctx, b.tenant, b.owner, bot, "active")
 	if err != nil || !run.Passed || !run.Recorded || len(run.Results) != 1 || run.ContentHash != published.Active.ContentHash {
 		t.Fatalf("passing run: %+v %v", run, err)
@@ -235,7 +231,7 @@ func TestTestCasesRunAndGateAutomaticAIAnswers(t *testing.T) {
 		t.Fatalf("recorded without a version change: %+v", read)
 	}
 	if _, aerr := b.optIn(t, true); aerr != nil {
-		t.Fatalf("a tested playbook allows the opt-in: %v", aerr)
+		t.Fatalf("the opt-in needs no test run: %v", aerr)
 	}
 
 	// While the bot sends AI answers by itself a new version must pass first.
