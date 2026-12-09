@@ -1,6 +1,6 @@
 # Hexta Shared Packages (`packages/shared`)
 
-Centralized shared libraries, domain utilities, validation logic, observability tooling, and Protocol Buffers contracts for the [Hexta](https://github.com/TruongHoang2004/Hexta) platform.
+Go module shared by the API, connector and media services: errors, logging, telemetry, validation, the Kafka event contracts and the checked-in identity and media gRPC bindings.
 
 ---
 
@@ -10,11 +10,13 @@ Centralized shared libraries, domain utilities, validation logic, observability 
 | :--- | :--- | :--- |
 | **Errors** | [`pkg/errors`](pkg/errors) | Standardized domain error handling, HTTP status code mapping, and trace-correlated errors. |
 | **Logger** | [`pkg/logger`](pkg/logger) | Production-ready Uber Zap wrapper with structured JSON output and contextual trace logging. |
-| **Telemetry** | [`pkg/telemetry`](pkg/telemetry) | OpenTelemetry (OTel) SDK initialization, OTLP gRPC export, and Gin tracing middleware. |
+| **Telemetry** | [`pkg/telemetry`](pkg/telemetry) | OpenTelemetry SDK initialization with OTLP gRPC export, Gin and gRPC tracing middleware, and a Prometheus metrics endpoint. |
 | **Validator** | [`pkg/validator`](pkg/validator) | Custom validation rules (e.g., decimals, VAT tax patterns) for `go-playground/validator`. |
 | **Common Utilities** | [`pkg/common`](pkg/common) | Shared casting and utility helpers. |
 | **TLS client** | [`pkg/tlsclient`](pkg/tlsclient) | Verified client TLS configuration (TLS 1.2+, optional private CA file) for Kafka and Redis connections. |
-| **Protobuf Contracts** | [`proto`](proto) / [`gen/go`](gen/go) | Protocol Buffers definitions and generated Go code (e.g. Identity v1). |
+| **Events** | [`events`](events) | One Go file per Kafka event (messaging, delivery, publishing, agent, catalog, order), with its validation. [`events/catalog`](events/catalog) lists every event with its single topic; the catalog test checks the topics are provisioned in the Compose files. |
+| **Kafka transport** | [`kafkatransport`](kafkatransport) | Kafka connection and security settings (SASL, TLS) shared by the producers and consumers; transport only. |
+| **Protobuf bindings** | [`proto`](proto) / [`gen/go`](gen/go) | Identity v1 definitions and generated Go code, plus the generated media v1 bindings (the media contract itself is in the root `proto/`). |
 
 ---
 
@@ -96,10 +98,11 @@ func SetupValidator(log *logger.Logger) {
 
 ## 🧪 Testing
 
-Run unit tests across all shared packages:
+Run the tests of all shared packages (from `packages/shared`, or from the repository root with the path below):
 
 ```bash
-go test ./... -v
+go test ./...
+go test ./packages/shared/...
 ```
 
 ---
@@ -108,6 +111,6 @@ go test ./... -v
 
 This library is part of the [Hexta monorepo](https://github.com/TruongHoang2004/Hexta).
 When introducing modifications or new shared utilities:
-1. Ensure all code adheres to English-only identifiers and documentation.
-2. Include comprehensive unit tests (`*_test.go`).
-3. Follow the 5-layer architecture rules defined in [`GEMINI.md`](../../GEMINI.md).
+1. Use English identifiers and documentation, and add tests (`*_test.go`).
+2. Do not import service internals or put business rules here; keep this module to reusable helpers and contracts.
+3. A new Kafka event gets its own file, one topic and a line in `events/catalog`; see [`AGENTS.md`](AGENTS.md).

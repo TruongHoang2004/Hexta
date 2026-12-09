@@ -28,6 +28,7 @@ Where each kind of test runs:
 | `CONNECTOR_TEST_DATABASE_URL` | Connector store and the connector integration tests (`infrastructure/compose.connector-test.yml`) |
 | `KAFKA_TEST_BROKERS` | Outbox and connector integration tests |
 | `API_TEST_REDIS_ADDR` | Realtime stream tests |
+| `API_TEST_APP_ROLE_PASSWORD` | Restricted database role tests (the role `hexta_api_app` must exist before the disposable database is migrated; see [the connector README](../services/connector/README.md#isolated-verification)) |
 
 Skip once with `git commit -n`.
 

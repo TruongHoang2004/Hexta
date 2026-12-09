@@ -122,9 +122,11 @@ Design: [agentic-memory/designs/2026-11-26_ai-jev-rag_design.md](../../agentic-m
   message. Answers must cite retrieved sources, meet `AI_ANSWER_MIN_CONFIDENCE` (0.7) and contain only
   numbers present in the cited records or the question. Refusals and provider errors become `human`
   candidates. Generated text is labelled `candidate_kind=generated`, `requires_review=true` and reason
-  `knowledge_answer_review`: Go never auto-sends it. The only AI reply that can get `knowledge_answer` (auto-send,
-  owner opt-in) is the price template filled from one product's data, when Claude flags the product and Jev confirms
-  (owner decisions 2026-12-03, `agentic-memory/designs/system/01-product-decisions.md`).
+  `knowledge_answer_review`. Python only labels it; Go decides what happens. Since the owner decision of 2026-12-06
+  (`agentic-memory/designs/system/01-product-decisions.md`) Go sends it automatically in an inbox's `auto_send` mode,
+  unless its text shows an internal identifier or a playbook rule holds it for review; in `suggest` mode it is a draft
+  for staff. The price template filled from one product's data, when Claude flags the product and Jev confirms, gets
+  the reason `knowledge_answer`.
 - **Offline demo router.** `AI_FAKE_ROUTER=keyword` (default unset) routes with a deterministic,
   diacritics-insensitive Vietnamese keyword router (`hexta_ai/routing/keyword.py`, router `deterministic`,
   model `keyword-v1`): unique exact trigger → `script`; staff/complaint/refund/order-problem words → `human`
@@ -208,8 +210,8 @@ run; repeating it can incur charges. No smoke sends a customer message.
 ## Limits and next slices
 
 Durable runs and one shared LangChain provider path are implemented locally. Persistent LangGraph
-node checkpoints, Langfuse exporter, operational Go conversation integration and
-real channel sending remain pending. This change does not certify production
+node checkpoints and a Langfuse exporter remain pending. The Go side (bot worker, run callback and live tools in
+`messaging-command`) is integrated. This change does not certify production
 readiness or prove live credentials/model access. Offline transport mocks exercise the real LangChain integrations for all
 three provider request/response paths; live smoke requires a separate explicit run.
 

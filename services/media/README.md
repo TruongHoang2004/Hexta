@@ -4,9 +4,9 @@ Owns every binary object Hexta stores: customer images, videos and files, and co
 private Cloudflare R2 bucket and are served only through short-lived presigned URLs. Other services reach media only
 through internal gRPC; bytes never travel over gRPC.
 
-Design: [2026-12-01 media service](../../agentic-memory/designs/2026-12-01_media-service_design.md). Phase 1 (this
-module) is the service core; nothing calls it yet. Phase 2 wires the connector (inbound media, avatars) and the API
-(attachments, `GetMedia`), phase 3 staff uploads.
+Design: [2026-12-01 media service](../../agentic-memory/designs/2026-12-01_media-service_design.md). The connector
+calls it for inbound media and avatars and for outbound sends; the API calls it for staff uploads, attachments and
+`GetMedia`.
 
 ## Layout
 
@@ -90,7 +90,7 @@ R2 keys: `t/<tenant>/<yyyy>/<mm>/<object id>/<variant>.<ext>`; an upload waits a
 | `R2_ACCOUNT_ID` | yes* | Endpoint `https://<id>.r2.cloudflarestorage.com` (*not needed with `MEDIA_S3_ENDPOINT`) |
 | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | yes | R2 API token limited to Object Read & Write on the bucket. `R2_SECRET_ACCESS_KEY_FILE` accepted |
 | `R2_BUCKET` | yes | Private bucket |
-| `MEDIA_S3_ENDPOINT` | no | S3 endpoint override for tests and local runs (for example a MinIO URL) |
+| `MEDIA_S3_ENDPOINT` | no | S3 endpoint override for tests and local runs (the local demo overlay uses a Versity S3 gateway) |
 | `MEDIA_RETENTION_DAYS` | no | Default 180 (proposal), 1-3650 |
 | `MEDIA_GRPC_ADDR` / `MEDIA_HEALTH_ADDR` | no | Default `127.0.0.1:50052` / `127.0.0.1:8092`; the image sets `0.0.0.0` |
 | `MEDIA_FFMPEG_PATH` / `MEDIA_FFPROBE_PATH` | no | Default `ffmpeg` / `ffprobe` on `PATH` |
@@ -98,8 +98,9 @@ R2 keys: `t/<tenant>/<yyyy>/<mm>/<object id>/<variant>.<ext>`; an upload waits a
 
 Production wiring is the media chart in the Hexta-infra repository. Container budget: `mem_limit`
 512m = 160 MB `/tmp` tmpfs + one 160 MB decode or ffmpeg run + the Go runtime (`GOMEMLIMIT=224MiB`). The local
-demo stack runs no media service, but `make migrate-apply svc=media` and `make migrate-diff svc=media` work against
-its Postgres (`infrastructure/local/init.sql` creates `hexta_media`).
+demo stack runs it with `./scripts/local.sh --media up --build -d --wait` (a local S3 gateway instead of R2, see
+`infrastructure/compose.media.local.yml`); `make migrate-apply svc=media` and `make migrate-diff svc=media` work
+against its Postgres (`infrastructure/local/init.sql` creates `hexta_media`).
 
 ## Dependencies
 

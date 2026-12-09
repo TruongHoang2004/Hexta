@@ -70,3 +70,16 @@ pins as above:
 ```sh
 PATH="$(go env GOPATH)/bin:$PATH" protoc -I proto --go_out=packages/shared --go_opt=module=github.com/TruongHoang2004/Hexta/packages/shared --go-grpc_out=packages/shared --go-grpc_opt=module=github.com/TruongHoang2004/Hexta/packages/shared proto/hexta/media/v1/service.proto
 ```
+
+## Messaging write contract (`hexta/messaging/v1`)
+
+`proto/hexta/messaging/v1/write.proto` is the internal gRPC endpoint of `messaging-command`, the only process that
+writes the conversation tables. The ingress worker calls `ApplyInbound` and `ApplySendResult` with the Kafka event
+payload (JSON, defined in `packages/shared/events`, so the event contract keeps one source of truth), and the public API
+calls `CancelPendingIntents` and `RealignTurns` after a settings change. Every call carries the shared internal bearer
+token (`messaging.write_token`). Its Go bindings are API-internal, in `services/api/internal/infrastructure/messaging/rpc`;
+there are no Python bindings. Generate with the same pins as above:
+
+```sh
+PATH="$(go env GOPATH)/bin:$PATH" protoc -I proto --go_out=services/api --go_opt=module=github.com/TruongHoang2004/Hexta/services/api --go-grpc_out=services/api --go-grpc_opt=module=github.com/TruongHoang2004/Hexta/services/api proto/hexta/messaging/v1/write.proto
+```

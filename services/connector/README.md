@@ -1,10 +1,10 @@
 # Connector service: Facebook and Telegram ingress, connection and outbound text and media
 
-Local implementation, unmerged. Telegram Bot connections (Bot Token onboarding/rotation, private 1-1 chats, outbound text) follow [the Telegram design](../../agentic-memory/designs/2026-11-16_telegram-bot-connection_design.md); see "Telegram bots" below. Inbound: signed Page webhook → connector PostgreSQL receipt/event outbox → Kafka → API-owned ingress consumer → tenant inbox (text, plus placeholder events for media). Connection: owner OAuth in the API → connector code exchange and sealed Page tokens → `PUT /internal/connections` with webhook subscription. Outbound: API intent outbox → `hexta.outbound.intent.v1` → one Send API call per attempt → `hexta.outbound.result.v1` (an `auth_expired` result also tells the API to mark the connection, fenced by `connection_version`). Python is not involved. See [the design](../../agentic-memory/designs/2026-11-14_facebook-platform-connection_design.md). This is at-least-once delivery; a successful provider HTTP response follows the connector transaction, never an in-memory queue or Kafka ACK.
+Telegram Bot connections (Bot Token onboarding/rotation, private 1-1 chats, outbound text) follow [the Telegram design](../../agentic-memory/designs/2026-11-16_telegram-bot-connection_design.md); see "Telegram bots" below. Inbound: signed Page webhook → connector PostgreSQL receipt/event outbox → Kafka → API ingress consumer → `messaging-command` → tenant inbox (text, plus placeholder events for media). Connection: owner OAuth in the API → connector code exchange and sealed Page tokens → `PUT /internal/connections` with webhook subscription. Outbound: API intent outbox → `hexta.outbound.intent.v1` → one Send API call per attempt → `hexta.outbound.result.v1` (an `auth_expired` result also tells the API to mark the connection, fenced by `connection_version`). Python is not involved. See [the design](../../agentic-memory/designs/2026-11-14_facebook-platform-connection_design.md). This is at-least-once delivery; a successful provider HTTP response follows the connector transaction, never an in-memory queue or Kafka ACK.
 
 ## Ownership and rollout
 
-`packages/shared/ingress` owns the handwritten additive v1 event contract; no generator exists for JSON events. Connector produces it, `services/api/cmd/ingress` consumes it, and existing API inbox DTOs add `source=facebook` and message `status=received`. Deploy API migrations and compatible consumer before enabling the producer; stop ingestion before rollback. Unknown envelope versions are quarantined by hash, without payload. Future event schemas must preserve old readers or use a new versioned topic.
+`packages/shared/events` owns the handwritten additive event contracts (one Go file and one topic per event); no generator exists for JSON events. Connector produces them, `services/api/cmd/ingress` consumes them and forwards each one to `messaging-command`, the only process that writes the conversation tables, and existing API inbox DTOs add `source=facebook` and message `status=received`. Deploy API migrations and compatible consumer before enabling the producer; stop ingestion before rollback. Unknown envelope versions are quarantined by hash, without payload. Future event schemas must preserve old readers or use a new versioned topic.
 
 Connector uses its own PostgreSQL schema/history/revision schema. Provision a dedicated login with access only to `connector`; API's login must have no access to that schema. API authority lives in public `messaging_connections`, not connector tables. Runtime logins do not own migrations. The initial implementation can use separate databases, as the tests do. Do not grant the connector access to API tables.
 
@@ -24,7 +24,7 @@ These are trusted machine endpoints: expose only on a private network/reverse-pr
 From repository root, configure private environment variables (template: [`.env.example`](.env.example)); values below are names, not credentials:
 
 - `CONNECTOR_DATABASE_URL`: connector runtime PostgreSQL URL.
-- API worker (`services/api/cmd/ingress`): `services/api/config/config.yaml` (database URL, `KAFKA_BROKERS`, optional `AI_RUN_ADDR`/`AI_INTERNAL_TOKEN` for knowledge sync); it needs no JWT keys.
+- API worker (`services/api/cmd/ingress`): `services/api/config/config.yaml` (database URL, `KAFKA_BROKERS`, `messaging.write_address` and `messaging.write_token` for `messaging-command`, optional `AI_RUN_ADDR`/`AI_INTERNAL_TOKEN` for knowledge sync); it needs no JWT keys. Without a reachable `messaging-command` it applies nothing and keeps retrying without committing offsets. `messaging-command` listens on `messaging.write_listen_address` with the same `write_token`.
 - `KAFKA_BROKERS`: comma-separated broker addresses reachable from the Go processes.
 - Optional `KAFKA_SASL_MECHANISM` (`SCRAM-SHA-512`, `SCRAM-SHA-256` or `PLAIN`), `KAFKA_SASL_USERNAME`, `KAFKA_SASL_PASSWORD`, `KAFKA_TLS` and `KAFKA_TLS_CA_FILE` for a remote broker; all unset keeps plaintext without authentication (production values live in the Hexta-infra repository).
 - `META_APP_ID`: the registered Meta app ID.
@@ -48,7 +48,7 @@ make migrate-apply-local svc=connector
 make migrate-apply-local svc=api
 ```
 
-The new connector target is explicit/host-operated until Compose role initialization and private connector URL wiring are implemented. Existing `all` apply/status continues to select API/AI; `all` hash/validate includes connector.
+The local Docker stack applies the connector migrations itself (`migrate-connector` job); `make migrate-apply-local` is for a host-run database. `all` apply/status selects API and AI only; `all` hash/validate also includes connector.
 
 Create topics `hexta.ingress.received.v1`, `hexta.outbound.intent.v1` and `hexta.outbound.result.v1` (contracts: `packages/shared/events`) using your broker's admin tooling; producer auto-creation is disabled. Configure retention, access controls, partition count and replication for the environment. Connector writes with `acks=all`; it does not claim producer-idempotence or cross-system exactly-once.
 
@@ -63,10 +63,11 @@ The tenant must already exist and be active. Use the same identity and version i
 
 ```sh
 go run ./services/connector/cmd/connector
+go run ./services/api/cmd/messaging-command
 go run ./services/api/cmd/ingress
 ```
 
-Run these in separate terminals. Run the existing API/frontend as usual, then open `/tenants/<tenantId>/inbox` as a current member and Refresh. Facebook messages are marked as received. Real conversations cannot be mutated through simulator input or simulated reply; Facebook sending remains disabled in the composer and on the backend.
+Run these in separate terminals (the Docker stack, `make up`, runs all of them). Run the existing API/frontend as usual, then open `/tenants/<tenantId>/inbox` as a current member and Refresh. Facebook messages are marked as received.
 
 ## Connect Meta for an authorized receive test
 
@@ -85,13 +86,7 @@ Owners paste a @BotFather Bot Token in Settings → Channels. The API checks the
 
 `sendMessage` outcomes: 200 → `sent`; 403 → `bot_blocked`; 400 "chat not found" → `chat_not_found`; 401/404 → `auth_expired` (the API marks the bot `auth_expired` from the result; rotate the token); 429 → `rate_limit`; other 4xx → failed `transport`; 5xx/network → `unknown`. None are retried automatically. Tokens appear only in the Bot API request path; errors and logs never include URLs.
 
-Isolated tests use a mock Bot API and generate all connector secrets at runtime. Live acceptance is `TestLiveTelegramWebhookAcceptance` (`services/api/internal/bootstrap`), skipped unless configured through the environment only — never commit or write these values to files:
-
-- `TELEGRAM_LIVE_BOT_TOKEN`: a dedicated test bot's token. Use a separate name from `TELEGRAM_BOT_TOKEN`, which the agent notification scripts read from the git-ignored root `.env`.
-- `TELEGRAM_LIVE_WEBHOOK_BASE_URL`: a public HTTPS origin that forwards only `POST /webhooks/telegram/*` to `TELEGRAM_LIVE_CONNECTOR_ADDR` (default `127.0.0.1:18091`).
-- `TELEGRAM_LIVE_WAIT`: optional, default `5m`.
-
-With the isolated variables below also set, run `go test -race -count=1 -v -run TestLiveTelegramWebhookAcceptance ./services/api/internal/bootstrap`, then send the bot a text and a photo in a private chat. The test checks inbound text and placeholder, one live reply (`sent`) and webhook removal on disconnect.
+Isolated tests use a mock Bot API and generate all connector secrets at runtime.
 
 ## Test platform
 
