@@ -15,9 +15,6 @@ export function HeroSection() {
   return (
     <section className="relative pt-28 pb-16 md:pt-36 md:pb-24 overflow-hidden">
       <div className="absolute inset-0 bg-grid -z-20 pointer-events-none" />
-      <div className="absolute -top-24 right-0 w-[420px] h-[420px] bg-accent/15 blur-[120px] rounded-full pointer-events-none -z-10" />
-      {/* Subtle ambient light */}
-      <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[300px] md:w-[700px] md:h-[400px] bg-primary/10 blur-[100px] rounded-full pointer-events-none -z-10" />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
@@ -75,7 +72,7 @@ export function HeroSection() {
 
           {/* Right Column: Visual Product Workflow Mockup (Desktop) */}
           <div className="lg:col-span-5 w-full">
-            <div className="rounded-2xl border border-border bg-surface p-5 sm:p-6 shadow-xl space-y-4">
+            <div className="rounded-2xl border border-border bg-surface p-5 sm:p-6 shadow-sm space-y-4">
               {/* Mockup Header */}
               <div className="flex items-center justify-between border-b border-border/80 pb-3">
                 <div className="flex items-center gap-2">

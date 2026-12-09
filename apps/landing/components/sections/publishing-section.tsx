@@ -79,7 +79,7 @@ export function PublishingSection() {
           </ol>
 
           {/* Calendar mockup */}
-          <div className="lg:col-span-7 rounded-2xl border border-border bg-surface p-5 sm:p-6 shadow-xl space-y-4">
+          <div className="lg:col-span-7 rounded-2xl border border-border bg-surface p-5 sm:p-6 shadow-sm space-y-4">
             <div className="flex items-center justify-between border-b border-border/80 pb-3">
               <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
                 <CalendarClock className="w-4 h-4 text-primary" />

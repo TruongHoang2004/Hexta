@@ -14,9 +14,8 @@ export function CtaSection() {
 
   return (
     <section className="py-20 md:py-24 relative overflow-hidden">
-      <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[640px] h-[320px] bg-primary/10 blur-[110px] rounded-full pointer-events-none" />
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="relative rounded-3xl bg-surface border border-border p-8 sm:p-12 md:p-16 shadow-xl text-center space-y-6 max-w-4xl mx-auto">
+        <div className="relative rounded-3xl bg-surface border border-border p-8 sm:p-12 md:p-16 shadow-sm text-center space-y-6 max-w-4xl mx-auto">
           {/* Status badge */}
           <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-primary/10 text-primary text-xs font-semibold">
             <span>Cùng phát triển Hexta</span>

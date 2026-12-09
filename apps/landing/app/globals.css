@@ -4,43 +4,43 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  /* Light Mode */
-  --background: #f8fafc;
-  --foreground: #0f172a;
-  --primary: #2563eb;
-  --primary-hover: #1d4ed8;
+  /* PostPilot palette - light */
+  --background: #f6f7f8;
+  --foreground: #162536;
+  --primary: #2554b8;
+  --primary-hover: #20479a;
   --primary-foreground: #ffffff;
   --surface: #ffffff;
-  --surface-hover: #f1f5f9;
-  --border: #e2e8f0;
-  --muted: #64748b;
-  --muted-light: #94a3b8;
-  --accent: #3b82f6;
-  --success: #16a34a;
+  --surface-hover: #f0f2f4;
+  --border: #dce1e6;
+  --muted: #5e6b79;
+  --muted-light: #8593a3;
+  --accent: #4a78d7;
+  --success: #22c55e;
   --warning: #f59e0b;
   --error: #ef4444;
   --card: #ffffff;
-  --card-foreground: #0f172a;
+  --card-foreground: #162536;
 }
 
 .dark {
-  /* Dark Mode */
-  --background: #020617;
-  --foreground: #f8fafc;
-  --primary: #3b82f6;
-  --primary-hover: #60a5fa;
-  --primary-foreground: #020617;
-  --surface: #0b1329;
-  --surface-hover: #14213d;
-  --border: #1e293b;
-  --muted: #94a3b8;
-  --muted-light: #64748b;
-  --accent: #60a5fa;
+  /* PostPilot palette - dark */
+  --background: #15191e;
+  --foreground: #e7edf4;
+  --primary: #a8c4ff;
+  --primary-hover: #c6d9fc;
+  --primary-foreground: #172745;
+  --surface: #1d232a;
+  --surface-hover: #252d36;
+  --border: #37424e;
+  --muted: #a5b1c0;
+  --muted-light: #8593a3;
+  --accent: #86acfa;
   --success: #22c55e;
   --warning: #fbbf24;
   --error: #f87171;
-  --card: #0f172a;
-  --card-foreground: #f8fafc;
+  --card: #1d232a;
+  --card-foreground: #e7edf4;
 }
 
 @theme inline {
@@ -62,6 +62,14 @@
   --color-card-foreground: var(--card-foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  /* PostPilot "dispatch" shape language: small, restrained radii */
+  --radius-xs: 3px;
+  --radius-sm: 4px;
+  --radius-md: 5px;
+  --radius-lg: 6px;
+  --radius-xl: 7px;
+  --radius-2xl: 8px;
+  --radius-3xl: 8px;
 }
 
 html {
@@ -75,63 +83,30 @@ body {
   overflow-x: hidden;
 }
 
-/* Subtle glow gradients and utility effects */
-.radial-glow {
-  background: radial-gradient(circle at 50% 0%, rgba(37, 99, 235, 0.12) 0%, transparent 70%);
+::selection {
+  background: #2554b8;
+  color: #fff;
 }
 
-.dark .radial-glow {
-  background: radial-gradient(circle at 50% 0%, rgba(59, 130, 246, 0.18) 0%, transparent 70%);
+:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
 }
 
-.glass-panel {
-  background: rgba(255, 255, 255, 0.7);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(226, 232, 240, 0.8);
-}
-
-.dark .glass-panel {
-  background: rgba(11, 19, 41, 0.7);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(30, 41, 59, 0.8);
-}
-
-/* Decorative backgrounds (same blue as the app, used more freely) */
+/* Quiet decoration: hairline grid, no glow or gradient */
 .bg-grid {
   background-image:
-    linear-gradient(to right, color-mix(in srgb, var(--border) 70%, transparent) 1px, transparent 1px),
-    linear-gradient(to bottom, color-mix(in srgb, var(--border) 70%, transparent) 1px, transparent 1px);
-  background-size: 48px 48px;
-  mask-image: radial-gradient(ellipse 70% 60% at 50% 0%, #000 40%, transparent 100%);
-  -webkit-mask-image: radial-gradient(ellipse 70% 60% at 50% 0%, #000 40%, transparent 100%);
+    linear-gradient(to right, var(--border) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--border) 1px, transparent 1px);
+  background-size: 56px 56px;
+  opacity: 0.55;
+  mask-image: linear-gradient(to bottom, #000 0%, transparent 85%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, transparent 85%);
 }
 
 .text-gradient {
-  background-image: linear-gradient(120deg, var(--primary), var(--accent) 60%, #38bdf8);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: var(--primary);
 }
-
 .card-glow {
-  position: relative;
-}
-.card-glow::before {
-  content: "";
-  position: absolute;
-  inset: -1px;
-  border-radius: inherit;
-  padding: 1px;
-  background: linear-gradient(135deg, color-mix(in srgb, var(--primary) 45%, transparent), transparent 40%);
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 0.2s;
-}
-.card-glow:hover::before {
-  opacity: 1;
+  transition: border-color 0.15s, background-color 0.15s;
 }
