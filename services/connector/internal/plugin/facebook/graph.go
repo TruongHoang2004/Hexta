@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -103,19 +104,78 @@ func (g *Graph) ExchangeCode(ctx context.Context, code, redirectURI string) ([]p
 	if err := g.get(ctx, "oauth/access_token?"+q.Encode(), "", &long); err != nil || long.Token == "" {
 		return nil, errors.New("oauth exchange failed")
 	}
-	var pages struct {
-		Data []plugin.PageCredential `json:"data"`
+	return g.accounts(ctx, long.Token)
+}
+
+// maxPages bounds one authorization; the API accepts the same number.
+const maxPages = 500
+
+// accounts reads every Page the person manages. Only the cursor is taken from the response, never its next URL.
+func (g *Graph) accounts(ctx context.Context, userToken string) ([]plugin.PageCredential, error) {
+	result := []plugin.PageCredential{}
+	after := ""
+	for range maxPages / 100 {
+		var pages struct {
+			Data   []plugin.PageCredential `json:"data"`
+			Paging struct {
+				Cursors struct {
+					After string `json:"after"`
+				} `json:"cursors"`
+				Next string `json:"next"`
+			} `json:"paging"`
+		}
+		q := url.Values{"fields": {"id,name,access_token"}, "limit": {"100"}}
+		if after != "" {
+			q.Set("after", after)
+		}
+		if err := g.get(ctx, "me/accounts?"+q.Encode(), userToken, &pages); err != nil {
+			return nil, err
+		}
+		for _, p := range pages.Data {
+			if p.ID != "" && p.Token != "" && len(p.ID) <= 64 && len(result) < maxPages {
+				if len([]rune(p.Name)) > 200 {
+					p.Name = string([]rune(p.Name)[:200])
+				}
+				result = append(result, p)
+			}
+		}
+		after = pages.Paging.Cursors.After
+		if pages.Paging.Next == "" || after == "" {
+			break
+		}
 	}
-	if err := g.get(ctx, "me/accounts?fields=id,name,access_token&limit=100", long.Token, &pages); err != nil {
+	return result, nil
+}
+
+// Permissions asks Meta what a Page token may do. A permission limited to other Pages (granular scopes) is left out.
+func (g *Graph) Permissions(ctx context.Context, pageID, token string) ([]string, error) {
+	var out struct {
+		Data struct {
+			Valid    bool     `json:"is_valid"`
+			Scopes   []string `json:"scopes"`
+			Granular []struct {
+				Scope   string   `json:"scope"`
+				Targets []string `json:"target_ids"`
+			} `json:"granular_scopes"`
+		} `json:"data"`
+	}
+	q := url.Values{"input_token": {token}, "access_token": {g.AppID + "|" + string(g.AppSecret)}}
+	if err := g.get(ctx, "debug_token?"+q.Encode(), "", &out); err != nil {
 		return nil, err
 	}
-	result := make([]plugin.PageCredential, 0, len(pages.Data))
-	for _, p := range pages.Data {
-		if p.ID != "" && p.Token != "" && len(p.ID) <= 64 {
-			if len([]rune(p.Name)) > 200 {
-				p.Name = string([]rune(p.Name)[:200])
-			}
-			result = append(result, p)
+	if !out.Data.Valid {
+		return nil, errors.New("token is not valid")
+	}
+	elsewhere := map[string]bool{}
+	for _, s := range out.Data.Granular {
+		if len(s.Targets) > 0 && !slices.Contains(s.Targets, pageID) {
+			elsewhere[s.Scope] = true
+		}
+	}
+	result := []string{}
+	for _, s := range out.Data.Scopes {
+		if !elsewhere[s] {
+			result = append(result, s)
 		}
 	}
 	return result, nil

@@ -1,5 +1,45 @@
 # Consolidated Project Changelog
 
+## 2026-12-08 — Publishing worker, publish now and unknown outcomes (publishing phase 9, EPIC-010)
+
+- New `publishing-worker` process sends due posts, applies publish results, retries safe failures and marks unanswered attempts unknown. Dispatching is off with `META_PUBLISHING_ENABLED`.
+- Endpoints `/publishing/posts/{id}/publish` and `/resolve`; posts report error, retry time and platform post ID. Migration `20261208071845_publishing_attempts`.
+- **Deploy:** create both publishing topics before the connector publisher and the worker start (a consumer started without its topic receives nothing until restarted). Production needs a `publishing-worker` process and a `CONNECTOR_ROLE=publisher` process (Hexta-infra).
+
+## 2026-12-08 — Connector publisher for Facebook text and link posts (publishing phase 8, EPIC-010)
+
+- New `CONNECTOR_ROLE=publisher` (also part of `all`) turns publish intents into leased jobs and posts to the Page feed at most once per attempt. Nothing produces intents until the worker exists.
+- Migration `20261208045328_publish_jobs`.
+- **Deploy:** apply the connector migration before this connector; a split deployment needs a publisher process (added with the worker).
+
+## 2026-12-08 — Publishing event contracts and result relay (publishing phase 7, EPIC-010)
+
+- New topics `hexta.publishing.intent.v1` and `hexta.publishing.result.v1`; nothing produces them yet. Connector migration `20261208033755_publishing_result_topic`.
+- The connector's result relay now leaves rows with an unknown topic unsent instead of marking them published.
+- **Deploy:** provision both topics (Hexta-infra) and roll out this connector before the publisher and worker.
+
+## 2026-12-08 — Posts: create, schedule and approve (publishing phase 6, EPIC-010)
+
+- `/publishing/posts` endpoints: create for several channels at once, edit, submit, cancel and all-or-nothing review. Text and link posts only; nothing is published until the worker exists. Off with `META_PUBLISHING_ENABLED`.
+- Migration `20261208033313_publishing_posts` (`publishing_posts`, `publishing_reviews`).
+
+## 2026-12-08 — Channel groups and publishing roles (publishing phase 5, EPIC-010)
+
+- Owners and admins group channels, give members a role (manager, approver, editor, viewer) and mark groups that need approval, on Settings › Channels. Off with `META_PUBLISHING_ENABLED`.
+- Endpoints `/publishing/groups` and `/publishing/access`; one resolver (`types.ResolvePublishingAccess`); migration `20261208032541_publishing_groups`.
+
+## 2026-12-08 — Posting access per channel (publishing phase 4, EPIC-010)
+
+- With `META_PUBLISHING_ENABLED` on the API (default off), Facebook login also asks for `pages_manage_posts` and `pages_read_engagement`; Settings › Channels shows posting access and "Grant posting access".
+- The connector reads a new token's permissions (`debug_token`) and reads every page of the Page list (up to 500). Migrations `20261208024127_channel_granted_scopes` and `20261208024130_backfill_connection_channels`.
+- Page selection after Facebook login now preselects already connected Pages.
+
+## 2026-12-08 — Channels and grants (publishing phase 3, EPIC-010)
+
+- New `channels` (API) and `connector.channels` / `connector.grants`. A channel is a tenant's platform account with a derived id (`events.ChannelID`), stable across reconnect; a grant holds its sealed token.
+- Migrations `20261208021724_channels`, `20261208021726_backfill_channels` (API) and `20261208021719_grants_and_channels` (connector); the database no longer restricts `platform`. The connector copies existing connections into grants at startup.
+- Messaging still reads `messaging_connections` / `connector.connections`; no behavior change.
+
 ## 2026-12-08 — Connector platform plugin framework (publishing phase 2, EPIC-010)
 
 - Platforms are described by a `Descriptor` and optional interfaces; routes, senders, connection validation and authorization flows come from the registry instead of platform switches. Facebook, Telegram and the test platform are ported with no intended behavior change.

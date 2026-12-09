@@ -13,7 +13,31 @@ Date: 2026-12-08. Status: TARGET, approved by the owner on 2026-12-08; no runtim
 - Found in phase 0: `main` also has a `testplatform` connector plugin (2026-12-06, off by default). Phase 2 ports it to
   the framework together with Facebook and Telegram, and phase 3 includes its connections in the backfill.
 - Phase 2 refinement: dropping the database CHECKs on `platform` moves to phase 3, so phase 2 has no migration.
-  `Discoverer` and `Inspector` are added with their first implementations (phases 3 and 4).
+  `Discoverer` and `Inspector` are added with their first implementations (phase 4).
+- Phase 3 refinement: messaging keeps reading its own connection credentials. Grants are written alongside, in the
+  same transaction and reconciled at connector startup, and are read first by publishing. This avoids moving live
+  Messenger and Telegram sends; it replaces "messaging reads through grant" and its rollback columns.
+- Channel ids are derived from tenant, platform and account, so both services agree without exchanging them.
+- Phase 4 refinement: posting access is `channels.granted_scopes` compared with the API's channel type registry (no
+  separate `channel_publishing` table, and the screen does not read the connector's descriptors; Facebook declares
+  publishing there in phase 8 with its publisher). Permissions are read only for Pages being authorized: a Page left
+  out of a later Facebook consent keeps its old record until publishing rechecks it.
+- Phase 5: the resolver is `types.ResolvePublishingAccess`. Only the tenant owner and admins manage groups; the group
+  `manager` role grants no channel configuration. A group role ends when the person leaves the tenant.
+- Phase 6: `approved_revision` is set only by an approver's or manager's own action, so the dispatcher must recheck
+  approval for posts an editor scheduled directly. Scheduling does not require posting access yet; dispatch checks it.
+- Phase 7: the intent is keyed on `channel_id` and carries text and link only; media references are added later as new
+  fields. A result may be retryable only when its status is `failed`.
+- Phase 8: the connector publisher records `committing` before the public call, so a lost worker means `unknown`, never
+  a second call. Retryable only for `rate_limit` and `transport` failures known to have created nothing. A post still
+  processing one hour after commit is `unknown`. `processing` and the final result are separate events and may arrive
+  out of order: the consumer ignores `processing` after a final status. Permissions are not rechecked against stored
+  scopes; the provider's answer decides.
+- Phase 9: a due post is sent only when its content is approved or whoever scheduled it may still publish directly;
+  otherwise it returns to approval. Retries (1, 5, 15 minutes) apply only to retryable failures. An attempt without a
+  result two hours past its send deadline is `unknown`. A person publishes again or resolves `unknown`. An
+  `auth_expired` publish result does not yet mark the channel's connection expired (the result carries no connection
+  version to fence it), and `permission_missing` does not clear the recorded permissions.
 
 ## 1. Connection model (three layers)
 

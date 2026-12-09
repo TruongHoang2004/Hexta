@@ -8,4 +8,4 @@ out=$(cd "$out" && pwd)
 cd "$(dirname "$0")/.."
 CGO_ENABLED=0 GOOS=linux go build -trimpath -o "$out/" ./cmd/main.go
 mv "$out/main" "$out/api"
-CGO_ENABLED=0 GOOS=linux go build -trimpath -o "$out/" ./cmd/platform-operator ./cmd/ingress ./cmd/messaging-command ./cmd/knowledge-resync ./cmd/bot-worker
+CGO_ENABLED=0 GOOS=linux go build -trimpath -o "$out/" ./cmd/platform-operator ./cmd/ingress ./cmd/messaging-command ./cmd/knowledge-resync ./cmd/bot-worker ./cmd/publishing-worker

@@ -172,6 +172,9 @@ func (s *Store) PutConnection(ctx context.Context, c service.Connection, credent
 			}
 		}
 	}
+	if err = mirrorConnections(ctx, tx, &c.ID); err != nil {
+		return err
+	}
 	return tx.Commit(ctx)
 }
 

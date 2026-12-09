@@ -109,6 +109,11 @@ func (r *Registry) URLBots(platform string) (URLBotProvisioner, error) {
 	return enabled[URLBotProvisioner](r, platform, func(d Descriptor) bool { return d.Auth == AuthURLToken })
 }
 
+// Inspector returns the platform's permission reader, if it has one.
+func (r *Registry) Inspector(platform string) (Inspector, error) {
+	return enabled[Inspector](r, platform, func(Descriptor) bool { return true })
+}
+
 // Senders maps each enabled messaging platform to its sender.
 func (r *Registry) Senders() map[string]TextSender {
 	out := map[string]TextSender{}

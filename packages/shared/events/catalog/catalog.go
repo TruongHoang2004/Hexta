@@ -9,6 +9,7 @@ import (
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/delivery"
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/messaging"
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/order"
+	"github.com/TruongHoang2004/Hexta/packages/shared/events/publishing"
 )
 
 // Event is implemented by every event payload.
@@ -45,6 +46,8 @@ var Entries = []Entry{
 	{Topic: delivery.SendCompletedTopic, Decode: decoder[delivery.SendCompleted]()},
 	{Topic: agent.AgentEventTopic, EventType: agent.AgentEventType, Decode: decoder[agent.AgentEvent]()},
 	{Topic: order.OrderConfirmedTopic, EventType: order.OrderConfirmedEventType, Enveloped: true, Decode: decoder[order.OrderConfirmed]()},
+	{Topic: publishing.PublishRequestedTopic, EventType: publishing.PublishRequestedEventType, Decode: decoder[publishing.PublishRequested]()},
+	{Topic: publishing.PublishCompletedTopic, Decode: decoder[publishing.PublishCompleted]()},
 }
 
 // Lookup returns the entry for a topic.

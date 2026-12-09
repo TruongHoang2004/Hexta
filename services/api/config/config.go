@@ -110,6 +110,8 @@ type Config struct {
 		GraphVersion string `yaml:"graph_version" mapstructure:"graph_version"`
 		// DialogURL overrides the Meta OAuth dialog host, for isolated tests only.
 		DialogURL string `yaml:"dialog_url" mapstructure:"dialog_url"`
+		// PublishingEnabled (META_PUBLISHING_ENABLED, default off) requests posting permissions from Meta.
+		PublishingEnabled bool `yaml:"publishing_enabled" mapstructure:"publishing_enabled"`
 	} `yaml:"facebook" mapstructure:"facebook"`
 }
 
@@ -150,6 +152,7 @@ func load() (*Config, error) {
 	viper.AutomaticEnv()
 	// A mounted config.yaml that omits the channels block (the cluster ConfigMap) still honours the environment flag.
 	viper.SetDefault("channels.test_platform_enabled", "${TEST_PLATFORM_ENABLED}")
+	viper.SetDefault("facebook.publishing_enabled", "${META_PUBLISHING_ENABLED}")
 
 	if err := viper.ReadInConfig(); err != nil {
 		fmt.Println("Error reading config:", err)

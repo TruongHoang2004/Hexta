@@ -6,6 +6,7 @@ import (
 	"expvar"
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/delivery"
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/messaging"
+	"github.com/TruongHoang2004/Hexta/packages/shared/events/publishing"
 	"github.com/TruongHoang2004/Hexta/packages/shared/kafkatransport"
 	"github.com/TruongHoang2004/Hexta/services/connector/internal/plugin"
 	"github.com/TruongHoang2004/Hexta/services/connector/internal/plugin/facebook"
@@ -24,11 +25,14 @@ import (
 )
 
 // Connector roles (agent conversation migration P10): http serves the webhooks and /internal/*; worker runs the
-// inbound relay, the outbound result relay and the outbound intent consumer; all (default) runs both, as before.
+// inbound relay, the outbound result relay and the outbound intent consumer; publisher consumes publish intents and
+// runs publish jobs; all (default) runs everything.
 const (
 	RoleAll    = "all"
 	RoleHTTP   = "http"
 	RoleWorker = "worker"
+	// RolePublisher results reach Kafka through the worker role's outbound relay.
+	RolePublisher = "publisher"
 )
 
 // RoleFromEnv reads CONNECTOR_ROLE (empty: all).
@@ -36,10 +40,10 @@ func RoleFromEnv() (string, error) {
 	switch role := strings.TrimSpace(os.Getenv("CONNECTOR_ROLE")); role {
 	case "":
 		return RoleAll, nil
-	case RoleAll, RoleHTTP, RoleWorker:
+	case RoleAll, RoleHTTP, RoleWorker, RolePublisher:
 		return role, nil
 	default:
-		return "", errors.New("CONNECTOR_ROLE must be http, worker or all")
+		return "", errors.New("CONNECTOR_ROLE must be http, worker, publisher or all")
 	}
 }
 
@@ -95,6 +99,9 @@ func RunRole(ctx context.Context, role string) error {
 		return errors.New("database unavailable")
 	}
 	store := &repository.Store{Pool: pool}
+	if store.SyncChannels(ctx) != nil {
+		return errors.New("channel sync failed; apply connector migrations")
+	}
 	graph := facebook.NewGraph(os.Getenv("META_GRAPH_URL"), os.Getenv("META_GRAPH_VERSION"), os.Getenv("META_APP_ID"), appSecret)
 	bots := telegram.NewBotAPI(os.Getenv("TELEGRAM_API_URL"))
 	// The test platform (owner-supplied URLs) is off unless TEST_PLATFORM_ENABLED; off, its routes return 404 and its
@@ -157,18 +164,26 @@ func RunRole(ctx context.Context, role string) error {
 	brokers := strings.Split(os.Getenv("KAFKA_BROKERS"), ",")
 	pub := kafkatransport.NewTopicPublisher(brokers, messaging.MessageReceivedTopic, kafkaSecurity)
 	defer pub.Writer.Close()
-	publishers := map[string]*kafkatransport.Publisher{delivery.SendCompletedTopic: kafkatransport.NewTopicPublisher(brokers, delivery.SendCompletedTopic, kafkaSecurity)}
-	for _, p := range publishers {
+	publishers := map[string]topicPublisher{}
+	for _, topic := range resultTopics {
+		p := kafkatransport.NewTopicPublisher(brokers, topic, kafkaSecurity)
 		defer p.Writer.Close()
+		publishers[topic] = p
 	}
 	workerCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	serveHTTP, runWorkers := role != RoleWorker, role != RoleHTTP
+	serveHTTP := role == RoleAll || role == RoleHTTP
+	runWorkers := role == RoleAll || role == RoleWorker
+	runPublisher := role == RoleAll || role == RolePublisher
 	workers := 0
-	done := make(chan struct{}, 3)
+	done := make(chan struct{}, 3+1+publishWorkers)
 	if runWorkers {
 		workers = 3
 		startWorkers(workerCtx, done, store, pub, names, media, publishers, brokers, kafkaSecurity, sender)
+	}
+	if runPublisher {
+		workers += 1 + publishWorkers
+		startPublisher(workerCtx, done, brokers, kafkaSecurity, &service.PublishService{Store: store, Platforms: registry, Sealer: sealer})
 	}
 	if !serveHTTP {
 		<-ctx.Done()
@@ -200,7 +215,7 @@ func RunRole(ctx context.Context, role string) error {
 // startWorkers runs the inbound relay, the outbound result relay and the outbound intent consumer until ctx ends;
 // each signals done when it stops.
 func startWorkers(workerCtx context.Context, done chan<- struct{}, store *repository.Store, pub *kafkatransport.Publisher, names *service.SenderNames,
-	media *service.InboundMedia, publishers map[string]*kafkatransport.Publisher, brokers []string, kafkaSecurity kafkatransport.Option, sender *service.OutboundService) {
+	media *service.InboundMedia, publishers map[string]topicPublisher, brokers []string, kafkaSecurity kafkatransport.Option, sender *service.OutboundService) {
 	go func() {
 		defer func() { done <- struct{}{} }()
 		ticker := time.NewTicker(time.Second)
@@ -232,14 +247,69 @@ func startWorkers(workerCtx context.Context, done chan<- struct{}, store *reposi
 	}()
 	go func() {
 		defer func() { done <- struct{}{} }()
-		consumeIntents(workerCtx, brokers, kafkaSecurity, sender)
+		consumeIntents(workerCtx, brokers, "hexta-connector-outbound-v1", delivery.SendRequestedTopic, kafkaSecurity, sender.Handle)
 	}()
 }
 
-// relayOutbound publishes committed result events at least once; API consumers deduplicate by identity. A row for
-// a retired topic (hexta.connector.health.v1, written before this release) is finished without publishing: the
-// result row written in the same transaction already carries the outcome.
-func relayOutbound(ctx context.Context, store *repository.Store, publishers map[string]*kafkatransport.Publisher) {
+// publishWorkers publish concurrently, so one slow post does not hold the others.
+const publishWorkers = 4
+
+// startPublisher consumes publish intents into jobs and runs due jobs; each goroutine signals done when it stops.
+func startPublisher(ctx context.Context, done chan<- struct{}, brokers []string, kafkaSecurity kafkatransport.Option, publisher *service.PublishService) {
+	go func() {
+		defer func() { done <- struct{}{} }()
+		consumeIntents(ctx, brokers, "hexta-connector-publisher-v1", publishing.PublishRequestedTopic, kafkaSecurity, publisher.Handle)
+	}()
+	for range publishWorkers {
+		go func() {
+			defer func() { done <- struct{}{} }()
+			ticker := time.NewTicker(time.Second)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-ticker.C:
+					// A failed step leaves its job to be claimed again after the lease.
+					for ctx.Err() == nil {
+						if found, err := publisher.RunOne(ctx); !found || err != nil {
+							break
+						}
+					}
+				}
+			}
+		}()
+	}
+}
+
+// resultTopics are the topics of connector.outbound_events rows.
+var resultTopics = []string{delivery.SendCompletedTopic, publishing.PublishCompletedTopic}
+
+// retiredHealthTopic rows were written before that topic was removed; the result row written in the same transaction
+// already carries their outcome.
+const retiredHealthTopic = "hexta.connector.health.v1"
+
+type topicPublisher interface {
+	Publish(ctx context.Context, key string, value []byte) error
+}
+
+// publishOutbound sends one result row. A row whose topic this process does not know stays unsent, so a newer
+// connector's results survive an older relay during a rollout or rollback.
+func publishOutbound(ctx context.Context, publishers map[string]topicPublisher, v repository.LeasedOutbound) error {
+	if v.Topic == retiredHealthTopic {
+		return nil
+	}
+	publisher := publishers[v.Topic]
+	if publisher == nil {
+		return errors.New("no publisher for topic")
+	}
+	call, stop := context.WithTimeout(ctx, 10*time.Second)
+	defer stop()
+	return publisher.Publish(call, v.Key, v.Payload)
+}
+
+// relayOutbound publishes committed result events at least once; API consumers deduplicate by identity.
+func relayOutbound(ctx context.Context, store *repository.Store, publishers map[string]topicPublisher) {
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
 	for {
@@ -252,11 +322,7 @@ func relayOutbound(ctx context.Context, store *repository.Store, publishers map[
 				if err != nil {
 					break
 				}
-				if publisher := publishers[v.Topic]; publisher != nil {
-					call, stop := context.WithTimeout(ctx, 10*time.Second)
-					err = publisher.Publish(call, v.Key, v.Payload)
-					stop()
-				}
+				err = publishOutbound(ctx, publishers, v)
 				if store.FinishOutbound(ctx, v, err == nil) != nil || err != nil {
 					break
 				}
@@ -265,9 +331,9 @@ func relayOutbound(ctx context.Context, store *repository.Store, publishers map[
 	}
 }
 
-// consumeIntents processes one intent at a time and commits its offset only after the attempt outcome is durable.
-func consumeIntents(ctx context.Context, brokers []string, kafkaSecurity kafkatransport.Option, sender *service.OutboundService) {
-	reader := kafkatransport.NewTopicReader(brokers, "hexta-connector-outbound-v1", delivery.SendRequestedTopic, kafkaSecurity)
+// consumeIntents processes one intent at a time and commits its offset only after handle has made it durable.
+func consumeIntents(ctx context.Context, brokers []string, group, topic string, kafkaSecurity kafkatransport.Option, handle func(context.Context, []byte) error) {
+	reader := kafkatransport.NewTopicReader(brokers, group, topic, kafkaSecurity)
 	defer reader.Close()
 	for {
 		m, err := reader.FetchMessage(ctx)
@@ -283,7 +349,7 @@ func consumeIntents(ctx context.Context, brokers []string, kafkaSecurity kafkatr
 			continue
 		}
 		for {
-			err = sender.Handle(ctx, m.Value)
+			err = handle(ctx, m.Value)
 			if err == nil || errors.Is(err, service.ErrInvalidIntent) {
 				break
 			}

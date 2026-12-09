@@ -23,7 +23,8 @@ type FacebookPlugin struct {
 
 func (FacebookPlugin) Describe() plugin.Descriptor {
 	return plugin.Descriptor{Platform: "facebook", ChannelKinds: []string{"page"}, Auth: plugin.AuthOAuthCode, Webhook: plugin.WebhookPerApp,
-		Messaging: &plugin.MessagingSpec{Scopes: []string{"pages_show_list", "pages_messaging", "pages_manage_metadata"}, ReplyWindowSeconds: 24 * 60 * 60, MediaKinds: []string{"image", "video", "file"}}}
+		Messaging:  &plugin.MessagingSpec{Scopes: []string{"pages_show_list", "pages_messaging", "pages_manage_metadata"}, ReplyWindowSeconds: 24 * 60 * 60, MediaKinds: []string{"image", "video", "file"}},
+		Publishing: publishingSpec()}
 }
 
 func (p FacebookPlugin) Application() plugin.App { return p.App }

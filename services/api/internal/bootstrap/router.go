@@ -25,6 +25,7 @@ var RouterModule = fx.Options(
 	fx.Invoke(router.RegisterRoutes),
 	fx.Invoke(router.RegisterOrderCaseRoutes),
 	fx.Invoke(router.RegisterQuickReplyRoutes),
+	fx.Invoke(router.RegisterPublishingRoutes),
 	fx.Invoke(router.RegisterAIInstructionsRoutes),
 	fx.Invoke(router.RegisterAgentRoutes),
 	fx.Invoke(router.RegisterBotPlaybookRoutes),

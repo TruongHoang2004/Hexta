@@ -633,6 +633,118 @@ CREATE TABLE "messaging_uploads" (
 
 -- API-owned authority mirror: provisioned by trusted API operator tooling only.
 -- One Page belongs to at most one tenant while not disconnected; disconnected rows are retained for history/FKs.
+-- One platform account of a tenant; id is events.ChannelID, so it survives disconnect and reconnect.
+CREATE TABLE "channels" (
+ id uuid PRIMARY KEY,
+ tenant_id varchar(36) NOT NULL REFERENCES tenants(id),
+ platform text NOT NULL,
+ account_id text NOT NULL,
+ account_name text NOT NULL DEFAULT '',
+ account_username text NOT NULL DEFAULT '',
+ -- Comma-separated provider permissions of the current authorization; empty when none or unknown.
+ granted_scopes text NOT NULL DEFAULT '',
+ created_at timestamptz NOT NULL DEFAULT now(),
+ updated_at timestamptz NOT NULL DEFAULT now(),
+ UNIQUE(tenant_id,id),
+ UNIQUE(tenant_id,platform,account_id)
+);
+
+-- A channel group gives its members a publishing role on its channels.
+CREATE TABLE "publishing_groups" (
+ id uuid PRIMARY KEY,
+ tenant_id varchar(36) NOT NULL REFERENCES tenants(id),
+ name text NOT NULL,
+ name_key text NOT NULL,
+ require_approval boolean NOT NULL DEFAULT false,
+ version bigint NOT NULL CHECK(version>0),
+ created_at timestamptz NOT NULL DEFAULT now(),
+ updated_at timestamptz NOT NULL DEFAULT now(),
+ UNIQUE(tenant_id,id),
+ UNIQUE(tenant_id,name_key)
+);
+CREATE TABLE "publishing_group_channels" (
+ tenant_id varchar(36) NOT NULL,
+ group_id uuid NOT NULL,
+ channel_id uuid NOT NULL,
+ PRIMARY KEY(group_id,channel_id),
+ CONSTRAINT "publishing_group_channels_group_fkey" FOREIGN KEY(tenant_id,group_id) REFERENCES publishing_groups(tenant_id,id) ON DELETE CASCADE,
+ CONSTRAINT "publishing_group_channels_channel_fkey" FOREIGN KEY(tenant_id,channel_id) REFERENCES channels(tenant_id,id) ON DELETE CASCADE
+);
+-- Membership is checked against tenant_members when read, so removing someone from the tenant needs no cleanup here.
+CREATE TABLE "publishing_group_members" (
+ tenant_id varchar(36) NOT NULL,
+ group_id uuid NOT NULL,
+ user_id varchar(255) NOT NULL,
+ role text NOT NULL CHECK(role IN ('manager','approver','editor','viewer')),
+ PRIMARY KEY(group_id,user_id),
+ CONSTRAINT "publishing_group_members_group_fkey" FOREIGN KEY(tenant_id,group_id) REFERENCES publishing_groups(tenant_id,id) ON DELETE CASCADE
+);
+
+-- One piece of content for one channel. Channels are never deleted while posts refer to them.
+CREATE TABLE "publishing_posts" (
+ id uuid PRIMARY KEY,
+ tenant_id varchar(36) NOT NULL REFERENCES tenants(id),
+ channel_id uuid NOT NULL,
+ batch_id uuid NULL,
+ client_request_id uuid NULL,
+ content text NOT NULL DEFAULT '',
+ link_url text NOT NULL DEFAULT '',
+ status text NOT NULL CHECK(status IN ('draft','pending_approval','rejected','scheduled','publishing','processing','published','failed','unknown','cancelled')),
+ scheduled_at timestamptz NULL,
+ version bigint NOT NULL CHECK(version>0),
+ content_revision bigint NOT NULL CHECK(content_revision>0),
+ approved_revision bigint NOT NULL DEFAULT 0,
+ created_by varchar(255) NOT NULL,
+ scheduled_by varchar(255) NOT NULL DEFAULT '',
+ reviewed_by varchar(255) NOT NULL DEFAULT '',
+ review_note text NOT NULL DEFAULT '',
+ reviewed_at timestamptz NULL,
+ created_at timestamptz NOT NULL DEFAULT now(),
+ updated_at timestamptz NOT NULL DEFAULT now(),
+ -- The latest publication attempt; only its results change the post.
+ attempt_id uuid NULL,
+ external_post_id text NOT NULL DEFAULT '',
+ error_category text NOT NULL DEFAULT '',
+ error_code text NOT NULL DEFAULT '',
+ retry_count int NOT NULL DEFAULT 0,
+ -- Delays an automatic retry past scheduled_at.
+ retry_at timestamptz NULL,
+ UNIQUE(tenant_id,id),
+ CHECK(status NOT IN ('pending_approval','scheduled','publishing','processing','published') OR scheduled_at IS NOT NULL),
+ CONSTRAINT "publishing_posts_channel_fkey" FOREIGN KEY(tenant_id,channel_id) REFERENCES channels(tenant_id,id)
+);
+CREATE INDEX "idx_publishing_posts_calendar" ON "publishing_posts" (tenant_id, scheduled_at);
+CREATE INDEX "idx_publishing_posts_due" ON "publishing_posts" ((COALESCE(retry_at, scheduled_at))) WHERE status = 'scheduled';
+CREATE UNIQUE INDEX "uq_publishing_posts_request" ON "publishing_posts" (tenant_id, created_by, client_request_id, channel_id) WHERE client_request_id IS NOT NULL;
+-- One row per publication request sent to the connector.
+CREATE TABLE "publishing_attempts" (
+ id uuid PRIMARY KEY,
+ tenant_id varchar(36) NOT NULL,
+ post_id uuid NOT NULL,
+ status text NOT NULL CHECK(status IN ('sent','processing','published','failed','unknown')),
+ error_category text NOT NULL DEFAULT '',
+ error_code text NOT NULL DEFAULT '',
+ external_post_id text NOT NULL DEFAULT '',
+ -- Latest moment the connector may start publishing.
+ expires_at timestamptz NOT NULL,
+ created_at timestamptz NOT NULL,
+ completed_at timestamptz NULL,
+ CONSTRAINT "publishing_attempts_post_fkey" FOREIGN KEY(tenant_id,post_id) REFERENCES publishing_posts(tenant_id,id) ON DELETE CASCADE
+);
+CREATE INDEX "idx_publishing_attempts_post" ON "publishing_attempts" (tenant_id, post_id);
+CREATE INDEX "idx_publishing_attempts_open" ON "publishing_attempts" (expires_at) WHERE status IN ('sent','processing');
+CREATE TABLE "publishing_reviews" (
+ id uuid PRIMARY KEY,
+ tenant_id varchar(36) NOT NULL,
+ post_id uuid NOT NULL,
+ reviewer_id varchar(255) NOT NULL,
+ decision text NOT NULL CHECK(decision IN ('approved','rejected')),
+ note text NOT NULL DEFAULT '',
+ revision bigint NOT NULL,
+ created_at timestamptz NOT NULL DEFAULT now(),
+ CONSTRAINT "publishing_reviews_post_fkey" FOREIGN KEY(tenant_id,post_id) REFERENCES publishing_posts(tenant_id,id) ON DELETE CASCADE
+);
+
 CREATE TABLE "messaging_connections" (
  id uuid PRIMARY KEY,
  tenant_id varchar(36) NOT NULL REFERENCES tenants(id),
@@ -647,7 +759,10 @@ CREATE TABLE "messaging_connections" (
  last_error_code text NULL,
  last_error_message text NULL,
  updated_at timestamptz NOT NULL DEFAULT now(),
- UNIQUE(tenant_id,id)
+ -- NULL only for rows written before channels existed.
+ channel_id uuid NULL,
+ UNIQUE(tenant_id,id),
+ CONSTRAINT "messaging_connections_channel_fkey" FOREIGN KEY(tenant_id,channel_id) REFERENCES channels(tenant_id,id)
 );
 CREATE UNIQUE INDEX "uq_messaging_connections_active_page" ON "messaging_connections" (platform, account_id) WHERE status <> 'disconnected';
 CREATE INDEX "idx_messaging_connections_tenant" ON "messaging_connections" (tenant_id, platform);
@@ -658,7 +773,7 @@ CREATE TABLE "channel_oauth_states" (
  id uuid PRIMARY KEY,
  tenant_id varchar(36) NOT NULL REFERENCES tenants(id),
  actor_id varchar(255) NOT NULL,
- platform text NOT NULL CHECK(platform='facebook'),
+ platform text NOT NULL,
  state_hash varchar(64) NOT NULL UNIQUE,
  redirect_uri text NOT NULL,
  expires_at timestamptz NOT NULL,

@@ -90,7 +90,7 @@ func (c *Client) Exchange(ctx context.Context, code, redirectURI string) (*types
 	if err := c.call(ctx, http.MethodPost, "/internal/facebook/oauth/exchange", map[string]string{"code": code, "redirect_uri": redirectURI}, &out); err != nil {
 		return nil, err
 	}
-	if out.OAuthSessionID == "" || out.ExpiresAt.IsZero() || len(out.Pages) > 100 {
+	if out.OAuthSessionID == "" || out.ExpiresAt.IsZero() || len(out.Pages) > 500 {
 		return nil, types.ErrConnectorUnavailable
 	}
 	result := &types.ConnectorExchange{OAuthSessionID: out.OAuthSessionID, ExpiresAt: out.ExpiresAt, Pages: make([]types.ChannelPage, len(out.Pages))}
@@ -151,13 +151,14 @@ func (c *Client) Upsert(ctx context.Context, conn types.ConnectorConnection) (*t
 		input["bot_token"] = conn.BotToken
 	}
 	var out struct {
-		ID         string `json:"id"`
-		Version    int64  `json:"version"`
-		Enabled    bool   `json:"enabled"`
-		Subscribed bool   `json:"subscribed"`
+		ID         string   `json:"id"`
+		Version    int64    `json:"version"`
+		Enabled    bool     `json:"enabled"`
+		Subscribed bool     `json:"subscribed"`
+		Scopes     []string `json:"scopes"`
 	}
 	if err := c.call(ctx, http.MethodPut, "/internal/connections", input, &out); err != nil {
 		return nil, err
 	}
-	return &types.ConnectorUpsertResult{ID: out.ID, Version: out.Version, Enabled: out.Enabled, Subscribed: out.Subscribed}, nil
+	return &types.ConnectorUpsertResult{ID: out.ID, Version: out.Version, Enabled: out.Enabled, Subscribed: out.Subscribed, Scopes: out.Scopes}, nil
 }
