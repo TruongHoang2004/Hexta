@@ -13,7 +13,7 @@ export function Footer() {
           <div className="lg:col-span-2 space-y-4">
             <BrandLogo className="w-32 md:w-36" />
             <p className="text-xs sm:text-sm text-muted leading-relaxed max-w-sm">
-              Hexta là nền tảng kết nối tư vấn khách hàng, tạo đơn và bàn giao công việc dành cho doanh nghiệp nhỏ.
+              Hexta là nền tảng kết nối tư vấn khách hàng, bot AI, đơn hàng và đăng bài đa kênh dành cho doanh nghiệp nhỏ.
             </p>
 
             {/* Source code / repo link */}
@@ -38,18 +38,18 @@ export function Footer() {
             </h3>
             <ul className="space-y-2.5 text-xs sm:text-sm">
               <li>
-                <Link href="/#problems" className="text-muted hover:text-foreground transition-colors">
-                  Vấn đề
+                <Link href="/#features" className="text-muted hover:text-foreground transition-colors">
+                  Tính năng
                 </Link>
               </li>
               <li>
                 <Link href="/#values" className="text-muted hover:text-foreground transition-colors">
-                  Giải pháp
+                  Bán hàng & tư vấn
                 </Link>
               </li>
               <li>
-                <Link href="/#demo" className="text-muted hover:text-foreground transition-colors font-medium text-primary">
-                  Quy trình mẫu
+                <Link href="/#publishing" className="text-muted hover:text-foreground transition-colors font-medium text-primary">
+                  Đăng bài & lịch nội dung
                 </Link>
               </li>
               <li>
@@ -95,12 +95,7 @@ export function Footer() {
             <ul className="space-y-2.5 text-xs sm:text-sm">
               <li>
                 <Link href="/privacy" className="text-muted hover:text-foreground transition-colors">
-                  Chính sách bảo mật
-                </Link>
-              </li>
-              <li>
-                <Link href="/data-deletion" className="text-muted hover:text-foreground transition-colors">
-                  Hướng dẫn xóa dữ liệu
+                  Chính sách bảo mật (Dự thảo)
                 </Link>
               </li>
               <li>

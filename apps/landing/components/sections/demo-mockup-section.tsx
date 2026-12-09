@@ -96,7 +96,7 @@ export function DemoMockupSection() {
                 onClick={() => setActiveStep(s.key)}
                 className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer focus:outline-hidden focus:ring-2 focus:ring-primary ${
                   isActive
-                    ? "bg-primary text-primary-foreground border-primary shadow-md scale-[1.02]"
+                    ? "bg-primary text-primary-foreground border-primary scale-[1.02]"
                     : "bg-surface border-border text-foreground hover:bg-surface-hover"
                 }`}
                 aria-pressed={isActive}
@@ -124,7 +124,7 @@ export function DemoMockupSection() {
         </div>
 
         {/* Active Mockup Card Container */}
-        <div className="max-w-4xl mx-auto rounded-3xl border border-border bg-surface p-6 sm:p-10 shadow-xl space-y-6">
+        <div className="max-w-4xl mx-auto rounded-3xl border border-border bg-surface p-6 sm:p-10 shadow-sm space-y-6">
           {/* Top meta bar */}
           <div className="flex flex-wrap items-center justify-between gap-3 pb-5 border-b border-border/70 text-xs">
             <div className="flex items-center gap-2">

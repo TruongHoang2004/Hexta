@@ -18,14 +18,18 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   metadataBase: new URL("https://hexta.org"),
   title: {
-    default: "Hexta | Từ tư vấn đến hoàn tất đơn hàng. Luôn rõ việc, rõ người phụ trách.",
+    default: "Hexta | Tư vấn, bán hàng và đăng bài trên một nền tảng",
     template: "%s | Hexta",
   },
   description:
-    "Hexta kết nối tư vấn khách hàng, tạo đơn và bàn giao công việc trên cùng một nền tảng. Mỗi bước đều có người phụ trách rõ ràng; AI hỗ trợ soạn tin và lập đơn nháp, nhân viên duyệt trước khi gửi.",
+    "Hexta gom hộp thư đa kênh, bot AI, đơn hàng, bàn giao công việc và lịch đăng bài Facebook vào một nền tảng. AI đề xuất, nhân viên duyệt.",
   keywords: [
     "hexta",
     "quản lý đơn hàng",
+    "hộp thư đa kênh",
+    "bot AI trả lời khách",
+    "lên lịch đăng bài Facebook",
+    "đăng bài hàng loạt",
     "quy trình bán hàng",
     "tư vấn khách hàng",
     "bàn giao công việc",
@@ -48,23 +52,23 @@ export const metadata: Metadata = {
     locale: "vi_VN",
     url: "https://hexta.org",
     siteName: "Hexta Platform",
-    title: "Hexta | Từ tư vấn đến hoàn tất đơn hàng. Luôn rõ việc, rõ người phụ trách.",
+    title: "Hexta | Tư vấn, bán hàng và đăng bài trên một nền tảng",
     description:
-      "Nền tảng kết nối tư vấn khách hàng, tạo đơn và bàn giao công việc dành cho doanh nghiệp nhỏ. AI đề xuất, nhân viên duyệt.",
+      "Hộp thư đa kênh, bot AI, đơn hàng và lên lịch đăng bài cho doanh nghiệp nhỏ. AI đề xuất, nhân viên duyệt.",
     images: [
       {
         url: "/brand/hexta-dark.png",
         width: 1200,
         height: 630,
-        alt: "Hexta - Từ tư vấn đến hoàn tất đơn hàng",
+        alt: "Hexta - Tư vấn, bán hàng và đăng bài",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Hexta | Từ tư vấn đến hoàn tất đơn hàng. Luôn rõ việc, rõ người phụ trách.",
+    title: "Hexta | Tư vấn, bán hàng và đăng bài trên một nền tảng",
     description:
-      "Nền tảng kết nối tư vấn khách hàng, tạo đơn và bàn giao công việc dành cho doanh nghiệp nhỏ.",
+      "Hộp thư đa kênh, bot AI, đơn hàng và lên lịch đăng bài cho doanh nghiệp nhỏ.",
     images: ["/brand/hexta-dark.png"],
   },
   icons: {

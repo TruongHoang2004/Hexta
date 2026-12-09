@@ -72,7 +72,7 @@ export function ValuesSection() {
 
         {/* Core Philosophy Banner */}
         <div className="mt-14 p-6 sm:p-8 rounded-2xl border border-primary/20 bg-primary/5 max-w-4xl mx-auto flex flex-col sm:flex-row items-center gap-6 text-center sm:text-left">
-          <div className="w-14 h-14 rounded-2xl bg-primary text-primary-foreground flex items-center justify-center shrink-0 shadow-md">
+          <div className="w-14 h-14 rounded-2xl bg-primary text-primary-foreground flex items-center justify-center shrink-0">
             <Check className="w-7 h-7" />
           </div>
           <div className="space-y-1.5">

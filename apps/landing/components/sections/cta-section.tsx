@@ -15,7 +15,7 @@ export function CtaSection() {
   return (
     <section className="py-20 md:py-24 relative overflow-hidden">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="relative rounded-3xl bg-surface border border-border p-8 sm:p-12 md:p-16 shadow-xl text-center space-y-6 max-w-4xl mx-auto">
+        <div className="relative rounded-3xl bg-surface border border-border p-8 sm:p-12 md:p-16 shadow-sm text-center space-y-6 max-w-4xl mx-auto">
           {/* Status badge */}
           <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-primary/10 text-primary text-xs font-semibold">
             <span>Cùng phát triển Hexta</span>
@@ -23,22 +23,22 @@ export function CtaSection() {
 
           {/* Heading */}
           <h2 className="text-3xl sm:text-4xl font-extrabold text-foreground tracking-tight">
-            Xây dựng quy trình bán hàng rõ ràng cho doanh nghiệp
+            Tư vấn, bán hàng và đăng bài trên một nền tảng
           </h2>
 
           {/* Description */}
           <p className="text-sm sm:text-base text-muted max-w-2xl mx-auto leading-relaxed">
-            Hexta giúp chủ doanh nghiệp nhỏ hạn chế bỏ sót đơn hàng và luôn biết ai đang chịu trách nhiệm cho từng việc.
+            Hexta giúp chủ doanh nghiệp nhỏ không bỏ sót khách, không trễ lịch đăng bài và luôn biết ai chịu trách nhiệm cho từng việc.
           </p>
 
           {/* Buttons: Smooth scroll, no fake signups */}
           <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
             <a
-              href="#demo"
-              onClick={scrollTo("demo")}
+              href="#features"
+              onClick={scrollTo("features")}
               className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 text-sm font-semibold text-primary-foreground bg-primary hover:bg-primary-hover rounded-xl shadow-xs transition-all cursor-pointer"
             >
-              <span>Xem quy trình mẫu</span>
+              <span>Khám phá tính năng</span>
               <ArrowDown className="w-4 h-4" />
             </a>
 
