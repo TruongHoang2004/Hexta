@@ -152,6 +152,9 @@ CREATE TABLE "orders" (
   "delivery_address" text NOT NULL DEFAULT '',
   -- Conversation session (messaging turn) the order was created from in Desk; NULL for orders made elsewhere.
   "messaging_turn_id" uuid NULL,
+  -- The conversation thread of that session, kept on the order so the bot's order tool can find a conversation's orders
+  -- without joining conversation tables (DDD plan phase 4); set with messaging_turn_id at creation.
+  "messaging_thread_id" uuid NULL,
   PRIMARY KEY ("id")
 );
 -- Create index "idx_orders_customer_id" to table: "orders"
@@ -535,6 +538,7 @@ CREATE INDEX "idx_messaging_turn_assignment" ON "messaging_turns" ("tenant_id", 
 CREATE INDEX "idx_messaging_turn_expiry" ON "messaging_turns" ("last_activity_at") WHERE "lifecycle" = 'open' AND "needs_human" = false;
 -- Orders linked to a conversation session; the composite key keeps the link inside the tenant.
 CREATE INDEX "idx_orders_messaging_turn" ON "orders" ("tenant_id", "messaging_turn_id") WHERE "messaging_turn_id" IS NOT NULL;
+CREATE INDEX "idx_orders_messaging_thread" ON "orders" ("tenant_id", "messaging_thread_id") WHERE "messaging_thread_id" IS NOT NULL;
 -- Conversation read model (CQRS). Projected from messaging.conversation.changed events; never written by commands.
 -- One row per thread with its latest turn (open, or the most recently closed). Rebuildable from messaging_threads and messaging_turns.
 CREATE TABLE "messaging_conversation_views" (

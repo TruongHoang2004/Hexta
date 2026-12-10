@@ -34,7 +34,7 @@ type ISalesRepository interface {
 	Audit(context.Context, string, string, string, string, string, any) *apperrors.Error
 	SaveOutboxEvent(context.Context, *model.DomainEvent) *apperrors.Error
 	// SessionTurnOpen share-locks a conversation session (turn) for linking a new draft order to it.
-	SessionTurnOpen(context.Context, string, string) (bool, *apperrors.Error)
+	SessionTurnOpen(context.Context, string, string) (open bool, thread string, err *apperrors.Error)
 	// EnqueueKnowledgeSync records a changed AI knowledge source in the caller's transaction.
 	EnqueueKnowledgeSync(ctx context.Context, tenant, sourceType, sourceID string, at time.Time) *apperrors.Error
 }

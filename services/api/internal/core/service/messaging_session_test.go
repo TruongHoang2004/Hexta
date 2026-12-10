@@ -461,6 +461,9 @@ func TestSessionOrderLinking(t *testing.T) {
 	if status != 0 || order.MessagingTurnID == nil || *order.MessagingTurnID != turn.ID || order.Status != model.OrderStatusDraft {
 		t.Fatal("a draft created from Desk must link its session", order, status)
 	}
+	if order.MessagingThreadID == nil || *order.MessagingThreadID != turn.ThreadID {
+		t.Fatal("the order must carry its session's thread so the bot's order tool needs no conversation tables", order.MessagingThreadID, turn.ThreadID)
+	}
 	// Editing the draft never moves or clears the link.
 	other := uuid.NewString()
 	updated, err := f.service.SaveDraft(ctx, f.tenant, f.sale, order.ID, types.DraftInput{Version: order.Version, EmployeeID: &f.sale, MessagingTurnID: &other})
