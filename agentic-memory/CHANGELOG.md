@@ -1,5 +1,9 @@
 # Consolidated Project Changelog
 
+## 2026-12-10 — Bot, conversation databases and core cleanup (EPIC-011 phases 4-6)
+
+- `hexta_bot` and `hexta_conversation` databases with Atlas envs, `bot.changed` feed, `orders.messaging_thread_id`, `bots.agent_id`, core catalog tools API, `services/bot` (tool service, decision and policy store, core client), removal of the unused order service and `AIDraft` model, and architecture doc section 2.2a. None is cut over in production.
+
 ## 2026-12-10 — Standalone publishing service, local split stack (EPIC-011 phase 3)
 
 - Publishing now has its own Go module `services/publishing` (image `publishing` in CI). New `hexta_publishing` database and Atlas env, `channel.changed` events from the channel registry (`hexta.channels.events.v1`, backfill command), `PublishingDirectory`/`WorkspaceDirectory` ports, core internal workspace API, `cmd/publishing-http`, and an opt-in `--split-publishing` stack behind Traefik. Production topic/database/ingress wiring and the data cutover are NOT done.
