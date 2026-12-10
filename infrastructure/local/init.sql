@@ -64,6 +64,19 @@ GRANT CONNECT ON DATABASE hexta_publishing TO hexta_publishing;
 SELECT 'CREATE DATABASE hexta_atlas_dev_publishing' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname='hexta_atlas_dev_publishing')
 \gexec
 
+-- The bot runtime owns a separate database (DDD plan phase 4); its login cannot reach any other database.
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='hexta_bot') THEN
+        CREATE ROLE hexta_bot LOGIN PASSWORD 'local-bot-only';
+    END IF;
+END $$;
+SELECT 'CREATE DATABASE hexta_bot OWNER hexta_bot' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname='hexta_bot')
+\gexec
+REVOKE CONNECT ON DATABASE hexta_bot FROM PUBLIC;
+GRANT CONNECT ON DATABASE hexta_bot TO hexta_bot;
+SELECT 'CREATE DATABASE hexta_atlas_dev_bot' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname='hexta_atlas_dev_bot')
+\gexec
+
 -- Media owns a separate database as well (local only; the demo runs no media service yet).
 DO $$ BEGIN
     IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='hexta_media') THEN
