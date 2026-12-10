@@ -40,6 +40,14 @@ func TestBotRegistryChangesEmitBotChanged(t *testing.T) {
 	require.Equal(t, bots.BrainAI, first.Brain)
 	require.True(t, first.Enabled)
 	require.False(t, first.ReviewRequired)
+	// The event carries the bot's conversation agent, which the registry also records on the bot itself.
+	var agent string
+	require.NoError(t, b.db.Raw(`SELECT id::text FROM agents WHERE tenant_id = ? AND bot_id = ?`, b.tenant, created.ID).Scan(&agent).Error)
+	require.NotEmpty(t, agent)
+	require.Equal(t, agent, first.AgentID)
+	var recorded string
+	require.NoError(t, b.db.Raw(`SELECT agent_id::text FROM bots WHERE tenant_id = ? AND id = ?`, b.tenant, created.ID).Scan(&recorded).Error)
+	require.Equal(t, agent, recorded)
 
 	// Disabling and requiring review is reflected, and the version moves forward.
 	_, err = b.settings.UpdateBot(ctx, b.tenant, b.owner, created.ID, types.BotInput{Name: "Renamed", Enabled: false, ReviewRequired: true})

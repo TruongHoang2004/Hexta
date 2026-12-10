@@ -19,12 +19,13 @@ type botSnapshot struct {
 	Name         string
 	Brain        string
 	TeamID       *string
+	AgentID      *string
 	UpdatedAt    time.Time
 	AgentStatus  string
 	ReviewPolicy string
 }
 
-const botSnapshotSQL = `SELECT b.id, b.tenant_id, b.name, b.brain, b.team_id, b.updated_at,
+const botSnapshotSQL = `SELECT b.id, b.tenant_id, b.name, b.brain, b.team_id, b.agent_id, b.updated_at,
 	COALESCE((SELECT a.status FROM agents a WHERE a.tenant_id = b.tenant_id AND a.bot_id = b.id LIMIT 1), '') AS agent_status,
 	COALESCE((SELECT a.review_policy FROM agents a WHERE a.tenant_id = b.tenant_id AND a.bot_id = b.id LIMIT 1), '') AS review_policy
 	FROM bots b`
@@ -36,7 +37,11 @@ func botChangedEvent(s botSnapshot) bots.BotChanged {
 	if s.TeamID != nil {
 		team = *s.TeamID
 	}
-	return bots.BotChanged{TenantID: s.TenantID, BotID: s.ID, Name: s.Name, Brain: s.Brain, TeamID: team,
+	agent := ""
+	if s.AgentID != nil {
+		agent = *s.AgentID
+	}
+	return bots.BotChanged{TenantID: s.TenantID, BotID: s.ID, AgentID: agent, Name: s.Name, Brain: s.Brain, TeamID: team,
 		Enabled: s.AgentStatus == types.AgentStatusActive, ReviewRequired: s.ReviewPolicy == types.ReviewPolicyRequired, Version: s.UpdatedAt.UnixMicro()}
 }
 

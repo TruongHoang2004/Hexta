@@ -23,7 +23,10 @@ const (
 type BotChanged struct {
 	TenantID string `json:"tenant_id"`
 	BotID    string `json:"bot_id"`
-	Name     string `json:"name"`
+	// AgentID is the conversation agent of this bot (empty until the agent exists); a consumer that creates agents
+	// reuses it so bot and agent ids stay paired.
+	AgentID string `json:"agent_id,omitempty"`
+	Name    string `json:"name"`
 	// Brain is script, ai or team.
 	Brain string `json:"brain"`
 	// TeamID is the team of a team bot (brain team) and empty for every other bot.

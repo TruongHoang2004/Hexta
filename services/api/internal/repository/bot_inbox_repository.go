@@ -153,11 +153,12 @@ func (r *MessagingRepository) InsertBot(ctx context.Context, tenant string, inpu
 	if input.TeamID != "" {
 		team = &input.TeamID
 	}
-	if err := db.Create(&agentmodel.Bot{ID: id, TenantID: tenant, Brain: input.Brain, Name: input.Name, TeamID: team, Settings: "{}", CreatedAt: now, UpdatedAt: now}).Error; err != nil {
+	agentID := uuid.NewString()
+	if err := db.Create(&agentmodel.Bot{ID: id, TenantID: tenant, Brain: input.Brain, Name: input.Name, TeamID: team, AgentID: &agentID, Settings: "{}", CreatedAt: now, UpdatedAt: now}).Error; err != nil {
 		return "", salesDBError(ctx, err)
 	}
 	status, policy := botAgentState(input)
-	if err := db.Create(&agentmodel.Agent{ID: uuid.NewString(), TenantID: tenant, Type: types.AgentTypeBot, Kind: input.Brain, BotID: &id, Status: status, ReviewPolicy: policy,
+	if err := db.Create(&agentmodel.Agent{ID: agentID, TenantID: tenant, Type: types.AgentTypeBot, Kind: input.Brain, BotID: &id, Status: status, ReviewPolicy: policy,
 		CreatedAt: now, UpdatedAt: now}).Error; err != nil {
 		return "", salesDBError(ctx, err)
 	}
