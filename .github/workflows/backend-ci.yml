@@ -131,6 +131,7 @@ jobs:
           atlas migrate diff ci_schema_check --env media
           atlas migrate diff ci_schema_check --env publishing
           atlas migrate diff ci_schema_check --env bot
+          atlas migrate diff ci_schema_check --env conversation
           test -z "$(git status --porcelain -- migrations)"
 
   ai-test:

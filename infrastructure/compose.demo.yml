@@ -127,6 +127,9 @@ services:
       # Bot runtime database (DDD plan phase 4); no service uses it yet, the tables still live in the API database.
       BOT_DATABASE_URL: postgres://hexta_bot:local-bot-only@postgres:5432/hexta_bot?sslmode=disable
       BOT_DEV_URL: postgres://hexta_demo:local-demo-only@postgres:5432/hexta_atlas_dev_bot?sslmode=disable
+      # Conversation database (DDD plan phase 5); no service uses it yet, the tables still live in the API database.
+      CONVERSATION_DATABASE_URL: postgres://hexta_conversation:local-conversation-only@postgres:5432/hexta_conversation?sslmode=disable
+      CONVERSATION_DEV_URL: postgres://hexta_demo:local-demo-only@postgres:5432/hexta_atlas_dev_conversation?sslmode=disable
       # Media has no demo service yet; these let `make migrate-apply|migrate-diff svc=media` run locally.
       MEDIA_DATABASE_URL: postgres://hexta_media:local-media-only@postgres:5432/hexta_media?sslmode=disable
       MEDIA_DEV_URL: postgres://hexta_demo:local-demo-only@postgres:5432/hexta_atlas_dev_media?sslmode=disable

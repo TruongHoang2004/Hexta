@@ -45,7 +45,7 @@ hooks:
 DOCKER_MIGRATE = ./scripts/local.sh run --build --rm --no-deps --entrypoint atlas migrator
 
 check-svc:
-	@case "$(svc)" in api|ai|connector|media|publishing|bot) ;; *) echo "svc must be api, ai, connector, media, publishing or bot" >&2; exit 1;; esac
+	@case "$(svc)" in api|ai|connector|media|publishing|bot|conversation) ;; *) echo "svc must be api, ai, connector, media, publishing, bot or conversation" >&2; exit 1;; esac
 
 migrate-init: check-svc
 	@test -n "$(name)" || { echo "name is required" >&2; exit 1; }
@@ -56,12 +56,12 @@ migrate-diff: check-svc migration-db
 	$(DOCKER_MIGRATE) migrate diff "$(name)" --env "$(svc)"
 
 migration-db:
-	@case "$(if $(svc),$(svc),all)" in api|ai|connector|media|publishing|bot|all) ;; *) echo "svc must be api, ai, connector, media, publishing, bot or all" >&2; exit 1;; esac
+	@case "$(if $(svc),$(svc),all)" in api|ai|connector|media|publishing|bot|conversation|all) ;; *) echo "svc must be api, ai, connector, media, publishing, bot, conversation or all" >&2; exit 1;; esac
 	./scripts/local.sh up -d --wait postgres
 	./scripts/local.sh run --rm --no-deps db-init
 
 migrate migrate-apply: migration-db
-	@case "$(if $(svc),$(svc),all)" in api|ai|connector|media|publishing|bot|all) ;; *) echo "svc must be api, ai, connector, media, publishing, bot or all" >&2; exit 1;; esac
+	@case "$(if $(svc),$(svc),all)" in api|ai|connector|media|publishing|bot|conversation|all) ;; *) echo "svc must be api, ai, connector, media, publishing, bot, conversation or all" >&2; exit 1;; esac
 	./scripts/local.sh run --build --rm --no-deps -e MIGRATE_TARGET="$(if $(svc),$(svc),all)" migrator
 
 migrate-apply-local:
