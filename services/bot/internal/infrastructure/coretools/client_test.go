@@ -36,6 +36,10 @@ func fakeCore(t *testing.T) (*httptest.Server, *[]string) {
 		}
 		reply(w, catalogtools.VariantLookup{Found: true, Variant: catalogtools.Variant{ID: "v1", SKU: "AT-1"}, ProductID: "p1", ProductName: "Áo"})
 	})
+	mux.HandleFunc("/api/v1/internal/v1/tenants/t1/status", func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.RequestURI())
+		reply(w, map[string]bool{"active": true})
+	})
 	mux.HandleFunc(base+"orders", func(w http.ResponseWriter, r *http.Request) {
 		paths = append(paths, r.URL.RequestURI())
 		reply(w, catalogtools.Orders{Orders: []catalogtools.Order{{ID: "o1", OrderNumber: "DH-1", Status: "confirmed", PaymentStatus: "paid", Total: "300000"}}})
@@ -77,7 +81,10 @@ func TestClientFollowsTheCatalogToolsContract(t *testing.T) {
 	orders, err := client.ThreadOrders(ctx, "t1", "thread-1", 5)
 	require.NoError(t, err)
 	require.Equal(t, "DH-1", orders[0].OrderNumber)
-	require.Len(t, *paths, 5, "every answer is read live, nothing is cached")
+	active, err := client.TenantActive(ctx, "t1")
+	require.NoError(t, err)
+	require.True(t, active)
+	require.Len(t, *paths, 6, "every answer is read live, nothing is cached")
 }
 
 func TestClientRefusesWeakConfigAndAWrongToken(t *testing.T) {

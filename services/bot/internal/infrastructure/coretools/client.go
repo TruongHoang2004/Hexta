@@ -38,7 +38,7 @@ func NewClient(baseURL, token string) (*Client, error) {
 }
 
 func (c *Client) get(ctx context.Context, tenant, path string, query url.Values, out any) error {
-	target := c.base + "/api/v1/internal/v1/tenants/" + url.PathEscape(tenant) + "/tools/" + path
+	target := c.base + "/api/v1/internal/v1/tenants/" + url.PathEscape(tenant) + "/" + path
 	if len(query) > 0 {
 		target += "?" + query.Encode()
 	}
@@ -64,7 +64,7 @@ func (c *Client) get(ctx context.Context, tenant, path string, query url.Values,
 // Products returns one page of the tenant's products, newest first, and the tenant's total.
 func (c *Client) Products(ctx context.Context, tenant string, limit, offset int) (catalogtools.ProductsPage, error) {
 	var page catalogtools.ProductsPage
-	err := c.get(ctx, tenant, "products", url.Values{"limit": {strconv.Itoa(limit)}, "offset": {strconv.Itoa(offset)}}, &page)
+	err := c.get(ctx, tenant, "tools/products", url.Values{"limit": {strconv.Itoa(limit)}, "offset": {strconv.Itoa(offset)}}, &page)
 	return page, err
 }
 
@@ -74,7 +74,7 @@ func (c *Client) VariantStock(ctx context.Context, tenant string, variantIDs []s
 		return map[string]int{}, nil
 	}
 	var stock catalogtools.Stock
-	if err := c.get(ctx, tenant, "stock", url.Values{"variants": {strings.Join(variantIDs, ",")}}, &stock); err != nil {
+	if err := c.get(ctx, tenant, "tools/stock", url.Values{"variants": {strings.Join(variantIDs, ",")}}, &stock); err != nil {
 		return nil, err
 	}
 	if stock.Stock == nil {
@@ -86,15 +86,26 @@ func (c *Client) VariantStock(ctx context.Context, tenant string, variantIDs []s
 // VariantBySKU returns the variant with the SKU and its product; Found is false when none is active.
 func (c *Client) VariantBySKU(ctx context.Context, tenant, sku string) (catalogtools.VariantLookup, error) {
 	var lookup catalogtools.VariantLookup
-	err := c.get(ctx, tenant, "variant", url.Values{"sku": {sku}}, &lookup)
+	err := c.get(ctx, tenant, "tools/variant", url.Values{"sku": {sku}}, &lookup)
 	return lookup, err
 }
 
 // ThreadOrders returns the newest orders created from one conversation thread, as the status view.
 func (c *Client) ThreadOrders(ctx context.Context, tenant, thread string, limit int) ([]catalogtools.Order, error) {
 	var orders catalogtools.Orders
-	if err := c.get(ctx, tenant, "orders", url.Values{"thread": {thread}, "limit": {strconv.Itoa(limit)}}, &orders); err != nil {
+	if err := c.get(ctx, tenant, "tools/orders", url.Values{"thread": {thread}, "limit": {strconv.Itoa(limit)}}, &orders); err != nil {
 		return nil, err
 	}
 	return orders.Orders, nil
+}
+
+// TenantActive reports whether the workspace exists and is active; an unknown workspace is not active.
+func (c *Client) TenantActive(ctx context.Context, tenant string) (bool, error) {
+	var status struct {
+		Active bool `json:"active"`
+	}
+	if err := c.get(ctx, tenant, "status", nil, &status); err != nil {
+		return false, err
+	}
+	return status.Active, nil
 }
