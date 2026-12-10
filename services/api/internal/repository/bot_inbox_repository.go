@@ -161,6 +161,9 @@ func (r *MessagingRepository) InsertBot(ctx context.Context, tenant string, inpu
 		CreatedAt: now, UpdatedAt: now}).Error; err != nil {
 		return "", salesDBError(ctx, err)
 	}
+	if err := r.emitBotChanged(ctx, tenant, id); err != nil {
+		return "", salesDBError(ctx, err)
+	}
 	return id, nil
 }
 
@@ -188,6 +191,9 @@ func (r *MessagingRepository) SaveBot(ctx context.Context, tenant, id string, in
 	status, policy := botAgentState(input)
 	if err := db.Model(&agentmodel.Agent{}).Where("tenant_id = ? AND bot_id = ? AND (status <> ? OR review_policy <> ?)", tenant, id, status, policy).
 		Updates(map[string]any{"status": status, "review_policy": policy, "updated_at": now}).Error; err != nil {
+		return salesDBError(ctx, err)
+	}
+	if err := r.emitBotChanged(ctx, tenant, id); err != nil {
 		return salesDBError(ctx, err)
 	}
 	return nil

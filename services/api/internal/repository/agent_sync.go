@@ -82,6 +82,10 @@ func (s agentSync) ensureDefaults(tenant string) (agentDefaults, error) {
 			uuid.NewString(), tenant, types.AgentTypeBot, types.BotKindAI, d.BotID, state.Status, state.ReviewPolicy, now, now).Error; err != nil {
 			return d, err
 		}
+		// The default bot comes into being with its agent: announce it like any other bot.
+		if err := emitBotChangedOn(s.db, tenant, d.BotID); err != nil {
+			return d, err
+		}
 	}
 	if d.TeamID == "" {
 		if err := s.db.Exec(`INSERT INTO teams (id, tenant_id, name, is_default, created_at, updated_at)

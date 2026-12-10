@@ -23,7 +23,7 @@ A phase is checked once its PR is merged into `main`.
 - [ ] Phase 1 — `hexta_ai` database (implemented on `feat/ddd-separation`, not merged)
 - [ ] Phase 2 — 2.1 drop cross-BC FKs (implemented, unmerged); 2.2 split outboxes (implemented, unmerged); 2.3/2.4 enforceable boundaries (partial, see session; module move deferred to phases 3-5)
 - [ ] Phase 3 — publishing-service + `hexta_publishing` (database, channel producer/consumer, directory ports, the `services/publishing` module with `publishing-http`/worker and the split stack implemented and verified locally, unmerged; production cutover and Hexta-infra wiring NOT done)
-- [ ] Phase 4 — bot-runtime-service + `hexta_bot` (4.1 database layer implemented and verified locally, unmerged; contracts PROPOSED, service move not started)
+- [ ] Phase 4 — bot-runtime-service + `hexta_bot` (4.1 database layer and the `bot.changed` producer with backfill implemented and verified locally, unmerged; contracts otherwise PROPOSED, service move not started)
 - [ ] Phase 5 — conversation-service + `hexta_conversation`
 - [ ] Phase 6 — core-platform, Traefik gateway, cleanup
 
