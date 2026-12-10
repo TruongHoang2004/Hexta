@@ -54,10 +54,6 @@ func BuildService() fx.Option {
 			fx.As(new(service.IInventoryService)),
 		),
 		fx.Annotate(
-			service.NewOrderService,
-			fx.As(new(service.IOrderService)),
-		),
-		fx.Annotate(
 			ai.NewConsultClient,
 			fx.As(new(service.IConsultClient)),
 		),
