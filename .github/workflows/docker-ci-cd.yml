@@ -62,6 +62,9 @@ jobs:
           - name: publishing
             context: .
             file: services/publishing/Dockerfile
+          - name: conversation
+            context: .
+            file: services/conversation/Dockerfile
           - name: ai
             context: services/ai
             file: services/ai/Dockerfile

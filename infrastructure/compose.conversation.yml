@@ -1,0 +1,30 @@
+# Opt-in overlay (DDD separation plan, phase 5): the conversation context's projections on their own database
+# (hexta_conversation). Start with: ./scripts/local.sh --mock --split-conversation up -d --build --wait
+# conversation-worker only keeps bot agents and connections in step with bot.changed and connection.changed; the
+# conversation write boundary (messaging-command) and its tables still live in hexta_demo until the cutover.
+services:
+  migrate-conversation:
+    build:
+      context: ..
+      dockerfile: Dockerfile.migrate
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    environment:
+      MIGRATE_TARGET: conversation
+      CONVERSATION_DATABASE_URL: postgres://hexta_conversation:local-conversation-only@postgres:5432/hexta_conversation?sslmode=disable
+    volumes:
+      - ../atlas.hcl:/workspace/atlas.hcl:ro
+      - ../migrations:/workspace/migrations:ro
+  conversation-worker:
+    build:
+      context: ..
+      dockerfile: services/conversation/Dockerfile
+    depends_on:
+      migrate-conversation:
+        condition: service_completed_successfully
+      kafka-topics:
+        condition: service_completed_successfully
+    environment:
+      CONVERSATION_DATABASE_URL: postgres://hexta_conversation:local-conversation-only@postgres:5432/hexta_conversation?sslmode=disable
+      KAFKA_BROKERS: kafka:9092
