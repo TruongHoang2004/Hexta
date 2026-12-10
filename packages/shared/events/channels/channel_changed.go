@@ -24,8 +24,11 @@ type ChannelChanged struct {
 	// GrantedScopes lists the provider permissions of the current authorization, comma separated; empty when unknown.
 	GrantedScopes string `json:"granted_scopes"`
 	// Active is false once the channel is disconnected; the consumer keeps the row so history stays resolvable.
-	Active  bool  `json:"active"`
-	Version int64 `json:"version"`
+	Active bool `json:"active"`
+	// ConnectionStatus is the status of the channel's current connection (active, paused, auth_expired, ...), empty
+	// when disconnected. Publishing needs it to tell an expired authorization from a healthy channel.
+	ConnectionStatus string `json:"connection_status"`
+	Version          int64  `json:"version"`
 }
 
 // Key orders events per channel.

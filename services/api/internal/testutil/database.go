@@ -40,7 +40,20 @@ func DatabaseBefore(t *testing.T, version string) (*gorm.DB, func()) {
 	return database(t, version)
 }
 
+// PublishingDatabase returns a disposable database migrated with the publishing service history
+// (migrations/publishing), the schema of hexta_publishing.
+func PublishingDatabase(t *testing.T) *gorm.DB {
+	t.Helper()
+	db, _ := databaseIn(t, "", "publishing")
+	return db
+}
+
 func database(t *testing.T, before string) (*gorm.DB, func()) {
+	t.Helper()
+	return databaseIn(t, before, "api")
+}
+
+func databaseIn(t *testing.T, before, service string) (*gorm.DB, func()) {
 	t.Helper()
 	dsn := os.Getenv("API_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -57,7 +70,7 @@ func database(t *testing.T, before string) (*gorm.DB, func()) {
 		t.Fatal("Atlas CLI is required for configured PostgreSQL tests")
 	}
 	_, source, _, _ := runtime.Caller(0)
-	dir := filepath.Clean(filepath.Join(filepath.Dir(source), "../../../../migrations/api"))
+	dir := filepath.Clean(filepath.Join(filepath.Dir(source), "../../../../migrations/"+service))
 	amount := ""
 	if before != "" {
 		files, err := filepath.Glob(filepath.Join(dir, "*.sql"))

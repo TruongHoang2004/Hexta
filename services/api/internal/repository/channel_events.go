@@ -21,9 +21,12 @@ type channelSnapshot struct {
 	GrantedScopes   string
 	UpdatedAt       time.Time
 	Active          bool
+	Connection      string
 }
 
 const channelSnapshotSQL = `SELECT c.id, c.tenant_id, c.platform, c.account_id, c.account_name, c.account_username, c.granted_scopes, c.updated_at,
+	COALESCE((SELECT m.status FROM messaging_connections m WHERE m.tenant_id = c.tenant_id AND m.channel_id = c.id AND m.status <> 'disconnected'
+		ORDER BY m.updated_at DESC, m.id LIMIT 1), '') AS connection,
 	EXISTS (SELECT 1 FROM messaging_connections m WHERE m.tenant_id = c.tenant_id AND m.channel_id = c.id AND m.status <> 'disconnected') AS active
 	FROM channels c`
 
@@ -31,7 +34,7 @@ const channelSnapshotSQL = `SELECT c.id, c.tenant_id, c.platform, c.account_id, 
 // which only grows per channel, so consumers can ignore replays and reordering (see channels.ChannelChanged).
 func channelChangedEvent(s channelSnapshot) channels.ChannelChanged {
 	return channels.ChannelChanged{TenantID: s.TenantID, ChannelID: s.ID, Platform: s.Platform, AccountID: s.AccountID, AccountName: s.AccountName,
-		AccountUsername: s.AccountUsername, GrantedScopes: s.GrantedScopes, Active: s.Active, Version: s.UpdatedAt.UnixMicro()}
+		AccountUsername: s.AccountUsername, GrantedScopes: s.GrantedScopes, Active: s.Active, ConnectionStatus: s.Connection, Version: s.UpdatedAt.UnixMicro()}
 }
 
 func (r *ChannelRepository) writeChannelEvent(ctx context.Context, s channelSnapshot) error {

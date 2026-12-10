@@ -205,6 +205,8 @@ CREATE TABLE "publishing_channel_refs" (
  granted_scopes text NOT NULL DEFAULT '',
  -- False once the channel is disconnected or its workspace is no longer active; posts are not dispatched to it.
  active boolean NOT NULL DEFAULT true,
+ -- Status of the channel's current connection (active, paused, auth_expired, ...); empty when disconnected.
+ connection_status text NOT NULL DEFAULT '',
  source_version bigint NOT NULL CHECK(source_version >= 0),
  updated_at timestamptz NOT NULL DEFAULT clock_timestamp(),
  PRIMARY KEY (tenant_id, channel_id)

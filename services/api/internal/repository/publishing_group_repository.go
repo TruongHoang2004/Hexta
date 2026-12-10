@@ -5,7 +5,6 @@ import (
 	stderrors "errors"
 
 	apperrors "github.com/TruongHoang2004/Hexta/packages/shared/pkg/errors"
-	"github.com/TruongHoang2004/Hexta/services/api/internal/core/model"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/core/types"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/mapper/publishing/persistencemap"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/repository/publishingmodel"
@@ -32,10 +31,19 @@ type PublishingGroupStore interface {
 	Audit(ctx context.Context, tenant, actor, action, kind, id string, state any) *apperrors.Error
 }
 
-type PublishingGroupRepository struct{ *SalesRepository }
+type PublishingGroupRepository struct {
+	*SalesRepository
+	dir PublishingDirectory
+}
 
+// NewPublishingGroupRepository serves the monolith: workspace, membership and channels come from the shared database.
 func NewPublishingGroupRepository(db *gorm.DB) *PublishingGroupRepository {
-	return &PublishingGroupRepository{NewSalesRepository(db)}
+	return &PublishingGroupRepository{SalesRepository: NewSalesRepository(db), dir: newCoreDirectory(db)}
+}
+
+// NewPublishingGroupRepositoryWith reads other contexts through dir, as the standalone publishing service does.
+func NewPublishingGroupRepositoryWith(db *gorm.DB, dir PublishingDirectory) *PublishingGroupRepository {
+	return &PublishingGroupRepository{SalesRepository: NewSalesRepository(db), dir: dir}
 }
 
 func publishingDBError(ctx context.Context, err error) *apperrors.Error {
@@ -53,7 +61,7 @@ func staleGroup(ctx context.Context) *apperrors.Error {
 func (r *PublishingGroupRepository) WithinPublishing(ctx context.Context, fn func(PublishingGroupStore) *apperrors.Error) *apperrors.Error {
 	var failure *apperrors.Error
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if failure = fn(NewPublishingGroupRepository(tx)); failure != nil {
+		if failure = fn(NewPublishingGroupRepositoryWith(tx, r.dir.Within(tx))); failure != nil {
 			return failure
 		}
 		return nil
@@ -68,16 +76,7 @@ func (r *PublishingGroupRepository) WithinPublishing(ctx context.Context, fn fun
 }
 
 func (r *PublishingGroupRepository) PublishingScope(ctx context.Context, tenant, actor string) (bool, bool, bool, *apperrors.Error) {
-	workspace, err := r.Tenant(ctx, tenant)
-	if err != nil {
-		return false, false, false, err
-	}
-	member, err := r.Member(ctx, tenant, actor)
-	if err != nil {
-		return false, false, false, err
-	}
-	admin := member != nil && (workspace.OwnerID == actor || member.Role == model.RoleOwner || member.Role == model.RoleAdmin)
-	return workspace.Status == model.TenantStatusActive, member != nil, admin, nil
+	return r.dir.Scope(ctx, tenant, actor)
 }
 
 func (r *PublishingGroupRepository) Groups(ctx context.Context, tenant string) ([]types.PublishingGroup, *apperrors.Error) {
@@ -91,10 +90,13 @@ func (r *PublishingGroupRepository) Groups(ctx context.Context, tenant string) (
 	if err := db.Where("tenant_id = ?", tenant).Order("channel_id").Find(&channels).Error; err != nil {
 		return nil, publishingDBError(ctx, err)
 	}
-	// Someone removed from the tenant keeps no group role, even if they are invited back later under a new membership.
-	if err := db.Raw(`SELECT g.* FROM publishing_group_members g JOIN tenant_members t ON t.tenant_id = g.tenant_id AND t.user_id = g.user_id
-		WHERE g.tenant_id = ? ORDER BY g.user_id`, tenant).Scan(&members).Error; err != nil {
+	if err := db.Where("tenant_id = ?", tenant).Order("user_id").Find(&members).Error; err != nil {
 		return nil, publishingDBError(ctx, err)
+	}
+	// Someone removed from the tenant keeps no group role, even if they are invited back later under a new membership.
+	members, scopeErr := r.currentMembersOnly(ctx, tenant, members)
+	if scopeErr != nil {
+		return nil, scopeErr
 	}
 	result := make([]types.PublishingGroup, len(rows))
 	index := map[string]int{}
@@ -115,17 +117,30 @@ func (r *PublishingGroupRepository) Groups(ctx context.Context, tenant string) (
 }
 
 func (r *PublishingGroupRepository) Channels(ctx context.Context, tenant string, platforms []string) ([]types.PublishingChannel, *apperrors.Error) {
-	var rows []struct{ ID, Platform, AccountName string }
-	if err := r.db.WithContext(ctx).Raw(`SELECT c.id, c.platform, c.account_name FROM channels c WHERE c.tenant_id = ? AND c.platform IN ?
-		AND EXISTS(SELECT 1 FROM messaging_connections m WHERE m.tenant_id = c.tenant_id AND m.channel_id = c.id AND m.status <> 'disconnected')
-		ORDER BY c.account_name, c.id`, tenant, platforms).Scan(&rows).Error; err != nil {
-		return nil, publishingDBError(ctx, err)
+	return r.dir.Channels(ctx, tenant, platforms)
+}
+
+// currentMembersOnly keeps the group members that still belong to the workspace.
+func (r *PublishingGroupRepository) currentMembersOnly(ctx context.Context, tenant string, members []publishingmodel.GroupMember) ([]publishingmodel.GroupMember, *apperrors.Error) {
+	users := make([]string, 0, len(members))
+	for _, m := range members {
+		users = append(users, m.UserID)
 	}
-	result := make([]types.PublishingChannel, len(rows))
-	for i, row := range rows {
-		result[i] = types.PublishingChannel{ID: row.ID, Platform: row.Platform, Name: row.AccountName}
+	current, err := r.dir.CurrentMembers(ctx, tenant, users)
+	if err != nil {
+		return nil, err
 	}
-	return result, nil
+	still := make(map[string]bool, len(current))
+	for _, u := range current {
+		still[u] = true
+	}
+	kept := members[:0]
+	for _, m := range members {
+		if still[m.UserID] {
+			kept = append(kept, m)
+		}
+	}
+	return kept, nil
 }
 
 func (r *PublishingGroupRepository) LockGroups(ctx context.Context, tenant string) *apperrors.Error {
@@ -136,20 +151,21 @@ func (r *PublishingGroupRepository) LockGroups(ctx context.Context, tenant strin
 }
 
 func (r *PublishingGroupRepository) InvalidReference(ctx context.Context, tenant string, channels, users []string) (bool, *apperrors.Error) {
-	var known int64
 	if len(channels) > 0 {
-		if err := r.db.WithContext(ctx).Raw("SELECT count(*) FROM channels WHERE tenant_id = ? AND id IN ?", tenant, channels).Scan(&known).Error; err != nil {
-			return false, publishingDBError(ctx, err)
+		known, err := r.dir.KnownChannels(ctx, tenant, channels)
+		if err != nil {
+			return false, err
 		}
 		if known != int64(len(channels)) {
 			return true, nil
 		}
 	}
 	if len(users) > 0 {
-		if err := r.db.WithContext(ctx).Raw("SELECT count(DISTINCT user_id) FROM tenant_members WHERE tenant_id = ? AND user_id IN ?", tenant, users).Scan(&known).Error; err != nil {
-			return false, publishingDBError(ctx, err)
+		current, err := r.dir.CurrentMembers(ctx, tenant, users)
+		if err != nil {
+			return false, err
 		}
-		if known != int64(len(users)) {
+		if int64(len(current)) != int64(len(users)) {
 			return true, nil
 		}
 	}

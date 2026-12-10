@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	stderrors "errors"
-	"strings"
 	"time"
 
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/publishing"
@@ -42,14 +41,20 @@ type PublishingDispatchStore interface {
 
 type PublishingDispatchRepository struct{ *PublishingPostRepository }
 
+// NewPublishingDispatchRepository serves the monolith: channels and workspace status come from the shared database.
 func NewPublishingDispatchRepository(db *gorm.DB) *PublishingDispatchRepository {
 	return &PublishingDispatchRepository{NewPublishingPostRepository(db)}
+}
+
+// NewPublishingDispatchRepositoryWith reads channels and workspace status through dir (standalone publishing service).
+func NewPublishingDispatchRepositoryWith(db *gorm.DB, dir PublishingDirectory) *PublishingDispatchRepository {
+	return &PublishingDispatchRepository{NewPublishingPostRepositoryWith(db, dir)}
 }
 
 func (r *PublishingDispatchRepository) WithinDispatch(ctx context.Context, fn func(PublishingDispatchStore) *apperrors.Error) *apperrors.Error {
 	var failure *apperrors.Error
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if failure = fn(NewPublishingDispatchRepository(tx)); failure != nil {
+		if failure = fn(NewPublishingDispatchRepositoryWith(tx, r.dir.Within(tx))); failure != nil {
 			return failure
 		}
 		return nil
@@ -80,15 +85,7 @@ func (r *PublishingDispatchRepository) NextDue(ctx context.Context, now time.Tim
 }
 
 func (r *PublishingDispatchRepository) Target(ctx context.Context, tenant, channel string) (types.PublishTarget, *apperrors.Error) {
-	var row struct{ TenantStatus, Platform, AccountID, GrantedScopes, Connection string }
-	if err := r.db.WithContext(ctx).Raw(`SELECT t.status AS tenant_status, c.platform, c.account_id, c.granted_scopes, COALESCE(m.status,'') AS connection
-		FROM channels c JOIN tenants t ON t.id=c.tenant_id
-		LEFT JOIN messaging_connections m ON m.tenant_id=c.tenant_id AND m.channel_id=c.id AND m.status<>'disconnected'
-		WHERE c.tenant_id=? AND c.id=? LIMIT 1`, tenant, channel).Scan(&row).Error; err != nil {
-		return types.PublishTarget{}, postDBError(ctx)
-	}
-	return types.PublishTarget{TenantActive: row.TenantStatus == string(model.TenantStatusActive), Platform: row.Platform, AccountID: row.AccountID,
-		Connection: row.Connection, Scopes: strings.Split(row.GrantedScopes, ",")}, nil
+	return r.dir.Target(ctx, tenant, channel)
 }
 
 func attempt(r publishingmodel.Attempt) types.PostAttempt {
