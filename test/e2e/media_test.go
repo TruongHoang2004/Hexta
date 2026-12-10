@@ -222,7 +222,7 @@ func TestStaffUploadsAreDeliveredToBothPlatforms(t *testing.T) {
 			f.owner.t = t
 			customerSends(t, c.platform, c.account, c.customer, "", "Shop gửi mình ảnh, video và bảng giá nhé")
 			conv := f.conversationFor(t, c.platform)
-			f.owner.call("POST", f.path("/turns/"+conv.Turn.ID+"/claim"), map[string]any{"expected_version": conv.Turn.Version}, nil, 200)
+			f.claim(t, conv.Turn.ID, conv.Turn.Version)
 			conv = f.conversationFor(t, c.platform)
 			var ids []string
 			want := map[string]string{}
@@ -284,7 +284,7 @@ func TestUploadRejectionsAndProviderMediaFailure(t *testing.T) {
 	customer := uniqDigits(9)
 	customerSends(t, "telegram", f.botID, customer, "", "Cho mình xem file")
 	conv := f.conversationFor(t, "telegram")
-	f.owner.call("POST", f.path("/turns/"+conv.Turn.ID+"/claim"), map[string]any{"expected_version": conv.Turn.Version}, nil, 200)
+	f.claim(t, conv.Turn.ID, conv.Turn.Version)
 	conv = f.conversationFor(t, "telegram")
 
 	// Oversize: a 30 MB video exceeds Telegram's URL send limit and the upload limits.
@@ -326,7 +326,7 @@ func TestProviderRejectsMediaShowsMediaRejected(t *testing.T) {
 			f.owner.t = t
 			customerSends(t, c.platform, c.account, c.customer, "", "Gửi mình ảnh mẫu")
 			conv := f.conversationFor(t, c.platform)
-			f.owner.call("POST", f.path("/turns/"+conv.Turn.ID+"/claim"), map[string]any{"expected_version": conv.Turn.Version}, nil, 200)
+			f.claim(t, conv.Turn.ID, conv.Turn.Version)
 			conv = f.conversationFor(t, c.platform)
 			id := upload(t, f, conv.Turn.ID, "photo.jpg", "image/jpeg", fixtureFile(t, "photo.jpg"))
 			send(t, f, c.platform, "", []string{id})
@@ -354,8 +354,8 @@ func send(t *testing.T, f fixture, platform, text string, attachments []string) 
 	clientID := uuid.NewString()
 	for attempt := 0; ; attempt++ {
 		conv := f.conversationFor(t, platform)
-		body := map[string]any{"client_message_id": clientID, "text": text, "attachments": attachments, "expected_version": conv.Turn.Version, "context_revision": conv.Turn.ContextRevision}
-		status, raw := f.owner.do("POST", f.path("/turns/"+conv.Turn.ID+"/messages"), body)
+		body := map[string]any{"client_message_id": clientID, "text": text, "attachments": attachments, "expected_turn_version": conv.Turn.Version}
+		status, raw := f.owner.do("POST", f.path("/turns/"+conv.Turn.ID+"/actions/send"), body)
 		if status/100 == 2 {
 			return
 		}

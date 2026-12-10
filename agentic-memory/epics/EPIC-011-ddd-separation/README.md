@@ -29,8 +29,8 @@ A phase is checked once its PR is merged into `main`.
 
 ## Open problems
 
-- `test/e2e` is stale against the agent action API (404 on `/turns/:id/claim`, `/proposals/:id/send`) and the pre-#216 auto-send gate; update before using it as a gate. The messaging and bot-reply paths themselves pass (see phase 2.3/2.4 session).
-- Publishing outbox relay has no automated E2E.
+- Publishing outbox relay has no automated E2E (needs a real Facebook Page, see `docs/testing/publishing-acceptance.md`).
+- Phase 3 service move, phases 4-6 and the Phase 3 contract decisions are pending owner approval.
 
 ## Sessions
 
