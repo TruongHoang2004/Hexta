@@ -188,6 +188,11 @@ func (r *ChannelRepository) InsertConnection(ctx context.Context, value types.Ch
 	if err := r.syncInbox(ctx, value); err != nil {
 		return channelDBError(ctx, err)
 	}
+	if row.ChannelID != nil {
+		if err := r.emitChannelChanged(ctx, value.TenantID, *row.ChannelID); err != nil {
+			return channelDBError(ctx, err)
+		}
+	}
 	return nil
 }
 
@@ -205,9 +210,15 @@ func (r *ChannelRepository) saveChannel(ctx context.Context, row messagingmodel.
 }
 
 func (r *ChannelRepository) SaveGrantedScopes(ctx context.Context, tenant, connection string, scopes []string) *apperrors.Error {
-	if err := r.db.WithContext(ctx).Exec(`UPDATE channels SET granted_scopes=?,updated_at=now() WHERE tenant_id=? AND id=(
-		SELECT channel_id FROM messaging_connections WHERE tenant_id=? AND id=?)`, strings.Join(scopes, ","), tenant, tenant, connection).Error; err != nil {
+	var channelIDs []string
+	if err := r.db.WithContext(ctx).Raw(`UPDATE channels SET granted_scopes=?,updated_at=now() WHERE tenant_id=? AND id=(
+		SELECT channel_id FROM messaging_connections WHERE tenant_id=? AND id=?) RETURNING id`, strings.Join(scopes, ","), tenant, tenant, connection).Scan(&channelIDs).Error; err != nil {
 		return channelDBError(ctx, err)
+	}
+	for _, id := range channelIDs {
+		if err := r.emitChannelChanged(ctx, tenant, id); err != nil {
+			return channelDBError(ctx, err)
+		}
 	}
 	return nil
 }
@@ -251,6 +262,11 @@ func (r *ChannelRepository) SaveConnection(ctx context.Context, value types.Chan
 	}
 	if err := r.syncInbox(ctx, value); err != nil {
 		return channelDBError(ctx, err)
+	}
+	if row.ChannelID != nil {
+		if err := r.emitChannelChanged(ctx, value.TenantID, *row.ChannelID); err != nil {
+			return channelDBError(ctx, err)
+		}
 	}
 	return nil
 }

@@ -1,6 +1,6 @@
 # Publishing service contracts (phase 3 of the DDD separation plan)
 
-- **Status**: `PROPOSED` — engineer's answers to the open questions of [the plan](../plans/2026-12-09_ddd-service-db-separation_plan.md); not approved by the owner. Nothing below beyond the channel event schema is implemented.
+- **Status**: `DECIDED` — approved by the owner on 2026-12-10 ("Approve the proposal"); engineer's answers to the open questions of [the plan](../plans/2026-12-09_ddd-service-db-separation_plan.md). IMPLEMENTED so far: the channel event schema and its producer with backfill (section 2). The rest is TARGET.
 - **Epic**: [EPIC-011](../epics/EPIC-011-ddd-separation/README.md)
 
 ## 1. Authentication and membership (PROPOSED)
@@ -12,7 +12,7 @@
 ## 2. Events
 
 - `hexta.channels.events.v1`, event type `channel.changed`, enveloped, one full snapshot per change keyed `tenant:channel`, strictly increasing per-channel `Version` (IMPLEMENTED in `packages/shared/events/channels`, registered in the catalog, topic provisioned in the demo compose). The publishing service upserts `publishing_channel_refs` only when `Version` is newer, so replays and reordering are harmless.
-- **Producer is NOT wired.** The API channel registry must write `channel.changed` rows to `core_outbox` at connect, rename, rescope and disconnect, with `Version` from a per-channel counter, plus a backfill job that emits one event per existing channel. The topic must exist in every environment before the producer ships (the relay does not auto-create topics and would park events as failed).
+- **Producer IMPLEMENTED** (2026-12-10): the channel repository writes `channel.changed` to `core_outbox` in the same transaction as every registry change (connect, reconnect/rename, status change incl. disconnect, granted scopes), `Version` is the channel's `updated_at` in microseconds, and `cmd/channel-events-backfill` queues one snapshot per channel. DEPLOYMENT PRECONDITION: the topic must exist in every environment first (Hexta-infra), otherwise the relay parks the events as failed. Originally specified: the API channel registry must write `channel.changed` rows to `core_outbox` at connect, rename, rescope and disconnect, with `Version` from a per-channel counter, plus a backfill job that emits one event per existing channel. The topic must exist in every environment before the producer ships (the relay does not auto-create topics and would park events as failed).
 - `hexta.tenant.events.v1` (member added/removed, workspace status) is only needed to invalidate the membership cache earlier than its TTL. PROPOSED: do not build it in phase 3; the 30 s TTL is the invalidation. Revisit if a revocation latency requirement appears.
 
 ## 3. Cutover (PROPOSED runbook, per plan section 6)

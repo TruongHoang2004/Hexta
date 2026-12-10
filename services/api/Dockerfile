@@ -52,6 +52,7 @@ COPY --from=binaries /app/bin/ingress .
 COPY --from=binaries /app/bin/messaging-command .
 # Operator CLI: enqueue all AI knowledge sources after an embedding model switch (services/ai/README.md).
 COPY --from=binaries /app/bin/knowledge-resync .
+COPY --from=binaries /app/bin/channel-events-backfill .
 # Bot runtime worker (agent conversation P8): agent event consumer; run with ./bot-worker.
 COPY --from=binaries /app/bin/bot-worker .
 # Publishing scheduler and result consumer; run with ./publishing-worker.
