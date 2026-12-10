@@ -8,6 +8,7 @@ import (
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/agent"
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/bots"
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/channels"
+	"github.com/TruongHoang2004/Hexta/packages/shared/events/connections"
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/delivery"
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/messaging"
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/order"
@@ -51,6 +52,7 @@ var Entries = []Entry{
 	{Topic: publishing.PublishRequestedTopic, EventType: publishing.PublishRequestedEventType, Decode: decoder[publishing.PublishRequested]()},
 	{Topic: publishing.PublishCompletedTopic, Decode: decoder[publishing.PublishCompleted]()},
 	{Topic: bots.BotChangedTopic, EventType: bots.BotChangedEventType, Enveloped: true, Decode: decoder[bots.BotChanged]()},
+	{Topic: connections.ConnectionChangedTopic, EventType: connections.ConnectionChangedEventType, Enveloped: true, Decode: decoder[connections.ConnectionChanged]()},
 	{Topic: channels.ChannelChangedTopic, EventType: channels.ChannelChangedEventType, Enveloped: true, Decode: decoder[channels.ChannelChanged]()},
 }
 

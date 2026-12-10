@@ -6,6 +6,7 @@ import (
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/agent"
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/bots"
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/channels"
+	"github.com/TruongHoang2004/Hexta/packages/shared/events/connections"
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/delivery"
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/messaging"
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/order"
@@ -58,6 +59,8 @@ func OutboxTable(eventType string) string {
 	switch eventType {
 	case DomainEventOutboundIntent, DomainEventConversationChanged, DomainEventAgentEvent:
 		return outbox.Conversation
+	case connections.ConnectionChangedEventType:
+		return outbox.Core
 	case bots.BotChangedEventType:
 		return outbox.Bot
 	case channels.ChannelChangedEventType:

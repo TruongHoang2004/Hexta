@@ -193,6 +193,9 @@ func (r *ChannelRepository) InsertConnection(ctx context.Context, value types.Ch
 			return channelDBError(ctx, err)
 		}
 	}
+	if err := r.emitConnectionChanged(ctx, value.TenantID, value.ID); err != nil {
+		return channelDBError(ctx, err)
+	}
 	return nil
 }
 
@@ -267,6 +270,9 @@ func (r *ChannelRepository) SaveConnection(ctx context.Context, value types.Chan
 		if err := r.emitChannelChanged(ctx, value.TenantID, *row.ChannelID); err != nil {
 			return channelDBError(ctx, err)
 		}
+	}
+	if err := r.emitConnectionChanged(ctx, value.TenantID, value.ID); err != nil {
+		return channelDBError(ctx, err)
 	}
 	return nil
 }
