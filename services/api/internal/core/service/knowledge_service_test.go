@@ -112,9 +112,7 @@ func TestKnowledgeSyncQueueAgainstPostgres(t *testing.T) {
 		t.Fatal("a leased job is not claimed twice", again)
 	}
 	// A change while the job is leased fences the lease: the old attempt cannot finish the newer change.
-	// "Now" is taken a minute back: the test process and the database may run on clocks that differ by a moment (a
-	// Docker VM drifts), and the change must be due as soon as the lease no longer fences it, never later.
-	if err := repo.EnqueueKnowledgeSync(ctx, f.tenant, types.KnowledgeSourceProduct, product.ID, time.Now().UTC().Add(-time.Minute)); err != nil {
+	if err := repo.EnqueueKnowledgeSync(ctx, f.tenant, types.KnowledgeSourceProduct, product.ID, time.Now().UTC()); err != nil {
 		t.Fatal(err)
 	}
 	if ok, err := repo.FinishKnowledgeJob(ctx, *job, current.Revision); err != nil || ok {
