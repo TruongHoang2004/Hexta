@@ -225,3 +225,10 @@ CREATE TABLE "publishing_audit_logs" (
  created_at timestamptz NOT NULL DEFAULT clock_timestamp()
 );
 CREATE INDEX "idx_publishing_audit_logs_entity" ON "publishing_audit_logs" (tenant_id, entity_type, entity_id, created_at DESC);
+
+-- Messages of the consumed topics that could not be decoded, kept by content hash so a poison message never blocks a partition.
+CREATE TABLE "publishing_event_quarantine" (
+ identity text PRIMARY KEY,
+ reason text NOT NULL,
+ received_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);

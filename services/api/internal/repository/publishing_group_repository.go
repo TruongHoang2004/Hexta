@@ -32,18 +32,18 @@ type PublishingGroupStore interface {
 }
 
 type PublishingGroupRepository struct {
-	*SalesRepository
+	db  *gorm.DB
 	dir PublishingDirectory
 }
 
 // NewPublishingGroupRepository serves the monolith: workspace, membership and channels come from the shared database.
 func NewPublishingGroupRepository(db *gorm.DB) *PublishingGroupRepository {
-	return &PublishingGroupRepository{SalesRepository: NewSalesRepository(db), dir: newCoreDirectory(db)}
+	return &PublishingGroupRepository{db: db, dir: newCoreDirectory(db)}
 }
 
 // NewPublishingGroupRepositoryWith reads other contexts through dir, as the standalone publishing service does.
 func NewPublishingGroupRepositoryWith(db *gorm.DB, dir PublishingDirectory) *PublishingGroupRepository {
-	return &PublishingGroupRepository{SalesRepository: NewSalesRepository(db), dir: dir}
+	return &PublishingGroupRepository{db: db, dir: dir}
 }
 
 func publishingDBError(ctx context.Context, err error) *apperrors.Error {

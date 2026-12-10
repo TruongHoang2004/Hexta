@@ -1,0 +1,75 @@
+server:
+  name: ecommercehub_api
+  port: 8080
+  production: false
+  trace: false
+  frontend_url: ${FRONTEND_URL}
+
+database:
+  url: "postgresql://postgres:postgres@localhost:5433/api?sslmode=disable"
+
+jwt:
+  access_token_secret: ${JWT_ACCESS_TOKEN_SECRET}
+  access_token_expire: ${JWT_ACCESS_TOKEN_EXPIRE}
+  refresh_token_secret: ${JWT_REFRESH_TOKEN_SECRET}
+  refresh_token_expire: ${JWT_REFRESH_TOKEN_EXPIRE}
+
+redis:
+  addr: localhost:6379
+  # Optional AUTH and TLS (remote data host); empty keeps plaintext without AUTH.
+  password: ${REDIS_PASSWORD}
+  tls: ${REDIS_TLS}
+  tls_ca_file: ${REDIS_TLS_CA_FILE}
+
+oauth:
+  google:
+    client_id: ${GOOGLE_CLIENT_ID}
+    client_secret: ${GOOGLE_CLIENT_SECRET}
+    redirect_url: ${GOOGLE_REDIRECT_URL}
+
+ai:
+  consult_url: ${AI_CONSULT_URL}
+  run_addr: ${AI_RUN_ADDR}
+  internal_token: ${AI_INTERNAL_TOKEN}
+  provider: ${AI_PROVIDER}
+  api_key: ${AI_API_KEY}
+  model: ${AI_MODEL}
+  base_url: ${AI_BASE_URL}
+  timeout: ${AI_TIMEOUT}
+  max_tokens: ${AI_MAX_TOKENS}
+  temperature: ${AI_TEMPERATURE}
+
+messaging:
+  command_url: http://localhost:8082
+  command_port: "8082"
+  bot_token_secret: ${MESSAGING_BOT_TOKEN_SECRET}
+  run_callback_address: ${MESSAGING_RUN_CALLBACK_ADDRESS}
+  # Minimum staff-reviewed AI answers before automatic AI answers (5–1000); empty keeps 30.
+  auto_answer_min_reviewed: ${REPLY_AUTO_ANSWER_MIN_REVIEWED}
+
+kafka:
+  brokers: ${KAFKA_BROKERS}
+  # Optional SASL (PLAIN, SCRAM-SHA-256, SCRAM-SHA-512) and TLS (remote data host); empty keeps plaintext.
+  sasl_mechanism: ${KAFKA_SASL_MECHANISM}
+  sasl_username: ${KAFKA_SASL_USERNAME}
+  sasl_password: ${KAFKA_SASL_PASSWORD}
+  tls: ${KAFKA_TLS}
+  tls_ca_file: ${KAFKA_TLS_CA_FILE}
+
+connector:
+  url: ${CONNECTOR_URL}
+  management_token: ${CONNECTOR_MANAGEMENT_TOKEN}
+
+media:
+  grpc_addr: ${MEDIA_GRPC_ADDR}
+  internal_token: ${MEDIA_INTERNAL_TOKEN}
+
+channels:
+  # "Test platform" channel type (an owner-supplied mock platform URL); off unless true. The connector needs the same flag.
+  test_platform_enabled: ${TEST_PLATFORM_ENABLED}
+
+facebook:
+  app_id: ${META_APP_ID}
+  graph_version: ${META_GRAPH_VERSION}
+  dialog_url: ${META_OAUTH_DIALOG_URL}
+  publishing_enabled: ${META_PUBLISHING_ENABLED}

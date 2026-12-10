@@ -25,4 +25,4 @@ Rollback before step 4: point the gateway back; rows written meanwhile must be c
 
 ## 4. Remaining implementation
 
-Move code to `services/publishing` (about 22 source files, 4 k lines; today it depends on shared `core/types`, `repository` helpers, `dto`, `response` and middleware that must be shared or copied), add the membership client and cache, the channel consumer, Dockerfile, CI matrix, compose services and the Traefik route for `/api/v1/tenants/:id/publishing/*`.
+IMPLEMENTED 2026-12-10: the code moved to the `services/publishing` module (own image, `publishing-http` and `publishing-worker`). Originally planned: move code to `services/publishing` (about 22 source files, 4 k lines; today it depends on shared `core/types`, `repository` helpers, `dto`, `response` and middleware that must be shared or copied), add the membership client and cache, the channel consumer, Dockerfile, CI matrix, compose services and the Traefik route for `/api/v1/tenants/:id/publishing/*`.

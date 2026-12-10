@@ -49,11 +49,9 @@ func registerPublishingWorker(lc fx.Lifecycle, cfg *config.Config, db *gorm.DB, 
 	if err != nil {
 		return err
 	}
-	dir, err := publishingDirectory(cfg, db)
-	if err != nil {
-		return err
-	}
-	posts := service.NewPublishingDispatchService(repository.NewPublishingDispatchRepositoryWith(db, dir),
+	// The monolith worker reads channels and workspace status from the shared database; the standalone worker lives in
+	// services/publishing and reads them through the workspace directory and its channel projection.
+	posts := service.NewPublishingDispatchService(repository.NewPublishingDispatchRepositoryWith(db, repository.NewCorePublishingDirectory(db)),
 		service.ChannelSettings{PublishingEnabled: cfg.Facebook.PublishingEnabled})
 	if cfg.Media.GRPCAddr != "" && !strings.Contains(cfg.Media.GRPCAddr, "${") {
 		client, err := media.NewClient(cfg.Media.GRPCAddr, cfg.Media.InternalToken)

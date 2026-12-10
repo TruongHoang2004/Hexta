@@ -23,7 +23,7 @@ services:
   publishing-http:
     build:
       context: ..
-      dockerfile: services/api/Dockerfile
+      dockerfile: services/publishing/Dockerfile
     command: ["./publishing-http"]
     depends_on:
       migrate-publishing:
@@ -52,6 +52,10 @@ services:
       retries: 15
   # The dispatcher now reads and writes hexta_publishing and learns channels from the projection.
   publishing-worker:
+    build:
+      context: ..
+      dockerfile: services/publishing/Dockerfile
+    command: ["./publishing-worker"]
     depends_on:
       migrate-publishing:
         condition: service_completed_successfully

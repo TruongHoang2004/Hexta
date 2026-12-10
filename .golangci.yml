@@ -50,6 +50,13 @@ linters-settings:
         files:
           - "**/services/connector/**"
           - "**/services/media/**"
+          - "**/services/publishing/**"
         deny:
           - pkg: github.com/TruongHoang2004/Hexta/services/api
-            desc: connector and media own their data; they talk to the API only through Kafka/gRPC contracts
+            desc: connector, media and publishing own their data; they talk to the API only through Kafka, gRPC and the internal HTTP contracts
+      api-does-not-import-publishing:
+        files:
+          - "**/services/api/**"
+        deny:
+          - pkg: github.com/TruongHoang2004/Hexta/services/publishing
+            desc: the API reaches the publishing service only through HTTP routing and Kafka events
