@@ -368,6 +368,9 @@ CREATE TABLE "agents" (
   "updated_at" timestamptz NOT NULL,
   -- kind is how the bot produces replies (types.BotKinds): person (a member), ai, script.
   "kind" character varying(32) NOT NULL,
+  -- Version of the last bot.changed event applied to a bot agent (0 for human agents and agents never fed by an event);
+  -- an older or equal event is ignored, so replays and reordering cannot roll a bot agent back.
+  "bot_source_version" bigint NOT NULL DEFAULT 0,
   PRIMARY KEY ("id"),
   CONSTRAINT "agents_tenant_id_id_key" UNIQUE ("tenant_id", "id"),
   CONSTRAINT "agents_tenant_member_key" UNIQUE ("tenant_id", "member_id"),

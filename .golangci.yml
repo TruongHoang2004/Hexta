@@ -52,6 +52,7 @@ linters-settings:
           - "**/services/media/**"
           - "**/services/publishing/**"
           - "**/services/bot/**"
+          - "**/services/conversation/**"
         deny:
           - pkg: github.com/TruongHoang2004/Hexta/services/api
             desc: connector, media and publishing own their data; they talk to the API only through Kafka, gRPC and the internal HTTP contracts
@@ -63,3 +64,5 @@ linters-settings:
             desc: the API reaches the publishing service only through HTTP routing and Kafka events
           - pkg: github.com/TruongHoang2004/Hexta/services/bot
             desc: the API reaches the bot service only through HTTP routing and Kafka events
+          - pkg: github.com/TruongHoang2004/Hexta/services/conversation
+            desc: the API reaches the conversation service only through HTTP routing, gRPC and Kafka events

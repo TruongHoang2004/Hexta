@@ -7,5 +7,6 @@ use (
 	./services/media
 	./services/publishing
 	./services/bot
+	./services/conversation
 	./test
 )
