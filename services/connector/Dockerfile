@@ -13,6 +13,7 @@ COPY services/api/go.mod services/api/go.sum* ./services/api/
 COPY services/connector/go.mod services/connector/go.sum* ./services/connector/
 COPY services/media/go.mod services/media/go.sum* ./services/media/
 COPY services/publishing/go.mod services/publishing/go.sum* ./services/publishing/
+COPY services/bot/go.mod services/bot/go.sum* ./services/bot/
 COPY test/go.mod test/go.sum* ./test/
 
 RUN go mod download

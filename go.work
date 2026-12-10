@@ -6,5 +6,6 @@ use (
 	./services/connector
 	./services/media
 	./services/publishing
+	./services/bot
 	./test
 )
