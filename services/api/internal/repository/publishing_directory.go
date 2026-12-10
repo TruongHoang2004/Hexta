@@ -2,11 +2,13 @@ package repository
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 
 	apperrors "github.com/TruongHoang2004/Hexta/packages/shared/pkg/errors"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/core/model"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/core/types"
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -33,6 +35,9 @@ type PublishingDirectory interface {
 type coreDirectory struct{ sales *SalesRepository }
 
 func newCoreDirectory(db *gorm.DB) PublishingDirectory { return coreDirectory{NewSalesRepository(db)} }
+
+// NewCorePublishingDirectory is the monolith directory: other contexts are read from the shared database.
+func NewCorePublishingDirectory(db *gorm.DB) PublishingDirectory { return newCoreDirectory(db) }
 
 func (d coreDirectory) Within(tx *gorm.DB) PublishingDirectory { return newCoreDirectory(tx) }
 
@@ -174,3 +179,54 @@ func (d refsDirectory) Target(ctx context.Context, tenant, channel string) (type
 	}
 	return target, nil
 }
+
+// standalone reports whether the repository runs inside the publishing service (its own database) rather than the
+// monolith, which decides where audit rows go.
+func (r *PublishingGroupRepository) standalone() bool {
+	_, ok := r.dir.(refsDirectory)
+	return ok
+}
+
+// Audit records a publishing action: in the standalone service in its own publishing_audit_logs table, in the monolith
+// in the core audit log as before.
+func (r *PublishingGroupRepository) Audit(ctx context.Context, tenant, actor, action, kind, id string, state any) *apperrors.Error {
+	if !r.standalone() {
+		return r.SalesRepository.Audit(ctx, tenant, actor, action, kind, id, state)
+	}
+	data, err := json.Marshal(state)
+	if err != nil {
+		return apperrors.ErrSystemError(ctx, "could not encode audit state")
+	}
+	if err := r.db.WithContext(ctx).Exec(`INSERT INTO publishing_audit_logs (id, tenant_id, user_id, action, entity_type, entity_id, after_state)
+		VALUES (?, ?, ?, ?, ?, ?, ?::jsonb)`, uuid.NewString(), tenant, actor, action, kind, id, string(data)).Error; err != nil {
+		return publishingDBError(ctx, err)
+	}
+	return nil
+}
+
+// CoreWorkspaceDirectory answers workspace standing and membership from the core tables; the core API serves it to
+// the publishing service over its internal endpoints.
+type CoreWorkspaceDirectory struct{ core coreDirectory }
+
+func NewCoreWorkspaceDirectory(db *gorm.DB) *CoreWorkspaceDirectory {
+	return &CoreWorkspaceDirectory{core: coreDirectory{NewSalesRepository(db)}}
+}
+
+func (d *CoreWorkspaceDirectory) Scope(ctx context.Context, tenant, actor string) (bool, bool, bool, *apperrors.Error) {
+	return d.core.Scope(ctx, tenant, actor)
+}
+
+func (d *CoreWorkspaceDirectory) CurrentMembers(ctx context.Context, tenant string, users []string) ([]string, *apperrors.Error) {
+	return d.core.CurrentMembers(ctx, tenant, users)
+}
+
+// TenantActive reports whether the workspace exists and is active; an unknown workspace is not active.
+func (d *CoreWorkspaceDirectory) TenantActive(ctx context.Context, tenant string) (bool, *apperrors.Error) {
+	var status []string
+	if err := d.core.sales.db.WithContext(ctx).Raw(`SELECT status FROM tenants WHERE id = ?`, tenant).Scan(&status).Error; err != nil {
+		return false, publishingDBError(ctx, err)
+	}
+	return len(status) == 1 && status[0] == string(model.TenantStatusActive), nil
+}
+
+var _ WorkspaceDirectory = (*CoreWorkspaceDirectory)(nil)

@@ -57,6 +57,7 @@ COPY --from=binaries /app/bin/channel-events-backfill .
 COPY --from=binaries /app/bin/bot-worker .
 # Publishing scheduler and result consumer; run with ./publishing-worker.
 COPY --from=binaries /app/bin/publishing-worker .
+COPY --from=binaries /app/bin/publishing-http .
 COPY services/api/config ./config
 
 EXPOSE 8080

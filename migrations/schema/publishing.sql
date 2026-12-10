@@ -212,3 +212,16 @@ CREATE TABLE "publishing_channel_refs" (
  PRIMARY KEY (tenant_id, channel_id)
 );
 CREATE INDEX "idx_publishing_channel_refs_platform" ON "publishing_channel_refs" (tenant_id, platform) WHERE active;
+
+-- Audit trail of publishing actions (the monolith writes the same facts to the core audit_logs table).
+CREATE TABLE "publishing_audit_logs" (
+ id uuid PRIMARY KEY,
+ tenant_id varchar(36) NOT NULL,
+ user_id varchar(255) NOT NULL,
+ action varchar(64) NOT NULL,
+ entity_type varchar(64) NOT NULL,
+ entity_id varchar(36) NOT NULL,
+ after_state jsonb NOT NULL,
+ created_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+CREATE INDEX "idx_publishing_audit_logs_entity" ON "publishing_audit_logs" (tenant_id, entity_type, entity_id, created_at DESC);

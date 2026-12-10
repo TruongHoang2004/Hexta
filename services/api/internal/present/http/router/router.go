@@ -155,7 +155,19 @@ func CreatePublicRouterGroup(r *gin.Engine) *gin.RouterGroup {
 	return r.Group("/api/v1")
 }
 
-func CreatePrivateRouterGroup(r *gin.Engine, authMiddleware *middleware.AuthMiddleware) *gin.RouterGroup {
+// Authenticator is the authentication middleware of a process: the monolith checks the session in the core database, the
+// standalone publishing service validates the JWT statelessly.
+type Authenticator interface {
+	Authenticate() gin.HandlerFunc
+	RequireAuth() gin.HandlerFunc
+}
+
+// TenantRequirer rejects callers who are not current members of an active :tenantID workspace.
+type TenantRequirer interface {
+	RequireTenantMember() gin.HandlerFunc
+}
+
+func CreatePrivateRouterGroup(r *gin.Engine, authMiddleware Authenticator) *gin.RouterGroup {
 	private := r.Group("/api/v1")
 	private.Use(authMiddleware.Authenticate())
 	return private
@@ -169,7 +181,7 @@ type Params struct {
 }
 
 // tenantResources is the authenticated, tenant-member-checked group shared by every process serving tenant routes.
-func tenantResources(tenantGroup *gin.RouterGroup, tenantMiddleware *middleware.TenantMiddleware) *gin.RouterGroup {
+func tenantResources(tenantGroup *gin.RouterGroup, tenantMiddleware TenantRequirer) *gin.RouterGroup {
 	resources := tenantGroup.Group("/:tenantID")
 	resources.Use(func(c *gin.Context) {
 		if header := c.GetHeader("X-Tenant-ID"); header != "" && header != c.Param("tenantID") {

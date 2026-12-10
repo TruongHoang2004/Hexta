@@ -2,12 +2,11 @@ package router
 
 import (
 	"github.com/TruongHoang2004/Hexta/services/api/internal/present/http/controller"
-	"github.com/TruongHoang2004/Hexta/services/api/internal/present/http/middleware"
 )
 
 // RegisterPublishingRoutes mounts publishing endpoints under the authenticated, tenant-member-checked group; the
 // service decides who may change groups.
-func RegisterPublishingRoutes(params Params, groups *controller.PublishingGroupController, posts *controller.PublishingPostController, auth *middleware.AuthMiddleware, tenants *middleware.TenantMiddleware) {
+func RegisterPublishingRoutes(params Params, groups *controller.PublishingGroupController, posts *controller.PublishingPostController, auth Authenticator, tenants TenantRequirer) {
 	account := params.Public.Group("", auth.RequireAuth())
 	resources := tenantResources(account.Group("/tenants"), tenants)
 	resources.GET("/publishing/posts", posts.ListPosts)

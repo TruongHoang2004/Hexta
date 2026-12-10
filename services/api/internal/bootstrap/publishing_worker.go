@@ -49,7 +49,11 @@ func registerPublishingWorker(lc fx.Lifecycle, cfg *config.Config, db *gorm.DB, 
 	if err != nil {
 		return err
 	}
-	posts := service.NewPublishingDispatchService(repository.NewPublishingDispatchRepository(db),
+	dir, err := publishingDirectory(cfg, db)
+	if err != nil {
+		return err
+	}
+	posts := service.NewPublishingDispatchService(repository.NewPublishingDispatchRepositoryWith(db, dir),
 		service.ChannelSettings{PublishingEnabled: cfg.Facebook.PublishingEnabled})
 	if cfg.Media.GRPCAddr != "" && !strings.Contains(cfg.Media.GRPCAddr, "${") {
 		client, err := media.NewClient(cfg.Media.GRPCAddr, cfg.Media.InternalToken)

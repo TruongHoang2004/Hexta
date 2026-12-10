@@ -89,3 +89,42 @@ func TestRefsDirectoryAnswersFromTheProjectionAndTheWorkspacePort(t *testing.T) 
 		return nil
 	}))
 }
+
+// The group repository runs unchanged on hexta_publishing: no foreign key ties a group to a channel or a member, so
+// references are checked through the directory, removed members vanish from groups, and audit rows stay local.
+func TestGroupRepositoryRunsOnThePublishingDatabase(t *testing.T) {
+	db := testutil.PublishingDatabase(t)
+	ctx := context.Background()
+	tenant, channel := uuid.NewString(), uuid.NewString()
+	_, failure := NewPublishingChannelRefRepository(db).Apply(ctx, channels.ChannelChanged{TenantID: tenant, ChannelID: channel, Platform: "facebook", AccountID: "p", Active: true, ConnectionStatus: "active", Version: 1})
+	require.Nil(t, failure)
+	workspace := fakeWorkspace{active: true, members: map[string]bool{"owner": true, "sale": true}, admin: "owner"}
+	repo := NewPublishingGroupRepositoryWith(db, NewRefsPublishingDirectory(db, workspace))
+
+	invalid, failure := repo.InvalidReference(ctx, tenant, []string{channel}, []string{"owner", "sale"})
+	require.Nil(t, failure)
+	require.False(t, invalid)
+	invalid, _ = repo.InvalidReference(ctx, tenant, []string{uuid.NewString()}, nil)
+	require.True(t, invalid, "an unknown channel is refused")
+	invalid, _ = repo.InvalidReference(ctx, tenant, nil, []string{"owner", "stranger"})
+	require.True(t, invalid, "a non-member is refused")
+
+	group := types.PublishingGroup{ID: uuid.NewString(), TenantID: tenant, Name: "Team", Version: 1, ChannelIDs: []string{channel},
+		Members: []types.PublishingGroupMember{{UserID: "owner", Role: "manager"}, {UserID: "sale", Role: "editor"}}}
+	require.Nil(t, repo.SaveGroup(ctx, group))
+	require.Nil(t, repo.Audit(ctx, tenant, "owner", "publishing_group.created", "publishing_group", group.ID, map[string]any{"version": 1}))
+	var audited int64
+	require.NoError(t, db.Raw(`SELECT count(*) FROM publishing_audit_logs WHERE tenant_id = ? AND entity_id = ?`, tenant, group.ID).Scan(&audited).Error)
+	require.EqualValues(t, 1, audited)
+
+	groups, failure := repo.Groups(ctx, tenant)
+	require.Nil(t, failure)
+	require.Len(t, groups, 1)
+	require.Len(t, groups[0].Members, 2)
+
+	// Someone removed from the workspace keeps no group role.
+	delete(workspace.members, "sale")
+	groups, failure = repo.Groups(ctx, tenant)
+	require.Nil(t, failure)
+	require.Equal(t, []types.PublishingGroupMember{{UserID: "owner", Role: "manager"}}, groups[0].Members)
+}

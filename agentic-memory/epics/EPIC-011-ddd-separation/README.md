@@ -22,7 +22,7 @@ A phase is checked once its PR is merged into `main`.
 - [ ] Phase 0 — baseline on `main` (verified 2026-12-09, see session)
 - [ ] Phase 1 — `hexta_ai` database (implemented on `feat/ddd-separation`, not merged)
 - [ ] Phase 2 — 2.1 drop cross-BC FKs (implemented, unmerged); 2.2 split outboxes (implemented, unmerged); 2.3/2.4 enforceable boundaries (partial, see session; module move deferred to phases 3-5)
-- [ ] Phase 3 — publishing-service + `hexta_publishing` (3.1 database layer implemented, unmerged; service move blocked on owner decisions)
+- [ ] Phase 3 — publishing-service + `hexta_publishing` (database, channel producer/consumer, directory ports, standalone `publishing-http`/worker and the split stack implemented and verified locally, unmerged; production cutover and Hexta-infra wiring NOT done)
 - [ ] Phase 4 — bot-runtime-service + `hexta_bot`
 - [ ] Phase 5 — conversation-service + `hexta_conversation`
 - [ ] Phase 6 — core-platform, Traefik gateway, cleanup
@@ -30,7 +30,7 @@ A phase is checked once its PR is merged into `main`.
 ## Open problems
 
 - Publishing outbox relay has no automated E2E (needs a real Facebook Page, see `docs/testing/publishing-acceptance.md`).
-- Phase 3 service move, phases 4-6 and the Phase 3 contract decisions are pending owner approval.
+- Phases 4-6 not started; Phase 3 cutover and production wiring pending (see the phase 3 session).
 
 ## Sessions
 

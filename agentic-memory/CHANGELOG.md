@@ -1,5 +1,9 @@
 # Consolidated Project Changelog
 
+## 2026-12-10 — Standalone publishing service, local split stack (EPIC-011 phase 3)
+
+- New `hexta_publishing` database and Atlas env, `channel.changed` events from the channel registry (`hexta.channels.events.v1`, backfill command), `PublishingDirectory`/`WorkspaceDirectory` ports, core internal workspace API, `cmd/publishing-http`, and an opt-in `--split-publishing` stack behind Traefik. Production topic/database/ingress wiring and the data cutover are NOT done.
+
 ## 2026-12-09 — Per-context outboxes (EPIC-011 phase 2.2)
 
 - `core_outbox`, `conversation_outbox`, `bot_outbox`, `publishing_outbox` replace the shared `domain_events` for writes (legacy table kept until a contract migration); the relay moved to `packages/shared/pkg/outbox`; `publishing-worker` relays its own outbox instead of relying on ingress.
