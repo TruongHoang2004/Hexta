@@ -22,11 +22,11 @@ tables; token use is stored from the AI service; charts use Recharts; the work i
 
 A phase is checked once its PR is merged into `main`.
 
-- [ ] Rollup tables, worker and backfill: `stats_hourly`, `stats_active_customers`, `stats_rollup_state`, `stats-worker` (implemented and verified locally, unmerged)
-- [ ] AI token use stored on reply proposals (proto `Run.cached_input_tokens`, proposal columns; implemented and verified locally, unmerged)
-- [ ] `GET /api/v1/tenants/:tenantID/statistics` for every member (implemented and verified locally, unmerged)
-- [ ] Web page `modules/statistics` with Recharts charts (implemented; build, lint and headless-Chrome acceptance of the page verified locally, unmerged)
-- [ ] Production wiring: Hexta-infra Deployment of `./stats-worker`, role grants checked (NOT done)
+- [x] Rollup tables, worker and backfill: `stats_hourly`, `stats_active_customers`, `stats_rollup_state`, `stats-worker` (merged in PR #221, `95e3eb8`)
+- [x] AI token use stored on reply proposals (proto `Run.cached_input_tokens`, proposal columns; merged in PR #221)
+- [x] `GET /api/v1/tenants/:tenantID/statistics` for every member (merged in PR #221)
+- [x] Web page `modules/statistics` with Recharts charts (merged in PR #221; headless-Chrome acceptance done locally; not yet opened on the test cluster with a real login)
+- [x] Test-cluster wiring: Hexta-infra Deployment `stats-worker` (Hexta-infra `29da34a`); it runs as `hexta_api`, the owner of the tables the migration creates, so no extra grants were needed
 
 ## Open problems
 

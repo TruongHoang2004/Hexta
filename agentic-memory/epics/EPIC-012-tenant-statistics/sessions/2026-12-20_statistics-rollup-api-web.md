@@ -40,9 +40,16 @@ moved only the schema, not the service); `hexta_conversation` exists but nothing
 - Browser acceptance (headless Chrome for Testing driven over the DevTools protocol, `next dev` against the real API and the seeded database, owner session through the `auth_token` cookie): the page renders its three sections and charts in light and dark; presets (today, 7 and 30 days), a custom range, the connection and bot pickers and the bot-scoped note work; no console errors (one unrelated Next image LCP warning). It found two defects, both fixed and re-checked: figures of an earlier range stayed visible under an invalid custom range, and a request cancelled by an incomplete range left the page loading for good; the message chart also moved from smoothed curves to straight lines with points so sparse counts are not read as a ramp. Not covered: other browsers, mobile widths, keyboard and screen-reader passes.
 - NOT_RUN: `TestRestrictedRoleCannotWriteConversationTables` (skipped without the restricted role in the test server); `stats-worker` in a running compose or Kubernetes stack (the demo compose file only passes `config -q`).
 
+## Delivery
+
+- Merged as PR #221 (merge commit `95e3eb8`); CI on the PR and on `main` passed. The release dispatch moved Hexta-infra to `sha-95e3eb8` (`f0e8b3d`); the `migrate-api` hook applied the migration.
+- Hexta-infra `29da34a` adds the `statsWorker` component to the api chart (Deployment `stats-worker`, command `./stats-worker`, one replica; deployment list, workload list, values schema, `release.sh` pinning, docs). It was pushed only after the image with `./stats-worker` existed, so the pod never crash-looped. `helm lint` and `helm template` pass.
+- On the test cluster (not production; the owner confirmed 2026-12-20): every Deployment runs `sha-95e3eb8`, `stats-worker` is 1/1 Running, and its first run rolled up 528 hours of history in about a second (one SQL-slow-log line for the first-reply statement during that catch-up, no warnings or errors). Argo applications are Synced and Healthy.
+- NOT checked on the cluster: the page itself with a real login (no credentials were used) and the statistics rows for a real tenant.
+
 ## Remaining work and handoff
 
-- Hexta-infra: deploy `./stats-worker` (same image, database login that can read the conversation tables and write `stats_*`; default privileges of the migrator already grant new tables to `hexta_api_app`, check with `has_table_privilege`).
-- A PR from `feat/ddd-separation` (or a branch off it).
-- Phase 5 follow-up: point the worker and the read query at `hexta_conversation`.
-- Optional: price table for token cost; persisted guardrail verdicts; link threads to `customers`.
+- Open `/tenants/:tenantId/statistics` on the test app with a real workspace and compare a day with the Inbox.
+- The single-host Compose rollback layout in Hexta-infra has no `stats-worker` service (the cluster layout does).
+- Phase 5 follow-up: point the worker and the read query at `hexta_conversation` once a service reads it.
+- Optional: price table for token cost; persisted guardrail verdicts; link threads to `customers`; silence the GORM slow-SQL log in the worker.
