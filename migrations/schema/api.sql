@@ -466,7 +466,13 @@ CREATE TABLE "work_events" (
   CONSTRAINT "work_events_version_check" CHECK (version > 0)
 );
 
--- Simulator messaging aggregate. Real channel bindings are a separate delivery.
+-- A thread is the conversation between one customer on one connection and one agent (EPIC-013 R4, D11). Its key is
+-- external_key (connection and customer, or a simulator key) plus agent_id, and its agent never changes: after a
+-- connection's agent changes, the customer's next conversation gets a new thread (D13). state says who has the customer
+-- now: idle (nothing in progress), bot (the agent's bot handles the open session), waiting (no open session: a member of
+-- the agent's team has to take the thread; it never expires), member (a team member handles the open session). At most
+-- one thread of a customer is not idle (idx_messaging_threads_engaged). version advances on every state change, never on
+-- a message; the thread actions (claim, assign, return to bot) are fenced by it.
 CREATE TABLE "messaging_threads" (
  "id" uuid NOT NULL PRIMARY KEY,
  "tenant_id" character varying(36) NOT NULL,
@@ -481,50 +487,57 @@ CREATE TABLE "messaging_threads" (
  "avatar_media_id" uuid NULL,
  -- Last per-thread message number given out (EPIC-013 R1); every conversation message takes last_seq + 1.
  "last_seq" bigint NOT NULL DEFAULT 0 CHECK ("last_seq" >= 0),
+ -- The agent of the thread (foreign key below the agents table).
+ "agent_id" uuid NOT NULL,
+ "state" character varying(16) NOT NULL DEFAULT 'idle' CHECK ("state" IN ('idle', 'bot', 'waiting', 'member')),
+ "version" bigint NOT NULL DEFAULT 1 CHECK ("version" > 0),
+ -- Set exactly while the thread waits: since when, and why. new_conversation: a customer wrote to a team agent;
+ -- bot_off: the bot agent is disabled; the other reasons come from the bot's handover or a member's release.
+ "waiting_since" timestamptz NULL,
+ "waiting_reason" character varying(32) NULL CHECK ("waiting_reason" IN ('new_conversation', 'customer_requested_staff', 'insufficient_information', 'ai_error', 'business_review', 'staff_handoff', 'bot_off')),
  UNIQUE ("tenant_id", "id"),
- UNIQUE ("tenant_id", "external_key"),
- CHECK (("connection_id" IS NULL) = ("recipient_id" IS NULL))
+ UNIQUE ("tenant_id", "external_key", "agent_id"),
+ CHECK (("connection_id" IS NULL) = ("recipient_id" IS NULL)),
+ CONSTRAINT "messaging_threads_waiting_check" CHECK ((("state" = 'waiting') = ("waiting_since" IS NOT NULL)) AND (("state" = 'waiting') = ("waiting_reason" IS NOT NULL)))
 );
 CREATE INDEX "idx_messaging_threads_list" ON "messaging_threads" ("tenant_id", "id" DESC);
+-- One engaged thread per customer (design section 4.3): of a customer's threads, at most one is not idle.
+CREATE UNIQUE INDEX "idx_messaging_threads_engaged" ON "messaging_threads" ("tenant_id", "external_key") WHERE "state" <> 'idle';
+-- A session (stored as a turn, E12) is a stretch of a thread handled by exactly one handler from open to close (D1,
+-- D8): the thread agent's bot (handler_kind bot) or one member of the agent's team (handler_kind member,
+-- handler_member_id the member's user ID). A session never changes handler and is never reopened: a handover closes
+-- it (close_cause) and the next handler opens a new one. At most one session of a thread is open, and exactly while
+-- the thread's state is bot or member.
 CREATE TABLE "messaging_turns" (
  "id" uuid NOT NULL PRIMARY KEY,
  "tenant_id" character varying(36) NOT NULL,
  "thread_id" uuid NOT NULL,
  "lifecycle" character varying(16) NOT NULL CHECK ("lifecycle" IN ('open', 'closed')),
- "assignee_id" character varying(255) NULL,
- "control" character varying(16) NOT NULL CHECK ("control" IN ('system', 'sales')),
- "needs_human" boolean NOT NULL DEFAULT false,
+ "handler_kind" character varying(16) NOT NULL CHECK ("handler_kind" IN ('bot', 'member')),
+ "handler_member_id" character varying(255) NULL CHECK (char_length("handler_member_id") >= 1),
+ -- Advances with every customer message and every reply of the session; fences a bot answer against a newer message.
  "context_revision" bigint NOT NULL CHECK ("context_revision" > 0),
- "control_generation" bigint NOT NULL CHECK ("control_generation" > 0),
  "version" bigint NOT NULL CHECK ("version" > 0),
  "last_activity_at" timestamptz NOT NULL,
- -- Handoff reason that raised needs_human; NULL when the flag was set without one (new turn, owner unassignment).
--- bot_off: a customer wrote on a bot-handled turn after the owner turned the bot off.
- "needs_human_reason" character varying(32) NULL CHECK ("needs_human_reason" IN ('customer_requested_staff', 'insufficient_information', 'ai_error', 'business_review', 'staff_handoff', 'bot_off')),
  -- What the customer wants, as the bot's router read it (tenant bot customization P2, owner decision B1); a label only,
- -- written by the bot's send action without changing the turn version. NULL until a bot run reported one.
+ -- written by the bot's send action without changing the session version. NULL until a bot run reported one.
  "customer_intent" character varying(16) NULL CHECK ("customer_intent" IN ('purchase', 'after_sales', 'information')),
- -- Set when the turn closes (24-hour inactivity expiry or manual close); a closed turn is never reopened.
  "closed_at" timestamptz NULL,
- -- A bot-handled turn whose live bot proposal waits for staff review (suggest safety): it counts as waiting for
- -- staff and does not expire. Cleared when the proposal is sent, discarded or superseded, and on every control change.
+ -- A bot session whose live bot proposal waits for staff review: it does not expire (E6). Cleared when the proposal is
+ -- sent, discarded or superseded, and when the session closes.
  "review_pending" boolean NOT NULL DEFAULT false,
- -- Conversation sessions (a session is a turn): how it closed, who closed it manually, its outcome and note.
- -- Turns closed before close_cause existed were all expired (20261126900100 backfill).
- "close_cause" character varying(16) NULL CHECK ("close_cause" IN ('expired', 'closed_manually')),
+ -- How the session closed. expired and closed_manually end the conversation (thread idle); handed_off (the bot gave
+ -- up) and released (the member gave it back to the team) leave the thread waiting; taken_over, reassigned and
+ -- returned_to_bot are followed at once by the next handler's session; rerouted closes a bot session whose
+ -- connection now points to another agent.
+ "close_cause" character varying(16) NULL CHECK ("close_cause" IN ('expired', 'closed_manually', 'handed_off', 'taken_over', 'reassigned', 'released', 'returned_to_bot', 'rerouted')),
+ -- The member who closed the session (manual close, takeover, assignment, release, return to bot); NULL when the
+ -- system or the bot did.
  "closed_by" character varying(255) NULL,
  "outcome" character varying(32) NULL CHECK ("outcome" IN ('order_placed', 'consulted', 'price_inquiry', 'complaint', 'no_response', 'other')),
  "note" text NULL CHECK (char_length("note") <= 1000),
- -- Last staff member assigned to the turn; kept after return-to-bot/unassignment so a closed session has a handler.
- "last_handler_id" character varying(255) NULL,
- -- Agent-model assignment (agent conversation migration P3), derived from control/assignee_id/needs_human on every
- -- turn write (repository turnAssignmentColumns). Nothing reads it yet. Open turn: the default bot agent while the bot
- -- handles it, the assigned member's human agent while staff holds it, else NULL (in the team queue); team_id is the
- -- default Sales team unless the bot handles it. Closed turn: the agent of last_handler_id, no team. inbox_id is the
- -- inbox holding the thread's connection, else the tenant's default inbox. Foreign keys follow the agents tables below.
- "assignee_agent_id" uuid NULL,
- "team_id" uuid NULL,
- "inbox_id" uuid NULL,
+ -- Why the session was handed over (close_cause handed_off or released); the thread carries the same reason while it waits.
+ "handoff_reason" character varying(32) NULL CHECK ("handoff_reason" IN ('customer_requested_staff', 'insufficient_information', 'ai_error', 'business_review', 'staff_handoff', 'bot_off')),
  -- Session range (EPIC-013 R1): the thread's message numbers this session covers. first_seq is the thread's
  -- last_seq + 1 when the session opens; last_seq is the thread's last_seq when it closes (NULL while open), so an
  -- empty session has last_seq = first_seq - 1. opened_at is when the session opened.
@@ -534,23 +547,26 @@ CREATE TABLE "messaging_turns" (
  CONSTRAINT "messaging_turns_closed_at_check" CHECK (("lifecycle" = 'closed') = ("closed_at" IS NOT NULL)),
  CONSTRAINT "messaging_turns_last_seq_check" CHECK (("lifecycle" = 'closed') = ("last_seq" IS NOT NULL)),
  CONSTRAINT "messaging_turns_range_check" CHECK ("last_seq" IS NULL OR "last_seq" >= "first_seq" - 1),
- CONSTRAINT "messaging_turns_review_pending_check" CHECK (NOT "review_pending" OR ("lifecycle" = 'open' AND "control" = 'system' AND "assignee_id" IS NULL AND NOT "needs_human")),
+ CONSTRAINT "messaging_turns_handler_check" CHECK (("handler_kind" = 'member') = ("handler_member_id" IS NOT NULL)),
+ CONSTRAINT "messaging_turns_review_pending_check" CHECK (NOT "review_pending" OR ("lifecycle" = 'open' AND "handler_kind" = 'bot')),
  CONSTRAINT "messaging_turns_close_lifecycle_check" CHECK (("lifecycle" = 'closed') = ("close_cause" IS NOT NULL)),
  CONSTRAINT "messaging_turns_manual_close_check" CHECK ("close_cause" IS DISTINCT FROM 'closed_manually' OR ("closed_by" IS NOT NULL AND "outcome" IS NOT NULL)),
+ CONSTRAINT "messaging_turns_handoff_cause_check" CHECK ("handoff_reason" IS NULL OR "close_cause" IN ('handed_off', 'released')),
  UNIQUE ("tenant_id", "id"),
  UNIQUE ("tenant_id", "thread_id", "id"),
  FOREIGN KEY ("tenant_id", "thread_id") REFERENCES "messaging_threads" ("tenant_id", "id")
 );
 CREATE UNIQUE INDEX "idx_messaging_one_open_turn" ON "messaging_turns" ("tenant_id", "thread_id") WHERE "lifecycle" = 'open';
-CREATE INDEX "idx_messaging_turn_assignment" ON "messaging_turns" ("tenant_id", "assignee_id", "thread_id") WHERE "lifecycle" = 'open';
--- Turn expiry scan: open turns that are not flagged for a person, oldest activity first. The scan also skips turns
--- whose bot proposal waits for review (review_pending); the predicate still covers it.
-CREATE INDEX "idx_messaging_turn_expiry" ON "messaging_turns" ("last_activity_at") WHERE "lifecycle" = 'open' AND "needs_human" = false;
+-- Session expiry scan: open sessions without a draft waiting for review, oldest activity first. The scan also skips a
+-- member session in which the member has not replied yet (E6); that needs the session's messages.
+CREATE INDEX "idx_messaging_turn_expiry" ON "messaging_turns" ("last_activity_at") WHERE "lifecycle" = 'open' AND "review_pending" = false;
 -- Orders linked to a conversation session; the composite key keeps the link inside the tenant.
 CREATE INDEX "idx_orders_messaging_turn" ON "orders" ("tenant_id", "messaging_turn_id") WHERE "messaging_turn_id" IS NOT NULL;
 CREATE INDEX "idx_orders_messaging_thread" ON "orders" ("tenant_id", "messaging_thread_id") WHERE "messaging_thread_id" IS NOT NULL;
 -- Conversation read model (CQRS). Projected from messaging.conversation.changed events; never written by commands.
--- One row per thread with its latest turn (open, or the most recently closed). Rebuildable from messaging_threads and messaging_turns.
+-- One row per thread: the thread with its state, and its latest session (the open one, else the most recently closed).
+-- The session columns are NULL for a thread that never had one (it has only waited). Rebuildable from messaging_threads
+-- and messaging_turns.
 CREATE TABLE "messaging_conversation_views" (
  "tenant_id" character varying(36) NOT NULL,
  "thread_id" uuid NOT NULL,
@@ -560,32 +576,37 @@ CREATE TABLE "messaging_conversation_views" (
  "thread_updated_at" timestamptz NOT NULL,
  "connection_id" uuid NULL,
  "recipient_id" text NULL,
- "turn_id" uuid NOT NULL,
- "lifecycle" character varying(16) NOT NULL CHECK ("lifecycle" IN ('open', 'closed')),
- "control" character varying(16) NOT NULL CHECK ("control" IN ('system', 'sales')),
- "assignee_id" character varying(255) NULL,
- "needs_human" boolean NOT NULL DEFAULT false,
- "context_revision" bigint NOT NULL,
- "control_generation" bigint NOT NULL,
- "turn_version" bigint NOT NULL,
- "last_activity_at" timestamptz NOT NULL,
- "needs_human_reason" character varying(32) NULL,
+ "avatar_media_id" uuid NULL,
+ "agent_id" uuid NOT NULL,
+ "state" character varying(16) NOT NULL CHECK ("state" IN ('idle', 'bot', 'waiting', 'member')),
+ "thread_version" bigint NOT NULL,
+ "waiting_since" timestamptz NULL,
+ "waiting_reason" character varying(32) NULL,
+ "last_seq" bigint NOT NULL DEFAULT 0,
+ "turn_id" uuid NULL,
+ "lifecycle" character varying(16) NULL CHECK ("lifecycle" IN ('open', 'closed')),
+ "handler_kind" character varying(16) NULL CHECK ("handler_kind" IN ('bot', 'member')),
+ "handler_member_id" character varying(255) NULL,
+ "context_revision" bigint NULL,
+ "turn_version" bigint NULL,
+ "last_activity_at" timestamptz NULL,
  "review_pending" boolean NOT NULL DEFAULT false,
  "closed_at" timestamptz NULL,
  "close_cause" character varying(16) NULL,
  "outcome" character varying(32) NULL,
- "avatar_media_id" uuid NULL,
  PRIMARY KEY ("tenant_id", "thread_id")
 );
 CREATE INDEX "idx_messaging_conversation_views_list" ON "messaging_conversation_views" ("tenant_id", "thread_id" DESC);
-CREATE INDEX "idx_messaging_conversation_views_assignee" ON "messaging_conversation_views" ("tenant_id", "assignee_id", "thread_id" DESC);
--- Desk waiting-for-staff count and filter: unassigned staff-control turns plus bot turns whose proposal waits for review.
-CREATE INDEX "idx_messaging_conversation_views_waiting" ON "messaging_conversation_views" ("tenant_id", "thread_id" DESC) WHERE "lifecycle" = 'open' AND "assignee_id" IS NULL AND ("control" = 'sales' OR "review_pending");
+-- A member's own conversations (filter mine): threads whose open session that member handles.
+CREATE INDEX "idx_messaging_conversation_views_handler" ON "messaging_conversation_views" ("tenant_id", "handler_member_id", "thread_id" DESC) WHERE "state" = 'member';
+-- Desk attention count and filters: threads waiting for a member, and bot sessions whose draft waits for review.
+CREATE INDEX "idx_messaging_conversation_views_waiting" ON "messaging_conversation_views" ("tenant_id", "thread_id" DESC) WHERE "state" = 'waiting' OR "review_pending";
+-- Conversations of one agent (filter agent_id).
+CREATE INDEX "idx_messaging_conversation_views_agent" ON "messaging_conversation_views" ("tenant_id", "agent_id", "thread_id" DESC);
 CREATE TABLE "messaging_messages" (
  "id" uuid NOT NULL PRIMARY KEY,
  "tenant_id" character varying(36) NOT NULL,
  "thread_id" uuid NOT NULL,
- "turn_id" uuid NOT NULL,
  "direction" character varying(16) NOT NULL CHECK ("direction" IN ('inbound', 'outbound')),
  "actor_id" character varying(255) NOT NULL,
  "body" text NOT NULL CHECK (char_length("body") <= 4000),
@@ -600,8 +621,8 @@ CREATE TABLE "messaging_messages" (
  "placeholder_meta" jsonb NULL,
  "delivery_status" text NOT NULL DEFAULT 'received' CHECK ("delivery_status" IN ('received', 'sending', 'sent', 'failed', 'unknown')),
  "delivery_error_reason" text NULL,
- -- Drafts (agent conversation migration P6). author_agent_id is the agent that wrote an outbound message (NULL for
- -- customer messages and for a member without an agent); foreign key below the agents table. draft_state is none
+ -- Drafts (agent conversation migration P6). author_agent_id is the bot agent that wrote an outbound message (NULL for
+ -- customer messages and for a member's message: actor_id names the member); foreign key below the agents table. draft_state is none
  -- for every conversation message; a draft (status draft) is pending until approved (the reply is sent as a new
  -- message) or rejected (discarded or superseded). cited_source_ids are the knowledge sources of a bot draft.
  "author_agent_id" uuid NULL,
@@ -614,15 +635,11 @@ CREATE TABLE "messaging_messages" (
  CONSTRAINT "messaging_messages_body_content_check" CHECK ("content_type" IN ('unsupported_media', 'media') OR char_length("body") >= 1),
  UNIQUE ("tenant_id", "id"),
  UNIQUE ("tenant_id", "request_key"),
- FOREIGN KEY ("tenant_id", "thread_id", "turn_id") REFERENCES "messaging_turns" ("tenant_id", "thread_id", "id")
+ FOREIGN KEY ("tenant_id", "thread_id") REFERENCES "messaging_threads" ("tenant_id", "id")
 );
 CREATE INDEX "idx_messaging_messages_history" ON "messaging_messages" ("tenant_id", "thread_id", "id" DESC);
 -- History order and paging (EPIC-013 R1): one number per conversation message of a thread.
 CREATE UNIQUE INDEX "idx_messaging_messages_thread_seq" ON "messaging_messages" ("tenant_id", "thread_id", "thread_seq");
--- Session list: message count and first message of each turn.
-CREATE INDEX "idx_messaging_messages_turn" ON "messaging_messages" ("tenant_id", "turn_id", "id");
--- At most one pending draft per turn (P6): a newer customer message or regenerate rejects the older one.
-CREATE UNIQUE INDEX "idx_messaging_messages_one_pending_draft" ON "messaging_messages" ("tenant_id", "turn_id") WHERE "draft_state" = 'pending';
 -- Attachments of a media message, in the order the customer sent them. media_id names an object in the media
 -- service's own database (hexta_media), so it has no foreign key; the API reads its status and URLs over gRPC.
 CREATE TABLE "messaging_message_attachments" (
@@ -961,36 +978,15 @@ CREATE TABLE "order_case_events" (
   CONSTRAINT "order_case_events_status_check" CHECK ((status)::text = ANY ((ARRAY['open'::character varying, 'sent_back'::character varying, 'finalized'::character varying])::text[])),
   CONSTRAINT "order_case_events_version_check" CHECK (version > 0)
 );
--- Bot reply mode per tenant (MVP 5 FR-5.1), changed by the tenant owner only. No row means the owner has not yet
--- chosen a mode: it reads as 'off'. With 'off' new conversation turns wait for staff and the bot never runs; with
--- 'suggest' or 'auto_send' new turns start under bot handling.
-CREATE TABLE "tenant_reply_settings" (
-  "tenant_id" character varying(36) NOT NULL,
-  -- The reply mode itself is the default inbox's routing rule (agent conversation P4); the mirror column was dropped
-  -- in P9c. This row keeps the settings version, its row lock (serializes routing rule changes) and the opt-in below.
-  -- Owner opt-in (2026-11-30, replaces D2 for opted-in tenants): in auto_send mode the bot may also send a fully
-  -- grounded AI answer itself. It can be enabled only in auto_send mode and once staff-reviewed AI answers meet the
-  -- readiness bar; leaving auto_send turns it off.
-  "auto_send_answers" boolean NOT NULL DEFAULT false,
-  -- Owner opt-in (2026-12-04, replaces D2 for opted-in tenants): in auto_send mode the bot may also send its own
-  -- written answer (grounded, cited, routed by Jev, confident) itself. Same readiness bar and rules as above.
-  "auto_send_written_answers" boolean NOT NULL DEFAULT false,
-  "version" bigint NOT NULL,
-  "updated_by" character varying(255) NOT NULL,
-  "updated_at" timestamptz NOT NULL,
-  PRIMARY KEY ("tenant_id"),
-  CONSTRAINT "tenant_reply_settings_version_check" CHECK (version > 0)
-);
 -- Bot reply proposals (MVP 5 FR-5.2/FR-5.3). A row starts as a durable routing job for one customer message and
--- becomes a proposal tied to its turn, control generation and source (immutable script version or AI run). A
--- proposal whose control generation no longer matches its turn is stale and can never be sent.
+-- becomes a proposal tied to its session (turn_id), the session's context revision and its source (immutable script
+-- version or AI run). A proposal of a session that has closed is stale and can never be sent.
 CREATE TABLE "messaging_reply_proposals" (
   "id" uuid NOT NULL,
   "tenant_id" character varying(36) NOT NULL,
   "thread_id" uuid NOT NULL,
   "turn_id" uuid NOT NULL,
   "trigger_message_id" uuid NOT NULL,
-  "control_generation" bigint NOT NULL,
   "context_revision" bigint NOT NULL,
   "status" character varying(16) NOT NULL,
   "route" character varying(16) NULL,
@@ -1033,7 +1029,6 @@ CREATE TABLE "messaging_reply_proposals" (
   CONSTRAINT "messaging_reply_proposals_candidate_check" CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'sent'::character varying, 'auto_sent'::character varying, 'discarded'::character varying])::text[])) <= ((source IS NOT NULL) AND (text IS NOT NULL))),
   CONSTRAINT "messaging_reply_proposals_sent_check" CHECK (((status)::text = ANY ((ARRAY['sent'::character varying, 'auto_sent'::character varying])::text[])) = (sent_message_id IS NOT NULL)),
   CONSTRAINT "messaging_reply_proposals_text_check" CHECK ((char_length(text) >= 1) AND (char_length(text) <= 2000)),
-  CONSTRAINT "messaging_reply_proposals_generation_check" CHECK (control_generation > 0),
   CONSTRAINT "messaging_reply_proposals_revision_check" CHECK (context_revision > 0),
   CONSTRAINT "messaging_reply_proposals_version_check" CHECK (version > 0),
   CONSTRAINT "messaging_reply_proposals_citations_check" CHECK ((jsonb_typeof(cited_source_ids) = 'array'::text) AND (jsonb_array_length(cited_source_ids) <= 20)),
@@ -1163,39 +1158,27 @@ CREATE TABLE "tenant_ai_instructions" (
   CONSTRAINT "tenant_ai_instructions_instructions_check" CHECK (char_length(instructions) <= 2000),
   CONSTRAINT "tenant_ai_instructions_version_check" CHECK (version > 0)
 );
--- Agent model foundation (agent-based conversation migration P2, 2026-12-03; design
--- agentic-memory/designs/2026-12-03_agent-based-conversation_design.md). Additive: no behavior reads these tables
--- yet. Every tenant has exactly one default bot, bot agent, team ("Sales") and inbox; each current tenant member is
--- an active human agent in the default team, and every non-disconnected channel connection belongs to the default
--- inbox. The API write paths keep this in sync in the same transaction as the change they mirror.
---
--- A bot is the configuration behind a bot agent: brain script|ai and free-form settings. One bot per tenant is the
--- assumed default (owner question Q4); is_default marks the bot the tenant reply mode controls.
+-- A bot is an AI bot: the configuration behind a bot agent (EPIC-013, D9: script and team bots are gone). Its fallback
+-- team lives on its agent (agents.team_id, E1). is_default marks the disabled AI bot every tenant starts with (E10).
 CREATE TABLE "bots" (
   "id" uuid NOT NULL,
   "tenant_id" character varying(36) NOT NULL,
-  "brain" character varying(16) NOT NULL,
   "is_default" boolean NOT NULL DEFAULT false,
   "settings" jsonb NOT NULL DEFAULT '{}',
-  -- Display name (P7b: many bots per tenant; existing bots are named "Bot").
+  -- Display name; the bot's agent carries the same name.
   "name" character varying(80) NOT NULL DEFAULT 'Bot',
   "created_at" timestamptz NOT NULL,
   "updated_at" timestamptz NOT NULL,
-  -- The team of a team bot (brain team): its active members take the inbox's new conversations.
-  "team_id" uuid NULL,
   -- The conversation context's agent of this bot (its id), kept here so the bot runtime can find a bot from the agent a
   -- decision or event names without reading conversation tables (DDD plan phase 4). Set when the agent is created.
   "agent_id" uuid NULL,
-  -- AI answer opt-ins of an AI bot (channel routing plan B1): send templated price answers / model-written answers
-  -- itself once its own staff-reviewed answers meet the readiness bar. Only an AI bot can opt in.
+  -- AI answer opt-ins (channel routing plan B1): send templated price answers / model-written answers itself once its
+  -- own staff-reviewed answers meet the readiness bar.
   "auto_send_answers" boolean NOT NULL DEFAULT false,
   "auto_send_written_answers" boolean NOT NULL DEFAULT false,
   PRIMARY KEY ("id"),
   CONSTRAINT "bots_tenant_id_id_key" UNIQUE ("tenant_id", "id"),
   CONSTRAINT "bots_tenant_agent_key" UNIQUE ("tenant_id", "agent_id"),
-  CONSTRAINT "bots_brain_check" CHECK ((brain)::text = ANY ((ARRAY['script'::character varying, 'ai'::character varying, 'team'::character varying])::text[])),
-  CONSTRAINT "bots_team_check" CHECK ((((brain)::text = 'team'::text) = (team_id IS NOT NULL))),
-  CONSTRAINT "bots_auto_answers_check" CHECK ((((brain)::text = 'ai'::text) OR (NOT (auto_send_answers OR auto_send_written_answers)))),
   CONSTRAINT "bots_settings_check" CHECK (jsonb_typeof(settings) = 'object'::text),
   CONSTRAINT "bots_name_check" CHECK ((char_length((name)::text) >= 1) AND (char_length((name)::text) <= 80))
 );
@@ -1275,47 +1258,37 @@ CREATE TABLE "bot_test_cases" (
 CREATE INDEX "idx_bot_test_cases_bot" ON "bot_test_cases" ("tenant_id", "bot_id", "created_at", "id");
 -- The published pointer names a version of the same bot.
 ALTER TABLE "bot_playbooks" ADD CONSTRAINT "bot_playbooks_active_version_fkey" FOREIGN KEY ("tenant_id", "bot_id", "active_version_id") REFERENCES "bot_playbook_versions" ("tenant_id", "bot_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION;
--- An agent is a tenant-scoped actor that can be assigned conversations. A human agent mirrors a tenant member:
--- member_id is the member's user ID (tenant_members.user_id). It has no foreign key on purpose: a removed member's
--- agent stays (disabled) so later assignment history keeps its author. A bot agent points at its bot.
--- review_policy required means the agent's replies wait for staff review (the current suggest mode).
+-- An agent is the responder a channel connection is routed to (EPIC-013, D2, D4): kind bot wraps one AI bot (bot_id)
+-- and kind team stands for one team. team_id is that team: a team agent's team, or the fallback team of a bot agent
+-- (E1), whose members take the conversations the bot hands over. An agent a thread or a connection references is never
+-- deleted, only disabled. review_policy required means a bot agent's replies wait for staff review.
+-- session_inactivity_minutes is the inactivity window of its sessions (E5); is_default marks the tenant's default agent
+-- (new connections and simulator threads).
 CREATE TABLE "agents" (
   "id" uuid NOT NULL,
   "tenant_id" character varying(36) NOT NULL,
-  "type" character varying(16) NOT NULL,
-  "member_id" character varying(255) NULL,
   "bot_id" uuid NULL,
   "status" character varying(16) NOT NULL,
   "review_policy" character varying(16) NOT NULL,
   "created_at" timestamptz NOT NULL,
   "updated_at" timestamptz NOT NULL,
-  -- kind is how the bot produces replies (types.BotKinds): person (a member), ai, script.
   "kind" character varying(32) NOT NULL,
   PRIMARY KEY ("id"),
   CONSTRAINT "agents_tenant_id_id_key" UNIQUE ("tenant_id", "id"),
-  CONSTRAINT "agents_tenant_member_key" UNIQUE ("tenant_id", "member_id"),
   CONSTRAINT "agents_tenant_bot_key" UNIQUE ("tenant_id", "bot_id"),
-  -- Routing agent (EPIC-013 R3): the name shown in settings (empty for human agents, which R7 removes), its team (a
-  -- team agent's team, a bot agent's fallback team), the inactivity window of its sessions (E5) and whether it is the
-  -- tenant's default agent (new connections and simulator threads).
-  "name" character varying(80) NOT NULL DEFAULT '',
+  "name" character varying(80) NOT NULL,
   "team_id" uuid NOT NULL,
   "session_inactivity_minutes" integer NOT NULL DEFAULT 1440,
   "is_default" boolean NOT NULL DEFAULT false,
-  CONSTRAINT "agents_type_check" CHECK ((type)::text = ANY ((ARRAY['human'::character varying, 'bot'::character varying, 'team'::character varying])::text[])),
   CONSTRAINT "agents_inactivity_check" CHECK (("session_inactivity_minutes" >= 60) AND ("session_inactivity_minutes" <= 10080)),
-  -- A team agent (neither member nor bot) has kind team; a routing agent has a name.
-  CONSTRAINT "agents_team_kind_check" CHECK (("type" = 'team') = ("kind" = 'team')),
-  CONSTRAINT "agents_name_check" CHECK ("type" = 'human' OR char_length("name") BETWEEN 1 AND 80),
-  CONSTRAINT "agents_link_check" CHECK ((((type)::text = 'human'::text) = (member_id IS NOT NULL)) AND (((type)::text = 'bot'::text) = (bot_id IS NOT NULL))),
-  CONSTRAINT "agents_member_id_check" CHECK (char_length((member_id)::text) >= 1),
+  CONSTRAINT "agents_name_check" CHECK (char_length("name") BETWEEN 1 AND 80),
+  CONSTRAINT "agents_link_check" CHECK (("kind" = 'bot') = ("bot_id" IS NOT NULL)),
   CONSTRAINT "agents_status_check" CHECK ((status)::text = ANY ((ARRAY['active'::character varying, 'disabled'::character varying])::text[])),
   CONSTRAINT "agents_review_policy_check" CHECK ((review_policy)::text = ANY ((ARRAY['none'::character varying, 'required'::character varying])::text[])),
-  CONSTRAINT "agents_kind_check" CHECK ((kind)::text = ANY ((ARRAY['person'::character varying, 'ai'::character varying, 'script'::character varying, 'team'::character varying])::text[])),
-  CONSTRAINT "agents_kind_type_check" CHECK ((((type)::text = 'human'::text) = ((kind)::text = 'person'::text)))
+  CONSTRAINT "agents_kind_check" CHECK ("kind" IN ('bot', 'team'))
 );
--- A team is a named group of agents with a shared queue. is_default marks the tenant's "Sales" team that every
--- member joins.
+-- A team is a named group of tenant members with a shared queue (team_members). One team may be linked by many agents
+-- (D5); a team an agent references is never deleted. is_default marks the tenant's "Sales" team that every member joins.
 CREATE TABLE "teams" (
   "id" uuid NOT NULL,
   "tenant_id" character varying(36) NOT NULL,
@@ -1331,19 +1304,9 @@ CREATE UNIQUE INDEX "uq_teams_tenant_default" ON "teams" ("tenant_id") WHERE is_
 -- One default agent per tenant (EPIC-013 R3): the agent of new connections and simulator threads.
 CREATE UNIQUE INDEX "uq_agents_tenant_default" ON "agents" ("tenant_id") WHERE "is_default";
 ALTER TABLE "agents" ADD CONSTRAINT "agents_team_fkey" FOREIGN KEY ("tenant_id", "team_id") REFERENCES "teams" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION;
-CREATE TABLE "team_agents" (
-  "tenant_id" character varying(36) NOT NULL,
-  "team_id" uuid NOT NULL,
-  "agent_id" uuid NOT NULL,
-  "created_at" timestamptz NOT NULL,
-  PRIMARY KEY ("tenant_id", "team_id", "agent_id"),
-  CONSTRAINT "team_agents_team_fkey" FOREIGN KEY ("tenant_id", "team_id") REFERENCES "teams" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE CASCADE,
-  CONSTRAINT "team_agents_agent_fkey" FOREIGN KEY ("tenant_id", "agent_id") REFERENCES "agents" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE CASCADE
-);
-CREATE INDEX "idx_team_agents_agent" ON "team_agents" ("tenant_id", "agent_id");
--- A team's members (EPIC-013 R2, D7): tenant members by their user ID (tenant_members.user_id, another bounded
--- context, so no foreign key). A person may be in several teams; the default team holds every current member.
--- Written together with team_agents until R7 drops it.
+-- A team's members (EPIC-013 R2, D6): tenant members by their user ID (tenant_members.user_id, another bounded
+-- context, so no foreign key). A person may be in several teams; the default team holds every current member. Team
+-- membership is evaluated at action time against current tenant membership, so a removed member's rows are inert.
 CREATE TABLE "team_members" (
   "tenant_id" character varying(36) NOT NULL,
   "team_id" uuid NOT NULL,
@@ -1353,39 +1316,6 @@ CREATE TABLE "team_members" (
   CONSTRAINT "team_members_team_fkey" FOREIGN KEY ("tenant_id", "team_id") REFERENCES "teams" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE CASCADE
 );
 CREATE INDEX "idx_team_members_member" ON "team_members" ("tenant_id", "member_id");
--- An inbox groups channel connections under one routing rule: a new conversation goes to first_agent_id (the bot
--- agent while the tenant reply mode is not off), otherwise straight to fallback_team_id's queue (assumed answer to
--- owner question Q5). is_default marks the inbox that receives every new connection of the tenant.
-CREATE TABLE "inboxes" (
-  "id" uuid NOT NULL,
-  "tenant_id" character varying(36) NOT NULL,
-  "name" character varying(80) NOT NULL,
-  "is_default" boolean NOT NULL DEFAULT false,
-  "first_agent_id" uuid NULL,
-  "fallback_team_id" uuid NOT NULL,
-  -- Minutes without activity after which an open turn of this inbox closes (P7b, owner decision Q7; default 24 h).
-  "turn_inactivity_minutes" integer NOT NULL DEFAULT 1440,
-  "created_at" timestamptz NOT NULL,
-  "updated_at" timestamptz NOT NULL,
-  PRIMARY KEY ("id"),
-  CONSTRAINT "inboxes_inactivity_check" CHECK (("turn_inactivity_minutes" >= 60) AND ("turn_inactivity_minutes" <= 10080)),
-  CONSTRAINT "inboxes_tenant_id_id_key" UNIQUE ("tenant_id", "id"),
-  CONSTRAINT "inboxes_first_agent_fkey" FOREIGN KEY ("tenant_id", "first_agent_id") REFERENCES "agents" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION,
-  CONSTRAINT "inboxes_fallback_team_fkey" FOREIGN KEY ("tenant_id", "fallback_team_id") REFERENCES "teams" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION,
-  CONSTRAINT "inboxes_name_check" CHECK ((char_length((name)::text) >= 1) AND (char_length((name)::text) <= 80))
-);
-CREATE UNIQUE INDEX "uq_inboxes_tenant_default" ON "inboxes" ("tenant_id") WHERE is_default;
--- A channel connection belongs to at most one inbox (primary key on connection_id). Disconnecting removes it.
-CREATE TABLE "inbox_connections" (
-  "tenant_id" character varying(36) NOT NULL,
-  "inbox_id" uuid NOT NULL,
-  "connection_id" uuid NOT NULL,
-  "created_at" timestamptz NOT NULL,
-  PRIMARY KEY ("connection_id"),
-  CONSTRAINT "inbox_connections_inbox_fkey" FOREIGN KEY ("tenant_id", "inbox_id") REFERENCES "inboxes" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE CASCADE,
-  CONSTRAINT "inbox_connections_connection_fkey" FOREIGN KEY ("tenant_id", "connection_id") REFERENCES "messaging_connections" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE CASCADE
-);
-CREATE INDEX "idx_inbox_connections_inbox" ON "inbox_connections" ("tenant_id", "inbox_id");
 -- The agent a channel connection routes new threads to (EPIC-013 R3, D2). A connection without a row resolves to the
 -- tenant's default agent; the row is kept when the connection is disconnected, so a reconnect keeps its agent.
 CREATE TABLE "connection_agents" (
@@ -1399,14 +1329,8 @@ CREATE TABLE "connection_agents" (
   CONSTRAINT "connection_agents_agent_fkey" FOREIGN KEY ("tenant_id", "agent_id") REFERENCES "agents" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION
 );
 CREATE INDEX "idx_connection_agents_agent" ON "connection_agents" ("tenant_id", "agent_id");
--- Turn assignment (P3): tenant-scoped references from messaging_turns into the agent model.
-ALTER TABLE "messaging_turns" ADD CONSTRAINT "messaging_turns_assignee_agent_fkey" FOREIGN KEY ("tenant_id", "assignee_agent_id") REFERENCES "agents" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION;
-ALTER TABLE "messaging_turns" ADD CONSTRAINT "messaging_turns_team_fkey" FOREIGN KEY ("tenant_id", "team_id") REFERENCES "teams" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION;
-ALTER TABLE "messaging_turns" ADD CONSTRAINT "messaging_turns_inbox_fkey" FOREIGN KEY ("tenant_id", "inbox_id") REFERENCES "inboxes" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION;
--- Open turns by assigned agent (an agent's work list) and by team queue (unassigned open turns of a team).
-CREATE INDEX "idx_messaging_turns_open_agent" ON "messaging_turns" ("tenant_id", "assignee_agent_id") WHERE "lifecycle" = 'open' AND "assignee_agent_id" IS NOT NULL;
-CREATE INDEX "idx_messaging_turns_open_team_queue" ON "messaging_turns" ("tenant_id", "team_id") WHERE "lifecycle" = 'open' AND "assignee_agent_id" IS NULL;
--- Message author (P6): tenant-scoped reference into the agent model.
+-- Tenant-scoped references into the agent model: a thread's agent, a bot-written message's author, a proposal's bot agent.
+ALTER TABLE "messaging_threads" ADD CONSTRAINT "messaging_threads_agent_fkey" FOREIGN KEY ("tenant_id", "agent_id") REFERENCES "agents" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION;
 ALTER TABLE "messaging_messages" ADD CONSTRAINT "messaging_messages_author_agent_fkey" FOREIGN KEY ("tenant_id", "author_agent_id") REFERENCES "agents" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION;
 ALTER TABLE "messaging_reply_proposals" ADD CONSTRAINT "messaging_reply_proposals_bot_agent_fkey" FOREIGN KEY ("tenant_id", "bot_agent_id") REFERENCES "agents" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION;
 -- Bot runtime decisions (agent conversation P8/P9). The bot worker records one row per customer message event it
@@ -1430,7 +1354,6 @@ CREATE TABLE "bot_runtime_decisions" (
   "outcome" character varying(32) NULL,
   "reason" character varying(64) NULL,
   "turn_version" bigint NOT NULL,
-  "control_generation" bigint NOT NULL,
   "context_revision" bigint NOT NULL,
   "attempts" integer NOT NULL DEFAULT 0,
   "available_at" timestamptz NOT NULL,
