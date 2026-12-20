@@ -264,3 +264,28 @@ Test mapping decisions (fate table "rewrite"; no conversion tests):
   `TestAutoSendGateMatrix` (basis is the context revision).
 - `TestPreSessionSnapshotReplayKeepsBackfilledSessionFields`: removed (it covered the EPIC-009 view backfill).
 - The needs-human parts of the session tests are removed with the flag (E6).
+
+Later commits of the third session:
+
+| Commit | What |
+| --- | --- |
+| `a497b360` | The session inside a conversation gains `opened_at`, `first_seq`, `last_seq` (the web contract gap above); the snapshot and the view carry them and the session's `handoff_reason` (list rows had none); migrations `20261220181229_r4_view_session_range` (api) and `20261220181231_r4_view_session_range` (conversation), generated, four nullable columns |
+| `cc77b036` | Web: `withLatestSession` merges the conversation's latest session into the loaded list (node test added) |
+| `28884f19` | System design modules 03, 04, 06, 07, 09, epic README, plan status, changelog |
+
+Engineer decision 16 (gap left by the design): the session inside the conversation DTO carries `opened_at` besides
+the `first_seq`/`last_seq` of design 6.1, because a client cannot place or label a session without its open time. It
+adds fields; nothing visible changes except that the desk shows the latest session's divider without waiting for the
+session list.
+
+Verification of the third session (disposable fixture `hexta-r4-tests`, Go 1.27.4, Atlas v1.2.1):
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Race tests, all workspace modules | `go test -race -p 1 -count=1 ./services/api/... ./services/connector/... ./services/media/... ./services/bot/... ./services/conversation/... ./packages/shared/... ./test/...` with the R0 variables | PASS at `3c28bf47`: 66 packages with tests, 689 tests (182 subtests) passed, 0 failed, 13 skipped: the Kafka SASL/TLS and Redis AUTH/TLS live tests (no secured broker or Redis) and the 11 E2E tests (run separately below). Affected packages rerun after `a497b360`: PASS |
+| Vet | `go vet` on the same patterns | PASS |
+| Swagger | `make swagger`, `go test ./services/api/docs/` | regenerated; PASS |
+| Atlas | `make migrate-validate`; `atlas migrate diff ci_schema_check --env <env>` for api, ai, bot, conversation, connector, media | PASS; in sync, no file written |
+| Fresh apply | `scripts/migrate.sh apply` on empty databases for conversation (11 migrations) and bot (4); api through every DB test template; ai (7) | PASS |
+| Python | `uv run pytest -q` in `services/ai` with `AI_TEST_DATABASE_URL` on an Atlas-migrated disposable database | PASS: 522 passed, 0 skipped |
+| Web | `pnpm --filter web lint`, `pnpm build`, `node --test` over every `*.test.mjs` | PASS: lint clean, build ok, 46 tests |
