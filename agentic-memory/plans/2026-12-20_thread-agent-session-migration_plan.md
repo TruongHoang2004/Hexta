@@ -126,6 +126,11 @@ Tests: backfill mapping (`agent_foundation_db_test.go`), team service tests, mem
 
 Exit: a checker finds `team_members` equal to `team_agents` mapped through agents. Rollback: previous image.
 
+Amended 2026-12-20 during R2 ([R2 session](../epics/EPIC-013-thread-agent-session/sessions/2026-12-20_r2-team-members.md)):
+the API has no member removal path, so "removing a tenant member" has no caller yet. `agentSync.memberLeft` removes the
+member from every team in both `team_members` and `team_agents` (so the exit check keeps holding) and is tested; the
+change that adds member removal must call it. The team request accepts `member_ids` or `agent_ids`.
+
 ### R3 — Agents and connection routing
 
 Routing moves from the inbox to connection → agent. Sessions still behave as today.

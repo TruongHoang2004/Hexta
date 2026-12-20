@@ -125,7 +125,7 @@ func (s agentSync) ensureDefaults(tenant string) (agentDefaults, error) {
 }
 
 // memberJoined makes the member's human agent active (creating it on first join, re-enabling it after a removal)
-// and puts it in the default team.
+// and puts the member in the default team (team_agents and, from EPIC-013 R2, team_members).
 func (s agentSync) memberJoined(tenant, user string) error {
 	d, err := s.ensureDefaults(tenant)
 	if err != nil {
@@ -139,9 +139,24 @@ func (s agentSync) memberJoined(tenant, user string) error {
 		uuid.NewString(), tenant, types.AgentTypeHuman, types.BotKindPerson, user, types.AgentStatusActive, types.ReviewPolicyNone, now, now).Error; err != nil {
 		return err
 	}
-	return s.db.Exec(`INSERT INTO team_agents (tenant_id, team_id, agent_id, created_at)
+	if err := s.db.Exec(`INSERT INTO team_agents (tenant_id, team_id, agent_id, created_at)
 		SELECT a.tenant_id, ?::uuid, a.id, ?::timestamptz FROM agents a WHERE a.tenant_id = ? AND a.member_id = ?
-		ON CONFLICT DO NOTHING`, d.TeamID, now, tenant, user).Error
+		ON CONFLICT DO NOTHING`, d.TeamID, now, tenant, user).Error; err != nil {
+		return err
+	}
+	return s.db.Exec(`INSERT INTO team_members (tenant_id, team_id, member_id, created_at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+		tenant, d.TeamID, user, now).Error
+}
+
+// memberLeft takes a removed member out of every team of the tenant, in team_members and in team_agents, so the two
+// stay equal (EPIC-013 R2). The caller removes the membership in the same transaction. No removal path calls it yet:
+// the API has no member removal today; whichever adds one must call this.
+func (s agentSync) memberLeft(tenant, user string) error {
+	if err := s.db.Where("tenant_id = ? AND member_id = ?", tenant, user).Delete(&agentmodel.TeamMember{}).Error; err != nil {
+		return err
+	}
+	return s.db.Exec(`DELETE FROM team_agents ta USING agents a
+		WHERE ta.tenant_id = ? AND a.tenant_id = ta.tenant_id AND a.id = ta.agent_id AND a.member_id = ?`, tenant, user).Error
 }
 
 // connectionAdded puts a new channel connection in the tenant's default inbox; a connection already in an inbox

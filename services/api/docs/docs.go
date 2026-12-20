@@ -12523,6 +12523,12 @@ const docTemplate = `{
                 "is_default": {
                     "type": "boolean"
                 },
+                "member_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "name": {
                     "type": "string"
                 },
@@ -12534,11 +12540,18 @@ const docTemplate = `{
         "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.TeamRequest": {
             "type": "object",
             "required": [
-                "agent_ids",
                 "name"
             ],
             "properties": {
                 "agent_ids": {
+                    "type": "array",
+                    "maxItems": 500,
+                    "minItems": 1,
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "member_ids": {
                     "type": "array",
                     "maxItems": 500,
                     "minItems": 1,

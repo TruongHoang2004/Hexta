@@ -76,7 +76,7 @@ export function useBotsInboxesEditor(tenantID: string, onSaved: () => void) {
   function openTeam(team?: Team) {
     setError("");
     setNotice("");
-    setEditing({ kind: "team", form: team ? { id: team.id, name: team.name, agent_ids: team.agent_ids } : { id: "", name: "", agent_ids: [] } });
+    setEditing({ kind: "team", form: team ? { id: team.id, name: team.name, member_ids: team.member_ids } : { id: "", name: "", member_ids: [] } });
   }
 
   function changeTeam(patch: Partial<TeamForm>) {
@@ -95,7 +95,7 @@ export function useBotsInboxesEditor(tenantID: string, onSaved: () => void) {
     editing?.kind === "bot"
       ? validName(editing.form.name) && (editing.form.brain !== "team" || !!editing.form.team_id)
       : editing?.kind === "team"
-        ? validName(editing.form.name) && editing.form.agent_ids.length > 0
+        ? validName(editing.form.name) && editing.form.member_ids.length > 0
         : editing?.kind === "inbox"
         ? validName(editing.form.name) && validHours(editing.form.hours) && !!editing.form.fallback_team_id
         : false;

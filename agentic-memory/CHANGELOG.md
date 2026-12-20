@@ -1,5 +1,13 @@
 # Consolidated Project Changelog
 
+## 2026-12-20 — Teams of members (EPIC-013 R2)
+
+- New `team_members (tenant_id, team_id, member_id)` table (API and conversation schemas), backfilled from
+  `team_agents` through `agents.member_id`. Team create and update and a member joining write both tables;
+  `agentSync.memberLeft` removes a member from both (no removal path calls it yet). The team API gains `member_ids`
+  (response and request; `agent_ids` kept until R7) and the web team form names members by user ID. No visible change.
+  See [the session](epics/EPIC-013-thread-agent-session/sessions/2026-12-20_r2-team-members.md).
+
 ## 2026-12-20 — Per-thread message sequence (EPIC-013 R1)
 
 - Every conversation message gets a dense per-thread number (`messaging_messages.thread_seq`, given out from

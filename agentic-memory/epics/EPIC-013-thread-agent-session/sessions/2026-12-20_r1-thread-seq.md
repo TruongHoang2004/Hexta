@@ -1,8 +1,8 @@
 ---
 epic: EPIC-013
 session: 2026-12-20_r1-thread-seq
-status: in-review
-completed: false
+status: done
+completed: true
 date: 2026-12-20
 ---
 
@@ -21,7 +21,7 @@ parallel in another worktree.
 
 - Branch `feat/epic-013-r1-thread-seq` in worktree `Hexta-epic013-r1`, cut from `origin/main` `481db5cd` (merge of
   PR #228, R0). Go 1.27.4, Atlas v1.2.1, swag v1.16.4, pnpm 10.33.2. Delivered as
-  [PR #230](https://github.com/TruongHoang2004/Hexta/pull/230) (open).
+  [PR #230](https://github.com/TruongHoang2004/Hexta/pull/230) (merged; see the follow-up below).
 - Plan checked against the code: every file and function R1 names exists (`MessagingRepository.InsertMessage`,
   `SaveTurn`, `CloseTurn`, the history query `Messages`, the session list `Sessions`, `apps/web/.../use-thread.ts`).
   Turn and message IDs are UUIDv7 (`messagingID`); no migration ever inserted turns or conversation messages with
@@ -163,3 +163,15 @@ after the runs.
   `make migrate-validate`.
 - For R5: `ThreadSeqCheckSQL` can seed `cmd/thread-state-check`; ingress history placement still attaches a replayed
   message to the closed turn's `turn_id` (outside its range) until R6 drops `turn_id`.
+
+## Follow-up: merged and released (2026-12-20)
+
+- The owner asked to merge. PR #230 was merged into `main` as `72c6932d` (merge commit) at head `0c998195`, with every
+  check green. `Backend CI` and `Docker CI/CD` on `main` passed; `Dispatch Release to Hexta-infra` committed
+  `684f5467` "chore(release): hexta sha-72c6932" to `Hexta-infra` `main`.
+- Read-only `kubectl` against the test cluster (context `hexta-k3s`): Argo CD synced every Hexta application; all
+  eleven deployments of namespace `hexta` run `sha-72c6932` with their pods ready, and no migration job is left (the
+  Sync hook is deleted only after it succeeds, and the deployments roll only after it). The last 15 minutes of logs
+  of `messaging-command`, `ingress`, `api` and `bot-worker` hold no error line.
+- NOT_RUN: the R1 checker (`ThreadSeqCheckSQL`) on the cluster's database. It needs the data host, which needs the
+  owner's approval; the checker passed on the E2E data only.

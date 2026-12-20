@@ -29,11 +29,11 @@ export function TeamForm({
   onCancel,
 }: Props) {
   const t = useT();
-  const toggle = (agent: string, on: boolean) =>
+  const toggle = (member: string, on: boolean) =>
     onChange({
-      agent_ids: on
-        ? [...form.agent_ids, agent]
-        : form.agent_ids.filter((id) => id !== agent),
+      member_ids: on
+        ? [...form.member_ids, member]
+        : form.member_ids.filter((id) => id !== member),
     });
   return (
     <form
@@ -67,14 +67,14 @@ export function TeamForm({
         </p>
         {people.map((person) => (
           <label
-            key={person.agent_id}
+            key={person.member_id}
             className="flex items-center gap-2 text-sm"
           >
             <Checkbox
-              checked={form.agent_ids.includes(person.agent_id)}
+              checked={form.member_ids.includes(person.member_id ?? "")}
               disabled={busy}
               onCheckedChange={(checked) =>
-                toggle(person.agent_id, checked === true)
+                toggle(person.member_id ?? "", checked === true)
               }
             />
             <span>{person.name}</span>

@@ -57,6 +57,16 @@ type TeamAgent struct {
 
 func (TeamAgent) TableName() string { return "team_agents" }
 
+// TeamMember is one tenant member (by user ID) in a team (EPIC-013 R2).
+type TeamMember struct {
+	TenantID  string
+	TeamID    string
+	MemberID  string
+	CreatedAt time.Time
+}
+
+func (TeamMember) TableName() string { return "team_members" }
+
 type Inbox struct {
 	ID                    string
 	TenantID              string

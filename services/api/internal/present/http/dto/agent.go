@@ -22,21 +22,24 @@ type AgentsResponse struct {
 	Items []Agent `json:"items"`
 }
 
-// Team is a named group of agents; agent_ids are its members ordered by id. is_default marks the "Sales" team every
-// member joins.
+// Team is a named group of tenant members. member_ids are the members' user IDs, agent_ids their human agent IDs
+// (kept until the agent rows go), each ordered. is_default marks the "Sales" team every member joins.
 type Team struct {
 	ID        string    `json:"id"`
 	Name      string    `json:"name"`
 	IsDefault bool      `json:"is_default"`
+	MemberIDs []string  `json:"member_ids"`
 	AgentIDs  []string  `json:"agent_ids"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-// TeamRequest creates or replaces a team: a name and its members (agent IDs of active members, 1–500).
+// TeamRequest creates or replaces a team: a name and its members (1–500 current members of the tenant), by user ID
+// (member_ids) or by the older human agent ID (agent_ids). When both are given they must name the same members.
 type TeamRequest struct {
-	Name     string   `json:"name" validate:"required,max=320"`
-	AgentIDs []string `json:"agent_ids" validate:"required,min=1,max=500,dive,uuid"`
+	Name      string   `json:"name" validate:"required,max=320"`
+	MemberIDs []string `json:"member_ids" validate:"required_without=AgentIDs,omitempty,min=1,max=500,dive,min=1,max=255"`
+	AgentIDs  []string `json:"agent_ids" validate:"required_without=MemberIDs,omitempty,min=1,max=500,dive,uuid"`
 }
 
 // TeamsResponse lists the tenant's teams: the default first, then by name and id (at most 100).

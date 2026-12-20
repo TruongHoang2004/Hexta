@@ -50,6 +50,8 @@ export interface AgentRow {
 /** Anything an inbox can name as its bot: a bot (ai, script) or a member (person), by agent id. */
 export interface Responder {
   agent_id: string;
+  /** The member's user id (people only): what a team names its members by. */
+  member_id?: string;
   name: string;
   kind: BotKind;
   enabled: boolean;
@@ -59,13 +61,16 @@ export interface Team {
   id: string;
   name: string;
   is_default: boolean;
-  /** Agent ids of the members. */
+  /** User ids of the members. */
+  member_ids: string[];
+  /** Agent ids of the members (the older form, kept by the API until the agent rows go). */
   agent_ids: string[];
 }
 
 export interface TeamInput {
   name: string;
-  agent_ids: string[];
+  /** User ids of the members. */
+  member_ids: string[];
 }
 
 export interface BotInput {

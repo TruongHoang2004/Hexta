@@ -10,7 +10,9 @@ import (
 // default bot (brain ai), bot agent, team and inbox; every bot has one bot agent; the reply-mode mirror is the mode the
 // default inbox's bot gives (types.InboxRouting.ReplyMode; P7b: many bots, any of them may serve the default inbox);
 // an inbox's first agent is a bot of any kind, and a person first agent is a member (channel routing A2); every member has an active human agent in the default team and every active
-// human agent is a member; and the non-disconnected connections are each in an inbox.
+// human agent is a member; every member is in the default team's team_members and team_members names exactly the
+// people team_agents names (TeamMembersCheckSQL, EPIC-013 R2); and the non-disconnected connections are each in an
+// inbox.
 func RequireAgentFoundation(t *testing.T, db *gorm.DB) {
 	t.Helper()
 	violations, err := AgentFoundationViolations(db)
@@ -21,6 +23,18 @@ func RequireAgentFoundation(t *testing.T, db *gorm.DB) {
 		t.Fatalf("agent foundation is inconsistent: %v", violations)
 	}
 }
+
+// TeamMembersCheckSQL is the read-only R2 check of EPIC-013 (plan section R2, exit): every (team, member) pair that
+// team_members and team_agents mapped through agents.member_id do not both hold. Each row is one finding
+// (tenant_id, team_id, member_id, side); no rows means the two tables name the same people.
+const TeamMembersCheckSQL = `
+(SELECT ta.tenant_id, ta.team_id::text AS team_id, a.member_id, 'only_team_agents' AS side
+  FROM team_agents ta JOIN agents a ON a.tenant_id = ta.tenant_id AND a.id = ta.agent_id WHERE a.member_id IS NOT NULL
+ EXCEPT SELECT tm.tenant_id, tm.team_id::text, tm.member_id, 'only_team_agents' FROM team_members tm)
+UNION ALL
+(SELECT tm.tenant_id, tm.team_id::text, tm.member_id, 'only_team_members' FROM team_members tm
+ EXCEPT SELECT ta.tenant_id, ta.team_id::text, a.member_id, 'only_team_members'
+  FROM team_agents ta JOIN agents a ON a.tenant_id = ta.tenant_id AND a.id = ta.agent_id WHERE a.member_id IS NOT NULL)`
 
 // AgentFoundationViolations lists every broken invariant as "tenant: reason".
 func AgentFoundationViolations(db *gorm.DB) ([]string, error) {
@@ -51,6 +65,11 @@ func AgentFoundationViolations(db *gorm.DB) ([]string, error) {
 			LEFT JOIN teams tm ON tm.tenant_id = m.tenant_id AND tm.is_default
 			LEFT JOIN team_agents ta ON ta.tenant_id = m.tenant_id AND ta.team_id = tm.id AND ta.agent_id = a.id
 			WHERE ta.agent_id IS NULL`},
+		{"member not in the default team's team_members", `SELECT m.tenant_id FROM tenant_members m
+			LEFT JOIN teams tm ON tm.tenant_id = m.tenant_id AND tm.is_default
+			LEFT JOIN team_members tmm ON tmm.tenant_id = m.tenant_id AND tmm.team_id = tm.id AND tmm.member_id = m.user_id
+			WHERE tmm.member_id IS NULL`},
+		{"team_members differs from team_agents mapped through agents", `SELECT DISTINCT tenant_id FROM (` + TeamMembersCheckSQL + `) x`},
 		{"active human agent without a membership", `SELECT a.tenant_id FROM agents a
 			WHERE a.type = 'human' AND a.status = 'active' AND NOT EXISTS (
 				SELECT 1 FROM tenant_members m WHERE m.tenant_id = a.tenant_id AND m.user_id = a.member_id)`},

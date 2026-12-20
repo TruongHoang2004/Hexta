@@ -1,4 +1,4 @@
-h1:0tSLuJt3O3Hd/gCE9tUFMycTqXcfZz+fK2gY/R3NqKs=
+h1:6i0N8CoFBaEkTVHFCOQesk+loTn+9pALo6rgMvgrKT0=
 20260220100303_init.sql h1:3mrrsr6I3qwGgyLmb2B1MG8H9gBz3AqVqp0N6wILozY=
 20260912083721_fix_identities_provider_unique_index.sql h1:FxTqqoD+3fmcLRIzvGQvYV+9h439t7soY5YzOdHOGB4=
 20260912160000_create_tenants.sql h1:gdVoZsjwEkuNmhQRMI6NbiXqUbCzSfxT1XGNXw28HZo=
@@ -76,3 +76,5 @@ h1:0tSLuJt3O3Hd/gCE9tUFMycTqXcfZz+fK2gY/R3NqKs=
 20261220110638_thread_seq_columns.sql h1:jJtzIa1/iOiqPbw6jpfGGkLWrlef6Z4hqE+/VWuno00=
 20261220110641_thread_seq_backfill.sql h1:idd6n7WvCaOISDVRmEZpfrJTigin+2eJ+YZtmWo3YAo=
 20261220110716_thread_seq_constraints.sql h1:o2G8A7TdIPHShEnx4BU+ShUEPBQZMvrAmLRWq6ZcdrA=
+20261220120051_team_members.sql h1:GZPkmXpgEvrDWP+ICP1QKta7RyIka3ckbiKzJwW8Dws=
+20261220120100_team_members_backfill.sql h1:tmvY8ZnPNBdAt3465wguQ9++bFsMKhAEnaT+A2XdJ0Q=

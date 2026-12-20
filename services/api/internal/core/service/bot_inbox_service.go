@@ -242,7 +242,7 @@ func (s *ReplySettingsService) CreateTeam(ctx context.Context, tenant, actor str
 			return err
 		}
 		result = *team
-		return r.Audit(ctx, tenant, actor, "messaging.team_created", "team", id, map[string]any{"name": team.Name, "agent_ids": team.AgentIDs})
+		return r.Audit(ctx, tenant, actor, "messaging.team_created", "team", id, map[string]any{"name": team.Name, "agent_ids": team.AgentIDs, "member_ids": team.MemberIDs})
 	})
 	return result, err
 }
@@ -274,40 +274,81 @@ func (s *ReplySettingsService) UpdateTeam(ctx context.Context, tenant, actor, id
 		result = *after
 		return r.Audit(ctx, tenant, actor, "messaging.team_updated", "team", id, map[string]any{
 			"before_name": before.Name, "after_name": after.Name, "before_agent_ids": before.AgentIDs, "after_agent_ids": after.AgentIDs,
+			"before_member_ids": before.MemberIDs, "after_member_ids": after.MemberIDs,
 		})
 	})
 	return result, err
 }
 
-// validTeam normalizes a team input: a name and 1–TeamMemberLimit distinct active members of the tenant.
+// validTeam normalizes a team input: a name and 1–TeamMemberLimit distinct current members of the tenant with an
+// active human agent, named by user ID (member_ids, EPIC-013 R2) or by the older agent ID (agent_ids); when both are
+// given they must name the same people. It fills both lists, ordered by user ID, so the team is written to
+// team_members and team_agents alike.
 func validTeam(ctx context.Context, r repository.ReplySettingsStore, tenant string, input *types.TeamInput) *apperrors.Error {
 	name, err := validName(ctx, input.Name)
 	if err != nil {
 		return err
 	}
 	input.Name = name
+	members, agents := []string{}, []string{}
 	seen := map[string]bool{}
-	members := []string{}
+	for _, id := range input.MemberIDs {
+		if id == "" || len(id) > 255 {
+			return apperrors.ErrBadRequest(ctx).SetDetail("member_ids must be member IDs")
+		}
+		if !seen["m:"+id] {
+			seen["m:"+id] = true
+			members = append(members, id)
+		}
+	}
 	for _, id := range input.AgentIDs {
 		if _, err := uuid.Parse(id); err != nil {
 			return apperrors.ErrBadRequest(ctx).SetDetail("agent_ids must be agent IDs")
 		}
-		if !seen[id] {
-			seen[id] = true
-			members = append(members, id)
+		if !seen["a:"+id] {
+			seen["a:"+id] = true
+			agents = append(agents, id)
 		}
 	}
-	if len(members) == 0 || len(members) > types.TeamMemberLimit {
+	size := max(len(members), len(agents))
+	if size == 0 || size > types.TeamMemberLimit {
 		return apperrors.ErrBadRequest(ctx).SetDetail("a team needs 1–500 members")
 	}
-	active, err := r.ActivePersonAgents(ctx, tenant, members)
+	refs, err := r.ActiveTeamMembers(ctx, tenant, members, agents)
 	if err != nil {
 		return err
 	}
-	if active != int64(len(members)) {
-		return apperrors.ErrBadRequest(ctx).SetDetail("agent_ids must be active members of this tenant")
+	byMember, byAgent := map[string]string{}, map[string]string{}
+	for _, ref := range refs {
+		byMember[ref.MemberID], byAgent[ref.AgentID] = ref.AgentID, ref.MemberID
 	}
-	input.AgentIDs = members
+	for _, id := range members {
+		if byMember[id] == "" {
+			return apperrors.ErrBadRequest(ctx).SetDetail("member_ids must be active members of this tenant")
+		}
+	}
+	for _, id := range agents {
+		if byAgent[id] == "" {
+			return apperrors.ErrBadRequest(ctx).SetDetail("agent_ids must be active members of this tenant")
+		}
+	}
+	if len(members) > 0 && len(agents) > 0 {
+		same := len(members) == len(agents)
+		for _, id := range agents {
+			same = same && seen["m:"+byAgent[id]]
+		}
+		if !same {
+			return apperrors.ErrBadRequest(ctx).SetDetail("member_ids and agent_ids must name the same members")
+		}
+	}
+	input.MemberIDs, input.AgentIDs = []string{}, []string{}
+	for _, ref := range refs {
+		// refs may hold a person named by one list only when the other list was empty.
+		if (len(members) == 0 || seen["m:"+ref.MemberID]) && (len(agents) == 0 || seen["a:"+ref.AgentID]) {
+			input.MemberIDs = append(input.MemberIDs, ref.MemberID)
+			input.AgentIDs = append(input.AgentIDs, ref.AgentID)
+		}
+	}
 	return nil
 }
 

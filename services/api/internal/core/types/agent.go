@@ -79,9 +79,11 @@ type Agent struct {
 
 // Team is a named group of agents; AgentIDs are its members, ordered by ID.
 type Team struct {
-	ID, TenantID, Name   string
-	Default              bool
-	AgentIDs             []string
+	ID, TenantID, Name string
+	Default            bool
+	// AgentIDs are the members' human agent IDs (kept until EPIC-013 R7); MemberIDs are the members' user IDs
+	// (EPIC-013 R2). Both are ordered by ID and name the same people.
+	AgentIDs, MemberIDs  []string
 	CreatedAt, UpdatedAt time.Time
 }
 
@@ -141,8 +143,16 @@ type BotInput struct {
 
 // TeamInput creates or replaces a team: its name and members (agent IDs of active members, at least one).
 type TeamInput struct {
-	Name     string
-	AgentIDs []string
+	Name string
+	// MemberIDs (user IDs, EPIC-013 R2) or the older AgentIDs (human agent IDs) name the members; when both are given
+	// they must name the same people. Validation fills both.
+	MemberIDs, AgentIDs []string
+}
+
+// TeamMemberRef is a current member of the tenant with an active human agent: the pair a team writes to both
+// team_members and team_agents.
+type TeamMemberRef struct {
+	MemberID, AgentID string
 }
 
 // TeamMemberLimit bounds a team's members.
