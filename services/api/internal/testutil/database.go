@@ -40,6 +40,96 @@ func DatabaseBefore(t *testing.T, version string) (*gorm.DB, func()) {
 	return database(t, version)
 }
 
+// DatabaseSteps returns a disposable database migrated with the API history up to, but not including, the migration
+// of version before, and a function that applies the history further: up to, but not including, the migration of
+// version until, or the whole rest when until is "". It lets a test observe what a data migration did before a later
+// migration of the history changes the same rows again (the EPIC-013 R4 conversation reset deletes every conversation
+// row an older backfill wrote). The versions passed to successive calls must increase.
+func DatabaseSteps(t *testing.T, before string) (*gorm.DB, func(until string)) {
+	t.Helper()
+	db, apply := database(t, before)
+	dir := apiHistoryDir()
+	applied := historyBefore(t, dir, before)
+	return db, func(until string) {
+		t.Helper()
+		if until == "" {
+			apply()
+			return
+		}
+		target := historyBefore(t, dir, until)
+		if target <= applied {
+			t.Fatalf("API migration %s is not after the migrations already applied", until)
+		}
+		applyAmount(t, db, dir, strconv.Itoa(target-applied))
+		applied = target
+	}
+}
+
+// apiHistoryDir is the API migration history of the repository.
+func apiHistoryDir() string {
+	_, source, _, _ := runtime.Caller(0)
+	return filepath.Clean(filepath.Join(filepath.Dir(source), "../../../../migrations/api"))
+}
+
+// historyBefore counts the API migrations that precede the migration of the given version, which must exist.
+func historyBefore(t *testing.T, dir, version string) int {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join(dir, "*.sql"))
+	if err != nil {
+		t.Fatal("cannot list the API migration history")
+	}
+	count, found := 0, false
+	for _, file := range files {
+		name := filepath.Base(file)
+		if strings.HasPrefix(name, version+"_") {
+			found = true
+		} else if name < version {
+			count++
+		}
+	}
+	if !found || count == 0 {
+		t.Fatalf("API migration %s is not in the history", version)
+	}
+	return count
+}
+
+// DatabaseURL returns the connection URL of the disposable database db is connected to (from Database,
+// DatabaseBefore or DatabaseSteps), for code under test that opens its own connection, such as an operator command.
+// It carries the test server's credentials: never print or log it.
+func DatabaseURL(t *testing.T, db *gorm.DB) string {
+	t.Helper()
+	dsn := os.Getenv("API_TEST_DATABASE_URL")
+	if dsn == "" {
+		dsn = os.Getenv("SALES_TEST_DATABASE_URL")
+	}
+	parsed, err := url.Parse(dsn)
+	if err != nil {
+		t.Fatal("test database URL must be a PostgreSQL URL")
+	}
+	var name string
+	if err := db.Raw("SELECT current_database()").Scan(&name).Error; err != nil || !strings.HasPrefix(name, "hexta_test_") {
+		t.Fatal("cannot read the disposable database name")
+	}
+	parsed.Path = "/" + name
+	query := parsed.Query()
+	query.Set("search_path", "public")
+	parsed.RawQuery = query.Encode()
+	return parsed.String()
+}
+
+// applyAmount applies the next amount migrations of the API history to the disposable database db is connected to.
+func applyAmount(t *testing.T, db *gorm.DB, dir, amount string) {
+	t.Helper()
+	target := DatabaseURL(t, db)
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	defer cancel()
+	// Do not print migration command arguments, database URLs or driver errors.
+	if err := exec.CommandContext(ctx, "atlas", "migrate", "apply", "--dir", "file://"+dir, "--url", target,
+		"--revisions-schema", "atlas_schema_revisions", amount).Run(); err != nil {
+		t.Fatal("Atlas failed to apply the API history to the disposable test database")
+	}
+}
+
 func database(t *testing.T, before string) (*gorm.DB, func()) {
 	t.Helper()
 	dsn := os.Getenv("API_TEST_DATABASE_URL")

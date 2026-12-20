@@ -13,72 +13,14 @@ import (
 	"github.com/TruongHoang2004/Hexta/services/api/internal/testutil"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
-	"gorm.io/gorm"
 )
 
-func TestTurnAgentEventType(t *testing.T) {
-	a, b := "a", "b"
-	open := func(agent, team *string) turnAgentState {
-		return turnAgentState{Lifecycle: types.TurnOpen, Version: 2, AssigneeAgentID: agent, TeamID: team}
-	}
-	closed := turnAgentState{Lifecycle: types.TurnClosed, Version: 3, AssigneeAgentID: &a}
-	for name, c := range map[string]struct {
-		before *turnAgentState
-		after  turnAgentState
-		want   string
-	}{
-		"new turn with an agent":   {nil, open(&a, nil), agent.EventConversationAssigned},
-		"new turn in a team queue": {nil, open(nil, &b), agent.EventConversationAssigned},
-		"new turn unresolved":      {nil, open(nil, nil), ""},
-		"first assignment":         {&turnAgentState{Lifecycle: types.TurnOpen}, open(&a, nil), agent.EventConversationAssigned},
-		"no change":                {&turnAgentState{Lifecycle: types.TurnOpen, AssigneeAgentID: &a}, open(&a, nil), ""},
-		"agent change":             {&turnAgentState{Lifecycle: types.TurnOpen, AssigneeAgentID: &a}, open(&b, nil), agent.EventConversationTransferred},
-		"queue to agent":           {&turnAgentState{Lifecycle: types.TurnOpen, TeamID: &b}, open(&a, &b), agent.EventConversationTransferred},
-		"agent to queue":           {&turnAgentState{Lifecycle: types.TurnOpen, AssigneeAgentID: &a}, open(nil, &b), agent.EventConversationTransferred},
-		"close":                    {&turnAgentState{Lifecycle: types.TurnOpen, TeamID: &b}, closed, agent.EventConversationResolved},
-		"closed turn rewritten":    {&closed, closed, ""},
-	} {
-		if got := turnAgentEventType(c.before, c.after); got != c.want {
-			t.Errorf("%s: got %q want %q", name, got, c.want)
-		}
-	}
-}
-
-type agentEventsFixture struct {
-	db                                  *gorm.DB
-	repo                                *MessagingRepository
-	tenant, thread, bot, team, saleUser string
-	sale                                string // the sale member's human agent
-}
-
-func newAgentEventsFixture(t *testing.T) agentEventsFixture {
-	t.Helper()
-	ctx := context.Background()
-	db := testutil.Database(t)
-	f := agentEventsFixture{db: db, repo: NewMessagingRepository(db), tenant: uuid.NewString(), thread: uuid.NewString(), saleUser: "sale"}
-	tenants := NewTenantDBRepository(db)
-	if _, err := tenants.CreateTenant(ctx, &model.Tenant{ID: f.tenant, Name: "Shop", Slug: f.tenant, OwnerID: "owner", Status: model.TenantStatusActive}, "owner"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := tenants.AddTenantMember(ctx, &model.TenantMember{TenantID: f.tenant, UserID: f.saleUser, Role: model.RoleMember}); err != nil {
-		t.Fatal(err)
-	}
-	require.NoError(t, db.Raw(`SELECT a.id FROM agents a JOIN bots b ON b.id = a.bot_id AND b.is_default WHERE a.tenant_id = ?`, f.tenant).Scan(&f.bot).Error)
-	require.NoError(t, db.Raw(`SELECT id FROM teams WHERE tenant_id = ? AND is_default`, f.tenant).Scan(&f.team).Error)
-	require.NoError(t, db.Raw(`SELECT id FROM agents WHERE tenant_id = ? AND member_id = ?`, f.tenant, f.saleUser).Scan(&f.sale).Error)
-	require.NotEmpty(t, f.bot)
-	require.NotEmpty(t, f.team)
-	require.NotEmpty(t, f.sale)
-	require.NoError(t, db.Exec(`INSERT INTO messaging_threads (id, tenant_id, external_key, display_name, created_at, updated_at) VALUES (?, ?, ?, 'Customer', now(), now())`,
-		f.thread, f.tenant, "key-"+f.thread).Error)
-	return f
-}
-
-// agentEvents returns every agent event of the turn in outbox order, checking each row against its payload.
-func (f agentEventsFixture) agentEvents(t *testing.T, turn string) []agent.AgentEvent {
+// agentEvents returns every agent event of the session in outbox order, checking each row against its payload.
+func (f *conversationFixture) agentEvents(t *testing.T, thread, turn string) []agent.AgentEvent {
 	t.Helper()
 	var rows []model.DomainEvent
-	require.NoError(t, f.db.Table("conversation_outbox").Where("event_type = ? AND aggregate_id = ?", model.DomainEventAgentEvent, turn).Order("created_at, id").Find(&rows).Error)
+	require.NoError(t, f.db.Table("conversation_outbox").Where("event_type = ? AND aggregate_id = ?", model.DomainEventAgentEvent, turn).
+		Order("created_at, id").Find(&rows).Error)
 	result := make([]agent.AgentEvent, len(rows))
 	for i, row := range rows {
 		require.NoError(t, json.Unmarshal([]byte(row.Payload), &result[i]))
@@ -86,135 +28,173 @@ func (f agentEventsFixture) agentEvents(t *testing.T, turn string) []agent.Agent
 		require.Equal(t, row.ID, result[i].EventID)
 		require.Equal(t, f.tenant, row.TenantID)
 		require.Equal(t, f.tenant, result[i].TenantID)
-		require.Equal(t, f.thread, result[i].ThreadID)
+		require.Equal(t, thread, result[i].ThreadID)
+		require.Equal(t, turn, result[i].TurnID)
 		require.Equal(t, model.DomainEventStatePending, row.State)
 	}
 	return result
 }
 
-func (f agentEventsFixture) within(t *testing.T, fn func(MessagingStore) *apperrors.Error) {
+// agentEventCount counts the agent events of every session of the tenant.
+func (f *conversationFixture) agentEventCount(t *testing.T) int64 {
 	t.Helper()
-	if err := f.repo.Within(context.Background(), fn); err != nil {
-		t.Fatal(err)
-	}
+	return count(t, f.db, `SELECT count(*) FROM conversation_outbox WHERE tenant_id = ? AND event_type = ?`, f.tenant, model.DomainEventAgentEvent)
 }
 
-func requireAgentEvent(t *testing.T, e agent.AgentEvent, eventType string, version int64, agentID, team string) {
+func requireAgentEvent(t *testing.T, e agent.AgentEvent, eventType string, version int64, assignee string) {
 	t.Helper()
-	id := func(v *string) string {
-		if v == nil {
-			return ""
-		}
-		return *v
+	got := ""
+	if e.AssigneeAgentID != nil {
+		got = *e.AssigneeAgentID
 	}
 	require.Equal(t, eventType, e.EventType)
 	require.Equal(t, version, e.TurnVersion)
-	require.Equal(t, agentID, id(e.AssigneeAgentID), "assignee agent")
-	require.Equal(t, team, id(e.TeamID), "team")
+	require.Equal(t, assignee, got, "assignee agent")
 }
 
-// Every turn and message write commits exactly its agent event in the same transaction: assignment on a new turn,
-// nothing on a write that leaves the assignment alone, a transfer, a message carrying the turn version its
-// transaction committed, nothing from a rolled-back transaction, and a resolution on close (not on a stale close).
-func TestAgentEventsFollowTurnAndMessageWrites(t *testing.T) {
+// Design section 6.2: a session that opens is conversation.assigned, a session that closes is conversation.resolved,
+// a message stored inside an open session is message.created at the version its transaction committed, and nothing
+// else is an event: no transfer (a session never changes handler), no event for a write inside a session that is not
+// a message, none for a message stored while the thread waits or is idle, none for a draft, none from a rolled-back
+// transaction or a stale close. A bot session names the thread's bot agent; a member's session names nobody.
+func TestAgentEventsFollowSessionsAndMessages(t *testing.T) {
 	ctx := context.Background()
-	f := newAgentEventsFixture(t)
-	now := time.Now().UTC()
-	turn := types.MessagingTurn{ID: uuid.NewString(), TenantID: f.tenant, ThreadID: f.thread, Lifecycle: types.TurnOpen, Control: "system",
-		ContextRevision: 1, ControlGeneration: 1, Version: 1, LastActivityAt: now}
+	f := newConversationFixture(t, testutil.Database(t))
+	thread := f.thread(t, f.botAgent, "")
 
-	// New bot turn: assigned to the bot agent.
-	f.within(t, func(r MessagingStore) *apperrors.Error { return r.SaveTurn(ctx, turn, true) })
-	got := f.agentEvents(t, turn.ID)
+	// A message of an idle thread belongs to no session: no event.
+	f.inbound(t, thread)
+	require.Zero(t, f.agentEventCount(t))
+
+	// A bot session opens: assigned to the thread's bot agent, keyed by tenant and session.
+	bot := f.open(t, thread, types.HandlerBot, "")
+	got := f.agentEvents(t, thread, bot.ID)
 	require.Len(t, got, 1)
-	requireAgentEvent(t, got[0], agent.EventConversationAssigned, 1, f.bot, "")
-	require.Equal(t, f.tenant+":"+turn.ID, got[0].Key())
+	requireAgentEvent(t, got[0], agent.EventConversationAssigned, 1, f.botAgent)
+	require.Equal(t, f.tenant+":"+bot.ID, got[0].Key())
 
-	// A write that keeps the assignment emits nothing.
-	turn.Version, turn.ContextRevision, turn.LastActivityAt = 2, 2, now.Add(time.Second)
-	f.within(t, func(r MessagingStore) *apperrors.Error { return r.SaveTurn(ctx, turn, false) })
-	require.Len(t, f.agentEvents(t, turn.ID), 1)
-
-	// A staff claim moves the turn from the bot to the member's agent in the Sales team.
-	turn.Version, turn.Control, turn.AssigneeID = 3, "sales", &f.saleUser
-	f.within(t, func(r MessagingStore) *apperrors.Error { return r.SaveTurn(ctx, turn, false) })
-	got = f.agentEvents(t, turn.ID)
-	require.Len(t, got, 2)
-	requireAgentEvent(t, got[1], agent.EventConversationTransferred, 3, f.sale, f.team)
-
-	// A staff send inserts the message before bumping the turn: the event carries the committed version.
-	message := types.MessagingMessage{ID: uuid.NewString(), TenantID: f.tenant, ThreadID: f.thread, TurnID: turn.ID, Direction: agent.DirectionOutbound,
-		ActorID: f.saleUser, Body: "secret text", RequestKey: uuid.NewString(), RequestHash: "h", Status: "simulated", CreatedAt: now, ContentType: types.ContentText}
-	turn.Version = 4
+	// The customer writes inside the session; the bot's send inserts its message before bumping the session, so the
+	// event carries the version the transaction committed. The payload holds no text and no actor.
+	inbound := f.inbound(t, thread)
+	reply := types.MessagingMessage{ID: uuid.Must(uuid.NewV7()).String(), TenantID: f.tenant, ThreadID: thread, Direction: agent.DirectionOutbound,
+		ActorID: types.BotActorID, Body: "secret reply", RequestKey: uuid.NewString(), RequestHash: "h", Status: "simulated", CreatedAt: f.tick(),
+		ContentType: types.ContentText}
 	f.within(t, func(r MessagingStore) *apperrors.Error {
-		if err := r.InsertMessage(ctx, &message); err != nil {
+		if _, err := r.Thread(ctx, f.tenant, thread, true); err != nil {
 			return err
 		}
-		return r.SaveTurn(ctx, turn, false)
+		if err := r.InsertMessage(ctx, &reply); err != nil {
+			return err
+		}
+		session := bot
+		session.Version, session.ContextRevision, session.LastActivityAt = 2, 2, reply.CreatedAt
+		return r.SaveTurn(ctx, session)
 	})
-	got = f.agentEvents(t, turn.ID)
+	got = f.agentEvents(t, thread, bot.ID)
 	require.Len(t, got, 3)
-	requireAgentEvent(t, got[2], agent.EventMessageCreated, 4, f.sale, f.team)
-	require.Equal(t, message.ID, got[2].MessageID)
+	requireAgentEvent(t, got[1], agent.EventMessageCreated, 1, f.botAgent)
+	require.Equal(t, inbound.ID, got[1].MessageID)
+	require.Equal(t, agent.DirectionInbound, got[1].Direction)
+	requireAgentEvent(t, got[2], agent.EventMessageCreated, 2, f.botAgent)
+	require.Equal(t, reply.ID, got[2].MessageID)
 	require.Equal(t, agent.DirectionOutbound, got[2].Direction)
 	var payload string
 	require.NoError(t, f.db.Raw(`SELECT payload::text FROM conversation_outbox WHERE id = ?`, got[2].EventID).Scan(&payload).Error)
-	require.NotContains(t, payload, "secret text")
-	require.NotContains(t, payload, f.saleUser)
+	require.NotContains(t, payload, "secret")
+	require.NotContains(t, payload, types.BotActorID)
+
+	// A session write that is not a message (the review mark) and a draft are no events.
+	f.within(t, func(r MessagingStore) *apperrors.Error {
+		if _, err := r.Thread(ctx, f.tenant, thread, true); err != nil {
+			return err
+		}
+		session, err := r.CurrentTurn(ctx, f.tenant, thread)
+		if err != nil {
+			return err
+		}
+		session.Version, session.ReviewPending = session.Version+1, true
+		return r.SaveTurn(ctx, *session)
+	})
+	f.message(t, thread, "outbound", types.BotActorID, types.MessageStatusDraft)
+	require.Len(t, f.agentEvents(t, thread, bot.ID), 3)
 
 	// A rolled-back transaction leaves no event (nor the change).
-	failed := turn
-	failed.Version, failed.Control, failed.AssigneeID, failed.NeedsHuman = 5, "sales", nil, true
-	err := f.repo.Within(ctx, func(r MessagingStore) *apperrors.Error {
-		if err := r.SaveTurn(ctx, failed, false); err != nil {
+	require.NotNil(t, f.repo.Within(ctx, func(r MessagingStore) *apperrors.Error {
+		locked, err := r.Thread(ctx, f.tenant, thread, true)
+		if err != nil {
+			return err
+		}
+		session, err := r.CurrentTurn(ctx, f.tenant, thread)
+		if err != nil {
+			return err
+		}
+		if _, err := r.CloseTurn(ctx, locked, session, types.TurnClosure{Cause: types.TurnCloseHandedOff, HandoffReason: "ai_error"}, f.tick()); err != nil {
 			return err
 		}
 		return apperrors.ErrConflict(ctx, "test", "rollback")
-	})
-	require.NotNil(t, err)
-	require.Len(t, f.agentEvents(t, turn.ID), 3)
+	}))
+	require.Len(t, f.agentEvents(t, thread, bot.ID), 3)
+	value, open := f.load(t, thread)
+	require.Equal(t, types.ThreadBot, value.State)
+	require.NotNil(t, open)
 
-	// A stale write conflicts and emits nothing.
-	stale := turn
-	stale.Version = 4
-	require.NotNil(t, f.repo.Within(ctx, func(r MessagingStore) *apperrors.Error { return r.SaveTurn(ctx, stale, false) }))
-	require.Len(t, f.agentEvents(t, turn.ID), 3)
-
-	// Closing resolves the turn once; the session keeps its handler's agent and leaves the queue.
-	f.within(t, func(r MessagingStore) *apperrors.Error {
-		ok, err := r.CloseTurn(ctx, turn, types.TurnClosure{Cause: types.TurnCloseManual, ClosedBy: "owner", Outcome: "other"}, now)
-		require.True(t, ok)
-		return err
-	})
-	got = f.agentEvents(t, turn.ID)
+	// The bot hands over: the session closes (resolved, still the bot's), the thread waits, and a message stored while
+	// it waits has no event.
+	handed := f.close(t, thread, types.TurnClosure{Cause: types.TurnCloseHandedOff, HandoffReason: "customer_requested_staff"})
+	got = f.agentEvents(t, thread, bot.ID)
 	require.Len(t, got, 4)
-	requireAgentEvent(t, got[3], agent.EventConversationResolved, 5, f.sale, "")
+	requireAgentEvent(t, got[3], agent.EventConversationResolved, handed.Version, f.botAgent)
+	before := f.agentEventCount(t)
+	f.inbound(t, thread)
+	require.Equal(t, before, f.agentEventCount(t))
+
+	// A stale close (the version the caller read is gone) applies nothing and writes no event.
 	f.within(t, func(r MessagingStore) *apperrors.Error {
-		ok, err := r.CloseTurn(ctx, turn, types.TurnClosure{Cause: types.TurnCloseManual, ClosedBy: "owner"}, now)
+		locked, err := r.Thread(ctx, f.tenant, thread, true)
+		if err != nil {
+			return err
+		}
+		stale := bot
+		ok, err := r.CloseTurn(ctx, locked, &stale, types.TurnClosure{Cause: types.TurnCloseExpired}, f.tick())
 		require.False(t, ok, "a stale close applies nothing")
 		return err
 	})
-	require.Len(t, f.agentEvents(t, turn.ID), 4)
+	require.Len(t, f.agentEvents(t, thread, bot.ID), 4)
 
-	// A history message on the closed turn is still a created message, at the closed version.
-	inbound := message
-	inbound.ID, inbound.RequestKey, inbound.Direction, inbound.Status, inbound.ActorID = uuid.NewString(), uuid.NewString(), agent.DirectionInbound, "received", "customer"
-	f.within(t, func(r MessagingStore) *apperrors.Error { return r.InsertMessage(ctx, &inbound) })
-	got = f.agentEvents(t, turn.ID)
-	require.Len(t, got, 5)
-	requireAgentEvent(t, got[4], agent.EventMessageCreated, 5, f.sale, "")
-	require.Equal(t, agent.DirectionInbound, got[4].Direction)
+	// A member takes the waiting thread: a new session, assigned to nobody (a member is not an agent); the member's
+	// reply and the close carry no assignee either.
+	member := f.open(t, thread, types.HandlerMember, f.sale)
+	f.message(t, thread, "outbound", f.sale, "simulated")
+	closed := f.close(t, thread, types.TurnClosure{Cause: types.TurnCloseManual, ClosedBy: f.sale, Outcome: "other"})
+	got = f.agentEvents(t, thread, member.ID)
+	require.Len(t, got, 3)
+	requireAgentEvent(t, got[0], agent.EventConversationAssigned, 1, "")
+	requireAgentEvent(t, got[1], agent.EventMessageCreated, 1, "")
+	requireAgentEvent(t, got[2], agent.EventConversationResolved, closed.Version, "")
+	require.Len(t, f.agentEvents(t, thread, bot.ID), 4, "the bot's closed session gets nothing more")
+
+	// Every event of the tenant is one of the three types: no transfer, ever.
+	var eventTypes []string
+	require.NoError(t, f.db.Raw(`SELECT DISTINCT payload->>'event_type' FROM conversation_outbox WHERE tenant_id = ? AND event_type = ?`,
+		f.tenant, model.DomainEventAgentEvent).Scan(&eventTypes).Error)
+	require.ElementsMatch(t, []string{agent.EventConversationAssigned, agent.EventMessageCreated, agent.EventConversationResolved}, eventTypes)
 }
 
-// A turn that opens waiting for staff is assigned to the Sales team queue; a write outside a transaction-scoped
-// repository still writes its event.
-func TestAgentEventsQueueAssignmentAndNonTransactionalWrites(t *testing.T) {
+// A team agent's thread waits without a session and has no event until a member opens one; a write outside a
+// transaction-scoped repository still writes its event at once.
+func TestAgentEventsWaitingThreadAndNonTransactionalWrites(t *testing.T) {
 	ctx := context.Background()
-	f := newAgentEventsFixture(t)
-	turn := types.MessagingTurn{ID: uuid.NewString(), TenantID: f.tenant, ThreadID: f.thread, Lifecycle: types.TurnOpen, Control: "sales", NeedsHuman: true,
-		NeedsHumanReason: types.HandoffReasonBotOff, ContextRevision: 1, ControlGeneration: 1, Version: 1, LastActivityAt: time.Now().UTC()}
-	require.Nil(t, f.repo.SaveTurn(ctx, turn, true))
-	got := f.agentEvents(t, turn.ID)
+	f := newConversationFixture(t, testutil.Database(t))
+	thread := f.thread(t, f.teamAgent, "")
+	f.wait(t, thread, types.WaitingNewConversation)
+	f.inbound(t, thread)
+	require.Zero(t, f.agentEventCount(t), "waiting is a thread state, not a session")
+
+	locked, err := f.repo.Thread(ctx, f.tenant, thread, false)
+	require.Nil(t, err)
+	session, err := f.repo.OpenSession(ctx, locked, types.HandlerMember, f.owner, time.Now().UTC())
+	require.Nil(t, err)
+	got := f.agentEvents(t, thread, session.ID)
 	require.Len(t, got, 1)
-	requireAgentEvent(t, got[0], agent.EventConversationAssigned, 1, "", f.team)
+	requireAgentEvent(t, got[0], agent.EventConversationAssigned, 1, "")
 }

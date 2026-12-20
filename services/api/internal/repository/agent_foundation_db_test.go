@@ -33,7 +33,8 @@ func seedTenant(t *testing.T, db *gorm.DB, status string, members ...string) str
 }
 
 // seedReplyMode stores a saved reply mode as rows written before P9c did (the mode column exists only in the history
-// before the contraction); on the current schema it stores the settings row without a mode.
+// before the contraction); later in the history it stores the settings row without a mode. The table is gone since
+// EPIC-013 R4, so only a test seeding an older version calls it.
 func seedReplyMode(t *testing.T, db *gorm.DB, tenant, mode string) {
 	t.Helper()
 	var columns int64
@@ -78,33 +79,37 @@ func connectionAgent(t *testing.T, db *gorm.DB, connection string) string {
 	return id
 }
 
-// The P2 backfill and the R3 conversion together cover every tenant: a tenant whose reply mode was off (or never
-// saved) gets a team agent of the default team as its default agent; one in suggest or auto_send gets its default
-// bot agent (with or without review); every non-disconnected connection routes to the default agent.
+// The P2 backfill, the R3 conversion and the R4 reset together cover every tenant: a tenant whose reply mode was off
+// (or never saved) gets a team agent of the default team as its default agent; one in suggest or auto_send gets its
+// default bot agent (with or without review); every non-disconnected connection routes to the default agent; and after
+// R4 only bot and team agents remain, every member is in the default team, and the reply settings are gone.
 func TestAgentFoundationBackfillCoversEveryTenant(t *testing.T) {
 	db, applyRest := testutil.DatabaseBefore(t, agentFoundationMigration)
 	unset := seedTenant(t, db, model.TenantStatusActive, "owner-a", "sale-a")
 	active := seedConnection(t, db, unset, types.ChannelStatusActive)
 	gone := seedConnection(t, db, unset, types.ChannelStatusDisconnected)
 	off := seedTenant(t, db, model.TenantStatusActive, "owner-b")
-	seedReplyMode(t, db, off, types.ReplyModeOff)
+	seedReplyMode(t, db, off, "off")
 	suggest := seedTenant(t, db, model.TenantStatusActive, "owner-c", "sale-a")
-	seedReplyMode(t, db, suggest, types.ReplyModeSuggest)
+	seedReplyMode(t, db, suggest, "suggest")
 	paused := seedConnection(t, db, suggest, types.ChannelStatusPaused)
 	autoSend := seedTenant(t, db, model.TenantStatusSuspended, "owner-d")
-	seedReplyMode(t, db, autoSend, types.ReplyModeAutoSend)
+	seedReplyMode(t, db, autoSend, "auto_send")
 
 	applyRest()
 
 	testutil.RequireAgentFoundation(t, db)
-	require.EqualValues(t, 6, count(t, db, `SELECT count(*) FROM agents WHERE type = 'human'`), "one per membership")
-	require.EqualValues(t, 2, count(t, db, `SELECT count(*) FROM agents WHERE type = 'human' AND member_id = 'sale-a'`), "one agent per tenant membership")
-	require.EqualValues(t, 2, count(t, db, `SELECT count(*) FROM team_agents ta JOIN teams tm ON tm.id = ta.team_id WHERE tm.tenant_id = ? AND tm.name = 'Sales'`, unset))
-	for tenant, want := range map[string]struct{ kind, status, policy string }{
-		unset:    {types.AgentKindTeam, types.AgentStatusActive, types.ReviewPolicyNone},
-		off:      {types.AgentKindTeam, types.AgentStatusActive, types.ReviewPolicyNone},
-		suggest:  {types.BotKindAI, types.AgentStatusActive, types.ReviewPolicyRequired},
-		autoSend: {types.BotKindAI, types.AgentStatusActive, types.ReviewPolicyNone},
+	require.Zero(t, count(t, db, `SELECT count(*) FROM agents WHERE kind NOT IN ('bot', 'team')`), "no human or script agent survives R4")
+	require.EqualValues(t, 2, count(t, db, `SELECT count(*) FROM team_members WHERE member_id = 'sale-a'`), "one default team membership per tenant")
+	require.Zero(t, count(t, db, `SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename IN ('tenant_reply_settings', 'team_agents', 'inboxes', 'inbox_connections')`))
+	for tenant, want := range map[string]struct {
+		kind, status, policy string
+		agents               int64
+	}{
+		unset:    {types.AgentKindTeam, types.AgentStatusActive, types.ReviewPolicyNone, 2},
+		off:      {types.AgentKindTeam, types.AgentStatusActive, types.ReviewPolicyNone, 2},
+		suggest:  {types.AgentKindBot, types.AgentStatusActive, types.ReviewPolicyRequired, 1},
+		autoSend: {types.AgentKindBot, types.AgentStatusActive, types.ReviewPolicyNone, 1},
 	} {
 		agent := defaultAgent(t, db, tenant)
 		require.Equal(t, want.kind, agent.Kind, tenant)
@@ -115,12 +120,25 @@ func TestAgentFoundationBackfillCoversEveryTenant(t *testing.T) {
 		var team string
 		require.NoError(t, db.Raw(`SELECT id FROM teams WHERE tenant_id = ? AND is_default`, tenant).Scan(&team).Error)
 		require.Equal(t, team, agent.TeamID)
+		require.Equal(t, want.agents, count(t, db, `SELECT count(*) FROM agents WHERE tenant_id = ?`, tenant),
+			"the default bot agent, and a team agent of the default team when it is the default agent")
 	}
 	require.Equal(t, defaultAgent(t, db, unset).ID, connectionAgent(t, db, active))
 	require.Equal(t, defaultAgent(t, db, suggest).ID, connectionAgent(t, db, paused))
 	require.Empty(t, connectionAgent(t, db, gone), "a disconnected connection had no inbox and gets no row")
 }
 
+// teamMemberIDs lists the members of the tenant's default team.
+func teamMemberIDs(t *testing.T, db *gorm.DB, tenant string) []string {
+	t.Helper()
+	var ids []string
+	require.NoError(t, db.Raw(`SELECT tmm.member_id FROM team_members tmm JOIN teams tm ON tm.tenant_id = tmm.tenant_id AND tm.id = tmm.team_id AND tm.is_default
+		WHERE tmm.tenant_id = ? ORDER BY tmm.member_id`, tenant).Scan(&ids).Error)
+	return ids
+}
+
+// A tenant gets its default bot agent and default team agent once; members join the default team (no agent row of
+// their own since R4), in the same transaction as the membership.
 func TestAgentFoundationFollowsTenantAndMemberWrites(t *testing.T) {
 	db := testutil.Database(t)
 	ctx := context.Background()
@@ -132,23 +150,26 @@ func TestAgentFoundationFollowsTenantAndMemberWrites(t *testing.T) {
 	_, err = tenants.AddTenantMember(ctx, &model.TenantMember{TenantID: created.ID, UserID: "sale", Role: model.RoleMember})
 	require.Nil(t, err)
 	testutil.RequireAgentFoundation(t, db)
-	require.EqualValues(t, 4, count(t, db, `SELECT count(*) FROM agents WHERE tenant_id = ?`, created.ID), "bot agent, default team agent, two members")
+	require.EqualValues(t, 2, count(t, db, `SELECT count(*) FROM agents WHERE tenant_id = ?`, created.ID), "bot agent and default team agent")
+	require.Equal(t, []string{"owner", "sale"}, teamMemberIDs(t, db, created.ID))
+	agent := defaultAgent(t, db, created.ID)
+	require.Equal(t, types.AgentKindTeam, agent.Kind, "staff answers first; the bot is opt-in (E10)")
+	require.EqualValues(t, 1, count(t, db, `SELECT count(*) FROM agents WHERE tenant_id = ? AND kind = 'bot' AND status = 'disabled' AND NOT is_default`, created.ID))
 
-	// A duplicate member fails and leaves no extra agent behind.
+	// A duplicate member fails and leaves nothing behind.
 	_, err = tenants.AddTenantMember(ctx, &model.TenantMember{TenantID: created.ID, UserID: "sale", Role: model.RoleMember})
 	require.NotNil(t, err)
-	require.EqualValues(t, 4, count(t, db, `SELECT count(*) FROM agents WHERE tenant_id = ?`, created.ID), "bot agent, default team agent, two members")
+	require.EqualValues(t, 2, count(t, db, `SELECT count(*) FROM agents WHERE tenant_id = ?`, created.ID))
+	require.Equal(t, []string{"owner", "sale"}, teamMemberIDs(t, db, created.ID))
 
-	// A member who rejoins after a removal (no removal path exists yet; simulated here) gets the same agent back.
-	var agentID string
-	require.NoError(t, db.Raw(`SELECT id FROM agents WHERE tenant_id = ? AND member_id = 'sale'`, created.ID).Scan(&agentID).Error)
+	// A member who rejoins after a removal (no removal path exists yet; simulated here) is back in the default team.
 	require.NoError(t, db.Exec(`DELETE FROM tenant_members WHERE tenant_id = ? AND user_id = 'sale'`, created.ID).Error)
-	require.NoError(t, db.Exec(`UPDATE agents SET status = 'disabled' WHERE id = ?`, agentID).Error)
-	require.NoError(t, db.Exec(`DELETE FROM team_agents WHERE agent_id = ?`, agentID).Error)
+	require.NoError(t, db.Exec(`DELETE FROM team_members WHERE tenant_id = ? AND member_id = 'sale'`, created.ID).Error)
+	testutil.RequireAgentFoundation(t, db)
 	_, err = tenants.AddTenantMember(ctx, &model.TenantMember{TenantID: created.ID, UserID: "sale", Role: model.RoleMember})
 	require.Nil(t, err)
 	testutil.RequireAgentFoundation(t, db)
-	require.EqualValues(t, 1, count(t, db, `SELECT count(*) FROM agents WHERE id = ? AND status = 'active'`, agentID))
+	require.Equal(t, []string{"owner", "sale"}, teamMemberIDs(t, db, created.ID))
 
 	// Onboarding: an approved registration provisions a tenant; an accepted invitation adds a member.
 	onboarding := NewTenantOnboardingRepository(db)
@@ -160,7 +181,8 @@ func TestAgentFoundationFollowsTenantAndMemberWrites(t *testing.T) {
 		return r.AddMember(ctx, provisioned.ID, "invited")
 	}))
 	testutil.RequireAgentFoundation(t, db)
-	require.EqualValues(t, 4, count(t, db, `SELECT count(*) FROM agents WHERE tenant_id = ?`, provisioned.ID), "bot agent, default team agent, two members")
+	require.EqualValues(t, 2, count(t, db, `SELECT count(*) FROM agents WHERE tenant_id = ?`, provisioned.ID), "bot agent and default team agent")
+	require.Equal(t, []string{"invited", "owner-2"}, teamMemberIDs(t, db, provisioned.ID))
 
 	// A failed onboarding transaction leaves neither the tenant nor its foundation.
 	failed := &model.Tenant{ID: uuid.NewString(), Name: "Failed", Slug: "failed-" + uuid.NewString(), Plan: model.PlanFree, Status: model.TenantStatusActive, OwnerID: "owner-3"}
@@ -172,21 +194,21 @@ func TestAgentFoundationFollowsTenantAndMemberWrites(t *testing.T) {
 	}))
 	require.Zero(t, count(t, db, `SELECT count(*) FROM agents WHERE tenant_id = ?`, failed.ID))
 	require.Zero(t, count(t, db, `SELECT count(*) FROM bots WHERE tenant_id = ?`, failed.ID))
+	require.Zero(t, count(t, db, `SELECT count(*) FROM team_members WHERE tenant_id = ?`, failed.ID))
 	testutil.RequireAgentFoundation(t, db)
 }
 
 func TestAgentFoundationRepairsATenantWithoutOne(t *testing.T) {
 	db := testutil.Database(t)
-	// A tenant written outside the synced paths (raw SQL) with a saved suggest mode.
+	// A tenant written outside the synced paths (raw SQL).
 	tenant := seedTenant(t, db, model.TenantStatusActive, "owner")
-	seedReplyMode(t, db, tenant, types.ReplyModeSuggest)
 	_, err := NewTenantDBRepository(db).AddTenantMember(context.Background(), &model.TenantMember{TenantID: tenant, UserID: "sale", Role: model.RoleMember})
 	require.Nil(t, err)
-	// The owner predates the sync, so only the new member has an agent; the defaults now exist (E10): a disabled
-	// default bot agent and a team agent of the default team as the default agent.
-	require.EqualValues(t, 1, count(t, db, `SELECT count(*) FROM agents WHERE tenant_id = ? AND type = 'bot' AND status = 'disabled'`, tenant))
-	require.Equal(t, types.AgentTypeTeam, defaultAgent(t, db, tenant).Type)
-	require.EqualValues(t, 1, count(t, db, `SELECT count(*) FROM agents WHERE tenant_id = ? AND member_id = 'sale'`, tenant))
+	// The owner predates the sync, so only the new member is in the default team; the defaults now exist (E10): a
+	// disabled default bot agent and a team agent of the default team as the default agent.
+	require.EqualValues(t, 1, count(t, db, `SELECT count(*) FROM agents WHERE tenant_id = ? AND kind = 'bot' AND status = 'disabled'`, tenant))
+	require.Equal(t, types.AgentKindTeam, defaultAgent(t, db, tenant).Kind)
+	require.Equal(t, []string{"sale"}, teamMemberIDs(t, db, tenant))
 }
 
 func TestAgentFoundationFollowsConnectionWrites(t *testing.T) {
@@ -225,13 +247,12 @@ func TestAgentFoundationFollowsConnectionWrites(t *testing.T) {
 	require.Empty(t, connectionAgent(t, db, rolledBack.ID))
 	testutil.RequireAgentFoundation(t, db)
 
-	// The checker itself reports a connection routed to a member's agent row and a default agent that is not a routing
-	// agent.
-	live := types.ChannelConnection{ID: uuid.NewString(), TenantID: created.ID, Platform: types.ChannelPlatformFacebook, AccountID: "page-3", AccountName: "Page 3", Status: types.ChannelStatusActive, Version: 1, Enabled: true, UpdatedAt: now}
-	require.Nil(t, channels.Within(ctx, func(r ChannelStore) *apperrors.Error { return r.InsertConnection(ctx, live) }))
-	require.NoError(t, db.Exec(`UPDATE connection_agents SET agent_id = (SELECT id FROM agents WHERE tenant_id = ? AND type = 'human' LIMIT 1) WHERE connection_id = ?`, created.ID, live.ID).Error)
+	// The checker itself reports a team member who is no longer a tenant member and a tenant without a default agent.
+	_, err = NewTenantDBRepository(db).AddTenantMember(ctx, &model.TenantMember{TenantID: created.ID, UserID: "sale", Role: model.RoleMember})
+	require.Nil(t, err)
+	testutil.RequireAgentFoundation(t, db)
+	require.NoError(t, db.Exec(`DELETE FROM tenant_members WHERE tenant_id = ? AND user_id = 'sale'`, created.ID).Error)
 	require.NoError(t, db.Exec(`UPDATE agents SET is_default = false WHERE tenant_id = ?`, created.ID).Error)
-	require.NoError(t, db.Exec(`UPDATE agents SET is_default = true WHERE id = (SELECT id FROM agents WHERE tenant_id = ? AND type = 'human' LIMIT 1)`, created.ID).Error)
 	violations, checkErr := testutil.AgentFoundationViolations(db)
 	require.NoError(t, checkErr)
 	require.Len(t, violations, 2, "%v", violations)

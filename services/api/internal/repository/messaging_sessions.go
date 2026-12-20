@@ -66,7 +66,9 @@ func (r *MessagingRepository) writeThreadState(ctx context.Context, thread *type
 	if state == types.ThreadWaiting {
 		since, why = &now, &reason
 	}
-	result := r.db.WithContext(ctx).Model(&messagingmodel.Thread{}).
+	// The table, not the model: the model maps these columns read-only (gorm:"->") so no other write can set them, and
+	// GORM drops read-only fields from a map update without an error.
+	result := r.db.WithContext(ctx).Table("messaging_threads").
 		Where("tenant_id = ? AND id = ? AND version = ?", thread.TenantID, thread.ID, thread.Version).
 		Updates(map[string]any{"state": state, "waiting_since": since, "waiting_reason": why, "version": gorm.Expr("version + 1")})
 	if result.Error != nil {
