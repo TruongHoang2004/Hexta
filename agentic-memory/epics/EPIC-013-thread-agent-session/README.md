@@ -75,4 +75,4 @@ helpers. The dump procedure has been rehearsed only on a disposable database. De
 ## Next work
 
 R1 (per-thread message sequence) and R2 (teams of members) can run in parallel; both start from the fate table of
-the R0 session and must add their new tables to `bounded_context_boundary_test.go`.
+the R0 session. R2 must add `team_members` to the ownership matrix of `bounded_context_boundary_test.go`.
