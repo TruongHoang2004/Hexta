@@ -226,3 +226,41 @@ Remaining, in order:
    rolled back in place). Do not merge it.
 6. Before review: squash fixups and put W3 before W4 if wanted (`git rebase -i --autosquash 229365b2`).
 
+
+## Follow-up: third working session (2026-12-20 to 2026-12-21)
+
+Continued alone (no parallel workers) from the remaining list above. In progress; this section is updated as work
+lands, so it is the handoff if the session stops.
+
+Test fixture: a disposable Compose project `hexta-r4-tests` (PostgreSQL 17 pgvector on 55489, Kafka 7.6.1 on 59232,
+Redis 7.4 on 56519; `connector_fixture` and `media_fixture` migrated with `scripts/migrate.sh apply`; role
+`hexta_api_app` created first), the R0 variables pointed at it. The owner's `hexta-test-*` stack was stopped and not
+touched.
+
+Found at the start: the second session's "compiles" hid 16 core service test files behind temporary build tags
+(`w7a`, `w7apending`, `w7b`, `w7c`), so a green `go test` did not run the thread action, bot action, router, expiry,
+projector and session tests at all; and two skip guards (`requireThreadStateWrites`) still skipped every bootstrap and
+controller conversation test whose prerequisite had been fixed in `f53d027c`. Both are gone: no Go file carries a
+build tag, and no conversation test skips.
+
+| Commit | What |
+| --- | --- |
+| `ae8ff8ee` (fixup of `a79a7c2e`) | Production fix: a tenant without a default agent failed ingress (GORM scans `[]*string` into `string` and rejects the NULL of the agent lookup); `ConnectionAgentID` and `LockConnection` scan `sql.NullString` |
+| `bca0c40e` | Six tagged files that compiled run again; skip guards removed |
+| `da446506` | `thread_seq`, expiry, drafts, bot actions, attachments ported; the test facade rebuilds the view before `Summary` too |
+| `46a895ca` | Sessions, projector, bot agent on/off (`reply_mode_decisions_test.go` renamed `bot_agent_decisions_test.go`) |
+| `3c28bf47` | Agent event paths; `characterization_agent_migration_test.go` renamed `session_rules_test.go` and rewritten; `thread_invariants_test.go`: `TestInvariant1…7`, one per design section 8 invariant |
+
+Test mapping decisions (fate table "rewrite"; no conversion tests):
+
+- `TestCharacterizationNewTurnHandlingByReplyMode` and `…ExpiryDueMatrix` (pure tables): removed; the first has no
+  function left (the routing rule is tested on both ingress paths), the second is `core/types` `ExpiryDue` matrix.
+- `…NewTurnByReplyModeOnBothIngressPaths` → `TestNewConversationByAgentOnBothIngressPaths` (adds a disabled bot agent);
+  `…RouterHandoffReasonMatrix` → `TestBotHandoverReasonMatrix`; `…ControlGenerationFencesInFlightAIRun` →
+  `TestClosedSessionFencesInFlightAIRun`; `…TurnCommandConflictMatrix` → `TestThreadActionConflictMatrix`;
+  `…StaffRequestedProposalSurvivesNewCustomerMessage` → `TestMemberRequestedDraftSurvivesNewCustomerMessage`
+  (decision 12); `…ExpiryByHandlingState` → `TestExpiryByThreadState`; `…ReplyBaselineReport` → `TestReplyBaselineReport`
+  (waiting threads by reason instead of open turns by needs-human reason); `…AutoSendGateMatrix` →
+  `TestAutoSendGateMatrix` (basis is the context revision).
+- `TestPreSessionSnapshotReplayKeepsBackfilledSessionFields`: removed (it covered the EPIC-009 view backfill).
+- The needs-human parts of the session tests are removed with the flag (E6).
