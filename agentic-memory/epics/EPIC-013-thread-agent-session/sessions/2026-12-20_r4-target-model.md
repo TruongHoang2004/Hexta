@@ -194,3 +194,35 @@ Other notes:
   this session group as `r4-fixture.compose.yml`; the R0 record describes the databases, the role and the variables
   the Go tests need.
 - The owner's `hexta-test-*` stack was not touched (it was already stopped).
+
+## Follow-up: second working session (2026-12-20, stopped again at the owner's request)
+
+Continued in the coordinating session from the handoff above, with four parallel workers on disjoint directories.
+Stopped before verification; the branch is pushed with everything committed.
+
+| Commit | What | State |
+| --- | --- | --- |
+| `f53d027c` | Repository tests on the target model, `cmd/thread-state-check` (+ README, DB test), R4 reset DB test, guard lists, testutil (`agent_foundation.go` on the new model; new `DatabaseSteps`, `DatabaseURL`). Production fix: `writeThreadState` never persisted `state`, `version` and the waiting fields (read-only GORM mapping); it now updates the table directly | DONE: `go test -race -p 1 -count=1 ./services/api/internal/repository/... ./services/api/internal/testutil/... ./services/api/cmd/thread-state-check/...` PASS, 50 tests |
+| `ebeef8b6` | W6 web: desk actions by thread state, history by `thread_seq` and session range, agent filter, two summary counts, agents bot/team, channel agent note (E2), statistics notes, i18n | DONE: web lint, build, `node --test` (45) PASS; browser pass NOT_RUN |
+| `b6d93d0d` | `core/service`, `core/types` and `bootstrap` tests rewritten toward the target model | UNFINISHED: compiles; tests not run to completion |
+| `5df10e8f` | Tests of `packages/shared`, `services/conversation`, `services/bot`, mapper, DTO, controllers, router, gRPC, infrastructure; Swagger regenerated; E2E helpers and new scenarios in `test/e2e/thread_session_test.go`; controller fixes (the list passes `agent_id`) | UNFINISHED: compiles; tests not run to completion; E2E not run |
+
+Web contract gaps the web worker reported (not fixed): the session inside a conversation has no `first_seq`/`last_seq`
+(the desk reads ranges from `GET /conversations/:id/sessions`); an empty session returns `first_message_id: ""` (jump
+pages by `first_seq`).
+
+Remaining, in order:
+
+1. Run and fix: `go test -race -p 1 -count=1` over `./packages/shared/... ./services/conversation/... ./services/bot/...
+   ./services/api/...` (disposable PostgreSQL, Kafka, Redis as the R0 record describes). Finish what `b6d93d0d` and
+   `5df10e8f` left: the fate table of the R0 record, invariant tests named after design section 8, no conversion tests.
+2. Optional small API addition for the web: `first_seq`/`last_seq` on the session inside a conversation DTO.
+3. `make migrate-validate`, Atlas drift check, gofmt, `go vet`, `uv run pytest` in `services/ai`, web lint/build/tests.
+4. E2E on a temporary stack built from the branch; the fixed host ports belong to the owner's `hexta-test` stack
+   (stopped at the time of writing); ask before pausing it. Then `cmd/thread-state-check` on the E2E data and a
+   browser pass of the desk and settings.
+5. Records (this file, epic README, system-design modules 03, 04, 06, 07, 09, the plan's status line, CHANGELOG),
+   then the pull request (merging deletes all conversation data on the test cluster, changes the desk, cannot be
+   rolled back in place). Do not merge it.
+6. Before review: squash fixups and put W3 before W4 if wanted (`git rebase -i --autosquash 229365b2`).
+
