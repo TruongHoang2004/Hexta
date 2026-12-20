@@ -232,16 +232,18 @@ const (
 )
 
 // InboundPlacement places a customer message on its thread by the thread's state and, on an idle thread, by the
-// message's source event time against the latest (closed) session: a message that is not newer than that session's
-// recorded activity, or that is already older than a whole inactivity window, is delayed or replayed history and must
-// not start a conversation.
+// message's source event time against the latest (closed) session: a message from before the second in which that
+// session's recorded activity happened, or that is already older than a whole inactivity window, is delayed history
+// and must not start a conversation. The comparison is by whole seconds because platform times have no finer
+// resolution (Telegram): a customer who writes in the same second a member closes the session is live, not history.
+// Replays of a stored message never get here (ingress deduplicates by source identity).
 func InboundPlacement(thread MessagingThread, latest *MessagingTurn, sourceAt, now time.Time, window time.Duration) string {
 	switch {
 	case thread.State == ThreadBot || thread.State == ThreadMember:
 		return InboundAppend
 	case thread.State == ThreadWaiting:
 		return InboundWaiting
-	case latest != nil && (!sourceAt.After(latest.LastActivityAt) || !sourceAt.After(now.Add(-window))):
+	case latest != nil && (sourceAt.Before(latest.LastActivityAt.Truncate(time.Second)) || !sourceAt.After(now.Add(-window))):
 		return InboundHistory
 	default:
 		return InboundStart

@@ -115,8 +115,10 @@ func TestMessagingInboundPlacementIgnoresReplayedHistory(t *testing.T) {
 		{"old message on an open session still appends", MessagingThread{State: ThreadBot}, nil, lastActivity.Add(-time.Hour), InboundAppend},
 		{"waiting thread only stores", MessagingThread{State: ThreadWaiting}, nil, now, InboundWaiting},
 		{"genuinely new after a close", idle, closed, now.Add(-time.Minute), InboundStart},
-		{"replay of the closed session's activity", idle, closed, lastActivity, InboundHistory},
 		{"delayed message from before the last activity", idle, closed, lastActivity.Add(-time.Minute), InboundHistory},
+		{"delayed message from the second before the last activity", idle, closed, lastActivity.Add(-time.Second), InboundHistory},
+		// Platform times have whole seconds: the session closed at 12:00:00.4 and the customer wrote at 12:00:00.
+		{"same second as the close is live", idle, &MessagingTurn{Lifecycle: TurnClosed, LastActivityAt: now.Add(-time.Minute + 400*time.Millisecond)}, now.Add(-time.Minute), InboundStart},
 		{"delayed beyond a whole window", idle, closed, lastActivity.Add(time.Hour), InboundHistory},
 	}
 	for _, c := range cases {
