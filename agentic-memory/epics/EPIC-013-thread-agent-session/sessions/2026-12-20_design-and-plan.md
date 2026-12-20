@@ -61,3 +61,12 @@ Record the owner's decisions of the 2026-12-20 design session and write the targ
   approves E1–E12.
 - Separate from this epic: `feat/inbox-compact-layout` needs a rebase on `main` (publishing was removed after its
   base) and its own session record when it is opened as a pull request.
+
+## Follow-up (2026-12-20, same day)
+
+- [PR #224](https://github.com/TruongHoang2004/Hexta/pull/224) was merged into `main` (merge commit `330225c1`,
+  `[skip ci]`; no workflow ran for it).
+- DECIDED: the owner approved E1–E12 as written ("Duyệt E1–E12", chat, after the merge). The design status, the plan
+  (R0 first item, section 10) and the epic README were updated to say so in a follow-up pull request. The open
+  questions of design section 11 stay open.
+- Handoff: R0's remaining items (E2E helpers, test fate table, dump procedure), then R1 and R2.

@@ -1031,3 +1031,4 @@ remain pending; [session](epics/EPIC-002-ai-runtime/sessions/2026-11-03_shopping
 - Owner decisions D1–D14 recorded: a connection has exactly one agent; an agent is a bot or a team; a thread is keyed by connection, customer and agent; a session has one handler and a handover opens a new session; messages are numbered per thread; inboxes, script and team bots go.
 - Added the [design](designs/2026-12-20_thread-agent-session_design.md) and the [migration plan R0–R8](plans/2026-12-20_thread-agent-session-migration_plan.md), both PROPOSAL; engineer proposals E1–E12 await the owner. No code, schema or deployment change.
 - [Session](epics/EPIC-013-thread-agent-session/sessions/2026-12-20_design-and-plan.md) records what was read and that no check was run.
+- Follow-up the same day: PR #224 merged; the owner approved E1–E12 as written, so the design is DECIDED (not implemented). The plan's phase order stays a proposal and no phase has started.

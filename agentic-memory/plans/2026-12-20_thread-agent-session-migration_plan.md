@@ -1,8 +1,9 @@
 # Migration plan: thread, agent and session redesign
 
-Status: PROPOSAL (2026-12-20). Target design:
+Status: PROPOSAL for the phase order below (2026-12-20); no phase has started and nothing is IMPLEMENTED. The
+target design is DECIDED:
 [thread, agent and session redesign](../designs/2026-12-20_thread-agent-session_design.md) (owner decisions D1–D14
-DECIDED; engineer proposals E1–E12 await approval). Nothing here is approved or IMPLEMENTED. Epic:
+and the engineer proposals E1–E12, approved by the owner as written on 2026-12-20). Epic:
 [EPIC-013](../epics/EPIC-013-thread-agent-session/README.md).
 
 ## 1. Goal
@@ -55,8 +56,8 @@ Every phase lists schema, code, tests, an exit check and a rollback. "Schema" al
 
 ### R0 — Approvals and safety net
 
-- The owner approves or amends E1–E12 and the open questions (design sections 10 and 11). Amendments go into the
-  design before any code.
+- DONE (2026-12-20): the owner approved E1–E12 as written (design section 10). The open questions of design
+  section 11 stay open and block no phase; any later amendment goes into the design before code.
 - Repair the end-to-end helpers that still call removed routes: `test/e2e/seed_test.go` `claimThread` and `sendOn`
   post to `/turns/:id/claim`, `/handoff` and `/messages` and ignore the response status. They move to the action
   routes that `client_test.go` already uses, and check the status.
@@ -368,7 +369,7 @@ R1 numbering check, every connection and thread resolves to an agent, and `cmd/t
 | Three schema files drift apart. | Every phase edits all three; CI drift check must stay green. |
 | Unmerged local work touches the same code: `feat/inbox-compact-layout` (desk and settings layout; needs a rebase since publishing was removed from `main`), `claude/remove-auto-send-gates` (reply router), `feat/tenant-model-choice`. | Merge or drop them before R3 (web) and R5 (reply router). |
 | A handover now produces two sessions, so "closed conversations" and "first response" change meaning. | R5 restates the measures (section R5b) and the statistics page text. |
-| The owner changes a channel's agent and expects an immediate switch, but conversations in which a person is involved finish on the old agent (E2). | Say so in the settings screen; owner decision on E2 before R4. |
+| The owner changes a channel's agent and expects an immediate switch, but conversations in which a person is involved finish on the old agent (E2). | Say so in the settings screen (E2 is decided). |
 | A team without active members would hide waiting conversations from everyone but the owner (E8). | An agent's team must have at least one active member; the owner can always claim. |
 | The web and the API are briefly out of step during R3 and R5b. | Roll out together; production is a development environment (owner, 2026-12-03). |
 | Thesis text and screenshots no longer match the product. | R8; decide the timing against the defense date before R3. |
@@ -387,8 +388,8 @@ R1 numbering check, every connection and thread resolves to an agent, and `cmd/t
 
 ## 10. Before starting
 
-1. Owner approval of E1–E12, with special attention to E2 (continuity when a channel's agent changes), E6 (no
-   `resolve`; expiry rule) and E8 (only the agent's team may claim).
+1. Done (2026-12-20): the owner approved E1–E12 as written, including E2 (continuity when a channel's agent
+   changes), E6 (no `resolve`; expiry rule) and E8 (only the agent's team may claim).
 2. Owner decision on timing against the thesis defense: R1 and R2 are invisible; R3 onward changes screens the
    thesis shows.
 3. `feat/inbox-compact-layout` rebased on `main` and merged (or dropped) before R3's web work.
