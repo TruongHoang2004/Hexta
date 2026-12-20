@@ -1,8 +1,8 @@
 ---
 epic: EPIC-013
 session: 2026-12-20_r4-target-model
-status: in-review
-completed: false
+status: done
+completed: true
 date: 2026-12-20
 ---
 
@@ -322,3 +322,31 @@ poll lag, keyboard/responsive/dark-mode checks of the desk.
 Commit hashes in this record are those after `git rebase -i --autosquash 229365b2` (2026-12-21), which folded the one
 fixup into the W2 commit and changed every hash after `8a3e0011`; the tree was checked identical before and after. W4
 still precedes W3 in the history (not reordered: the packages only build at the tip either way).
+
+## Release on the test cluster (2026-12-21)
+
+The owner asked to merge: PR #234 merged as `7330abd5`. Backend CI and Docker CI/CD on `main` passed; the release
+dispatch bumped `Hexta-infra` `main` to `sha-7330abd` (`e93a0728`); Argo CD synced every application (Synced,
+Healthy). Jobs `migrate-api` and `migrate-ai` completed with `migrator:sha-7330abd`; all eleven Hexta deployments run
+`sha-7330abd`; `https://app.hexta.org/api/v1/health` and `/login` answer 200.
+
+| Check | Result |
+| --- | --- |
+| Atlas revision of `hexta` | `20261220181229` (the last R4 migration) |
+| Kept settings (read-only counts) | 5 tenants, 5 bot agents and 4 team agents, 5 teams, 10 team members, 4 connections, 3 connection agents, 5 bots |
+| `thread-state-check` on the cluster database (owner approved; run from the operator machine through an SSH tunnel to the data host, password read from the cluster secret, never printed) | exit 0: 0 threads, 0 sessions, 0 messages, 0 findings (the reset ran) |
+
+Found after the rollout:
+
+1. **bot-worker failed every second** (`Bot worker step failed`; PostgreSQL `cached plan must not change result type`).
+   PgBouncer keeps server-side prepared statements across clients; the one for `SELECT * FROM bot_runtime_decisions`
+   was prepared before the migration changed the table's columns, so every reuse failed. Not an R4 code defect (the
+   local stack has no PgBouncer). Fixed on the cluster with `kubectl -n hexta rollout restart deploy/pgbouncer` (test
+   environment); errors stopped once the old pods drained (about a minute). Every later schema change would hit it
+   again: `Hexta-infra` follow-up rolls PgBouncer with each release.
+2. **stats-worker failed on an empty database** (`EarliestActivity` scanned the NULL of `min(created_at)` into a
+   `*time.Time`; a pre-existing EPIC-012 defect exposed by the reset). Fixed by the follow-up pull request
+   (`sql.NullTime`, test `TestStatsRollupStateOnAnEmptyDatabase`), which also ships `thread-state-check` in the API
+   image so it runs in the ingress pod.
+
+Not checked on the cluster: a live conversation through a real Page or Telegram bot (needs the owner's channels).

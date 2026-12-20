@@ -9,7 +9,7 @@
   `control`, `needs_human`, `control_generation`, inboxes, reply settings, human agent rows and script/team bots are
   gone. Migrations delete all conversation data (no conversion; owner, 2026-12-20). Events, protos, DTOs, the desk and
   Settings › Agents/Teams follow; `cmd/thread-state-check` checks the data invariants. Not compatible with the previous
-  image and not reversible in place. See [the session](epics/EPIC-013-thread-agent-session/sessions/2026-12-20_r4-target-model.md).
+  image and not reversible in place. Merged (PR #234) and released on the test cluster; release follow-ups: the stats rollup on an empty database, `thread-state-check` in the API image. See [the session](epics/EPIC-013-thread-agent-session/sessions/2026-12-20_r4-target-model.md).
 
 ## 2026-12-20 — Agents and connection routing (EPIC-013 R3)
 
