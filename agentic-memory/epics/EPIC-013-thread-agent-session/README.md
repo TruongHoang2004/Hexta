@@ -16,7 +16,7 @@ team; a thread is keyed by connection, customer and agent; a session has exactly
 member); messages are numbered per thread. Inboxes, script, team and person bots and human agent rows are removed.
 
 - Target design: [thread, agent and session redesign](../../designs/2026-12-20_thread-agent-session_design.md) — DECIDED, partly implemented (R1–R3).
-- Phased plan: [migration plan](../../plans/2026-12-20_thread-agent-session-migration_plan.md) — R0–R3 merged; the rest re-planned as R4 (one refactor, data reset; implemented, pull request in review) and R5 (documentation and thesis, not started).
+- Phased plan: [migration plan](../../plans/2026-12-20_thread-agent-session-migration_plan.md) — R0–R4 merged and released; R5 (documentation and thesis) not started.
 - Whiteboard of the design session (private claude.ai artifact): https://claude.ai/artifact/JSofkR57NNxP8Dm78ap4Sz
 - Related epics: [EPIC-009](../EPIC-009-agent-conversation/README.md) (the model being replaced),
   [EPIC-011](../EPIC-011-ddd-separation/README.md) (three schema files must change together),
@@ -55,7 +55,7 @@ A phase is checked once its PR is merged into `main`.
 - [x] R2 — Teams of members (merged in [PR #231](https://github.com/TruongHoang2004/Hexta/pull/231), released as
   `sha-322c173`)
 - [x] R3 — Agents and connection routing (merged in [PR #232](https://github.com/TruongHoang2004/Hexta/pull/232))
-- [ ] R4 — Target model in one refactor: thread keyed by agent, single-handler sessions, messages without a session,
+- [x] R4 — Target model in one refactor: thread keyed by agent, single-handler sessions, messages without a session,
   contraction; conversation data reset (replaces the former R4–R7)
 - [ ] R5 — Documentation and thesis (the former R8)
 
@@ -101,13 +101,13 @@ the checks run.
   agents, `connection_agents`, the inbox conversion, agent routing, Settings › Agents and Teams, the channel agent
   field; inboxes and the reply mode are gone from the API and web ([PR #232](https://github.com/TruongHoang2004/Hexta/pull/232), merged).
 
-- [2026-12-20 R4 target model](sessions/2026-12-20_r4-target-model.md) — in-review: threads keyed by agent with a
+- [2026-12-20 R4 target model](sessions/2026-12-20_r4-target-model.md) — done: threads keyed by agent with a
   state, single-handler sessions, messages without a session, contraction, the conversation data reset, desk and
-  settings on the new model, every test on the target model with the design invariants as tests (pull request open,
-  not merged).
+  settings on the new model, every test on the target model with the design invariants as tests
+  ([PR #234](https://github.com/TruongHoang2004/Hexta/pull/234), merged and released 2026-12-21; release findings in
+  the record).
 
 ## Next work
 
-Review and merge the R4 pull request (merging deletes all conversation data on the test cluster); tick R4 only after
-the merge and the release are verified. Then R5 (documentation and thesis). The local branches
+R5 (documentation and thesis). The local branches
 `claude/remove-auto-send-gates` and `feat/tenant-model-choice` still touch code R4 rewrote: rebase or drop them.

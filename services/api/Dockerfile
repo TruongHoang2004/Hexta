@@ -61,6 +61,9 @@ COPY --from=binaries /app/bin/connection-events-backfill .
 COPY --from=binaries /app/bin/bot-worker .
 # Tenant statistics rollup (EPIC-012): reads conversation tables, writes only stats_*; run with ./stats-worker.
 COPY --from=binaries /app/bin/stats-worker .
+# Read-only operator check of the conversation invariants (EPIC-013 R4); run with ./thread-state-check in a pod that
+# holds API_DATABASE_URL (ingress).
+COPY --from=binaries /app/bin/thread-state-check .
 COPY services/api/config ./config
 
 EXPOSE 8080

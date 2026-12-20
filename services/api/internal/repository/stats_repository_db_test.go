@@ -373,3 +373,16 @@ func statsTeam(t *testing.T, db *gorm.DB, tenant string) string {
 	require.NoError(t, db.Exec(`INSERT INTO teams (id, tenant_id, name, is_default, created_at, updated_at) VALUES (?, ?, 'Sales', true, now(), now())`, id, tenant).Error)
 	return id
 }
+
+// Without any conversation (a new installation, or right after the EPIC-013 R4 reset) the rollup has no earliest
+// activity and nothing rolled through; neither is an error.
+func TestStatsRollupStateOnAnEmptyDatabase(t *testing.T) {
+	repo := NewStatsRepository(testutil.Database(t))
+	ctx := context.Background()
+	earliest, err := repo.EarliestActivity(ctx)
+	require.Nil(t, err)
+	require.Nil(t, earliest)
+	through, err := repo.RolledThrough(ctx)
+	require.Nil(t, err)
+	require.Nil(t, through)
+}

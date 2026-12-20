@@ -43,6 +43,12 @@ API_DATABASE_URL=... go run ./services/api/cmd/thread-state-check
 API_DATABASE_URL=... go run ./services/api/cmd/thread-state-check -tenant <workspace-id> -samples 50 -out check.json
 ```
 
+The API image ships the binary, so in the cluster it runs in the ingress pod, which holds `API_DATABASE_URL`:
+
+```sh
+kubectl -n hexta exec deploy/ingress -- ./thread-state-check -samples 20
+```
+
 Flags: `-tenant` (default every tenant), `-samples` (0–500 per check, default 20), `-out` (file instead of stdout,
 mode 0600).
 
