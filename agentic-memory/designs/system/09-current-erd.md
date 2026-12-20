@@ -435,3 +435,12 @@ The overview diagram adds the agent model: `bots` (one bot agent each), `agents`
 `inbox_connections`; `messaging_turns` reference their agent, team and inbox; `messaging_reply_proposals` record bot
 decisions with their draft message; `bot_runtime_decisions` hold the bot worker's work. See
 [03-database](03-database.md) "Agent conversation schema".
+
+## Threads, agents and sessions — 2026-12-21 (EPIC-013 R4)
+
+Replaces the EPIC-009 section above in the overview diagram. `inboxes`, `inbox_connections`, `team_agents` and
+`tenant_reply_settings` are dropped; `agents` are bot or team agents with a `team_id` (a bot agent's fallback team);
+`connection_agents` names each connection's agent; `team_members` holds the people of a team. A thread
+(`messaging_threads`) is keyed by customer and agent and carries its state; its sessions (`messaging_turns`) each have
+one handler and a `thread_seq` range; messages belong to the thread and carry no session. See
+[03-database](03-database.md) "Target conversation schema".

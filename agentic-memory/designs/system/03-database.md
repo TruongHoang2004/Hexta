@@ -448,3 +448,30 @@ conversion `20261220123921_agent_routing_conversion` maps every inbox to one age
 `inbox_connections` row to a `connection_agents` row (5.2). `messaging_turns.team_id` is now the thread agent's team and
 `inbox_id` is no longer written. Inbox tables, `tenant_reply_settings`, script and team bot rows stay until R7. Same
 text in `api.sql` and `conversation.sql`.
+
+## Target conversation schema — 2026-12-21 (EPIC-013 R4, IMPLEMENTED in PR, not merged)
+
+Design section 5 of [the thread, agent and session redesign](../2026-12-20_thread-agent-session_design.md); plan
+phase R4. Same text in `api.sql` and `conversation.sql` (and `bot.sql` for `bots`). Conversation data was deleted,
+not converted (owner, 2026-12-20). Supersedes the "Kept on purpose" note of the EPIC-009 section and the dual writes
+of R2 and R3.
+
+| History | Migrations (appended; no applied file edited) |
+| --- | --- |
+| `migrations/api` | `20261220143651_r4_conversation_reset` (data: deletes every conversation row, the outbox, intents and attempts, bot decisions, the view and the statistics rollup; clears the order links), `20261220143724_r4_target_model` (generated), `20261220143746_r4_agent_kind_bot` (data: kind `ai` → `bot`, human agent rows deleted), `20261220143757_r4_agent_kind_check` (generated), then the view session range columns of the third session |
+| `migrations/conversation` | the same four steps |
+| `migrations/bot` | `20261220143828_r4_bot_reset`, `20261220143840_r4_target_model` (`bots.brain`, `bots.team_id` dropped) |
+| `migrations/ai` | `20261220143840_r4_reset_session_summaries` (keys were old session IDs) |
+
+| Table / column | Purpose |
+| --- | --- |
+| `agents` | `kind` `bot` or `team`, `name`, `bot_id` (bot agents), `team_id` NOT NULL (E1), `status`, `review_policy`, `session_inactivity_minutes`, `is_default`. `type`, `member_id` and human rows are gone. |
+| `connection_agents`, `team_members` | Unchanged from R3 and R2; `team_agents`, `inboxes`, `inbox_connections`, `tenant_reply_settings` dropped. Agent and team settings serialize on the default agent's row. |
+| `messaging_threads` | `agent_id` NOT NULL, `state` (`idle`, `bot`, `waiting`, `member`), `version` (state changes only), `last_seq`, `waiting_since` and `waiting_reason` (set exactly while waiting, check). Unique `(tenant_id, external_key, agent_id)`; partial unique `(tenant_id, external_key) WHERE state <> 'idle'` (one engaged thread per customer). |
+| `messaging_turns` (sessions) | `handler_kind` (`bot`, `member`), `handler_member_id` (set exactly for a member session), `opened_at`, `first_seq`, `last_seq` (set exactly when closed), `handoff_reason`; close causes `expired`, `closed_manually`, `handed_off`, `taken_over`, `reassigned`, `released`, `returned_to_bot`, `rerouted`. `control`, `assignee_id`, `needs_human*`, `control_generation`, `last_handler_id`, `assignee_agent_id`, `team_id`, `inbox_id` dropped. One open session per thread stays. |
+| `messaging_messages` | `thread_seq` (unique per thread, set exactly for non-drafts); `turn_id` with its foreign key and indexes dropped: a message belongs to the session whose range holds its number, a draft to its proposal's session. |
+| `messaging_reply_proposals`, `bot_runtime_decisions` | `control_generation` dropped; `turn_id` stays. |
+| `messaging_conversation_views` | One row per thread: thread fields with `agent_id`, `state`, `thread_version`, waiting fields and `last_seq`, and the latest session (nullable) with `handler_kind`, `handler_member_id` and, since the third R4 session, `opened_at`, `first_seq` and `turn_last_seq` (the session's range, so the conversation DTO carries it). |
+
+The read-only checker is `repository.ThreadStateRepository` (`cmd/thread-state-check`). The restricted API role keeps
+its grants: R4 alters tables and creates none.
