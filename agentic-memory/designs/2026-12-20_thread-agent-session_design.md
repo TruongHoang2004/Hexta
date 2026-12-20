@@ -1,9 +1,10 @@
 # Thread, agent and session redesign (conversation entities)
 
-Status: PROPOSAL (2026-12-20). Owner decisions D1–D14 (section 2) are DECIDED (owner, 2026-12-20, design session on
-the whiteboard https://claude.ai/artifact/JSofkR57NNxP8Dm78ap4Sz, private). Everything else is TARGET; the engineer
-proposals E1–E12 (section 10) fill the gaps the decisions leave and need owner approval before the phase that
-implements them. Nothing here is IMPLEMENTED. Phased plan:
+Status: DECIDED, not implemented (2026-12-20). Owner decisions D1–D14 (section 2) are DECIDED (owner, 2026-12-20,
+design session on the whiteboard https://claude.ai/artifact/JSofkR57NNxP8Dm78ap4Sz, private). The engineer proposals
+E1–E12 (section 10), which fill the gaps those decisions leave, are DECIDED too: the owner approved them as written
+on 2026-12-20. The model, data model and contracts below are TARGET until the phase that implements them; the open
+questions of section 11 stay OPEN. Nothing here is IMPLEMENTED. Phased plan:
 [thread, agent and session migration](../plans/2026-12-20_thread-agent-session-migration_plan.md). Epic:
 [EPIC-013](../epics/EPIC-013-thread-agent-session/README.md).
 
@@ -138,7 +139,7 @@ Inside the ingress transaction, with the connection row share-locked and the cus
 4. Otherwise the message goes to the thread of connection + customer + the connection's current agent, created if it
    does not exist (D13).
 
-Rule 1 is a refinement of D13 and is listed as E2. A simulator thread has no connection: its agent is the tenant's
+Rule 1 is a refinement of D13 and is decided as E2. A simulator thread has no connection: its agent is the tenant's
 default agent, and its key is its `external_key` plus that agent.
 
 ### 4.4 Messages and sequence numbers
@@ -275,7 +276,7 @@ agent" check; `control`, `needs_human`, `control_generation` and the turn assign
 (`cmd/turn-assignment-check`); the `resolve` action. Scripts themselves stay: an AI bot still matches scripts before
 calling the model and through playbook rules.
 
-## 10. Engineer proposals awaiting approval
+## 10. Engineer proposals (DECIDED: approved by the owner as written, 2026-12-20)
 
 | ID | Proposal | Why |
 | --- | --- | --- |
