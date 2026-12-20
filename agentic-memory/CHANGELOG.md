@@ -1032,3 +1032,9 @@ remain pending; [session](epics/EPIC-002-ai-runtime/sessions/2026-11-03_shopping
 - Added the [design](designs/2026-12-20_thread-agent-session_design.md) and the [migration plan R0–R8](plans/2026-12-20_thread-agent-session-migration_plan.md), both PROPOSAL; engineer proposals E1–E12 await the owner. No code, schema or deployment change.
 - [Session](epics/EPIC-013-thread-agent-session/sessions/2026-12-20_design-and-plan.md) records what was read and that no check was run.
 - Follow-up the same day: PR #224 merged; the owner approved E1–E12 as written, so the design is DECIDED (not implemented). The plan's phase order stays a proposal and no phase has started.
+
+## 2026-12-20 — Compact workspace shell and inbox layout (web, EPIC-004)
+
+- Owner request: a denser workspace. In `apps/web` the header bar is removed and the account menu (language, theme, workspaces, sign out) sits at the foot of the sidebar; the sidebar collapses to an icon rail with flyout groups; the inbox is full height with a one-line list header whose filter is a dropdown; settings pages have no tab bar; the Operations sidebar group is hidden (routes still resolve); the storefront/checkout consultant pages and their UI code are deleted. No API, schema or deployment change.
+- Rebased over the publishing removal; lint and build pass; desktop browser acceptance done in light and dark, mobile not checked. Open for the owner: the thesis and PRD (FR-2.8, S-08) still list a staff consultant screen; the consultant API is untouched.
+- [Session](epics/EPIC-004-messaging/sessions/2026-12-20_compact-workspace-shell.md): branch `feat/inbox-compact-layout`, [PR #226](https://github.com/TruongHoang2004/Hexta/pull/226) open, not merged.

@@ -1,10 +1,10 @@
 "use client";
 
 import { Bell } from "lucide-react";
-import { Button } from "@hexta/ui";
+import { buttonVariants, cn } from "@hexta/ui";
 import { useT } from "@/lib/i18n/provider";
 
-/** Desk header notification: how many conversations wait for staff; opens the waiting filter. */
+/** Desk header bell: how many conversations wait for staff (as a badge); opens the waiting filter. */
 export function WaitingStaffButton({
   count,
   active,
@@ -18,16 +18,28 @@ export function WaitingStaffButton({
   const t = useT();
   const label = count === null ? t("desk.waiting.unknown") : t("desk.waiting.count", { count });
   return (
-    <Button
+    <button
       type="button"
-      variant="outline"
-      className={`gap-2 rounded-full ${count ? "border-warning" : ""}`}
+      className={cn(
+        buttonVariants({ variant: "ghost", size: "sm" }),
+        "h-8 gap-1 rounded-full px-2",
+        active && "bg-primary/10 text-primary",
+        count ? "text-warning" : "text-muted",
+      )}
       aria-pressed={active}
       aria-label={count === null ? label : t("desk.waiting.aria", { count })}
+      title={label}
       onClick={onOpen}
     >
       <Bell aria-hidden="true" className="size-4" />
-      <span aria-live="polite">{label}</span>
-    </Button>
+      {!!count && (
+        <span aria-hidden className="min-w-5 rounded-full bg-warning px-1.5 text-xs font-semibold leading-5 text-white">
+          {count > 999 ? "999+" : count}
+        </span>
+      )}
+      <span aria-live="polite" className="sr-only">
+        {label}
+      </span>
+    </button>
   );
 }

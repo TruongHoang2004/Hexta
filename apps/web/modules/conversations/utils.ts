@@ -8,7 +8,6 @@ import type {
   MessagingSession,
   MessagingTurn,
 } from "./services/messaging";
-import { checkoutKey, type ConsultDraft } from "./services/consultant";
 import {
   deliveryReasons,
   mediaKinds,
@@ -154,33 +153,6 @@ export function proposalAccess(
     claimsOnSend: bot,
     canDiscard: open && (owner || assigned || !turn?.assignee_id),
     canRegenerate: !botOff && (bot || staffMine),
-  };
-}
-
-/** Hands a draft to the checkout page. Throws when session storage is unavailable. */
-export function saveCheckoutDraft(tenantID: string, draft: ConsultDraft) {
-  sessionStorage.setItem(checkoutKey(tenantID), JSON.stringify(draft));
-}
-
-/** A single-item draft for buying one variant directly. */
-export function singleItemDraft(item: {
-  product_id: string;
-  variant_id: string;
-  product_name: string;
-  price: string;
-}): ConsultDraft {
-  return {
-    draft_id: crypto.randomUUID(),
-    total_amount: item.price,
-    items: [
-      {
-        product_id: item.product_id,
-        variant_id: item.variant_id,
-        product_name: item.product_name,
-        quantity: 1,
-        unit_price: item.price,
-      },
-    ],
   };
 }
 

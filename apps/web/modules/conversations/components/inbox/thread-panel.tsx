@@ -134,7 +134,7 @@ export function ThreadPanel({
   return (
     <>
       <section
-        className="fixed inset-0 z-40 flex h-dvh min-w-0 flex-col overflow-hidden bg-surface lg:static lg:z-auto lg:h-full lg:flex-1 lg:rounded-xl lg:border lg:border-border"
+        className="fixed inset-0 z-40 flex h-dvh min-w-0 flex-col overflow-hidden bg-surface lg:static lg:z-auto lg:h-full lg:flex-1"
         aria-label={t("desk.detailLabel")}
       >
         <ThreadHeader

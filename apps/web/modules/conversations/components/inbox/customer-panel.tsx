@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { X } from "lucide-react";
 import { buttonVariants } from "@hexta/ui";
-import { StatusChip, buttonClass, secondaryClass } from "@/components/primitives";
+import { StatusChip, buttonClass } from "@/components/primitives";
 import { useT } from "@/lib/i18n/provider";
 import type { MessagingDetail } from "../../services/messaging";
 import { CustomerAvatar } from "./customer-avatar";
@@ -34,7 +34,7 @@ export function CustomerPanel({
       aria-label={t("desk.customer.title")}
       className={`${
         openOnSmall ? "fixed inset-y-0 right-0 z-50 flex w-[min(22rem,100vw)] shadow-xl" : "hidden"
-      } min-w-0 flex-col gap-3 overflow-y-auto border-l border-border bg-surface p-4 xl:static xl:z-auto xl:flex xl:h-full xl:w-72 xl:shrink-0 xl:rounded-xl xl:border xl:shadow-sm`}
+      } min-w-0 flex-col gap-3 overflow-y-auto border-l border-border bg-surface p-4 xl:static xl:z-auto xl:flex xl:h-full xl:w-72 xl:shrink-0 xl:shadow-none`}
     >
       <div className="flex items-center justify-between gap-2">
         <h2 className="font-semibold">{t("desk.customer.title")}</h2>
@@ -77,9 +77,6 @@ export function CustomerPanel({
       <p id="draft-hint" className="text-xs text-muted">
         {t("desk.customer.draftHint")}
       </p>
-      <Link href={`/tenants/${tenantID}/storefront`} className={`${secondaryClass} text-center`}>
-        {t("desk.customer.askConsultant")}
-      </Link>
       {children}
     </aside>
   );

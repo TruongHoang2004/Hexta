@@ -20,32 +20,39 @@ function useIsClient() {
   );
 }
 
-export function AuthNav() {
-  const { isAuthenticated, user, initialize, logout } = useAuthStore();
-  const isClient = useIsClient();
+/** Server-side sign-out; local state is cleared only after the API confirms. */
+export function useSignOut() {
+  const logout = useAuthStore((state) => state.logout);
   const router = useRouter();
   const [signingOut, setSigningOut] = useState(false);
-  const [logoutError, setLogoutError] = useState("");
+  const [error, setError] = useState("");
   const t = useT();
-
-  useEffect(() => {
-    initialize();
-  }, [initialize]);
-
-  const handleLogout = async () => {
+  const signOut = async () => {
     setSigningOut(true);
-    setLogoutError("");
+    setError("");
     try {
       await sdk.identity.logout();
       logout();
       sessionStorage.removeItem("hexta.workspace");
       router.push("/");
     } catch {
-      setLogoutError(t("auth.signOutFailed"));
+      setError(t("auth.signOutFailed"));
     } finally {
       setSigningOut(false);
     }
   };
+  return { signOut, signingOut, error };
+}
+
+export function AuthNav() {
+  const { isAuthenticated, user, initialize } = useAuthStore();
+  const isClient = useIsClient();
+  const { signOut: handleLogout, signingOut, error: logoutError } = useSignOut();
+  const t = useT();
+
+  useEffect(() => {
+    initialize();
+  }, [initialize]);
 
   if (!isClient) {
     return (

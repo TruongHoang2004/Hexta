@@ -11,10 +11,13 @@ export function WorkspaceSwitcher({
   current,
   tenants,
   roleLabel,
+  collapsed = false,
 }: {
   current: Tenant;
   tenants: Tenant[];
   roleLabel: string;
+  /** Icon rail: only the workspace initial shows; the list opens beside the rail. */
+  collapsed?: boolean;
 }) {
   const t = useT();
   const [open, setOpen] = useState(false);
@@ -39,7 +42,7 @@ export function WorkspaceSwitcher({
     };
   }, [open]);
   return (
-    <div ref={rootRef} className="relative border-t border-border p-3">
+    <div ref={rootRef} className="relative border-t border-border p-2">
       <button
         ref={buttonRef}
         type="button"
@@ -47,18 +50,24 @@ export function WorkspaceSwitcher({
         aria-controls="workspace-switcher"
         aria-label={`${t("shell.changeWorkspace")}: ${current.name}`}
         onClick={() => setOpen((value) => !value)}
-        className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-background"
+        title={current.name}
+        className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-background ${collapsed ? "md:justify-center md:px-0" : ""}`}
       >
-        <span className="min-w-0 flex-1">
+        {collapsed && (
+          <span aria-hidden className="hidden size-8 place-items-center rounded-lg bg-primary/10 text-sm font-semibold uppercase text-primary md:grid">
+            {current.name.trim().charAt(0) || "?"}
+          </span>
+        )}
+        <span className={`min-w-0 flex-1 ${collapsed ? "md:hidden" : ""}`}>
           <span className="block truncate font-semibold">{current.name}</span>
           <span className="block text-xs text-muted">{roleLabel}</span>
         </span>
-        <ChevronsUpDown aria-hidden className="h-4 w-4 shrink-0 text-muted" />
+        <ChevronsUpDown aria-hidden className={`h-4 w-4 shrink-0 text-muted ${collapsed ? "md:hidden" : ""}`} />
       </button>
       {open && (
         <ul
           id="workspace-switcher"
-          className="absolute inset-x-3 bottom-full z-20 mb-1 max-h-72 overflow-y-auto rounded-lg border border-border bg-surface p-1 shadow-lg"
+          className={`absolute bottom-full z-20 mb-1 max-h-72 ${collapsed ? "inset-x-2 md:right-auto md:left-2 md:w-60" : "inset-x-2"} overflow-y-auto rounded-lg border border-border bg-surface p-1 shadow-lg`}
         >
           {tenants.map((row) => {
             const selected = row.id === current.id;

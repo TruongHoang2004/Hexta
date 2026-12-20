@@ -1,5 +1,4 @@
 import type { InboxFilter } from "./services/messaging";
-import type { ChatMessage, ConsultDraft, ConsultProduct } from "./services/consultant";
 
 /** Reasons staff can give when handing a conversation to the waiting queue. */
 export const handoffReasons = [
@@ -54,10 +53,3 @@ export type DeskFilter = Extract<InboxFilter, "bot" | "review" | "handoff" | "wa
 
 export type ThreadCommand = "claim" | "assign" | "handoff" | "return-to-bot" | "resolve";
 
-/** One message in the consultant chat, with the structured parts streamed alongside it. */
-export type ConsultTurn = ChatMessage & {
-  products?: ConsultProduct[];
-  draft?: ConsultDraft;
-  replies?: string[];
-  needsHuman?: boolean;
-};

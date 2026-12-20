@@ -27,7 +27,7 @@ export function ConversationListItem({
       <button
         type="button"
         aria-current={active ? "true" : undefined}
-        className={`flex w-full flex-col gap-1 px-3 py-3 text-left hover:bg-background ${active ? "bg-primary/10 shadow-[inset_3px_0_0_var(--primary)]" : ""}`}
+        className={`flex w-full flex-col gap-1 px-3 py-2.5 text-left hover:bg-background ${active ? "bg-primary/10 shadow-[inset_3px_0_0_var(--primary)]" : ""}`}
         onClick={onSelect}
       >
         <span className="flex items-start gap-3">

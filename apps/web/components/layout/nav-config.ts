@@ -15,6 +15,8 @@ export interface NavGroup {
   items: NavItem[];
   /** Hidden for members. Navigation only; the API still authorizes every request. */
   ownerOnly?: boolean;
+  /** Left out of the sidebar for now; its pages and routes stay reachable by URL. */
+  hidden?: boolean;
 }
 
 export const settingsNav: NavItem[] = [
@@ -48,7 +50,6 @@ export const navGroups: NavGroup[] = [
     icon: MessagesSquare,
     items: [
       { path: "inbox", label: "nav.inbox" },
-      { path: "storefront", label: "nav.consultant" },
     ],
   },
   {
@@ -65,6 +66,8 @@ export const navGroups: NavGroup[] = [
     id: "operations",
     label: "nav.groups.operations",
     icon: ClipboardList,
+    // Owner decision 2026-12-20: hidden until the order features behind work items are ready.
+    hidden: true,
     items: [
       { path: "work", label: "nav.work" },
       { path: "workflows", label: "nav.workflows" },
