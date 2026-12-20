@@ -1,4 +1,4 @@
-import { ClipboardList, LayoutDashboard, Megaphone, MessagesSquare, ScrollText, Settings, ShoppingBag, type LucideIcon } from "lucide-react";
+import { BarChart3, ClipboardList, LayoutDashboard, Megaphone, MessagesSquare, ScrollText, Settings, ShoppingBag, type LucideIcon } from "lucide-react";
 import type { MessageKey } from "@/lib/i18n/translate";
 
 export interface NavItem {
@@ -39,6 +39,12 @@ export const navGroups: NavGroup[] = [
     icon: LayoutDashboard,
     ownerOnly: true,
     items: [{ path: "overview", label: "nav.overview" }],
+  },
+  {
+    id: "statistics",
+    label: "nav.groups.statistics",
+    icon: BarChart3,
+    items: [{ path: "statistics", label: "nav.statistics" }],
   },
   {
     id: "conversations",
