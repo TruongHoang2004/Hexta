@@ -1,7 +1,10 @@
 # Migration plan: thread, agent and session redesign
 
-Status: PROPOSAL for the phase order below (2026-12-20); R0 is in review, no other phase has started and nothing is
-IMPLEMENTED. The target design is DECIDED:
+Status: R0–R3 IMPLEMENTED and merged (2026-12-20). The rest was re-planned the same day as one refactor, R4, with
+no data conversion (owner, 2026-12-20: "không cần quan tâm đến dữ liệu … chưa có production. Chúng ta có thể reset
+db"); R4 and R5 are PROPOSAL and not started. The former phases R4–R7 (thread keyed by agent, single-handler sessions
+in two steps, messages leaving the session, contraction) and their conversion and cutover sections are superseded by
+R4 and kept below only as the list of what R4 must cover. The target design is DECIDED:
 [thread, agent and session redesign](../designs/2026-12-20_thread-agent-session_design.md) (owner decisions D1–D14
 and the engineer proposals E1–E12, approved by the owner as written on 2026-12-20). Epic:
 [EPIC-013](../epics/EPIC-013-thread-agent-session/README.md).
@@ -13,8 +16,11 @@ bound to a turn; four bot kinds; a human agent row per member) to the target mod
 bot or a team; thread keyed by connection, customer and agent; a session has exactly one handler; messages numbered
 per thread), without a period in which a customer message is lost, answered twice or left with nobody responsible.
 
-Strategy: expand, convert, switch, contract. Phases R1–R4 and R6–R7 are additive or equivalent and each ships on its
-own. R5 changes how a conversation changes hands and is the only one-way cutover.
+Strategy (revised 2026-12-20, after R3): R0–R3 shipped as additive phases. Because Hexta has no production data
+(owner, 2026-12-20), everything left ships as one refactor, R4, straight to the target model: the conversation data is
+deleted instead of converted, legacy columns and tables are dropped instead of contracted, and nothing has to keep
+the previous image working during rollout. The guarantee that matters is about the new model: once R4 is deployed, no
+customer message is lost, answered twice or left with nobody responsible.
 
 ## 2. Current state touched by the migration (`main` 0072defe)
 
@@ -34,21 +40,21 @@ own. R5 changes how a conversation changes hands and is the only one-way cutover
 
 ## 3. Phase overview
 
-| Phase | Name | Size | Depends on | User-visible change |
+| Phase | Name | Size | State | User-visible change |
 | --- | --- | --- | --- | --- |
-| R0 | Approvals and safety net | S | — | none |
-| R1 | Per-thread message sequence | M | R0 | none |
-| R2 | Teams of members | M | R0 | none |
-| R3 | Agents and connection routing | L | R2 | Settings: "Agents" and "Teams" replace "Bots & inboxes" and "Reply mode"; each channel shows its agent; script, team and person bots are gone |
-| R4 | Thread keyed by agent | M | R3 | Desk shows the agent of each conversation; changing a channel's agent starts new conversations |
-| R5 | Single-handler sessions | XL | R1, R4 | Handing over, taking and returning a conversation open and close sessions; "resolve" disappears; waiting conversations sit between sessions |
-| R6 | Messages leave the session | M | R5 | none |
-| R7 | Contraction | M | R6 | none |
-| R8 | Documentation and thesis | S | each phase | none |
+| R0 | Approvals and safety net | S | merged (#228) | none |
+| R1 | Per-thread message sequence | M | merged (#230) | none |
+| R2 | Teams of members | M | merged (#231) | none |
+| R3 | Agents and connection routing | L | merged (#232) | Settings: "Agents" and "Teams" replace "Bots & inboxes" and "Reply mode"; each channel shows its agent; script, team and person bots are gone |
+| R4 | Target model in one refactor (replaces the former R4–R7) | XL | not started | Conversation history is reset. Desk shows each conversation's agent; handing over, taking and returning open and close sessions; "resolve" disappears; waiting conversations sit between sessions; changing a channel's agent starts new conversations |
+| R5 | Documentation and thesis (the former R8) | S | not started | none |
 
-R1 and R2 are independent of each other and can run in parallel.
+R1 and R2 ran in parallel. R4 depends on R1–R3; R5 follows R4.
 
 ## 4. Phases in detail
+
+R0–R3 below are the record of what shipped. R4 is the work left. The sections "Former R4" to "Former R7" are kept as
+the detailed checklist R4 must cover, read without their backfill, compatibility and rollback parts.
 
 Every phase lists schema, code, tests, an exit check and a rollback. "Schema" always means the desired SQL in
 `migrations/schema/api.sql` plus a versioned migration under `migrations/api`, and the same change in
@@ -191,7 +197,79 @@ without review, a disabled bot agent and a team agent equals the former `suggest
 no code reads `inboxes` or `inbox_connections`. Rollback: previous image; inbox tables are untouched after the
 conversion, so settings changed after it are lost on rollback.
 
-### R4 — Thread keyed by agent
+### R4 — Target model in one refactor
+
+One branch and one pull request, reviewed by work package (one commit or a short series per package). API,
+workers, web and migrations ship together in one release. Nothing has to stay compatible with the previous image.
+
+**W1. Schema reset (Atlas, append-only history).** New migrations under `migrations/api`, and the same end state in
+`migrations/schema/conversation.sql` and `bot.sql` with their own histories:
+
+- Delete all conversation data: `messaging_threads`, `messaging_turns`, `messaging_messages`,
+  `messaging_message_attachments`, `messaging_uploads`, `messaging_ingress`, `messaging_ingress_quarantine`,
+  `messaging_reply_proposals`, `messaging_conversation_views`, `outbound_intents`, `outbound_attempts`,
+  `conversation_outbox`, `bot_runtime_decisions`, the stats rollup tables (`stats_hourly`,
+  `stats_active_customers`, `stats_rollup_state`); clear `orders.messaging_thread_id` and `messaging_turn_id`.
+  Tenants, members, connections, teams, `team_members`, agents, `connection_agents`, bots, playbooks, scripts and
+  knowledge stay.
+- Create the target shapes directly (design section 5): threads with `agent_id` NOT NULL, `state`, `version`,
+  `waiting_since`, `waiting_reason` and the two unique keys; sessions with handler, range, `handoff_reason` and the
+  close causes; messages with `thread_seq` and no `turn_id`; the view with the thread state and an optional session.
+- Drop what the target model does not have: `inboxes`, `inbox_connections`, `team_agents`,
+  `tenant_reply_settings`, human agent rows, `agents.type` and `agents.member_id`, kind `ai` renamed `bot`, the
+  legacy turn columns (`control`, `assignee_id`, `needs_human`, `needs_human_reason`, `control_generation`,
+  `last_handler_id`, `assignee_agent_id`, `team_id`, `inbox_id`), `control_generation` on proposals, decisions and
+  the view, `bots.brain` and `bots.team_id`.
+- Also empty `ai_runtime.session_summaries` through the AI history (`migrations/ai`): its keys are old session ids.
+- Applied migrations are not edited and the history is not squashed (MIG-006 stands; squashing is a separate owner
+  decision). Write each step so it also passes on an empty database (`make migrate-validate`, fresh apply in CI).
+
+**W2. Threads and routing (former R4).** `UpsertThread` locks the customer's threads by `external_key` and applies
+design section 4.3; an existing thread's routing comes from `thread.agent_id`; changing a connection's agent only
+changes `connection_agents` under the connection row lock; `RealignTurns`, `realignTurnsSQL`, the realign half of
+`messaging_maintenance_service` and the `inbox_id` of `write.proto` go; a team agent's team change (D14) needs no
+realignment because a thread reads its team through its agent.
+
+**W3. Single-handler sessions and thread state (former R5b).** All items of the former R5b except the conversion
+migration, the legacy-column relaxation, the `handoff` filter alias and the derived `HandlingState`: thread state
+machine (design 4.1–4.2), thread actions claim and assign, session actions, bot actions, the single open and close
+helpers, expiry (E6), events, projection, queries and filters, AI history across sessions (E9), statistics, and
+`cmd/thread-state-check`.
+
+**W4. Messages without a session (former R6).** Every reader of `messaging_messages.turn_id` uses ranges or
+proposals; drafts find their session through their proposal.
+
+**W5. Contracts and dead code (former R7).** `bot.changed` without `brain` and `team_id` (and the
+`services/conversation` projection); team DTO without `agent_ids`; no `handling_state`, `control` or `turn_id` in
+conversation and message DTOs; `control_generation` reserved in the AI proto and removed from the Python request
+builder; the reply settings facade, `cmd/turn-assignment-check`, turn assignment types, the routeless wrappers
+(`Command`, `SendChannel`, `SendProposal`, `DiscardProposal`, `RegenerateProposal`) and tests that only exercise
+them are deleted; guard lists in `write_boundary_test.go`, `bounded_context_boundary_test.go` and the role revoke
+migration name the final tables.
+
+**W6. Web.** The desk items of the former R5b plus: agent name on list rows and in the header, message order and
+grouping by `thread_seq` and session range, no `turn_id` on messages; resend and uploads keyed by the open session.
+
+**W7. Tests.** Rewrite the files the R0 fate table marks "rewrite in R5" and the former R4–R7 lists name, against the
+new model only: no conversion or backfill tests. The design's invariants 1–7 are tests. E2E covers: bot answers →
+hand over → waiting → claim → reply → close → next message back to the bot; a team agent's thread; take over from
+the bot; return to the bot; approve a draft in review mode; a channel's agent changed while a member holds a
+conversation (E2); a new message after the change starts a new thread.
+
+Verification: `gofmt`, `go vet`, `go test -race` on disposable databases, `make migrate-validate` and the Atlas drift
+check for `api`, `conversation`, `bot` and `ai`, web lint, build and unit tests, `pytest` for `services/ai`, the E2E
+suite on a temporary stack built from the branch, a browser pass of the desk and settings, and
+`cmd/thread-state-check` on the E2E data. A check that cannot run is NOT_RUN.
+
+Exit: the definition of done (section 9) holds on the test cluster after the release. Rollback: none in place. If the
+release is broken, fix forward; restoring the previous image also needs its schema, i.e. a reset of the `hexta`
+database to the previous release (the data is test data).
+
+### R5 — Documentation and thesis (the former R8)
+
+The content of the former R8 below, done after R4 is merged.
+
+### Former R4 — Thread keyed by agent (superseded by R4; checklist only)
 
 Schema: `messaging_threads.agent_id` (backfill: the agent of its connection; default agent for simulator threads),
 then NOT NULL with a foreign key; unique `(tenant_id, external_key, agent_id)` replaces `(tenant_id, external_key)`;
@@ -214,7 +292,7 @@ member keeps receiving the customer's messages (E2); concurrent first messages o
 Exit: the unique index holds and no thread lacks an agent. Rollback: previous image (the new key is a superset of
 the old one while no connection changed agent; after a change, threads created under the new agent stay).
 
-### R5 — Single-handler sessions
+### Former R5 — Single-handler sessions (superseded by R4; checklist only)
 
 **R5a (additive, ships alone).** Schema only: turns gain `handler_kind`, `handler_member_id`, `handoff_reason` and
 the close causes `handed_off`, `taken_over`, `reassigned`, `released`, `returned_to_bot`; threads gain `state`,
@@ -272,7 +350,7 @@ bot answers → hand over → waiting → claim → reply → close → next mes
 take over from the bot, return to the bot, and approve a draft in review mode. Rollback: previous images and restore
 of the pre-cutover dump; the conversion is not reversible in place.
 
-### R6 — Messages leave the session
+### Former R6 — Messages leave the session (superseded by R4; checklist only)
 
 - The remaining readers of `messaging_messages.turn_id` move to ranges or proposals: `LatestInbound`, `lockedDraft`
   (through `ProposalByDraft`), the agent event flush, `bot_runtime_service`.
@@ -283,7 +361,7 @@ of the pre-cutover dump; the conversion is not reversible in place.
 Exit: the column is gone from `api.sql` and `conversation.sql`; `test/cmd/loadgen` still passes (it reads only
 `direction` and `body`). Rollback: previous image plus a migration that re-adds and refills the column from ranges.
 
-### R7 — Contraction
+### Former R7 — Contraction (superseded by R4; checklist only)
 
 - Drop `inboxes`, `inbox_connections`, `team_agents`, `tenant_reply_settings`; delete human agent rows after
   clearing `author_agent_id` on member-written messages (`actor_id` already names the member); drop `agents.type`
@@ -303,7 +381,7 @@ Exit: Atlas history and drift checks are clean for `api`, `conversation` and `bo
 proto, Python or web. Rollback: previous image and restore; contraction ships only after R5 and R6 have run without
 findings.
 
-### R8 — Documentation and thesis
+### Former R8 — Documentation and thesis (now R5)
 
 Each phase updates the system-design modules it changes; this phase closes what is left:
 
@@ -318,6 +396,9 @@ Each phase updates the system-design modules it changes; this phase closes what 
   `ui-ai-settings` and `ui-inbox`.
 
 ## 5. Data conversion
+
+R4 converts nothing: conversation data is deleted (R4, W1). Sections 5.1 and 5.2 record what R3 converted; 5.3 to
+5.5 are superseded and kept only for reference.
 
 ### 5.1 Agents (R3)
 
@@ -336,7 +417,7 @@ Each phase updates the system-design modules it changes; this phase closes what 
 Each row of `inbox_connections` becomes a `connection_agents` row with the agent its inbox maps to. Connections
 without a row get the default agent at read time.
 
-### 5.3 Open turns at the R5 cutover
+### 5.3 Open turns at the R5 cutover (superseded: R4 deletes them)
 
 | Open turn today | Becomes |
 | --- | --- |
@@ -345,18 +426,28 @@ without a row get the default agent at read time.
 | `WAITING_STAFF` | The turn is closed with cause `handed_off`, `handoff_reason` from `needs_human_reason` (else `staff_handoff`), `last_seq` the thread's `last_seq`. Thread `waiting` since the turn's `last_activity_at` with the same reason. |
 | `UNKNOWN` combinations | As `WAITING_STAFF` (fails closed to staff), and reported. |
 
-### 5.4 Closed turns (R5a)
+### 5.4 Closed turns (superseded: R4 deletes them)
 
 `handler_kind = 'member'` with `handler_member_id = last_handler_id` when a member handled it; else `'bot'` when
 the turn has a bot-written message or a bot proposal; else no handler (a turn that closed while waiting). A closed
 session without a handler is legal only for turns converted from the old model.
 
-### 5.5 Verification
+### 5.5 Verification (superseded for R4: there is nothing to compare)
 
 Each conversion ships with a read-only check run before and after on a disposable copy: row counts per table, the
 R1 numbering check, every connection and thread resolves to an agent, and `cmd/thread-state-check` after R5.
 
 ## 6. Deployment order and compatibility
+
+**R4 (current).** One release of every image and the web. The Argo CD order already runs the migration job before
+the deployments. During the rollout the old pods meet the new schema and fail on writes; that is accepted (test
+data). Inbound events that arrive in that window are either processed by the new pods once they start or fail and
+are lost; customers on the test cluster are test accounts. Events of the old shape still queued in Kafka
+(`hexta.agent.events.v1`, `hexta.messaging.conversations.v1`) refer to deleted threads and sessions: the bot worker
+and the projector must drop an event whose thread or session does not exist instead of retrying it, and W3 tests
+that. No dump is taken (section 6.1 is superseded). Nothing changes in `Hexta-infra` unless W5 renames a process.
+
+The rest of this section describes the former phases.
 
 - One database (`hexta`) and one image tag for `api`, `messaging-command`, `ingress`, `bot-worker` and
   `stats-worker`; the migration job runs before the deployments (existing Argo CD order).
@@ -373,7 +464,7 @@ R1 numbering check, every connection and thread resolves to an agent, and `cmd/t
 - No topic, process or secret changes in `Hexta-infra`. `services/conversation` is not deployed; its projection is
   kept compiling and its schema in step.
 
-### 6.1 One-off dump and restore for the R5b cutover
+### 6.1 One-off dump and restore for the R5b cutover (superseded: R4 resets the data)
 
 Periodic backups stay declined (owner, 2026-12-03). This is a single dump of the `hexta` database, taken inside the
 R5b window after the writers are stopped and before the conversion migration runs; restoring it is the only way back
@@ -475,23 +566,24 @@ replaces them.
 - Atlas only (MIG-001 to MIG-008). Applied migrations are never edited. The three desired schemas change together.
 - `messaging-command` stays the only writer of conversation tables.
 - The design's invariants are enforced by tests in the phase that introduces them, not by review.
-- One PR per phase (R5: one for R5a, one for R5b). Each PR updates the EPIC-013 session record and the system
+- One PR per phase; R4 is one PR reviewed by work package. Each PR updates the EPIC-013 session record and the system
   design modules it changes, and runs: `gofmt`, `go vet`, `go test -race`, `make migrate-validate`, web lint and
   build, the E2E suite on the local stack. DB tests use disposable databases; a check that cannot run is NOT_RUN.
-- Conversation and bot agent ids never change, so history, proposals and statistics keep their references.
+- Bot agent ids do not change in R4, so playbooks, tests and permissions keep their references; conversation history,
+  proposals and statistics are reset.
 
 ## 8. Risks
 
 | Risk | Mitigation |
 | --- | --- |
-| R5b cannot be undone in place. | Pre-cutover dump, the checker, E2E on a copy of the test data first; schedule it away from the thesis defense. |
-| Three schema files drift apart. | Every phase edits all three; CI drift check must stay green. |
-| Unmerged local work touches the same code: `feat/inbox-compact-layout` (desk and settings layout; needs a rebase since publishing was removed from `main`), `claude/remove-auto-send-gates` (reply router), `feat/tenant-model-choice`. | Merge or drop them before R3 (web) and R5 (reply router). |
-| A handover now produces two sessions, so "closed conversations" and "first response" change meaning. | R5 restates the measures (section R5b) and the statistics page text. |
+| R4 is one very large change; a defect found late blocks everything. | Work packages as separate commits; the branch runs the full test suite and E2E before review; the invariants are tests. |
+| R4 cannot be undone in place. | Accepted (no production data). Fix forward, or reset the database to the previous release. |
+| Old-shape events in Kafka after the release. | Consumers drop events whose thread or session does not exist (R4, W3 tests). |
+| Three schema files drift apart. | R4 edits all three (and `migrations/ai`); the CI drift check must stay green. |
+| A handover now produces two sessions, so "closed conversations" and "first response" change meaning. | R4 restates the measures and the statistics page text; history before R4 is gone anyway. |
 | The owner changes a channel's agent and expects an immediate switch, but conversations in which a person is involved finish on the old agent (E2). | Say so in the settings screen (E2 is decided). |
 | A team without active members would hide waiting conversations from everyone but the owner (E8). | An agent's team must have at least one active member; the owner can always claim. |
-| The web and the API are briefly out of step during R3 and R5b. | Roll out together; production is a development environment (owner, 2026-12-03). |
-| Thesis text and screenshots no longer match the product. | R8; decide the timing against the defense date before R3. |
+| Thesis text and screenshots no longer match the product. | R5; decide the timing against the defense date. |
 
 ## 9. Definition of done (whole migration)
 
@@ -502,13 +594,13 @@ replaces them.
 - Every conversation message has a dense per-thread number; no message references a session.
 - Inboxes, script, team and person bots, human agent rows, the reply-mode facade and the legacy control columns are
   gone from schema, code, contracts and web.
-- All phases are merged into `main`, the checker reports zero findings on the test cluster, and the system design
-  modules describe the implemented model.
+- R4 and R5 are merged into `main`, the checker reports zero findings on the test cluster after the release, and the
+  system design modules describe the implemented model.
 
-## 10. Before starting
+## 10. Before starting R4
 
-1. Done (2026-12-20): the owner approved E1–E12 as written, including E2 (continuity when a channel's agent
-   changes), E6 (no `resolve`; expiry rule) and E8 (only the agent's team may claim).
-2. Owner decision on timing against the thesis defense: R1 and R2 are invisible; R3 onward changes screens the
-   thesis shows.
-3. `feat/inbox-compact-layout` rebased on `main` and merged (or dropped) before R3's web work.
+1. Done (2026-12-20): E1–E12 approved; the owner allows resetting the data and planning the rest as one refactor.
+2. Done: `feat/inbox-compact-layout` merged (PR #226); R3 merged (PR #232).
+3. Owner decision on timing against the thesis defense: R4 changes the desk the thesis shows.
+4. The local branches `claude/remove-auto-send-gates` (reply router) and `feat/tenant-model-choice` touch code R4
+   rewrites: merge or drop them first.

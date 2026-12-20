@@ -70,3 +70,14 @@ Record the owner's decisions of the 2026-12-20 design session and write the targ
   (R0 first item, section 10) and the epic README were updated to say so in a follow-up pull request. The open
   questions of design section 11 stay open.
 - Handoff: R0's remaining items (E2E helpers, test fate table, dump procedure), then R1 and R2.
+
+## Follow-up 2 (2026-12-20, after R3 was merged as PR #232)
+
+- DECIDED (owner, chat): the remaining work may be one large refactor that ignores existing data; there is no
+  production and the database may be reset.
+- The plan was revised: the former R4–R7 became one phase R4 ("Target model in one refactor", work packages W1–W7,
+  conversation data deleted, no conversion, no compatibility window, no pre-cutover dump); the former R8 became R5.
+  The former sections stay in the plan as R4's checklist. The design's data-model and contract notes that assumed a
+  conversion or a transition were updated.
+- Not decided: squashing the Atlas history (MIG-006 stands); R4 adds append-only migrations.
+
