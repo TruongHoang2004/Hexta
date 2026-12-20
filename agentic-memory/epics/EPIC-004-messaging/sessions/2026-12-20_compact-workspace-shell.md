@@ -1,8 +1,8 @@
 ---
 epic: EPIC-004
 session: 2026-12-20_compact-workspace-shell
-status: in-review
-completed: false
+status: done
+completed: true
 date: 2026-12-20
 ---
 
@@ -66,3 +66,11 @@ NOT_RUN:
 ## Remaining work and handoff
 
 [PR #226](https://github.com/TruongHoang2004/Hexta/pull/226) against `main` is open and unmerged; merging releases to the test cluster. Owner to decide the consultant mismatch above. EPIC-013 phase R3 should start from this layout once merged. Follow-up not done here: the theme toggle in `packages/ui` has an English-only accessible name.
+
+## Follow-up — merged (2026-12-20)
+
+The statements above that call the branch unmerged and the pull request open describe the state before this follow-up.
+
+- [PR #226](https://github.com/TruongHoang2004/Hexta/pull/226) was merged into `main` as `2a7d5e53` on the owner's go-ahead, after every pull request check passed on head `3713a401` (frontend lint and build, the seven Docker image builds; the release dispatch job is skipped on pull requests). Merge verified on `origin/main`.
+- The `main` push started Docker CI/CD for `2a7d5e53`. NOT verified in this session: that run's result, the `Hexta-infra` tag bump, the Argo CD rollout and the page on the test cluster.
+- The NOT_RUN list above still stands (mobile and tablet layouts, member account, English locale, keyboard and screen readers, desk actions). The consultant mismatch with the thesis and the PRD is still the owner's to decide.
