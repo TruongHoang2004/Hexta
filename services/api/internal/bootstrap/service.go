@@ -32,7 +32,7 @@ func BuildService() fx.Option {
 		newChannelService,
 		newChannelSettings,
 		service.NewScriptService,
-		newAgentSettingsService,
+		service.NewAgentSettingsService,
 		service.NewKnowledgeService,
 		service.NewQuickReplyService,
 		service.NewAIInstructionsService,
@@ -101,11 +101,6 @@ func newMessagingWriteClient(lc fx.Lifecycle, cfg *config.Config) (*messagingwri
 // newChannelService cancels a paused or disconnected connection's undelivered sends in the command process.
 func newChannelService(store repository.ChannelStore, connector service.IChannelConnector, settings service.ChannelSettings, writer *messagingwrite.Client) *service.ChannelService {
 	return service.NewChannelService(store, connector, settings).WithMaintenance(writer)
-}
-
-// newAgentSettingsService realigns turns in the command process after a connection's agent change commits.
-func newAgentSettingsService(store repository.AgentSettingsStore, writer *messagingwrite.Client) *service.AgentSettingsService {
-	return service.NewAgentSettingsService(store).WithMaintenance(writer)
 }
 
 // newChannelSettings allows OAuth redirects only to the configured frontend origin (plus localhost outside production).

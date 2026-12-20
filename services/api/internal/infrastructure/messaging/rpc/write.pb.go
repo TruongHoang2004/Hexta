@@ -280,102 +280,6 @@ func (*CancelPendingIntentsResponse) Descriptor() ([]byte, []int) {
 	return file_hexta_messaging_v1_write_proto_rawDescGZIP(), []int{5}
 }
 
-type RealignTurnsRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	TenantId      string                 `protobuf:"bytes,1,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
-	ConnectionId  string                 `protobuf:"bytes,3,opt,name=connection_id,json=connectionId,proto3" json:"connection_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *RealignTurnsRequest) Reset() {
-	*x = RealignTurnsRequest{}
-	mi := &file_hexta_messaging_v1_write_proto_msgTypes[6]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *RealignTurnsRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*RealignTurnsRequest) ProtoMessage() {}
-
-func (x *RealignTurnsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hexta_messaging_v1_write_proto_msgTypes[6]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use RealignTurnsRequest.ProtoReflect.Descriptor instead.
-func (*RealignTurnsRequest) Descriptor() ([]byte, []int) {
-	return file_hexta_messaging_v1_write_proto_rawDescGZIP(), []int{6}
-}
-
-func (x *RealignTurnsRequest) GetTenantId() string {
-	if x != nil {
-		return x.TenantId
-	}
-	return ""
-}
-
-func (x *RealignTurnsRequest) GetConnectionId() string {
-	if x != nil {
-		return x.ConnectionId
-	}
-	return ""
-}
-
-type RealignTurnsResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Realigned     int32                  `protobuf:"varint,1,opt,name=realigned,proto3" json:"realigned,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *RealignTurnsResponse) Reset() {
-	*x = RealignTurnsResponse{}
-	mi := &file_hexta_messaging_v1_write_proto_msgTypes[7]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *RealignTurnsResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*RealignTurnsResponse) ProtoMessage() {}
-
-func (x *RealignTurnsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_hexta_messaging_v1_write_proto_msgTypes[7]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use RealignTurnsResponse.ProtoReflect.Descriptor instead.
-func (*RealignTurnsResponse) Descriptor() ([]byte, []int) {
-	return file_hexta_messaging_v1_write_proto_rawDescGZIP(), []int{7}
-}
-
-func (x *RealignTurnsResponse) GetRealigned() int32 {
-	if x != nil {
-		return x.Realigned
-	}
-	return 0
-}
-
 var File_hexta_messaging_v1_write_proto protoreflect.FileDescriptor
 
 const file_hexta_messaging_v1_write_proto_rawDesc = "" +
@@ -391,17 +295,11 @@ const file_hexta_messaging_v1_write_proto_rawDesc = "" +
 	"\ttenant_id\x18\x01 \x01(\tR\btenantId\x12#\n" +
 	"\rconnection_id\x18\x02 \x01(\tR\fconnectionId\x12\x16\n" +
 	"\x06reason\x18\x03 \x01(\tR\x06reason\"\x1e\n" +
-	"\x1cCancelPendingIntentsResponse\"g\n" +
-	"\x13RealignTurnsRequest\x12\x1b\n" +
-	"\ttenant_id\x18\x01 \x01(\tR\btenantId\x12#\n" +
-	"\rconnection_id\x18\x03 \x01(\tR\fconnectionIdJ\x04\b\x02\x10\x03R\binbox_id\"4\n" +
-	"\x14RealignTurnsResponse\x12\x1c\n" +
-	"\trealigned\x18\x01 \x01(\x05R\trealigned2\xc4\x03\n" +
+	"\x1cCancelPendingIntentsResponse2\xe1\x02\n" +
 	"\x15MessagingWriteService\x12a\n" +
 	"\fApplyInbound\x12'.hexta.messaging.v1.ApplyInboundRequest\x1a(.hexta.messaging.v1.ApplyInboundResponse\x12j\n" +
 	"\x0fApplySendResult\x12*.hexta.messaging.v1.ApplySendResultRequest\x1a+.hexta.messaging.v1.ApplySendResultResponse\x12y\n" +
-	"\x14CancelPendingIntents\x12/.hexta.messaging.v1.CancelPendingIntentsRequest\x1a0.hexta.messaging.v1.CancelPendingIntentsResponse\x12a\n" +
-	"\fRealignTurns\x12'.hexta.messaging.v1.RealignTurnsRequest\x1a(.hexta.messaging.v1.RealignTurnsResponseBaZ_github.com/TruongHoang2004/Hexta/services/api/internal/infrastructure/messaging/rpc;messagingv1b\x06proto3"
+	"\x14CancelPendingIntents\x12/.hexta.messaging.v1.CancelPendingIntentsRequest\x1a0.hexta.messaging.v1.CancelPendingIntentsResponseBaZ_github.com/TruongHoang2004/Hexta/services/api/internal/infrastructure/messaging/rpc;messagingv1b\x06proto3"
 
 var (
 	file_hexta_messaging_v1_write_proto_rawDescOnce sync.Once
@@ -415,7 +313,7 @@ func file_hexta_messaging_v1_write_proto_rawDescGZIP() []byte {
 	return file_hexta_messaging_v1_write_proto_rawDescData
 }
 
-var file_hexta_messaging_v1_write_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_hexta_messaging_v1_write_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_hexta_messaging_v1_write_proto_goTypes = []any{
 	(*ApplyInboundRequest)(nil),          // 0: hexta.messaging.v1.ApplyInboundRequest
 	(*ApplyInboundResponse)(nil),         // 1: hexta.messaging.v1.ApplyInboundResponse
@@ -423,20 +321,16 @@ var file_hexta_messaging_v1_write_proto_goTypes = []any{
 	(*ApplySendResultResponse)(nil),      // 3: hexta.messaging.v1.ApplySendResultResponse
 	(*CancelPendingIntentsRequest)(nil),  // 4: hexta.messaging.v1.CancelPendingIntentsRequest
 	(*CancelPendingIntentsResponse)(nil), // 5: hexta.messaging.v1.CancelPendingIntentsResponse
-	(*RealignTurnsRequest)(nil),          // 6: hexta.messaging.v1.RealignTurnsRequest
-	(*RealignTurnsResponse)(nil),         // 7: hexta.messaging.v1.RealignTurnsResponse
 }
 var file_hexta_messaging_v1_write_proto_depIdxs = []int32{
 	0, // 0: hexta.messaging.v1.MessagingWriteService.ApplyInbound:input_type -> hexta.messaging.v1.ApplyInboundRequest
 	2, // 1: hexta.messaging.v1.MessagingWriteService.ApplySendResult:input_type -> hexta.messaging.v1.ApplySendResultRequest
 	4, // 2: hexta.messaging.v1.MessagingWriteService.CancelPendingIntents:input_type -> hexta.messaging.v1.CancelPendingIntentsRequest
-	6, // 3: hexta.messaging.v1.MessagingWriteService.RealignTurns:input_type -> hexta.messaging.v1.RealignTurnsRequest
-	1, // 4: hexta.messaging.v1.MessagingWriteService.ApplyInbound:output_type -> hexta.messaging.v1.ApplyInboundResponse
-	3, // 5: hexta.messaging.v1.MessagingWriteService.ApplySendResult:output_type -> hexta.messaging.v1.ApplySendResultResponse
-	5, // 6: hexta.messaging.v1.MessagingWriteService.CancelPendingIntents:output_type -> hexta.messaging.v1.CancelPendingIntentsResponse
-	7, // 7: hexta.messaging.v1.MessagingWriteService.RealignTurns:output_type -> hexta.messaging.v1.RealignTurnsResponse
-	4, // [4:8] is the sub-list for method output_type
-	0, // [0:4] is the sub-list for method input_type
+	1, // 3: hexta.messaging.v1.MessagingWriteService.ApplyInbound:output_type -> hexta.messaging.v1.ApplyInboundResponse
+	3, // 4: hexta.messaging.v1.MessagingWriteService.ApplySendResult:output_type -> hexta.messaging.v1.ApplySendResultResponse
+	5, // 5: hexta.messaging.v1.MessagingWriteService.CancelPendingIntents:output_type -> hexta.messaging.v1.CancelPendingIntentsResponse
+	3, // [3:6] is the sub-list for method output_type
+	0, // [0:3] is the sub-list for method input_type
 	0, // [0:0] is the sub-list for extension type_name
 	0, // [0:0] is the sub-list for extension extendee
 	0, // [0:0] is the sub-list for field type_name
@@ -453,7 +347,7 @@ func file_hexta_messaging_v1_write_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hexta_messaging_v1_write_proto_rawDesc), len(file_hexta_messaging_v1_write_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   8,
+			NumMessages:   6,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

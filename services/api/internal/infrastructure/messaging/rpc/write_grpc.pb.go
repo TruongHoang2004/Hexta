@@ -22,7 +22,6 @@ const (
 	MessagingWriteService_ApplyInbound_FullMethodName         = "/hexta.messaging.v1.MessagingWriteService/ApplyInbound"
 	MessagingWriteService_ApplySendResult_FullMethodName      = "/hexta.messaging.v1.MessagingWriteService/ApplySendResult"
 	MessagingWriteService_CancelPendingIntents_FullMethodName = "/hexta.messaging.v1.MessagingWriteService/CancelPendingIntents"
-	MessagingWriteService_RealignTurns_FullMethodName         = "/hexta.messaging.v1.MessagingWriteService/RealignTurns"
 )
 
 // MessagingWriteServiceClient is the client API for MessagingWriteService service.
@@ -41,13 +40,13 @@ const (
 type MessagingWriteServiceClient interface {
 	ApplyInbound(ctx context.Context, in *ApplyInboundRequest, opts ...grpc.CallOption) (*ApplyInboundResponse, error)
 	ApplySendResult(ctx context.Context, in *ApplySendResultRequest, opts ...grpc.CallOption) (*ApplySendResultResponse, error)
-	// Cascades of settings changes made by the public API. They run after the API's settings transaction commits (the
-	// API holds no write access to conversation tables) and are idempotent: both recompute from current state.
+	// Cascade of a settings change made by the public API. It runs after the API's settings transaction commits (the
+	// API holds no write access to conversation tables) and is idempotent: it recomputes from current state.
 	// CancelPendingIntents fails the undelivered sends of a connection that was paused or disconnected.
+	//
+	// RealignTurns was removed in EPIC-013 R4: a thread keeps its agent for life and reads its routing rule through it,
+	// so a change of a connection's agent or of an agent's team needs no cascade on conversation tables.
 	CancelPendingIntents(ctx context.Context, in *CancelPendingIntentsRequest, opts ...grpc.CallOption) (*CancelPendingIntentsResponse, error)
-	// RealignTurns recomputes the bot and team of the open turns of one connection's threads, after the connection's
-	// agent changed (EPIC-013 R3; removed in R4).
-	RealignTurns(ctx context.Context, in *RealignTurnsRequest, opts ...grpc.CallOption) (*RealignTurnsResponse, error)
 }
 
 type messagingWriteServiceClient struct {
@@ -88,16 +87,6 @@ func (c *messagingWriteServiceClient) CancelPendingIntents(ctx context.Context, 
 	return out, nil
 }
 
-func (c *messagingWriteServiceClient) RealignTurns(ctx context.Context, in *RealignTurnsRequest, opts ...grpc.CallOption) (*RealignTurnsResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(RealignTurnsResponse)
-	err := c.cc.Invoke(ctx, MessagingWriteService_RealignTurns_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
 // MessagingWriteServiceServer is the server API for MessagingWriteService service.
 // All implementations must embed UnimplementedMessagingWriteServiceServer
 // for forward compatibility.
@@ -114,13 +103,13 @@ func (c *messagingWriteServiceClient) RealignTurns(ctx context.Context, in *Real
 type MessagingWriteServiceServer interface {
 	ApplyInbound(context.Context, *ApplyInboundRequest) (*ApplyInboundResponse, error)
 	ApplySendResult(context.Context, *ApplySendResultRequest) (*ApplySendResultResponse, error)
-	// Cascades of settings changes made by the public API. They run after the API's settings transaction commits (the
-	// API holds no write access to conversation tables) and are idempotent: both recompute from current state.
+	// Cascade of a settings change made by the public API. It runs after the API's settings transaction commits (the
+	// API holds no write access to conversation tables) and is idempotent: it recomputes from current state.
 	// CancelPendingIntents fails the undelivered sends of a connection that was paused or disconnected.
+	//
+	// RealignTurns was removed in EPIC-013 R4: a thread keeps its agent for life and reads its routing rule through it,
+	// so a change of a connection's agent or of an agent's team needs no cascade on conversation tables.
 	CancelPendingIntents(context.Context, *CancelPendingIntentsRequest) (*CancelPendingIntentsResponse, error)
-	// RealignTurns recomputes the bot and team of the open turns of one connection's threads, after the connection's
-	// agent changed (EPIC-013 R3; removed in R4).
-	RealignTurns(context.Context, *RealignTurnsRequest) (*RealignTurnsResponse, error)
 	mustEmbedUnimplementedMessagingWriteServiceServer()
 }
 
@@ -139,9 +128,6 @@ func (UnimplementedMessagingWriteServiceServer) ApplySendResult(context.Context,
 }
 func (UnimplementedMessagingWriteServiceServer) CancelPendingIntents(context.Context, *CancelPendingIntentsRequest) (*CancelPendingIntentsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method CancelPendingIntents not implemented")
-}
-func (UnimplementedMessagingWriteServiceServer) RealignTurns(context.Context, *RealignTurnsRequest) (*RealignTurnsResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method RealignTurns not implemented")
 }
 func (UnimplementedMessagingWriteServiceServer) mustEmbedUnimplementedMessagingWriteServiceServer() {}
 func (UnimplementedMessagingWriteServiceServer) testEmbeddedByValue()                               {}
@@ -218,24 +204,6 @@ func _MessagingWriteService_CancelPendingIntents_Handler(srv interface{}, ctx co
 	return interceptor(ctx, in, info, handler)
 }
 
-func _MessagingWriteService_RealignTurns_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(RealignTurnsRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(MessagingWriteServiceServer).RealignTurns(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: MessagingWriteService_RealignTurns_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(MessagingWriteServiceServer).RealignTurns(ctx, req.(*RealignTurnsRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
 // MessagingWriteService_ServiceDesc is the grpc.ServiceDesc for MessagingWriteService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -254,10 +222,6 @@ var MessagingWriteService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "CancelPendingIntents",
 			Handler:    _MessagingWriteService_CancelPendingIntents_Handler,
-		},
-		{
-			MethodName: "RealignTurns",
-			Handler:    _MessagingWriteService_RealignTurns_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

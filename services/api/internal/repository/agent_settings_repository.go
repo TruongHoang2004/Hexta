@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"database/sql"
 	stderrors "errors"
 	"time"
 
@@ -268,15 +269,15 @@ func (r *MessagingRepository) LockConnection(ctx context.Context, tenant, connec
 	if len(ids) == 0 {
 		return "", false, nil
 	}
-	var agents []string
+	var agents []sql.NullString
 	if err := r.db.WithContext(ctx).Raw(`SELECT COALESCE((SELECT agent_id FROM connection_agents WHERE tenant_id = ? AND connection_id = ?), `+defaultAgentIDSQL+`)::text`,
 		tenant, connection, tenant).Scan(&agents).Error; err != nil {
 		return "", false, salesDBError(ctx, err)
 	}
-	if len(agents) == 0 {
+	if len(agents) == 0 || !agents[0].Valid {
 		return "", true, nil
 	}
-	return agents[0], true, nil
+	return agents[0].String, true, nil
 }
 
 // SetConnectionAgent points a connection of the tenant at an agent.
