@@ -8,7 +8,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/messaging"
-	"github.com/TruongHoang2004/Hexta/services/api/internal/core/model"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/core/types"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/repository"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/repository/messagingmodel"
@@ -40,12 +39,8 @@ func TestConnectorFacebookToInbox(t *testing.T) {
 	connection := uuid.NewString()
 	app := uuid.NewString()
 	page := uuid.NewString()
-	if err := db.Create(&model.Tenant{ID: tenant, Name: "Fixture", Slug: tenant, OwnerID: "operator", Status: model.TenantStatusActive}).Error; err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Create(&model.TenantMember{TenantID: tenant, UserID: "operator"}).Error; err != nil {
-		t.Fatal(err)
-	}
+	requireThreadStateWrites(t, db)
+	fixtureTenant(t, db, tenant, "operator")
 	if err := db.Exec("INSERT INTO messaging_connections(id,tenant_id,version,platform,account_id,enabled) VALUES(?,?,1,'facebook',?,true)", connection, tenant, page).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -173,8 +168,12 @@ func TestConnectorFacebookToInbox(t *testing.T) {
 	}
 	inbox := newMessagingFacade(repository.NewMessagingRepository(db))
 	detail, appErr := inbox.Detail(ctx, tenant, "operator", message.ThreadID, types.MessagingQuery{Limit: 20})
-	if appErr != nil || len(detail.Messages) != 1 || detail.Messages[0].Status != "received" || !detail.Conversation.Turn.NeedsHuman {
-		t.Fatal("real inbox projection")
+	// The connection has no agent of its own, so the tenant's default agent (a team agent) takes the conversation: it
+	// waits for a member of the team, without a session (EPIC-013 R4).
+	if appErr != nil || len(detail.Messages) != 1 || detail.Messages[0].Status != "received" || detail.Messages[0].ThreadSeq != 1 ||
+		detail.Conversation.Thread.State != types.ThreadWaiting || detail.Conversation.Thread.WaitingReason != types.WaitingNewConversation ||
+		detail.Conversation.Turn != nil || detail.Routing.AgentKind != types.AgentKindTeam || !detail.Routing.Default {
+		t.Fatal("real inbox projection", appErr)
 	}
 	if _, err := inbox.Detail(ctx, tenant, "outsider", message.ThreadID, types.MessagingQuery{Limit: 20}); err == nil {
 		t.Fatal("membership bypass")

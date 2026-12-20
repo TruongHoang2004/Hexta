@@ -152,7 +152,7 @@ func (b botFixture) publishPlaybook(t *testing.T, content types.PlaybookContent)
 }
 
 func TestPlaybookRulesDecideTheBotsReply(t *testing.T) {
-	b := newBotFixture(t, types.ReplyModeAutoSend)
+	b := newBotFixture(t, setupBotAuto)
 	media := b.activeScript(t, "zzz-media", "Dạ shop đã nhận ảnh, nhân viên xem ngay ạ")
 	b.activeScript(t, "phí ship", "Phí ship 30k toàn quốc ạ")
 	content := types.PlaybookContent{SchemaVersion: types.PlaybookSchemaVersion, Rules: []types.PlaybookRule{
@@ -165,16 +165,18 @@ func TestPlaybookRulesDecideTheBotsReply(t *testing.T) {
 	b.publishPlaybook(t, content)
 
 	// A keyword handoff happens before the AI is asked (diacritics ignored).
+	// The bot's session closes (handed_off) and the thread waits for the team with the reason.
 	refund := b.customer(t, "c-refund", "cho em hoàn tiền")
 	b.route(t)
-	if turn := b.turnOf(t, refund.ThreadID); turn.HandlingState() != "WAITING_STAFF" || turn.NeedsHumanReason != "business_review" || len(b.ai.started) != 0 {
+	b.requireThread(t, "refund handoff", refund.ThreadID, types.ThreadWaiting, "business_review")
+	if turn := b.turnOf(t, refund.ThreadID); turn.Open() || turn.CloseCause != types.TurnCloseHandedOff || turn.HandoffReason != "business_review" || len(b.ai.started) != 0 {
 		t.Fatalf("refund handoff: %+v, runs %d", turn, len(b.ai.started))
 	}
 
 	// require_review keeps a matching script answer as a draft even in auto_send.
 	ship := b.customer(t, "c-ship", "phí ship")
 	b.route(t)
-	if proposals := b.proposals(t, ship.TurnID); len(proposals) != 1 || proposals[0].Status != types.ProposalPending || len(outbound(b.detail(t, ship.ThreadID))) != 0 {
+	if proposals := b.proposals(t, b.turnOf(t, ship.ThreadID).ID); len(proposals) != 1 || proposals[0].Status != types.ProposalPending || len(outbound(b.detail(t, ship.ThreadID))) != 0 {
 		t.Fatalf("reviewed script: %+v", proposals)
 	}
 
@@ -186,7 +188,8 @@ func TestPlaybookRulesDecideTheBotsReply(t *testing.T) {
 	if len(b.ai.started) != 1 || !strings.Contains(strings.Join(b.ai.started[0].Constraints, "\n"), "For this message: Gợi ý thêm quần phối cùng") {
 		t.Fatalf("instruct: %+v", b.ai.started)
 	}
-	if turn := b.turnOf(t, shirt.ThreadID); turn.HandlingState() != "WAITING_STAFF" || turn.CustomerIntent != types.CustomerIntentAfterSales {
+	b.requireThread(t, "after-sales handoff", shirt.ThreadID, types.ThreadWaiting, "business_review")
+	if turn := b.turnOf(t, shirt.ThreadID); turn.CloseCause != types.TurnCloseHandedOff || turn.CustomerIntent != types.CustomerIntentAfterSales || len(outbound(b.detail(t, shirt.ThreadID))) != 0 {
 		t.Fatalf("after-sales handoff with label: %+v", turn)
 	}
 
@@ -194,7 +197,7 @@ func TestPlaybookRulesDecideTheBotsReply(t *testing.T) {
 	b.ai.run = types.AIRun{Route: "clarify", Text: "Dạ anh/chị cần mẫu nào ạ?", CustomerIntent: "purchase"}
 	buy := b.customer(t, "c-buy", "cho mình hỏi mẫu mới")
 	b.route(t)
-	if turn := b.turnOf(t, buy.ThreadID); turn.CustomerIntent != types.CustomerIntentPurchase || len(outbound(b.detail(t, buy.ThreadID))) != 1 {
+	if turn := b.turnOf(t, buy.ThreadID); !turn.BotSession() || turn.CustomerIntent != types.CustomerIntentPurchase || len(outbound(b.detail(t, buy.ThreadID))) != 1 {
 		t.Fatalf("purchase: %+v", turn)
 	}
 }
@@ -226,7 +229,7 @@ func TestPlaybookRuleAnswersMediaWithAScript(t *testing.T) {
 }
 
 func TestSaveDraftRejectsRulesNamingUnknownScripts(t *testing.T) {
-	b := newBotFixture(t, types.ReplyModeSuggest)
+	b := newBotFixture(t, setupBotReview)
 	playbooks := NewBotPlaybookService(repository.NewBotPlaybookRepository(b.db))
 	bot := scanID(t, b, `SELECT id FROM bots WHERE tenant_id = ? AND is_default`, b.tenant)
 	content := types.PlaybookContent{SchemaVersion: types.PlaybookSchemaVersion, Rules: []types.PlaybookRule{

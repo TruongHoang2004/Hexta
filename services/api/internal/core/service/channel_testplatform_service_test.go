@@ -170,11 +170,9 @@ func TestTestPlatformIngressAndSend(t *testing.T) {
 	// The simulator cannot write into a test platform thread.
 	_, err = m.Inbound(ctx, f.tenant, f.sale, types.MessagingInbound{ExternalKey: thread.ExternalKey, DisplayName: "x", Body: "spoof", RequestKey: uuid.NewString()})
 	requireSalesStatus(t, err, 400)
-	turn, err := m.Command(ctx, f.tenant, f.sale, page.Items[0].Turn.ID, "claim", types.MessagingCommand{ExpectedVersion: page.Items[0].Turn.Version})
-	if err != nil {
-		t.Fatal(err)
-	}
-	sent, err := m.SendChannel(ctx, f.tenant, f.sale, turn.ID, types.ChannelSendInput{ClientMessageID: uuid.NewString(), Text: "Dạ còn ạ", ExpectedVersion: turn.Version, ContextRevision: turn.ContextRevision})
+	joinDefaultTeam(t, f)
+	turn := mustClaim(t, f, m, f.sale, thread.ID)
+	sent, err := m.SendTurnMessage(ctx, f.tenant, f.sale, turn.ID, types.TurnSendInput{ClientMessageID: uuid.NewString(), Text: "Dạ còn ạ", ExpectedVersion: turn.Version})
 	if err != nil || sent.DeliveryStatus != types.DeliverySending {
 		t.Fatal("send", err)
 	}

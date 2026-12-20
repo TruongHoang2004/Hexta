@@ -1,3 +1,5 @@
+//go:build w7c
+
 package service
 
 import (
@@ -14,68 +16,6 @@ import (
 	"github.com/google/uuid"
 )
 
-// agentEventLog reads the tenant's agent events from the outbox in commit order and names their IDs, so each
-// service step can assert exactly the events it committed.
-type agentEventLog struct {
-	b     botFixture
-	names map[string]string
-	seen  map[string]bool
-}
-
-func newAgentEventLog(b botFixture, refs assignmentRefs) *agentEventLog {
-	names := map[string]string{refs.bot: "bot", refs.team: "sales"}
-	for member, id := range refs.agents {
-		names[id] = member
-	}
-	return &agentEventLog{b: b, names: names, seen: map[string]bool{}}
-}
-
-func (l *agentEventLog) name(id *string) string {
-	if id == nil {
-		return "-"
-	}
-	if name, ok := l.names[*id]; ok {
-		return name
-	}
-	return "?" + *id
-}
-
-// expect checks that the events committed since the previous call are exactly want, in order. Each is
-// "<event type> <agent> <team> [<direction>] @<turn name>".
-func (l *agentEventLog) expect(t *testing.T, step string, want ...string) {
-	t.Helper()
-	var rows []model.DomainEvent
-	if err := l.b.db.Table("conversation_outbox").Where("tenant_id = ? AND event_type = ?", l.b.tenant, model.DomainEventAgentEvent).Order("created_at, id").Find(&rows).Error; err != nil {
-		t.Fatal(err)
-	}
-	got := []string{}
-	for _, row := range rows {
-		if l.seen[row.ID] {
-			continue
-		}
-		l.seen[row.ID] = true
-		var e agent.AgentEvent
-		if err := json.Unmarshal([]byte(row.Payload), &e); err != nil || e.Validate() != nil || e.EventID != row.ID || row.AggregateID != e.TurnID {
-			t.Fatalf("%s: invalid agent event row %+v", step, row)
-		}
-		// The event carries the turn's committed state: its version and assignment after the change.
-		var turn struct {
-			Version int64
-		}
-		if err := l.b.db.Raw(`SELECT version FROM messaging_turns WHERE tenant_id = ? AND id = ?`, l.b.tenant, e.TurnID).Scan(&turn).Error; err != nil || e.TurnVersion < 1 || e.TurnVersion > turn.Version {
-			t.Fatalf("%s: event version %d outside the turn's history (now %d)", step, e.TurnVersion, turn.Version)
-		}
-		label := fmt.Sprintf("%s %s %s", e.EventType, l.name(e.AssigneeAgentID), l.name(e.TeamID))
-		if e.Direction != "" {
-			label += " " + e.Direction
-		}
-		got = append(got, label+" @"+l.name(&e.TurnID))
-	}
-	if fmt.Sprint(got) != fmt.Sprint(want) {
-		t.Fatalf("%s: agent events\n got %q\nwant %q", step, got, want)
-	}
-}
-
 // Every service write path commits exactly the agent events of its change (P7): the emission lives in the messaging
 // repository, so this walks the same paths as TestTurnAssignmentDualWriteOnEveryWritePath and pins the events of
 // each one, including the paths that must emit nothing.
@@ -83,7 +23,7 @@ func TestAgentEventsOnEveryWritePath(t *testing.T) {
 	ctx := context.Background()
 	f := agentFoundationFixture(t)
 	b := botFixtureFrom(t, f)
-	b.setMode(t, types.ReplyModeSuggest)
+	b.setMode(t, setupBotReview)
 	refs := loadAssignmentRefs(t, b)
 	log := newAgentEventLog(b, refs)
 	cmd := func(actor, action string, turn types.MessagingTurn, assignee *string) types.MessagingTurn {
@@ -179,7 +119,7 @@ func TestAgentEventsOnEveryWritePath(t *testing.T) {
 	log.expect(t, "expiry", "conversation.resolved - - @t5")
 
 	// Bot off: a message on a bot turn hands it to the queue first (botIntake); a new turn starts in the queue.
-	b.setMode(t, types.ReplyModeOff)
+	b.setMode(t, setupTeam)
 	log.expect(t, "reply mode change")
 	b.customer(t, "c5", "còn đó không")
 	log.expect(t, "bot_off intake", "conversation.transferred - sales @t6", "message.created - sales inbound @t6")

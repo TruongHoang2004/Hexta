@@ -51,9 +51,9 @@ func TestMatchScriptIsDeterministic(t *testing.T) {
 }
 
 func TestAICandidateAppliesGoGates(t *testing.T) {
-	job := types.ReplyProposal{ID: "run-1", ContextRevision: 3, ControlGeneration: 2}
+	job := types.ReplyProposal{ID: "run-1", ContextRevision: 3}
 	versions := []types.ActiveScriptVersion{scriptVersion("v1", "giá")}
-	base := types.AIRun{Status: types.AIRunSucceeded, ContextRevision: 3, ControlGeneration: 2}
+	base := types.AIRun{Status: types.AIRunSucceeded, ContextRevision: 3}
 	long := make([]rune, replyTextLimit+1)
 	for i := range long {
 		long[i] = 'a'
@@ -71,7 +71,8 @@ func TestAICandidateAppliesGoGates(t *testing.T) {
 		{"human route", types.AIRun{Route: "human", Reason: "human_review_required"}, types.RouteHandoff, "", "", "insufficient_information", ""},
 		{"empty answer", types.AIRun{Route: "generate"}, types.RouteHandoff, "", "", "insufficient_information", ""},
 		{"over-long answer", types.AIRun{Route: "generate", Text: string(long)}, types.RouteHandoff, "", "", "insufficient_information", ""},
-		{"wrong basis", types.AIRun{Route: "generate", Text: "x", ControlGeneration: 1}, types.RouteHandoff, "", "", "ai_error", ""},
+		// A run answering an older context revision of the session is fenced (design section 4.5).
+		{"wrong basis", types.AIRun{Route: "generate", Text: "x", ContextRevision: 2}, types.RouteHandoff, "", "", "ai_error", ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -79,9 +80,6 @@ func TestAICandidateAppliesGoGates(t *testing.T) {
 			run.Status = base.Status
 			if run.ContextRevision == 0 {
 				run.ContextRevision = base.ContextRevision
-			}
-			if run.ControlGeneration == 0 {
-				run.ControlGeneration = base.ControlGeneration
 			}
 			got := aiCandidate(job, run, versions)
 			if got.Route != tc.route || got.Source != tc.source || got.Text != tc.text || got.HandoffReason != tc.handoffReason || got.ScriptVersionID != tc.ver {

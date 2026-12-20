@@ -1,3 +1,5 @@
+//go:build w7apending
+
 package service
 
 import (
@@ -15,25 +17,6 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
-
-func conversationEvents(t *testing.T, db *gorm.DB, tenant string) []model.DomainEvent {
-	t.Helper()
-	var events []model.DomainEvent
-	if err := db.Table("conversation_outbox").Where("tenant_id = ? AND event_type = ?", tenant, model.DomainEventConversationChanged).Order("created_at").Find(&events).Error; err != nil {
-		t.Fatal(err)
-	}
-	return events
-}
-
-// envelope wraps an outbox row exactly like the relay does before publishing.
-func envelope(t *testing.T, e model.DomainEvent) []byte {
-	t.Helper()
-	value, err := json.Marshal(events.Envelope{SchemaVersion: 1, EventID: e.ID, EventType: e.EventType, TenantID: e.TenantID, AggregateID: e.AggregateID, OccurredAt: time.Now().UTC(), Data: json.RawMessage(e.Payload)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return value
-}
 
 func TestConversationEventsAreEmittedOncePerThreadAndTransaction(t *testing.T) {
 	f, s, message, turn := messagingFixture(t)

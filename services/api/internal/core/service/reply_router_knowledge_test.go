@@ -12,7 +12,7 @@ import (
 )
 
 func TestRouterKnowledgeAnswerStaysPendingWithCitations(t *testing.T) {
-	b := newBotFixture(t, types.ReplyModeSuggest)
+	b := newBotFixture(t, setupBotReview)
 	ctx := context.Background()
 	product, err := b.service.SaveProduct(ctx, b.tenant, b.owner, "", types.ProductInput{Name: "Áo thun basic", SKU: "AO-1", VariantName: "M"})
 	if err != nil {
@@ -69,7 +69,7 @@ func TestAutoSendSendsModelWrittenClarifications(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			b := newBotFixture(t, types.ReplyModeAutoSend)
+			b := newBotFixture(t, setupBotAuto)
 			b.ai.run = tc.run
 			message := b.customer(t, "c1", "alo")
 			b.route(t)
@@ -89,11 +89,12 @@ func TestRouterUsesOnlyKnownAIHandoffReasons(t *testing.T) {
 		"bot_off":                  "insufficient_information",
 		"":                         "insufficient_information",
 	} {
-		b := newBotFixture(t, types.ReplyModeSuggest)
+		b := newBotFixture(t, setupBotReview)
 		b.ai.run = types.AIRun{Route: "human", HandoffReason: reason, NeedsHuman: true, Reason: "jev_customer_requested_human"}
 		message := b.customer(t, "c1", "cho gặp nhân viên")
 		b.route(t)
-		if turn := b.turnOf(t, message.ThreadID); turn.HandlingState() != "WAITING_STAFF" || turn.NeedsHumanReason != want {
+		b.requireThread(t, "AI reason "+reason, message.ThreadID, types.ThreadWaiting, want)
+		if turn := b.turnOf(t, message.ThreadID); turn.CloseCause != types.TurnCloseHandedOff || turn.HandoffReason != want {
 			t.Fatalf("AI reason %q: want %q, got %+v", reason, want, turn)
 		}
 	}

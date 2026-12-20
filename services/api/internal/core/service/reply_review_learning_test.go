@@ -15,14 +15,6 @@ import (
 // Owner decisions 2026-12-04: opted-in tenants let the bot send its own written answers, and every staff review of an
 // AI answer becomes a masked example the answer model reads.
 
-// writtenAnswer is a model-written AI run that passes every per-answer gate of the written opt-in.
-func writtenAnswer() types.AIRun {
-	run := groundedAnswer()
-	run.Reason = "knowledge_answer_review"
-	run.Text = "Dạ mẫu này còn hàng size L, giá 199000đ ạ"
-	return run
-}
-
 func TestMaskReviewText(t *testing.T) {
 	text := "Chào chị Lan, Nguyễn Thị Lan ơi đơn HX-1042 giao tới 0912 345 678 hoặc +84912345678, mail lan.nguyen@gmail.com. Lanh lợi"
 	got := maskReviewText(text, customerNames("Nguyễn Thị Lan"), []string{"HX-1042"})
@@ -78,7 +70,7 @@ func (b botFixture) examples(t *testing.T) []knowledgemodel.ReviewExample {
 }
 
 func TestStaffReviewsBecomeMaskedExamples(t *testing.T) {
-	b := newBotFixture(t, types.ReplyModeSuggest)
+	b := newBotFixture(t, setupBotReview)
 	ctx := context.Background()
 	// Sent unedited and edited (reviewAnswers edits the first one).
 	b.reviewAnswers(t, 2, 1)
@@ -87,7 +79,21 @@ func TestStaffReviewsBecomeMaskedExamples(t *testing.T) {
 	message := b.customer(t, "discard-"+uuid.NewString()[:8], "Customer đây, gọi 0912345678 giúp mình nhé")
 	b.route(t)
 	detail := b.detail(t, message.ThreadID)
-	if _, err := b.messaging.DiscardProposal(ctx, b.tenant, b.owner, detail.Conversation.Turn.ID, detail.Proposals[0].Proposal.ID); err != nil {
+	turn, draft := *detail.Conversation.Turn, detail.Proposals[0].Proposal.DraftMessageID
+	// A refused or stale rejection records nothing: a stranger, another tenant, a stale session version.
+	if _, err := b.messaging.RejectDraft(ctx, b.tenant, "stranger", draft, turn.Version); err == nil || err.GetHttpStatus() != http.StatusForbidden {
+		t.Fatalf("a stranger rejected a draft: %v", err)
+	}
+	if _, err := b.messaging.RejectDraft(ctx, b.other, b.owner, draft, turn.Version); err == nil || err.GetHttpStatus() != http.StatusNotFound {
+		t.Fatalf("another tenant rejected a draft: %v", err)
+	}
+	if _, err := b.messaging.RejectDraft(ctx, b.tenant, b.owner, draft, turn.Version+1); err == nil || string(err.Code) != types.TurnVersionConflictCode {
+		t.Fatalf("a stale rejection: %v", err)
+	}
+	if len(b.examples(t)) != 2 {
+		t.Fatalf("a refused rejection recorded an example: %+v", b.examples(t))
+	}
+	if _, err := b.messaging.RejectDraft(ctx, b.tenant, b.owner, draft, turn.Version); err != nil {
 		t.Fatal(err)
 	}
 	// A script proposal is not an example.
@@ -95,9 +101,12 @@ func TestStaffReviewsBecomeMaskedExamples(t *testing.T) {
 	script := b.customer(t, "script-"+uuid.NewString()[:8], "giờ mở cửa")
 	b.route(t)
 	if d := b.detail(t, script.ThreadID); len(d.Proposals) == 1 {
-		if _, err := b.messaging.SendProposal(ctx, b.tenant, b.owner, d.Conversation.Turn.ID, d.Proposals[0].Proposal.ID, types.ProposalSendInput{ClientMessageID: uuid.NewString()}); err != nil {
+		if _, err := b.messaging.ApproveDraft(ctx, b.tenant, b.owner, d.Proposals[0].Proposal.DraftMessageID, types.DraftApproveInput{
+			ClientMessageID: uuid.NewString(), ExpectedVersion: d.Conversation.Turn.Version}); err != nil {
 			t.Fatal(err)
 		}
+	} else {
+		t.Fatalf("the script answer waits for review: %+v", d.Proposals)
 	}
 
 	rows := b.examples(t)
@@ -161,50 +170,119 @@ func TestStaffReviewsBecomeMaskedExamples(t *testing.T) {
 	}
 }
 
+// The Desk lists conversations by thread state (design section 6.1, EPIC-013 R4): waiting lists the threads waiting
+// for a member, review the bot sessions whose draft waits for review, bot every thread the bot handles, mine the
+// threads whose open session the caller handles, all of them including idle ones; agent_id narrows any filter to one
+// agent's threads. Priority ranks a draft waiting for review, then waiting threads, the caller's own, the bot's,
+// another member's and idle ones, paged by a rank keyset. The summary counts waiting threads and drafts separately.
 func TestConversationFiltersAndPrioritySort(t *testing.T) {
-	b := newBotFixture(t, types.ReplyModeSuggest)
+	b := newBotFixture(t, setupBotReview)
 	ctx := context.Background()
-	// A bot answer waiting for review, a handoff, and a conversation the sale claimed.
+	// A bot answer waiting for review.
 	b.ai.run = writtenAnswer()
 	review := b.customer(t, "prio-review", "size L còn không")
 	b.route(t)
+	// The bot hands a conversation over: it waits for the team.
 	b.ai.run = types.AIRun{Route: "human", CandidateKind: "handoff", NeedsHuman: true, HandoffReason: "insufficient_information", Reason: "knowledge_insufficient"}
 	handoff := b.customer(t, "prio-handoff", "cho mình gặp nhân viên")
 	b.route(t)
+	// The sale and the peer each take a conversation over from the bot.
+	b.ai.run = types.AIRun{Route: "clarify", Text: "Dạ anh/chị cần gì ạ?"}
 	mine := b.customer(t, "prio-mine", "xin chào")
+	other := b.customer(t, "prio-other", "alo")
 	b.route(t)
-	d := b.detail(t, mine.ThreadID)
-	if _, err := b.messaging.Command(ctx, b.tenant, b.sale, d.Conversation.Turn.ID, "claim", types.MessagingCommand{ExpectedVersion: d.Conversation.Turn.Version}); err != nil {
+	b.claim(t, b.sale, mine.ThreadID)
+	b.claim(t, b.peer, other.ThreadID)
+	// The owner closes a bot session: the conversation is idle.
+	idle := b.customer(t, "prio-idle", "cảm ơn")
+	b.route(t)
+	closing := b.turnOf(t, idle.ThreadID)
+	if _, err := b.messaging.CloseSession(ctx, b.tenant, b.owner, closing.ID, types.SessionInput{ExpectedVersion: closing.Version, Outcome: "consulted"}); err != nil {
 		t.Fatal(err)
 	}
-	list := func(filter, sort, cursor string, limit int) types.MessagingPage {
+	// The bot has not answered yet: the bot handles it with no draft.
+	botThread := b.customer(t, "prio-bot", "shop ơi")
+	// A conversation of the team agent: the default agent moves to it, and the new customer waits for its team.
+	bot, team := b.tenantAgents(t)
+	if _, err := b.settings.UpdateAgent(ctx, b.tenant, b.owner, team.ID, types.AgentInput{Name: team.Name, TeamID: team.TeamID,
+		Enabled: true, ReviewRequired: true, InactivityMinutes: team.InactivityMinutes, Default: true}); err != nil {
+		t.Fatal(err)
+	}
+	queued := b.customer(t, "prio-team", "có ai không")
+	b.requireThread(t, "team agent thread", queued.ThreadID, types.ThreadWaiting, types.WaitingNewConversation)
+	b.requireThread(t, "bot thread", botThread.ThreadID, types.ThreadBot, "")
+	b.requireThread(t, "idle thread", idle.ThreadID, types.ThreadIdle, "")
+
+	list := func(actor string, query types.MessagingQuery) []string {
 		t.Helper()
-		page, err := b.messaging.Conversations(ctx, b.tenant, b.sale, types.MessagingQuery{Filter: filter, Sort: sort, Cursor: cursor, Limit: limit})
+		if query.Limit == 0 {
+			query.Limit = 20
+		}
+		page, err := b.messaging.Conversations(ctx, b.tenant, actor, query)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return page
+		ids := []string{}
+		for _, item := range page.Items {
+			ids = append(ids, item.Thread.ID)
+		}
+		return ids
 	}
-	if page := list("review", "", "", 20); len(page.Items) != 1 || page.Items[0].Thread.ID != review.ThreadID {
-		t.Fatalf("review filter: %+v", page.Items)
+	for name, tc := range map[string]struct {
+		actor string
+		query types.MessagingQuery
+		want  []string
+	}{
+		"review":            {b.sale, types.MessagingQuery{Filter: types.FilterReview}, []string{review.ThreadID}},
+		"waiting":           {b.sale, types.MessagingQuery{Filter: types.FilterWaiting}, []string{queued.ThreadID, handoff.ThreadID}},
+		"bot":               {b.sale, types.MessagingQuery{Filter: types.FilterBot}, []string{botThread.ThreadID, review.ThreadID}},
+		"mine":              {b.sale, types.MessagingQuery{Filter: types.FilterMine}, []string{mine.ThreadID}},
+		"mine of the peer":  {b.peer, types.MessagingQuery{Filter: types.FilterMine}, []string{other.ThreadID}},
+		"mine of the owner": {b.owner, types.MessagingQuery{Filter: types.FilterMine}, []string{}},
+		"all":               {b.sale, types.MessagingQuery{Filter: types.FilterAll}, []string{queued.ThreadID, botThread.ThreadID, idle.ThreadID, other.ThreadID, mine.ThreadID, handoff.ThreadID, review.ThreadID}},
+		"team agent":        {b.sale, types.MessagingQuery{AgentID: team.ID}, []string{queued.ThreadID}},
+		"bot agent waiting": {b.sale, types.MessagingQuery{AgentID: bot.ID, Filter: types.FilterWaiting}, []string{handoff.ThreadID}},
+		"unknown agent":     {b.sale, types.MessagingQuery{AgentID: uuid.NewString()}, []string{}},
+	} {
+		if got := list(tc.actor, tc.query); strings.Join(got, ",") != strings.Join(tc.want, ",") {
+			t.Errorf("%s: got %v, want %v", name, got, tc.want)
+		}
 	}
-	if page := list("handoff", "", "", 20); len(page.Items) != 1 || page.Items[0].Thread.ID != handoff.ThreadID {
-		t.Fatalf("handoff filter: %+v", page.Items)
-	}
-	// Priority: review, handoff, mine; one per page through the keyset cursor.
-	want := []string{review.ThreadID, handoff.ThreadID, mine.ThreadID}
+	// Priority for the sale: review, waiting (newest first), mine, bot, another member's, idle; one per page.
+	want := []string{review.ThreadID, queued.ThreadID, handoff.ThreadID, mine.ThreadID, botThread.ThreadID, other.ThreadID, idle.ThreadID}
 	cursor := ""
 	for i, thread := range want {
-		page := list("all", "priority", cursor, 1)
-		if len(page.Items) != 1 || page.Items[0].Thread.ID != thread {
-			t.Fatalf("priority position %d: %+v", i, page.Items)
+		page, err := b.messaging.Conversations(ctx, b.tenant, b.sale, types.MessagingQuery{Filter: types.FilterAll, Sort: "priority", Cursor: cursor, Limit: 1})
+		if err != nil || len(page.Items) != 1 || page.Items[0].Thread.ID != thread {
+			t.Fatalf("priority position %d: %+v %v", i, page.Items, err)
 		}
 		cursor = page.NextCursor
 		if i < len(want)-1 && !strings.Contains(cursor, "_") {
 			t.Fatalf("priority cursor carries the rank: %q", cursor)
 		}
 	}
+	// The summary counts the waiting threads and the drafts waiting for review apart.
+	summary, err := b.messaging.Summary(ctx, b.tenant, b.peer)
+	if err != nil || summary.WaitingStaff != 2 || summary.ReviewPending != 1 {
+		t.Fatalf("summary: %+v %v", summary, err)
+	}
+	// Refusals: a newest cursor is not a priority cursor, an unknown or retired filter is refused, a stranger reads
+	// nothing, and another tenant sees none of these conversations.
 	if _, err := b.messaging.Conversations(ctx, b.tenant, b.sale, types.MessagingQuery{Sort: "priority", Cursor: uuid.NewString(), Limit: 5}); err == nil {
 		t.Fatal("a newest cursor is not a priority cursor")
+	}
+	for _, filter := range []string{"handoff", "unassigned", "nope"} {
+		if _, err := b.messaging.Conversations(ctx, b.tenant, b.sale, types.MessagingQuery{Filter: filter, Limit: 5}); err == nil || err.GetHttpStatus() != http.StatusBadRequest {
+			t.Fatalf("filter %q: %v", filter, err)
+		}
+	}
+	if _, err := b.messaging.Conversations(ctx, b.tenant, "stranger", types.MessagingQuery{Limit: 5}); err == nil || err.GetHttpStatus() != http.StatusForbidden {
+		t.Fatalf("a stranger listed conversations: %v", err)
+	}
+	if _, err := b.messaging.Summary(ctx, b.tenant, "stranger"); err == nil || err.GetHttpStatus() != http.StatusForbidden {
+		t.Fatalf("a stranger read the summary: %v", err)
+	}
+	if page, err := b.messaging.Conversations(ctx, b.other, b.owner, types.MessagingQuery{Limit: 20}); err != nil || len(page.Items) != 0 {
+		t.Fatalf("another tenant's list: %+v %v", page.Items, err)
 	}
 }

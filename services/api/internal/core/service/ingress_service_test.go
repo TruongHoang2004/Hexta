@@ -130,9 +130,13 @@ func TestIngressAuthorityReplayAndNoAISideEffects(t *testing.T) {
 	if len(pushed.hints) != 1 || pushed.hints[0].Reason != types.RealtimeMessageCreated || pushed.hints[0].Message == nil || pushed.hints[0].Message.Body != "real text" || pushed.hints[0].Message.Direction != "inbound" {
 		t.Fatal("exactly the stored customer message is pushed, not duplicates or ignored events", pushed.hints)
 	}
+	// The live message left the thread waiting for the default team agent's team (E10); the replay, history, echo and
+	// ignored events changed neither the thread's state nor any session.
 	f.db.Model(&messagingmodel.Turn{}).Where("tenant_id=?", f.tenant).Count(&count)
-	if count != 1 {
-		t.Fatal("history opened turn")
+	var threads []messagingmodel.Thread
+	f.db.Where("tenant_id=?", f.tenant).Find(&threads)
+	if count != 0 || len(threads) != 1 || threads[0].State != types.ThreadWaiting || threads[0].Version != 2 || deref(threads[0].WaitingReason) != types.WaitingNewConversation {
+		t.Fatalf("history or a replay changed the conversation: %d sessions, threads %+v", count, threads)
 	}
 	v := e
 	v.TenantID = uuid.NewString()

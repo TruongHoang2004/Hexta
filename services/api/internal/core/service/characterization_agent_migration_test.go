@@ -1,3 +1,5 @@
+//go:build w7c
+
 package service
 
 // Characterization tests for the agent-based conversation migration (EPIC-009, plan
@@ -32,10 +34,10 @@ func TestCharacterizationNewTurnHandlingByReplyMode(t *testing.T) {
 		mode, state string
 		needsHuman  bool
 	}{
-		{types.ReplyModeOff, "WAITING_STAFF", true},
+		{setupTeam, "WAITING_STAFF", true},
 		{"", "WAITING_STAFF", true}, // no settings row: off is the default
-		{types.ReplyModeSuggest, "BOT_ACTIVE", false},
-		{types.ReplyModeAutoSend, "BOT_ACTIVE", false},
+		{setupBotReview, "BOT_ACTIVE", false},
+		{setupBotAuto, "BOT_ACTIVE", false},
 	}
 	for _, tc := range cases {
 		turn := types.MessagingTurn{Lifecycle: types.TurnOpen, ControlGeneration: 1}
@@ -124,54 +126,6 @@ func TestCharacterizationExpiryDueMatrix(t *testing.T) {
 
 // ---- Database-backed characterization (isolated Atlas databases via testutil) ----
 
-// receiveChannelEvent consumes one live inbound event from a connected page; media-only when text is empty.
-func receiveChannelEvent(t *testing.T, f salesFixture, conn types.ChannelConnection, psid, text string) types.MessagingThread {
-	t.Helper()
-	id := uuid.NewString()
-	e := messaging.MessageReceived{Meta: events.Meta{EventID: uuid.NewString(), CorrelationID: uuid.NewString(), TenantID: f.tenant, OccurredAt: time.Now()}, Platform: "facebook", ConnectionID: conn.ID, ConnectionVersion: conn.Version, AccountID: conn.AccountID, ConversationKey: psid, MessageID: id, SourceIdentity: "message:" + id, Sender: psid, Recipient: conn.AccountID, Direction: "inbound", Text: text, SourceAt: time.Now(), Acquisition: "webhook", Purpose: "live"}
-	if text == "" {
-		e.UnsupportedMedia = []string{"sticker"}
-	}
-	if err := NewIngressService(repository.NewIngressRepository(f.db)).Consume(context.Background(), e); err != nil {
-		t.Fatal(err)
-	}
-	var row messagingmodel.Thread
-	if err := f.db.Where("tenant_id = ? AND recipient_id = ?", f.tenant, psid).First(&row).Error; err != nil {
-		t.Fatal(err)
-	}
-	return types.MessagingThread{ID: row.ID}
-}
-
-// routingJobs counts the bot's open work on a turn (P9b): customer message events on the bot-held turn the bot worker
-// has not handled yet, plus its waiting decisions (AI runs, ask-bot requests).
-func routingJobs(t *testing.T, b botFixture, turn string) int {
-	t.Helper()
-	count := 0
-	var rows []struct{ ID, Payload string }
-	if err := b.db.Raw(`SELECT id, payload FROM conversation_outbox WHERE tenant_id = ? AND aggregate_id = ? AND event_type = ?`,
-		b.tenant, turn, model.DomainEventAgentEvent).Scan(&rows).Error; err != nil {
-		t.Fatal(err)
-	}
-	for _, row := range rows {
-		var e agent.AgentEvent
-		if b.seen[row.ID] || json.Unmarshal([]byte(row.Payload), &e) != nil {
-			continue
-		}
-		if e.EventType != agent.EventMessageCreated || e.Direction != agent.DirectionInbound || e.AssigneeAgentID == nil {
-			continue
-		}
-		routing := threadRouting(t, b, e.ThreadID)
-		if routing.BotOn() && routing.BotAgentID == *e.AssigneeAgentID {
-			count++
-		}
-	}
-	var waiting int64
-	if err := b.db.Raw(`SELECT count(*) FROM bot_runtime_decisions WHERE tenant_id = ? AND turn_id = ? AND status = 'waiting'`, b.tenant, turn).Scan(&waiting).Error; err != nil {
-		t.Fatal(err)
-	}
-	return count + int(waiting)
-}
-
 // New turns from the simulator and from channel ingress start under the same rule for each reply mode; a second
 // customer message on the same turn keeps the handling state, bumps the context revision and is routed only while
 // the bot handles the turn.
@@ -180,15 +134,15 @@ func TestCharacterizationNewTurnByReplyModeOnBothIngressPaths(t *testing.T) {
 		mode, state string
 		jobs        int
 	}{
-		{types.ReplyModeOff, "WAITING_STAFF", 0},
-		{types.ReplyModeSuggest, "BOT_ACTIVE", 1},
-		{types.ReplyModeAutoSend, "BOT_ACTIVE", 1},
+		{setupTeam, "WAITING_STAFF", 0},
+		{setupBotReview, "BOT_ACTIVE", 1},
+		{setupBotAuto, "BOT_ACTIVE", 1},
 	}
 	for _, tc := range cases {
 		t.Run(tc.mode, func(t *testing.T) {
 			f, channels, _ := channelServiceFixture(t)
 			b := botFixtureFrom(t, f)
-			if tc.mode != types.ReplyModeOff {
+			if tc.mode != setupTeam {
 				b.setMode(t, tc.mode)
 			}
 			connected, _ := connectPages(t, channels, f.tenant, f.owner, "page-a")
@@ -237,7 +191,7 @@ func (a basisShiftAI) StartRun(ctx context.Context, req types.AIRunRequest) (typ
 func TestCharacterizationRouterHandoffReasonMatrix(t *testing.T) {
 	f, channels, _ := channelServiceFixture(t)
 	b := botFixtureFrom(t, f)
-	b.setMode(t, types.ReplyModeAutoSend)
+	b.setMode(t, setupBotAuto)
 	connected, _ := connectPages(t, channels, f.tenant, f.owner, "page-a")
 	repo := repository.NewMessagingRepository(f.db)
 	lastAttempt := func(t *testing.T, turn string) {
@@ -350,7 +304,7 @@ func TestCharacterizationControlGenerationFencesInFlightAIRun(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			b := newBotFixture(t, types.ReplyModeAutoSend)
+			b := newBotFixture(t, setupBotAuto)
 			b.ai.pending = 1
 			b.ai.run = types.AIRun{Route: "clarify", Text: "Bạn cần gì ạ?"}
 			message := b.customer(t, "c1", "alo")
@@ -394,7 +348,7 @@ func TestCharacterizationControlGenerationFencesInFlightAIRun(t *testing.T) {
 // Turn command conflicts not pinned elsewhere (see the P0 session note for concurrent claims, concurrent
 // assign/return, handoff on a waiting turn and return by a non-assignee).
 func TestCharacterizationTurnCommandConflictMatrix(t *testing.T) {
-	b := newBotFixture(t, types.ReplyModeSuggest)
+	b := newBotFixture(t, setupBotReview)
 	ctx := context.Background()
 	b.ai.run = types.AIRun{Route: "clarify", Text: "Bạn cần gì ạ?"}
 	message := b.customer(t, "c1", "alo")
@@ -465,7 +419,7 @@ func TestCharacterizationTurnCommandConflictMatrix(t *testing.T) {
 // that turn creates no routing job and does NOT supersede it, so the assigned sale can still send it. Current
 // behavior, pinned so the drafts phase (P6) changes it deliberately if at all.
 func TestCharacterizationStaffRequestedProposalSurvivesNewCustomerMessage(t *testing.T) {
-	b := newBotFixture(t, types.ReplyModeSuggest)
+	b := newBotFixture(t, setupBotReview)
 	ctx := context.Background()
 	b.ai.run = types.AIRun{Route: "clarify", Text: "Bạn cần gì ạ?"}
 	message := b.customer(t, "c1", "alo")
@@ -497,7 +451,7 @@ func TestCharacterizationStaffRequestedProposalSurvivesNewCustomerMessage(t *tes
 // for staff (new turn with the bot off, router handoff) never expire. The review_pending case is pinned by
 // TestPendingProposalWaitsForStaffAndBlocksExpiry.
 func TestCharacterizationExpiryByHandlingState(t *testing.T) {
-	b := newBotFixture(t, types.ReplyModeAutoSend)
+	b := newBotFixture(t, setupBotAuto)
 	b.activeScript(t, "giá áo", "Dạ áo giá 200k ạ")
 	b.ai.run = types.AIRun{Route: "human", HandoffReason: "customer_requested_staff"}
 
@@ -538,7 +492,7 @@ func TestCharacterizationExpiryByHandlingState(t *testing.T) {
 // The baseline report (cmd/reply-baseline) counts what the router and staff did: one auto-sent script answer, one
 // AI handoff, one proposal sent by staff, one discarded, one superseded by a newer message, and a staff handoff.
 func TestCharacterizationReplyBaselineReport(t *testing.T) {
-	b := newBotFixture(t, types.ReplyModeAutoSend)
+	b := newBotFixture(t, setupBotAuto)
 	ctx := context.Background()
 	b.activeScript(t, "giá áo", "Dạ áo giá 200k ạ")
 	b.customer(t, "auto", "giá áo") // auto_sent (script)

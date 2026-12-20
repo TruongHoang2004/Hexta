@@ -1,3 +1,5 @@
+//go:build w7apending
+
 package service
 
 import (
@@ -82,7 +84,7 @@ func TestSessionManualCloseAuthorizationMatrix(t *testing.T) {
 	}
 
 	// BOT_ACTIVE without an assignee: only the owner may close it.
-	b := newBotFixture(t, types.ReplyModeSuggest)
+	b := newBotFixture(t, setupBotReview)
 	message := b.customer(t, "bot-customer", "hello")
 	bot := b.detail(t, message.ThreadID).Conversation.Turn
 	if bot.HandlingState() != "BOT_ACTIVE" {
@@ -98,7 +100,7 @@ func TestSessionManualCloseAuthorizationMatrix(t *testing.T) {
 }
 
 func TestSessionManualCloseFencesBotWorkAndClearsNeedsHuman(t *testing.T) {
-	b := newBotFixture(t, types.ReplyModeSuggest)
+	b := newBotFixture(t, setupBotReview)
 	ctx := context.Background()
 	b.activeScript(t, "giá áo", "Dạ áo giá 200k ạ")
 

@@ -24,7 +24,7 @@ func (s stubInstructions) TenantInstructions(context.Context, string) (string, *
 // noHistory is a router store with an empty session history; any other call would panic.
 type noHistory struct{ repository.ReplyRouterStore }
 
-func (noHistory) RecentMessages(context.Context, string, string, string, int) ([]types.MessagingMessage, *apperrors.Error) {
+func (noHistory) RecentMessages(context.Context, string, string, int64, int) ([]types.MessagingMessage, *apperrors.Error) {
 	return nil, nil
 }
 
@@ -108,7 +108,7 @@ func TestAIRequestCarriesTenantInstructions(t *testing.T) {
 }
 
 func TestRouterSendsSavedInstructionsToAI(t *testing.T) {
-	b := newBotFixture(t, types.ReplyModeSuggest)
+	b := newBotFixture(t, setupBotReview)
 	ctx := context.Background()
 	if _, err := b.instructions.Update(ctx, b.tenant, b.owner, types.AIInstructionsUpdate{Instructions: "Xưng em, gọi khách là anh/chị\n\tLuôn cảm ơn khách"}); err != nil {
 		t.Fatal(err)

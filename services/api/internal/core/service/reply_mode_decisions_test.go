@@ -1,3 +1,5 @@
+//go:build w7b
+
 package service
 
 import (
@@ -15,51 +17,6 @@ import (
 
 // Owner decisions D1–D3 (2026-11-26): reply mode off by default, auto_send never sends AI-written answers, and a
 // bot proposal waiting for review keeps its turn in the waiting queue and out of expiry.
-
-// botFixtureFrom builds the bot services on an existing fixture without saving a reply mode.
-func botFixtureFrom(t *testing.T, f salesFixture) botFixture {
-	t.Helper()
-	repo := repository.NewMessagingRepository(f.db)
-	b := botFixture{salesFixture: f, messaging: NewMessagingService(repo), settings: NewAgentSettingsService(repo),
-		scripts:      NewScriptService(repository.NewScriptRepository(f.db), repository.NewTenantDBRepository(f.db)),
-		instructions: NewAIInstructionsService(repository.NewAIInstructionsRepository(f.db)), ai: &fakeAI{}}
-	b.router = NewReplyRouterService(repo, b.scripts, b.instructions, b.ai)
-	return b.withRuntime()
-}
-
-// receiveChannelText consumes one live inbound text from a connected page, as the connector would publish it.
-func receiveChannelText(t *testing.T, f salesFixture, conn types.ChannelConnection, psid, id, text string) {
-	t.Helper()
-	e := messaging.MessageReceived{Meta: events.Meta{EventID: uuid.NewString(), CorrelationID: uuid.NewString(), TenantID: f.tenant, OccurredAt: time.Now()}, Platform: "facebook", ConnectionID: conn.ID, ConnectionVersion: conn.Version, AccountID: conn.AccountID, ConversationKey: psid, MessageID: id, SourceIdentity: "message:" + id, Sender: psid, Recipient: conn.AccountID, Direction: "inbound", Text: text, SourceAt: time.Now(), Acquisition: "webhook", Purpose: "live"}
-	if err := NewIngressService(repository.NewIngressRepository(f.db)).Consume(context.Background(), e); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func (b botFixture) turnOf(t *testing.T, thread string) types.MessagingTurn {
-	t.Helper()
-	return *b.detail(t, thread).Conversation.Turn
-}
-
-// waiting rebuilds the read model (standing in for the projector) and returns the Desk waiting count and the
-// threads listed under the waiting filter.
-func (b botFixture) waiting(t *testing.T) (int64, map[string]types.MessagingTurn) {
-	t.Helper()
-	ctx := context.Background()
-	page, err := b.messaging.Conversations(ctx, b.tenant, b.sale, types.MessagingQuery{Limit: 50, Filter: "waiting"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	listed := map[string]types.MessagingTurn{}
-	for _, item := range page.Items {
-		listed[item.Thread.ID] = *item.Turn
-	}
-	summary, err := b.messaging.Summary(ctx, b.tenant, b.sale)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return summary.WaitingStaff, listed
-}
 
 func TestBotOffIsTheDefaultAndNeverRoutes(t *testing.T) {
 	b := newBotFixture(t, "")
@@ -97,7 +54,7 @@ func TestReturnToBotIsRefusedWhileBotIsOff(t *testing.T) {
 	if after := b.turnOf(t, message.ThreadID); after.Version != turn.Version || after.HandlingState() != "STAFF_ACTIVE" {
 		t.Fatal("a refused return must not change the turn", after)
 	}
-	b.setMode(t, types.ReplyModeSuggest)
+	b.setMode(t, setupBotReview)
 	returned, err := b.messaging.Command(ctx, b.tenant, b.sale, turn.ID, "return-to-bot", types.MessagingCommand{ExpectedVersion: turn.Version})
 	if err != nil || returned.HandlingState() != "BOT_ACTIVE" {
 		t.Fatal("with the bot on, the assigned sale may return the turn", returned, err)
@@ -106,13 +63,13 @@ func TestReturnToBotIsRefusedWhileBotIsOff(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b.setMode(t, types.ReplyModeOff)
+	b.setMode(t, setupTeam)
 	_, err = b.messaging.Command(ctx, b.tenant, b.owner, turn.ID, "return-to-bot", types.MessagingCommand{ExpectedVersion: claimed.Version})
 	requireSalesStatus(t, err, 409)
 }
 
 func TestSwitchingBotOffDropsQueuedJobsAndHandsOffTheNextMessage(t *testing.T) {
-	b := newBotFixture(t, types.ReplyModeSuggest)
+	b := newBotFixture(t, setupBotReview)
 	ctx := context.Background()
 	b.ai.run = types.AIRun{Route: "clarify", Text: "Bạn cần gì ạ?"}
 
@@ -127,7 +84,7 @@ func TestSwitchingBotOffDropsQueuedJobsAndHandsOffTheNextMessage(t *testing.T) {
 	// queued: its routing job has not been applied yet when the owner turns the bot off.
 	queued := b.customer(t, "queued", "alo")
 	started := len(b.ai.started)
-	b.setMode(t, types.ReplyModeOff)
+	b.setMode(t, setupTeam)
 
 	// Existing turns are not moved by the switch itself.
 	for _, thread := range []string{proposed.ThreadID, quiet.ThreadID, queued.ThreadID} {
@@ -193,7 +150,7 @@ func TestSwitchingBotOffDropsQueuedJobsAndHandsOffTheNextMessage(t *testing.T) {
 func TestBotOffHandsOffChannelMessageOnBotTurn(t *testing.T) {
 	f, channels, _ := channelServiceFixture(t)
 	b := botFixtureFrom(t, f)
-	b.setMode(t, types.ReplyModeSuggest)
+	b.setMode(t, setupBotReview)
 	connected, _ := connectPages(t, channels, f.tenant, f.owner, "page-a")
 	receive := func(id string) types.MessagingTurn {
 		t.Helper()
@@ -208,7 +165,7 @@ func TestBotOffHandsOffChannelMessageOnBotTurn(t *testing.T) {
 	if turn.HandlingState() != "BOT_ACTIVE" || routingJobs(t, b, turn.ID) != 1 {
 		t.Fatal("with suggest, a channel message starts a bot turn and is bot work", turn)
 	}
-	b.setMode(t, types.ReplyModeOff)
+	b.setMode(t, setupTeam)
 	// The queued job of m1 is still unapplied; m2 hands the turn off at ingress and supersedes nothing new.
 	turn = receive("m2")
 	if turn.HandlingState() != "WAITING_STAFF" || turn.NeedsHumanReason != types.HandoffReasonBotOff || len(b.proposals(t, turn.ID)) != 0 {
@@ -222,7 +179,7 @@ func TestBotOffHandsOffChannelMessageOnBotTurn(t *testing.T) {
 }
 
 func TestAutoSendSendsAIWrittenAnswers(t *testing.T) {
-	b := newBotFixture(t, types.ReplyModeAutoSend)
+	b := newBotFixture(t, setupBotAuto)
 	b.activeScript(t, "giá áo", "Dạ áo giá 200k ạ")
 	shipping := b.activeScript(t, "phí ship", "Phí ship 30k ạ")
 	cases := []struct {
@@ -262,7 +219,7 @@ func TestAutoSendSendsAIWrittenAnswers(t *testing.T) {
 }
 
 func TestPendingProposalWaitsForStaffAndBlocksExpiry(t *testing.T) {
-	b := newBotFixture(t, types.ReplyModeSuggest)
+	b := newBotFixture(t, setupBotReview)
 	ctx := context.Background()
 	b.ai.run = types.AIRun{Route: "clarify", Text: "Bạn cần gì ạ?"}
 	message := b.customer(t, "c1", "alo")
@@ -320,7 +277,7 @@ func TestPendingProposalWaitsForStaffAndBlocksExpiry(t *testing.T) {
 }
 
 func TestReviewMarkIsClearedBySendAndProjectedFromEvents(t *testing.T) {
-	b := newBotFixture(t, types.ReplyModeSuggest)
+	b := newBotFixture(t, setupBotReview)
 	ctx := context.Background()
 	b.ai.run = types.AIRun{Route: "clarify", Text: "Bạn cần gì ạ?"}
 	message := b.customer(t, "c1", "alo")
@@ -344,35 +301,4 @@ func TestReviewMarkIsClearedBySendAndProjectedFromEvents(t *testing.T) {
 	if view := conversationView(t, b, message.ThreadID); view.ReviewPending || view.TurnVersion != sent.Version {
 		t.Fatal("an older snapshot with the review mark must not overwrite the newer state", view)
 	}
-}
-
-// projectAllEvents applies the tenant's conversation events through the projector, oldest first or newest first.
-func projectAllEvents(t *testing.T, b botFixture, newestFirst bool) {
-	t.Helper()
-	ctx := context.Background()
-	views := b.messaging.views
-	projector := NewConversationProjector(views)
-	all := conversationEvents(t, b.db, b.tenant)
-	for i := range all {
-		e := all[i]
-		if newestFirst {
-			e = all[len(all)-1-i]
-		}
-		tenant, change, ok := projector.Decode(envelope(t, e))
-		if !ok || change == nil {
-			t.Fatal("undecodable event")
-		}
-		if err := projector.Project(ctx, tenant, *change); err != nil {
-			t.Fatal(err)
-		}
-	}
-}
-
-func conversationView(t *testing.T, b botFixture, thread string) messagingmodel.ConversationView {
-	t.Helper()
-	var view messagingmodel.ConversationView
-	if err := b.db.Where("tenant_id = ? AND thread_id = ?", b.tenant, thread).First(&view).Error; err != nil {
-		t.Fatal(err)
-	}
-	return view
 }

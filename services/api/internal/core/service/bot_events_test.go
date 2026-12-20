@@ -19,6 +19,9 @@ func botEvents(t *testing.T, b botFixture) []bots.BotChanged {
 	for i, row := range rows {
 		require.NoError(t, json.Unmarshal([]byte(row.Payload), &events[i]))
 		require.NoError(t, events[i].Validate(), "the relay never publishes an invalid payload")
+		// EPIC-013 R4 (design 6.2): every bot is an AI bot without a team of its own; the payload names neither.
+		require.NotContains(t, row.Payload, `"brain"`)
+		require.NotContains(t, row.Payload, `"team_id"`)
 	}
 	return events
 }
@@ -27,11 +30,11 @@ func botEvents(t *testing.T, b botFixture) []bots.BotChanged {
 // events written in the same transaction as the registry change, with a version that only grows per bot.
 func TestBotRegistryChangesEmitBotChanged(t *testing.T) {
 	ctx := context.Background()
-	b := newBotFixture(t, types.ReplyModeAutoSend)
+	b := newBotFixture(t, setupBotAuto)
 	before := len(botEvents(t, b))
 
 	team := scanID(t, b, `SELECT id FROM teams WHERE tenant_id = ? AND is_default`, b.tenant)
-	createdAgent, err := b.settings.CreateAgent(ctx, b.tenant, b.owner, types.AgentInput{Kind: types.BotKindAI, Name: "Telegram AI", TeamID: team, Enabled: true})
+	createdAgent, err := b.settings.CreateAgent(ctx, b.tenant, b.owner, types.AgentInput{Kind: types.AgentKindBot, Name: "Telegram AI", TeamID: team, Enabled: true})
 	require.Nil(t, err)
 	created := types.Bot{ID: createdAgent.BotID}
 	events := botEvents(t, b)
@@ -39,7 +42,6 @@ func TestBotRegistryChangesEmitBotChanged(t *testing.T) {
 	first := events[len(events)-1]
 	require.Equal(t, created.ID, first.BotID)
 	require.Equal(t, "Telegram AI", first.Name)
-	require.Equal(t, bots.BrainAI, first.Brain)
 	require.True(t, first.Enabled)
 	require.False(t, first.ReviewRequired)
 	// The event carries the bot's conversation agent, which the registry also records on the bot itself.
@@ -62,6 +64,17 @@ func TestBotRegistryChangesEmitBotChanged(t *testing.T) {
 	require.True(t, last.ReviewRequired)
 	require.Greater(t, last.Version, first.Version)
 
+	// A change through the agent settings (the bot agent's name, enabled and review) is announced the same way.
+	_, err = b.settings.UpdateAgent(ctx, b.tenant, b.owner, createdAgent.ID, types.AgentInput{Name: "Agent name", TeamID: team, Enabled: true, ReviewRequired: false})
+	require.Nil(t, err)
+	events = botEvents(t, b)
+	agentChange := events[len(events)-1]
+	require.Equal(t, created.ID, agentChange.BotID)
+	require.Equal(t, "Agent name", agentChange.Name)
+	require.True(t, agentChange.Enabled)
+	require.False(t, agentChange.ReviewRequired)
+	require.Greater(t, agentChange.Version, last.Version)
+
 	// The event travels in bot_outbox only, never in another context's outbox.
 	var elsewhere int64
 	require.NoError(t, b.db.Raw(`SELECT (SELECT count(*) FROM core_outbox WHERE event_type = ?) + (SELECT count(*) FROM conversation_outbox WHERE event_type = ?)`,
@@ -71,14 +84,14 @@ func TestBotRegistryChangesEmitBotChanged(t *testing.T) {
 
 func TestBotBackfillEmitsOneEventPerBot(t *testing.T) {
 	ctx := context.Background()
-	b := newBotFixture(t, types.ReplyModeAutoSend)
+	b := newBotFixture(t, setupBotAuto)
 	team := scanID(t, b, `SELECT id FROM teams WHERE tenant_id = ? AND is_default`, b.tenant)
-	_, err := b.settings.CreateAgent(ctx, b.tenant, b.owner, types.AgentInput{Kind: types.BotKindAI, Name: "Second", TeamID: team, Enabled: true})
+	_, err := b.settings.CreateAgent(ctx, b.tenant, b.owner, types.AgentInput{Kind: types.AgentKindBot, Name: "Second", TeamID: team, Enabled: true})
 	require.Nil(t, err)
-	// A legacy script bot (no longer created, kept until R7) is not announced.
-	require.NoError(t, b.db.Exec(`INSERT INTO bots (id, tenant_id, brain, name, settings, created_at, updated_at) VALUES (gen_random_uuid(), ?, 'script', 'Legacy', '{}', now(), now())`, b.tenant).Error)
+	// Every bot is an AI bot (D9): the default one and the second one are both announced.
 	var bots int64
-	require.NoError(t, b.db.Raw(`SELECT count(*) FROM bots WHERE tenant_id = ? AND brain = 'ai'`, b.tenant).Scan(&bots).Error)
+	require.NoError(t, b.db.Raw(`SELECT count(*) FROM bots WHERE tenant_id = ?`, b.tenant).Scan(&bots).Error)
+	require.EqualValues(t, 2, bots)
 	before := len(botEvents(t, b))
 
 	count, failure := repository.NewMessagingRepository(b.db).EmitAllBotEvents(ctx, b.tenant)
