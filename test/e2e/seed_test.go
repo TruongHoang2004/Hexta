@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 // TestSeedEvidenceTenant prepares one tenant with every flow the evidence screenshots show: customer media and
@@ -105,10 +107,9 @@ func TestSeedEvidenceTenant(t *testing.T) {
 }
 
 type turnState struct {
-	ID              string `json:"id"`
-	Version         int64  `json:"version"`
-	ContextRevision int64  `json:"context_revision"`
-	HandlingState   string `json:"handling_state"`
+	ID            string `json:"id"`
+	Version       int64  `json:"version"`
+	HandlingState string `json:"handling_state"`
 }
 
 func currentTurn(t *testing.T, f fixture, thread string) turnState {
@@ -121,35 +122,50 @@ func currentTurn(t *testing.T, f fixture, thread string) turnState {
 	return d.Conversation.Turn
 }
 
-// claimThread hands a bot turn to staff if needed and claims it, retrying while the projection catches up.
+// actionAttempts bounds the retries of an agent action after a turn version conflict.
+const actionAttempts = 20
+
+// claimThread takes the thread's turn as the workspace owner and returns the turn id. The legacy claim and handoff
+// routes were removed (agent conversation migration P9): a turn the bot or the team queue holds is claimed in one
+// step by transferring it to the owner's own human agent. A turn version conflict is retried with a fresh read; any
+// other status fails the test.
 func claimThread(t *testing.T, f fixture, thread string) string {
 	t.Helper()
-	for attempt := 0; attempt < 20; attempt++ {
+	agent := f.ownerAgentID(t)
+	for attempt := 1; ; attempt++ {
 		turn := currentTurn(t, f, thread)
+		if turn.ID == "" {
+			t.Fatalf("claim %s: the conversation has no turn", thread)
+		}
 		if turn.HandlingState == "STAFF_ACTIVE" {
 			return turn.ID
 		}
-		path, body := "/claim", map[string]any{"expected_version": turn.Version}
-		if turn.HandlingState == "BOT_ACTIVE" {
-			path, body = "/handoff", map[string]any{"expected_version": turn.Version, "reason": "staff_handoff"}
+		status, raw := f.owner.do("POST", f.path("/turns/"+turn.ID+"/actions/transfer"), map[string]any{"expected_turn_version": turn.Version, "to_agent_id": agent})
+		if status/100 == 2 {
+			return turn.ID
 		}
-		f.owner.do("POST", f.path("/turns/"+turn.ID+path), body)
+		if !versionConflict(status, raw) || attempt == actionAttempts {
+			t.Fatalf("claim %s: %d %s", thread, status, raw)
+		}
 		time.Sleep(300 * time.Millisecond)
 	}
-	t.Fatalf("could not claim %s", thread)
-	return ""
 }
 
+// sendOn sends the attachments as the workspace owner through the agent action send (the legacy turn message route
+// was removed in agent conversation migration P9). Every attempt carries the same client_message_id, so a retry
+// after a turn version conflict cannot send twice; any other status fails the test.
 func sendOn(t *testing.T, f fixture, thread string, attachments []string) {
 	t.Helper()
-	client := "00000000-0000-4000-8000-" + uniqDigits(12)
-	for attempt := 0; attempt < 20; attempt++ {
+	client := uuid.NewString()
+	for attempt := 1; ; attempt++ {
 		turn := currentTurn(t, f, thread)
-		status, _ := f.owner.do("POST", f.path("/turns/"+turn.ID+"/messages"), map[string]any{"client_message_id": client, "attachments": attachments, "expected_version": turn.Version, "context_revision": turn.ContextRevision})
+		status, raw := f.owner.do("POST", f.path("/turns/"+turn.ID+"/actions/send"), map[string]any{"client_message_id": client, "attachments": attachments, "expected_turn_version": turn.Version})
 		if status/100 == 2 {
 			return
 		}
+		if !versionConflict(status, raw) || attempt == actionAttempts {
+			t.Fatalf("send on %s: %d %s", thread, status, raw)
+		}
 		time.Sleep(300 * time.Millisecond)
 	}
-	t.Fatalf("could not send on %s", thread)
 }

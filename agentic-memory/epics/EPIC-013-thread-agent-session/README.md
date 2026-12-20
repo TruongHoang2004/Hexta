@@ -16,7 +16,7 @@ team; a thread is keyed by connection, customer and agent; a session has exactly
 member); messages are numbered per thread. Inboxes, script, team and person bots and human agent rows are removed.
 
 - Target design: [thread, agent and session redesign](../../designs/2026-12-20_thread-agent-session_design.md) — DECIDED, not implemented.
-- Phased plan: [migration plan R0–R8](../../plans/2026-12-20_thread-agent-session-migration_plan.md) — PROPOSAL for the phase order; not started.
+- Phased plan: [migration plan R0–R8](../../plans/2026-12-20_thread-agent-session-migration_plan.md) — PROPOSAL for the phase order; R0 in review, R1–R8 not started.
 - Whiteboard of the design session (private claude.ai artifact): https://claude.ai/artifact/JSofkR57NNxP8Dm78ap4Sz
 - Related epics: [EPIC-009](../EPIC-009-agent-conversation/README.md) (the model being replaced),
   [EPIC-011](../EPIC-011-ddd-separation/README.md) (three schema files must change together),
@@ -40,7 +40,8 @@ member); messages are numbered per thread. Inboxes, script, team and person bots
 
 A phase is checked once its PR is merged into `main`.
 
-- [ ] R0 — Approvals (E1–E12 approved 2026-12-20) and safety net (E2E helpers, test fate table, dump procedure: open)
+- [ ] R0 — Approvals (E1–E12 approved 2026-12-20) and safety net (E2E helpers, test fate table, dump procedure,
+  race tests and E2E green on a stack built from `main`: in review)
 - [ ] R1 — Per-thread message sequence
 - [ ] R2 — Teams of members
 - [ ] R3 — Agents and connection routing
@@ -52,16 +53,26 @@ A phase is checked once its PR is merged into `main`.
 
 ## Evidence and verification boundary
 
-No code has changed. The design and plan were written from `main` 0072defe and checked against the code they name;
-the session record lists what was read and what was not verified.
+No application code has changed. The design and plan were written from `main` 0072defe and checked against the code
+they name; the session record lists what was read and what was not verified.
+
+R0 (2026-12-20, on `8436f62b` plus the test helper repair; `main` at `2a7d5e53` has the same Go sources): `gofmt`, `go vet` and `go test -race` over the Go
+workspace pass with disposable PostgreSQL, Kafka and Redis (667 tests; the two secured-broker live tests are
+NOT_RUN). The E2E suite passes against a temporary local stack built from the branch (sources equal to `main`
+`2a7d5e53`; fake AI, mock providers, local media): 5 tests, and the opt-in evidence seed that uses the repaired
+helpers. The dump procedure has been rehearsed only on a disposable database. Details:
+[R0 session](sessions/2026-12-20_r0-safety-net.md).
 
 ## Sessions
 
 - [2026-12-20 design and plan](sessions/2026-12-20_design-and-plan.md) — in-review: owner decisions recorded,
   design and plan written ([PR #224](https://github.com/TruongHoang2004/Hexta/pull/224), merged); E1–E12 approved
   by the owner the same day (follow-up in the session record).
+- [2026-12-20 R0 safety net](sessions/2026-12-20_r0-safety-net.md) — in-review: E2E helpers moved off removed
+  routes, test fate table, dump and restore procedure (plan section 6.1), checks recorded
+  ([PR #228](https://github.com/TruongHoang2004/Hexta/pull/228), open).
 
 ## Next work
 
-R0's safety net: repair the E2E helpers that call removed routes, record the test fate table and the pre-cutover
-dump procedure (plan section 4, R0). R1 and R2 can then run in parallel.
+Close R0: merge its PR and tick the checklist line. R1 and R2 can run in parallel; both start from the fate table
+of the R0 session.

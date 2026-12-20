@@ -109,9 +109,9 @@ func uniq(prefix string) string {
 	return fmt.Sprintf("%s%d", prefix, time.Now().UnixNano()%1_000_000_000)
 }
 
-// claim takes a turn as the workspace owner: the legacy claim route was replaced by transferring the turn to the
-// caller's own human agent (agent conversation migration P9). The first active human agent is the owner's.
-func (f fixture) claim(t *testing.T, turnID string, version int64) {
+// ownerAgentID returns the workspace owner's human agent. Every scenario uses a fresh tenant whose only member is
+// the owner, so the first active human agent is the owner's.
+func (f fixture) ownerAgentID(t *testing.T) string {
 	t.Helper()
 	var agents struct {
 		Items []struct {
@@ -123,9 +123,26 @@ func (f fixture) claim(t *testing.T, turnID string, version int64) {
 	f.owner.call("GET", f.path("/agents"), nil, &agents, 200)
 	for _, a := range agents.Items {
 		if a.Type == "human" && a.Status == "active" {
-			f.owner.call("POST", f.path("/turns/"+turnID+"/actions/transfer"), map[string]any{"expected_turn_version": version, "to_agent_id": a.ID}, nil, 200)
-			return
+			return a.ID
 		}
 	}
 	t.Fatal("no active human agent for the workspace owner")
+	return ""
+}
+
+// claim takes a turn as the workspace owner: the legacy claim route was replaced by transferring the turn to the
+// caller's own human agent (agent conversation migration P9).
+func (f fixture) claim(t *testing.T, turnID string, version int64) {
+	t.Helper()
+	f.owner.call("POST", f.path("/turns/"+turnID+"/actions/transfer"), map[string]any{"expected_turn_version": version, "to_agent_id": f.ownerAgentID(t)}, nil, 200)
+}
+
+// versionConflict reports whether an agent action answered 409 TURN_VERSION_CONFLICT: the turn changed between the
+// caller's read and its write (a bot decision or a new customer message), so the action may be retried with a fresh
+// read. Every other failure is final.
+func versionConflict(status int, raw []byte) bool {
+	var body struct {
+		Code string `json:"code"`
+	}
+	return status == http.StatusConflict && json.Unmarshal(raw, &body) == nil && body.Code == "TURN_VERSION_CONFLICT"
 }

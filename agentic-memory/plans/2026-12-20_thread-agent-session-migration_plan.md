@@ -1,7 +1,7 @@
 # Migration plan: thread, agent and session redesign
 
-Status: PROPOSAL for the phase order below (2026-12-20); no phase has started and nothing is IMPLEMENTED. The
-target design is DECIDED:
+Status: PROPOSAL for the phase order below (2026-12-20); R0 is in review, no other phase has started and nothing is
+IMPLEMENTED. The target design is DECIDED:
 [thread, agent and session redesign](../designs/2026-12-20_thread-agent-session_design.md) (owner decisions D1–D14
 and the engineer proposals E1–E12, approved by the owner as written on 2026-12-20). Epic:
 [EPIC-013](../epics/EPIC-013-thread-agent-session/README.md).
@@ -64,9 +64,11 @@ Every phase lists schema, code, tests, an exit check and a rollback. "Schema" al
 - Sort the tests that pin current behavior by fate, in the session record: **keep** (survives: tenant isolation,
   idempotent send and replay, history placement, review gate, draft rules, delivery), **rewrite** in R5 (who holds a
   conversation, handoff, claim, expiry, events, projection), **delete** in R3 (person, script and team bots, inbox
-  routing).
+  routing). Recorded in the
+  [R0 session](../epics/EPIC-013-thread-agent-session/sessions/2026-12-20_r0-safety-net.md); it is the per-file list
+  for the "Tests" paragraphs of R2–R7 below and names the files those paragraphs miss.
 - Write down the one-off database dump and restore procedure used before R5 (periodic backups stay declined; this is
-  a single pre-cutover dump of the `hexta` database).
+  a single pre-cutover dump of the `hexta` database): section 6.1.
 
 Exit: `go test ./... -race` and the E2E suite are green on `main` on the local stack; the fate table is recorded.
 
@@ -350,6 +352,103 @@ R1 numbering check, every connection and thread resolves to an agent, and `cmd/t
   command calls today) instead of replaying old snapshots.
 - No topic, process or secret changes in `Hexta-infra`. `services/conversation` is not deployed; its projection is
   kept compiling and its schema in step.
+
+### 6.1 One-off dump and restore for the R5b cutover
+
+Periodic backups stay declined (owner, 2026-12-03). This is a single dump of the `hexta` database, taken inside the
+R5b window after the writers are stopped and before the conversion migration runs; restoring it is the only way back
+from R5b. Status: the commands were rehearsed on a disposable PostgreSQL of the same image on 2026-12-20 (dump,
+simulated conversion, restore with owner, grants, settings and the `vector` extension intact); they have NOT been
+run on the data host. Names and paths are those of `Hexta-infra` `main` at `3125a4c`; check them against its current
+`main` before the window. The procedure needs root on the data host and cluster admin on the k3s master.
+
+| Item | Where |
+| --- | --- |
+| Data host | Server `hexta-infra`; Compose project `infra` in `/opt/hexta-infra/hexta/compose/infra` (repository `Hexta-infra`, `hexta/compose/infra`), run through `./infra.sh` |
+| PostgreSQL | Container `shared-postgres` (pgvector on PostgreSQL 17), data volume `infra_pg_data` |
+| Access | `docker exec shared-postgres <tool> -U postgres` uses the container's local socket, which `pg_hba.conf` trusts: no password is typed or passed. The superuser password stays in `hexta/compose/infra/.env` (mode 600) and is not needed |
+| Database | `hexta`, owner `hexta_api`: schemas `public` (API tables), `atlas_schema_revisions`, `ai_runtime` and `atlas_ai_revisions` (role `hexta_ai`), extension `vector` |
+| Left alone | Every other database of that server (`hexta_connector`, `hexta_media`, the k3s datastore, PostPilot): never dumped, dropped or restored here |
+| Dump directory | `/root/hexta-backups` on the data host (the directory the infra runbook already uses), mode 700 |
+
+Before the window:
+
+1. Space. `df -h /root` and
+   `docker exec shared-postgres psql -U postgres -Atc "SELECT pg_size_pretty(pg_database_size('hexta'))"`. The dump
+   is normally smaller than the database; keeping the converted database during a restore (step 3 of the restore)
+   needs the database size again. The disk was 81% full on 2026-12-06 (`Hexta-infra` `hexta/README.md`).
+2. Rehearsal (section 5.5). Take a dump as below on a normal day, restore it into a disposable PostgreSQL of the same
+   image away from the data host, apply the R5b migration and run `cmd/thread-state-check` there. The file holds
+   customer messages and account password hashes: keep it mode 600 outside any repository and delete the copy after
+   the rehearsal.
+
+Dump, inside the window:
+
+1. Stop the writers. The Hexta applications sync automatically with self-heal, so a manual scale is reverted: first
+   remove `automated` from `hexta/argocd/hexta/api.yaml` in `Hexta-infra` and push (the same switch as the runbook's
+   rollback), then `kubectl -n hexta scale deployment ingress bot-worker messaging-command --replicas=0` and wait
+   until `kubectl -n hexta get pods` shows none of the three. The dump reads one snapshot, so the processes that
+   keep running (`api`, `stats-worker`, `ai`, `ai-worker`, `pgbouncer`) do not disturb it.
+2. On the data host:
+
+   ```sh
+   install -d -m 700 /root/hexta-backups && cd /root/hexta-backups && umask 077
+   stamp=$(date -u +%Y%m%dT%H%M%SZ)
+   docker exec shared-postgres pg_dump -U postgres -d hexta --format=custom > "pre-r5b-hexta-$stamp.dump"
+   docker exec shared-postgres pg_dumpall -U postgres --globals-only > "pre-r5b-globals-$stamp.sql"
+   ```
+
+   The second file (roles and their password hashes) is needed only if the whole server is lost; roles are not
+   touched by a restore of one database.
+3. Check the dump before any migration runs. Both commands must succeed; keep the two small files next to the dump:
+
+   ```sh
+   docker exec -i shared-postgres pg_restore --list < "pre-r5b-hexta-$stamp.dump" | grep -c 'TABLE DATA'
+   sha256sum pre-r5b-*-"$stamp".* > "pre-r5b-$stamp.sha256"
+   docker exec shared-postgres psql -U postgres -d hexta -Atc "
+     SELECT 'threads', count(*)::text FROM messaging_threads
+     UNION ALL SELECT 'turns', count(*)::text FROM messaging_turns
+     UNION ALL SELECT 'messages', count(*)::text FROM messaging_messages
+     UNION ALL SELECT 'api_migration', max(version) FROM atlas_schema_revisions.atlas_schema_revisions" \
+     | tee "pre-r5b-$stamp.counts"
+   ```
+
+4. Continue the cutover: merge the R5b release and put `automated` back; the migration job runs before the
+   deployments as usual.
+
+Restore, only when the cutover is abandoned:
+
+1. Stop every client of `hexta`: remove `automated` from the files under `hexta/argocd/hexta/` and push, put the
+   previous image tag back in `hexta/values/common.yaml` (revert the release commit), then
+   `kubectl -n hexta scale deployment --all --replicas=0`. `--all` includes `pgbouncer` (chart `hexta-shared`),
+   whose pooled server connections would otherwise keep the database in use.
+2. No session may remain:
+   `docker exec shared-postgres psql -U postgres -Atc "SELECT usename, count(*) FROM pg_stat_activity WHERE datname = 'hexta' GROUP BY 1"`
+   prints nothing.
+3. Move the converted database aside and restore the dump under the original name:
+
+   ```sh
+   cd /root/hexta-backups && sha256sum -c "pre-r5b-$stamp.sha256"
+   docker exec shared-postgres psql -U postgres -v ON_ERROR_STOP=1 -c 'ALTER DATABASE hexta RENAME TO hexta_r5b_failed'
+   docker exec -i shared-postgres pg_restore -U postgres -d postgres --create --exit-on-error < "pre-r5b-hexta-$stamp.dump"
+   docker exec shared-postgres psql -U postgres -d hexta -c 'ANALYZE'
+   ```
+
+   `--create` recreates `hexta` with its owner, its `CONNECT` grants and its database settings from the archive.
+   Without the disk space for two copies, `DROP DATABASE hexta WITH (FORCE)` replaces the rename; the converted
+   state is then gone.
+4. The counts query of the dump step, run again, must print exactly the content of `pre-r5b-$stamp.counts`.
+5. Put `automated` back and push. The migration jobs of the previous release find their history already applied and
+   the deployments start.
+
+Limits. A restore discards everything written after the dump. If the migration failed before any new process
+started, nothing was consumed and nothing is lost. If the new release already ran, customer messages it consumed are
+still in Kafka (`hexta.ingress.received.v1`, within retention) but behind the consumer group's committed offset:
+replaying them means resetting that group to the dump time while `ingress` is stopped, a separate decision at
+rollback time. The connector database is not rolled back, so it can hold receipts and send results for messages the
+restored `hexta` no longer has; how the previous release treats them is NOT verified. Remove
+`hexta_r5b_failed` and the dump files once R7 has shipped without findings: they hold customer data and no schedule
+replaces them.
 
 ## 7. Cross-cutting rules
 
