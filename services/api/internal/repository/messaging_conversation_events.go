@@ -64,7 +64,11 @@ func ConversationChangedOf(thread types.MessagingThread, turn *types.MessagingTu
 		change.Session = &messaging.ConversationSession{TurnID: turn.ID, Lifecycle: turn.Lifecycle, HandlerKind: turn.HandlerKind,
 			HandlerMemberID: turn.HandlerMemberID, ContextRevision: turn.ContextRevision, TurnVersion: turn.Version,
 			LastActivityAt: turn.LastActivityAt, ReviewPending: turn.ReviewPending, ClosedAt: turn.ClosedAt,
-			CloseCause: turn.CloseCause, Outcome: turn.Outcome}
+			CloseCause: turn.CloseCause, Outcome: turn.Outcome, HandoffReason: turn.HandoffReason, FirstSeq: turn.FirstSeq, LastSeq: turn.LastSeq}
+		if !turn.OpenedAt.IsZero() {
+			opened := turn.OpenedAt
+			change.Session.OpenedAt = &opened
+		}
 	}
 	return change
 }

@@ -67,6 +67,13 @@ type ConversationSession struct {
 	ClosedAt   *time.Time `json:"closed_at,omitempty"`
 	CloseCause string     `json:"close_cause,omitempty"`
 	Outcome    string     `json:"outcome,omitempty"`
+	// HandoffReason is why the session was handed over (close cause handed_off or released).
+	HandoffReason string `json:"handoff_reason,omitempty"`
+	// OpenedAt, FirstSeq and LastSeq are the session's open time and its range of thread message numbers; LastSeq is
+	// absent while the session is open. Snapshots written before these fields existed carry none of them.
+	OpenedAt *time.Time `json:"opened_at,omitempty"`
+	FirstSeq int64      `json:"first_seq,omitempty"`
+	LastSeq  *int64     `json:"last_seq,omitempty"`
 }
 
 // Key orders changes per thread.

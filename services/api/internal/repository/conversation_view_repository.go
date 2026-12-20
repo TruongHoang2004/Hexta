@@ -27,7 +27,7 @@ func NewConversationViewRepository(db *gorm.DB) *ConversationViewRepository {
 const conversationViewColumns = `tenant_id, thread_id, external_key, display_name, thread_created_at, thread_updated_at,
   connection_id, recipient_id, avatar_media_id, agent_id, state, thread_version, waiting_since, waiting_reason, last_seq,
   turn_id, lifecycle, handler_kind, handler_member_id, context_revision, turn_version, last_activity_at, review_pending,
-  closed_at, close_cause, outcome`
+  closed_at, close_cause, outcome, handoff_reason, opened_at, first_seq, turn_last_seq`
 
 // Apply upserts one snapshot. Replays and out-of-order deliveries are harmless: snapshots of one thread are ordered by
 // (thread version, session version, thread update time), and an older one never overwrites a newer row, while an
@@ -54,7 +54,7 @@ INSERT INTO messaging_conversation_views AS v (`+conversationViewColumns+`)
 SELECT ?, ?::uuid, ?, ?, ?::timestamptz, ?::timestamptz, NULLIF(?, '')::uuid, NULLIF(?, ''), NULLIF(?, '')::uuid,
   ?::uuid, ?, ?::bigint, ?::timestamptz, NULLIF(?, ''), ?::bigint,
   NULLIF(?, '')::uuid, NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, ''), NULLIF(?::bigint, 0), NULLIF(?::bigint, 0), ?::timestamptz, ?::boolean,
-  ?::timestamptz, NULLIF(?, ''), NULLIF(?, '')
+  ?::timestamptz, NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, ''), ?::timestamptz, NULLIF(?::bigint, 0), ?::bigint
 WHERE EXISTS (SELECT 1 FROM messaging_threads th WHERE th.tenant_id = ? AND th.id = ?::uuid)
 ON CONFLICT (tenant_id, thread_id) DO UPDATE SET
   external_key = EXCLUDED.external_key, display_name = EXCLUDED.display_name, thread_created_at = EXCLUDED.thread_created_at,
@@ -65,6 +65,7 @@ ON CONFLICT (tenant_id, thread_id) DO UPDATE SET
   turn_id = EXCLUDED.turn_id, lifecycle = EXCLUDED.lifecycle, handler_kind = EXCLUDED.handler_kind,
   handler_member_id = EXCLUDED.handler_member_id, context_revision = EXCLUDED.context_revision, turn_version = EXCLUDED.turn_version,
   review_pending = EXCLUDED.review_pending, closed_at = EXCLUDED.closed_at, close_cause = EXCLUDED.close_cause, outcome = EXCLUDED.outcome,
+  handoff_reason = EXCLUDED.handoff_reason, opened_at = EXCLUDED.opened_at, first_seq = EXCLUDED.first_seq, turn_last_seq = EXCLUDED.turn_last_seq,
   last_activity_at = CASE WHEN v.turn_id = EXCLUDED.turn_id
     THEN GREATEST(v.last_activity_at, EXCLUDED.last_activity_at) ELSE EXCLUDED.last_activity_at END
 WHERE (v.thread_version, COALESCE(v.turn_version, 0), v.thread_updated_at)
@@ -72,7 +73,7 @@ WHERE (v.thread_version, COALESCE(v.turn_version, 0), v.thread_updated_at)
 		tenant, e.ThreadID, e.ExternalKey, e.DisplayName, e.ThreadCreatedAt, e.ThreadUpdatedAt, e.ConnectionID, e.RecipientID, e.AvatarMediaID,
 		e.AgentID, e.State, e.ThreadVersion, e.WaitingSince, e.WaitingReason, e.LastSeq,
 		session.TurnID, session.Lifecycle, session.HandlerKind, session.HandlerMemberID, session.ContextRevision, session.TurnVersion, activity, session.ReviewPending,
-		session.ClosedAt, session.CloseCause, session.Outcome,
+		session.ClosedAt, session.CloseCause, session.Outcome, session.HandoffReason, session.OpenedAt, session.FirstSeq, session.LastSeq,
 		tenant, e.ThreadID).Error
 	if err != nil {
 		return salesDBError(ctx, err)
@@ -92,7 +93,7 @@ INSERT INTO messaging_conversation_views (`+conversationViewColumns+`)
 SELECT th.tenant_id, th.id, th.external_key, th.display_name, th.created_at, th.updated_at, th.connection_id, th.recipient_id, th.avatar_media_id,
   th.agent_id, th.state, th.version, th.waiting_since, th.waiting_reason, th.last_seq,
   t.id, t.lifecycle, t.handler_kind, t.handler_member_id, t.context_revision, t.version, t.last_activity_at, COALESCE(t.review_pending, false),
-  t.closed_at, t.close_cause, t.outcome
+  t.closed_at, t.close_cause, t.outcome, t.handoff_reason, t.opened_at, t.first_seq, t.last_seq
 FROM messaging_threads th
 LEFT JOIN LATERAL (
   SELECT * FROM messaging_turns lt WHERE lt.tenant_id = th.tenant_id AND lt.thread_id = th.id

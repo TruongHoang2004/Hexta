@@ -10443,6 +10443,9 @@ const docTemplate = `{
                         "information"
                     ]
                 },
+                "first_seq": {
+                    "type": "integer"
+                },
                 "handler_kind": {
                     "description": "HandlerKind is bot or member; HandlerMemberID is the member's user ID of a member session, null for the bot's.",
                     "type": "string",
@@ -10472,6 +10475,9 @@ const docTemplate = `{
                 "last_activity_at": {
                     "type": "string"
                 },
+                "last_seq": {
+                    "type": "integer"
+                },
                 "lifecycle": {
                     "type": "string",
                     "enum": [
@@ -10480,6 +10486,10 @@ const docTemplate = `{
                     ]
                 },
                 "note": {
+                    "type": "string"
+                },
+                "opened_at": {
+                    "description": "OpenedAt is when the session opened. FirstSeq and LastSeq are its range of the conversation's message numbers\n(thread_seq); last_seq is null while the session is open, and an empty closed session has last_seq =\nfirst_seq - 1. The conversation carries them so a client can place the latest session without the session list.",
                     "type": "string"
                 },
                 "outcome": {

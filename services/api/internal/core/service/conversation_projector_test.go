@@ -46,6 +46,11 @@ func TestConversationEventsAreEmittedOncePerThreadAndTransaction(t *testing.T) {
 		change.Session.Lifecycle != types.TurnOpen || change.Validate() != nil {
 		t.Fatalf("snapshot must carry the claimed thread and the member's session: %+v", change)
 	}
+	// The session's range travels with it: the claim opened it after the waiting message, and it is still open.
+	if change.Session.FirstSeq != 2 || change.Session.FirstSeq != turn.FirstSeq || change.Session.LastSeq != nil || change.Session.OpenedAt == nil ||
+		!change.Session.OpenedAt.Equal(turn.OpenedAt) {
+		t.Fatalf("snapshot must carry the session's range and open time: %+v", change.Session)
+	}
 }
 
 func TestConversationEventsRollBackWithTheCommand(t *testing.T) {
@@ -86,12 +91,16 @@ func TestConversationProjectionMatchesAuthoritativeState(t *testing.T) {
 		t.Fatalf("projected view must reflect the claimed thread: %+v %v", page, err)
 	}
 	projected := page.Items[0]
+	if projected.Turn.FirstSeq != turn.FirstSeq || projected.Turn.LastSeq != nil || !projected.Turn.OpenedAt.Equal(turn.OpenedAt) {
+		t.Fatalf("the listed conversation carries its session's range: %+v", projected.Turn)
+	}
 	if err := repo.ConversationViews().Rebuild(ctx, f.tenant); err != nil {
 		t.Fatal(err)
 	}
 	rebuilt, _ := queries.Conversations(ctx, f.tenant, f.sale, types.MessagingQuery{Limit: 20})
 	if len(rebuilt.Items) != 1 || rebuilt.Items[0].Turn == nil || rebuilt.Items[0].Turn.Version != projected.Turn.Version ||
-		rebuilt.Items[0].Thread.Version != projected.Thread.Version || rebuilt.Items[0].Thread.UpdatedAt.UnixMicro() != projected.Thread.UpdatedAt.UnixMicro() {
+		rebuilt.Items[0].Thread.Version != projected.Thread.Version || rebuilt.Items[0].Thread.UpdatedAt.UnixMicro() != projected.Thread.UpdatedAt.UnixMicro() ||
+		rebuilt.Items[0].Turn.FirstSeq != projected.Turn.FirstSeq || !rebuilt.Items[0].Turn.OpenedAt.Equal(projected.Turn.OpenedAt) {
 		t.Fatal("projector and rebuild must agree")
 	}
 }

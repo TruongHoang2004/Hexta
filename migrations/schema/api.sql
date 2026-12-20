@@ -594,6 +594,10 @@ CREATE TABLE "messaging_conversation_views" (
  "closed_at" timestamptz NULL,
  "close_cause" character varying(16) NULL,
  "outcome" character varying(32) NULL,
+ "handoff_reason" character varying(32) NULL,
+ "opened_at" timestamptz NULL,
+ "first_seq" bigint NULL,
+ "turn_last_seq" bigint NULL,
  PRIMARY KEY ("tenant_id", "thread_id")
 );
 CREATE INDEX "idx_messaging_conversation_views_list" ON "messaging_conversation_views" ("tenant_id", "thread_id" DESC);

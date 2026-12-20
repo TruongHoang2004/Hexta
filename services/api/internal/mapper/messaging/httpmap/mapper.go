@@ -14,7 +14,8 @@ func Thread(value types.MessagingThread) dto.MessagingThread {
 func Turn(value types.MessagingTurn) dto.MessagingTurn {
 	result := dto.MessagingTurn{ID: value.ID, ThreadID: value.ThreadID, Lifecycle: value.Lifecycle, HandlerKind: value.HandlerKind, CustomerIntent: value.CustomerIntent,
 		ContextRevision: value.ContextRevision, Version: value.Version, LastActivityAt: value.LastActivityAt, ClosedAt: value.ClosedAt, ReviewPending: value.ReviewPending,
-		CloseCause: value.CloseCause, ClosedBy: value.ClosedBy, Outcome: value.Outcome, Note: value.Note, HandoffReason: value.HandoffReason}
+		CloseCause: value.CloseCause, ClosedBy: value.ClosedBy, Outcome: value.Outcome, Note: value.Note, HandoffReason: value.HandoffReason,
+		OpenedAt: value.OpenedAt, FirstSeq: value.FirstSeq, LastSeq: value.LastSeq}
 	if value.HandlerMemberID != "" {
 		member := value.HandlerMemberID
 		result.HandlerMemberID = &member

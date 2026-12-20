@@ -201,6 +201,11 @@ type ConversationView struct {
 	ClosedAt        *time.Time
 	CloseCause      *string
 	Outcome         *string
+	HandoffReason   *string
+	// OpenedAt, FirstSeq and TurnLastSeq are the latest session's open time and message number range.
+	OpenedAt    *time.Time
+	FirstSeq    *int64
+	TurnLastSeq *int64
 }
 
 func (ConversationView) TableName() string { return "messaging_conversation_views" }

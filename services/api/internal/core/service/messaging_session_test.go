@@ -279,6 +279,18 @@ func TestSessionReplayNeverResurrectsClosedSession(t *testing.T) {
 		deref(view.HandlerMemberID) != f.sale {
 		t.Fatal("rebuild lost the session fields", view)
 	}
+	// Projected and rebuilt, the closed session keeps its range (an empty session ends just before it starts).
+	closed := loadTurn(t, f.db, f.tenant, turn.ID)
+	project(events)
+	view := load()
+	if view.FirstSeq == nil || *view.FirstSeq != closed.FirstSeq || view.TurnLastSeq == nil || closed.LastSeq == nil || *view.TurnLastSeq != *closed.LastSeq ||
+		view.OpenedAt == nil || !view.OpenedAt.Equal(closed.OpenedAt) {
+		t.Fatal("the view must carry the closed session's range", view, closed)
+	}
+	listed, err := s.Conversations(ctx, f.tenant, f.sale, types.MessagingQuery{Limit: 5})
+	if err != nil || len(listed.Items) != 1 || listed.Items[0].Turn == nil || listed.Items[0].Turn.LastSeq == nil || *listed.Items[0].Turn.LastSeq != *closed.LastSeq {
+		t.Fatal("the listed conversation carries the closed session's range", listed, err)
+	}
 }
 
 // Sessions are listed newest first with their handler and range; a message that arrived while the thread waited

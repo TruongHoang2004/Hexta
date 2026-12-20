@@ -71,7 +71,13 @@ type MessagingTurn struct {
 	CustomerIntent  string `json:"customer_intent,omitempty" enums:"purchase,after_sales,information"`
 	ContextRevision int64  `json:"context_revision"`
 	// Version advances with every change of the session; send it as expected_turn_version with the session actions.
-	Version        int64     `json:"version"`
+	Version int64 `json:"version"`
+	// OpenedAt is when the session opened. FirstSeq and LastSeq are its range of the conversation's message numbers
+	// (thread_seq); last_seq is null while the session is open, and an empty closed session has last_seq =
+	// first_seq - 1. The conversation carries them so a client can place the latest session without the session list.
+	OpenedAt       time.Time `json:"opened_at"`
+	FirstSeq       int64     `json:"first_seq"`
+	LastSeq        *int64    `json:"last_seq"`
 	LastActivityAt time.Time `json:"last_activity_at"`
 	// ClosedAt is set on a closed session.
 	ClosedAt *time.Time `json:"closed_at,omitempty"`

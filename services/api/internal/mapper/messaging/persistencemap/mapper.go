@@ -129,7 +129,14 @@ func ConversationView(row messagingmodel.ConversationView) (types.MessagingThrea
 		return thread, nil
 	}
 	turn := types.MessagingTurn{ID: *row.TurnID, TenantID: row.TenantID, ThreadID: row.ThreadID, Lifecycle: text(row.Lifecycle), HandlerKind: text(row.HandlerKind), HandlerMemberID: text(row.HandlerMemberID),
-		ReviewPending: row.ReviewPending, ClosedAt: row.ClosedAt, CloseCause: text(row.CloseCause), Outcome: text(row.Outcome)}
+		ReviewPending: row.ReviewPending, ClosedAt: row.ClosedAt, CloseCause: text(row.CloseCause), Outcome: text(row.Outcome), HandoffReason: text(row.HandoffReason),
+		LastSeq: row.TurnLastSeq}
+	if row.OpenedAt != nil {
+		turn.OpenedAt = *row.OpenedAt
+	}
+	if row.FirstSeq != nil {
+		turn.FirstSeq = *row.FirstSeq
+	}
 	if row.ContextRevision != nil {
 		turn.ContextRevision = *row.ContextRevision
 	}
