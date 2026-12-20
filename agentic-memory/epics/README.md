@@ -1,6 +1,6 @@
 # Epic index
 
-Updated 2026-12-08. Navigation/status only: read the relevant epic and latest relevant session, not all epic history. Rules are selected through [root rules](../../rules/README.md); contracts through the [system index](../designs/2026-10-18_system-design_design.md).
+Updated 2026-12-20. Navigation/status only: read the relevant epic and latest relevant session, not all epic history. Rules are selected through [root rules](../../rules/README.md); contracts through the [system index](../designs/2026-10-18_system-design_design.md).
 
 | Epic | Scope | Status | Completed |
 | --- | --- | --- | --- |
@@ -15,5 +15,6 @@ Updated 2026-12-08. Navigation/status only: read the relevant epic and latest re
 | [EPIC-009](EPIC-009-agent-conversation/README.md) | Agent-based conversation migration (P0–P10 merged 2026-12-03; P9c contraction in review) | in-review | false |
 | [EPIC-010](EPIC-010-publishing/README.md) | Publishing (from PostPilot) and platform plugin framework | in-progress | false |
 | [EPIC-011](EPIC-011-ddd-separation/README.md) | DDD bounded-context, service and database separation | in-progress | false |
+| [EPIC-012](EPIC-012-tenant-statistics/README.md) | Tenant statistics: hourly rollup, AI token use, statistics API and page | in-progress | false |
 
 Dated delivery/PR status and active slices: [status log](STATUS.md) — read only when continuing that work. State/completion semantics and session protocol live in [project memory](../README.md); new sessions use [the template](_SESSION_TEMPLATE.md). Removed-file lookup: [archive ledger](../ARCHIVE_INDEX.md).
