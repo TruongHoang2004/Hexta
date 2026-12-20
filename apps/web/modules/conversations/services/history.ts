@@ -129,6 +129,25 @@ export function historyEntries<M extends SeqMessage, S extends SessionRange>(arg
   return entries;
 }
 
+/**
+ * The loaded sessions (newest first) with the conversation's latest session in place. The conversation carries its
+ * latest session with its range, so the history can mark where it starts before the session list has caught up: it
+ * is added when the list does not have it yet, and replaces an older copy (lower version) of it.
+ */
+export function withLatestSession<S extends SessionRange & { turn: { version: number } }>(
+  sessions: readonly S[],
+  latest: S | null,
+): S[] {
+  if (!latest) return [...sessions];
+  const index = sessions.findIndex((session) => session.turn.id === latest.turn.id);
+  if (index < 0) return [latest, ...sessions];
+  const loaded = sessions[index];
+  if (loaded.turn.version >= latest.turn.version) return [...sessions];
+  const result = [...sessions];
+  result[index] = { ...loaded, turn: latest.turn, first_seq: latest.first_seq, last_seq: latest.last_seq };
+  return result;
+}
+
 /** The open session of the latest turn, when the session list has it. */
 export function openSession<S extends SessionRange>(sessions: readonly S[], turnID: string | undefined): S | undefined {
   return turnID ? sessions.find((session) => session.turn.id === turnID && session.turn.lifecycle === "open") : undefined;

@@ -18,6 +18,14 @@ export interface MessagingTurn {
   context_revision: number;
   /** Send it as expected_turn_version with the session actions. */
   version: number;
+  /** When the session opened. */
+  opened_at: string;
+  /**
+   * The session's range of message numbers (thread_seq); last_seq is null while the session is open, and an empty
+   * closed session has last_seq = first_seq - 1.
+   */
+  first_seq: number;
+  last_seq: number | null;
   last_activity_at: string;
   closed_at?: string;
   close_cause?: CloseCause;

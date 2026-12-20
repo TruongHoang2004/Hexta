@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { historyEntries, inRange, openSession, resentReplies, sessionAt } from "./history.ts";
+import { historyEntries, inRange, openSession, resentReplies, sessionAt, withLatestSession } from "./history.ts";
 
 const day = (at) => at.slice(0, 10);
 const message = (seq, at = "2026-12-20T10:00:00Z", extra = {}) => ({
@@ -118,4 +118,28 @@ test("a failed reply counts as resent when a later identical reply in the same s
   // Different files, or an earlier success, do not count.
   assert.deepEqual([...resentReplies([reply(1, "failed", { attachments: [{ media_id: "a" }] }), reply(2, "sent")], sessions)], []);
   assert.deepEqual([...resentReplies([reply(1, "sent"), reply(2, "failed")], sessions)], []);
+});
+
+test("the conversation's latest session joins a list that has not caught up with it", () => {
+  const versioned = (id, first, last, version) => ({ ...session(id, first, last), turn: { ...session(id, first, last).turn, version } });
+  const older = versioned("a", 1, 3, 4);
+  const latest = versioned("b", 5, null, 1);
+  assert.deepEqual(withLatestSession([older], null), [older]);
+  // Not loaded yet (or the list is still loading): added as the newest.
+  assert.deepEqual(withLatestSession([older], latest).map((s) => s.turn.id), ["b", "a"]);
+  assert.deepEqual(withLatestSession([], latest), [latest]);
+  // An older copy in the list is replaced by the conversation's; extra fields of the loaded copy stay.
+  const stale = { ...versioned("b", 5, null, 1), orders: [{ id: "o1" }] };
+  const closed = versioned("b", 5, 7, 2);
+  const merged = withLatestSession([stale, older], closed);
+  assert.equal(merged[0].last_seq, 7);
+  assert.equal(merged[0].turn.lifecycle, "closed");
+  assert.deepEqual(merged[0].orders, [{ id: "o1" }]);
+  // A list copy at the same or a newer version wins.
+  assert.equal(withLatestSession([closed], latest)[0].last_seq, 7);
+  // With the latest session known, the history marks where it starts although the list was empty.
+  assert.deepEqual(
+    shape(historyEntries({ messages: [message(5), message(6)], sessions: withLatestSession([], latest), complete: false, allMessages: false, waiting: false, dayKey: day })),
+    ["d", "s:b", 5, 6],
+  );
 });

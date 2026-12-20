@@ -7,9 +7,9 @@ import { useMemberName } from "@/lib/members";
 import { platformLabel, type ChannelConnection } from "@/modules/settings";
 import { useAuthStore } from "@/store/useAuthStore";
 import { botMode, deskAccess, teamMembers, type DeskDirectory, type Viewer } from "../services/desk-actions";
-import { openSession, resentReplies } from "../services/history";
+import { openSession, resentReplies, withLatestSession } from "../services/history";
 import type { MessagingMessage, MessagingSession, MessagingTurn } from "../services/messaging";
-import { canResend, handlerName, replyLock, threadPlatform } from "../utils";
+import { canResend, handlerName, latestSession, replyLock, threadPlatform } from "../utils";
 import { useAttachmentUploads } from "./use-attachment-uploads";
 import type { StreamListener } from "./use-conversation-stream";
 import { useDeskCommands } from "./use-desk-commands";
@@ -61,6 +61,11 @@ export function useThreadPanel(args: {
     refresh: `${conversation?.thread.version}:${turn?.id}:${turn?.version}:${conversation?.thread.last_seq}`,
     onChanged: changed,
   });
+  // The conversation's latest session joins the list as soon as the conversation shows it, so its divider and the
+  // open session do not wait for the session list to reload.
+  const lastSeq = conversation?.thread.last_seq ?? 0;
+  const latest = useMemo(() => (turn ? latestSession(turn, lastSeq) : null), [turn, lastSeq]);
+  const sessionItems = useMemo(() => withLatestSession(sessions.items, latest), [sessions.items, latest]);
   const team = teamMembers(directory, agent?.team_id);
   const teamName = (agent?.team_id && directory?.teams[agent.team_id]?.name) || "";
   const viewer: Viewer = { userID, owner, team };
@@ -75,7 +80,7 @@ export function useThreadPanel(args: {
     handlerName: memberName(memberHandler),
     teamName,
   });
-  const current = openSession(sessions.items, turn?.id);
+  const current = openSession(sessionItems, turn?.id);
   const media = useMediaRefresh({ detail, poll: thread.poll });
   // Uploads belong to the open session the viewer handles; a new session or losing it drops them.
   const uploads = useAttachmentUploads({ tenantID, turnID: access.handling && turn ? turn.id : null, platform });
@@ -89,7 +94,7 @@ export function useThreadPanel(args: {
     onStale: changed,
   });
   const resender = useMessageResend({ tenantID, onSent: changed, onStale: changed });
-  const resentInHistory = useMemo(() => resentReplies(detail?.messages ?? [], sessions.items), [detail?.messages, sessions.items]);
+  const resentInHistory = useMemo(() => resentReplies(detail?.messages ?? [], sessionItems), [detail?.messages, sessionItems]);
   const jump = useSessionJump(thread);
   const [releaseOpen, setReleaseOpen] = useState(false);
   const [sessionDialog, setSessionDialog] = useState<SessionDialog>(null);
@@ -115,7 +120,7 @@ export function useThreadPanel(args: {
     handler: (session: MessagingSession) => handlerName(t, session.turn, agentName, memberName),
     thread,
     commands,
-    sessions,
+    sessions: { ...sessions, items: sessionItems },
     media,
     uploads,
     sender,

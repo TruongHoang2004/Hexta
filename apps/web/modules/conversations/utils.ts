@@ -266,3 +266,21 @@ export function formatBytes(bytes: number, locale?: string): string {
 export function mediaKindName(t: Translate, kind: string): string {
   return isOneOf<MediaKind>(mediaKinds, kind) ? t(`desk.media.${kind}`) : t("desk.media.attachment");
 }
+
+/**
+ * The conversation's latest session as a session list entry, from the session inside the conversation: its message
+ * count comes from its range (an open session's range ends at the conversation's last message number). Orders and the
+ * first message are only known from the session list.
+ */
+export function latestSession(turn: MessagingTurn, threadLastSeq: number): MessagingSession {
+  const end = turn.last_seq ?? threadLastSeq;
+  return {
+    turn,
+    opened_at: turn.opened_at,
+    first_seq: turn.first_seq,
+    last_seq: turn.last_seq,
+    message_count: Math.max(0, end - turn.first_seq + 1),
+    first_message_id: "",
+    orders: [],
+  };
+}
