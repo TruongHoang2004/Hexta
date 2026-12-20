@@ -331,7 +331,8 @@ func (r *MessagingRepository) RealignTurns(ctx context.Context, tenant, inbox, c
 	return len(rows), nil
 }
 
-// Team reads one team of the tenant with its members (agent IDs ordered by ID); another tenant's team is not found.
+// Team reads one team of the tenant with its members (agent IDs and user IDs, each ordered); another tenant's team is
+// not found.
 func (r *MessagingRepository) Team(ctx context.Context, tenant, id string) (*types.Team, *apperrors.Error) {
 	var row agentmodel.Team
 	err := r.db.WithContext(ctx).Where("tenant_id = ? AND id = ?", tenant, id).First(&row).Error
@@ -341,12 +342,16 @@ func (r *MessagingRepository) Team(ctx context.Context, tenant, id string) (*typ
 	if err != nil {
 		return nil, salesDBError(ctx, err)
 	}
-	var members []string
+	var agents, members []string
 	if err := r.db.WithContext(ctx).Model(&agentmodel.TeamAgent{}).Where("tenant_id = ? AND team_id = ?", tenant, id).
-		Order("agent_id").Pluck("agent_id", &members).Error; err != nil {
+		Order("agent_id").Pluck("agent_id", &agents).Error; err != nil {
 		return nil, salesDBError(ctx, err)
 	}
-	value := agentmap.Team(row, members)
+	if err := r.db.WithContext(ctx).Model(&agentmodel.TeamMember{}).Where("tenant_id = ? AND team_id = ?", tenant, id).
+		Order("member_id").Pluck("member_id", &members).Error; err != nil {
+		return nil, salesDBError(ctx, err)
+	}
+	value := agentmap.Team(row, agents, members)
 	return &value, nil
 }
 
@@ -359,16 +364,16 @@ func (r *MessagingRepository) TeamCount(ctx context.Context, tenant string) (int
 	return count, nil
 }
 
-// InsertTeam creates a non-default team with its members.
+// InsertTeam creates a non-default team with its members (both team_agents and team_members; the input is validated).
 func (r *MessagingRepository) InsertTeam(ctx context.Context, tenant string, input types.TeamInput, now time.Time) (string, *apperrors.Error) {
 	id := uuid.NewString()
 	if err := r.db.WithContext(ctx).Create(&agentmodel.Team{ID: id, TenantID: tenant, Name: input.Name, CreatedAt: now, UpdatedAt: now}).Error; err != nil {
 		return "", salesDBError(ctx, err)
 	}
-	return id, r.replaceTeamAgents(ctx, tenant, id, input.AgentIDs, now)
+	return id, r.replaceTeamMembers(ctx, tenant, id, input, now)
 }
 
-// SaveTeam replaces a team's name and members.
+// SaveTeam replaces a team's name and members (both tables).
 func (r *MessagingRepository) SaveTeam(ctx context.Context, tenant, id string, input types.TeamInput, now time.Time) *apperrors.Error {
 	result := r.db.WithContext(ctx).Model(&agentmodel.Team{}).Where("tenant_id = ? AND id = ?", tenant, id).Updates(map[string]any{"name": input.Name, "updated_at": now})
 	if result.Error != nil {
@@ -377,29 +382,53 @@ func (r *MessagingRepository) SaveTeam(ctx context.Context, tenant, id string, i
 	if result.RowsAffected != 1 {
 		return apperrors.ErrNotFound(ctx, "team", "not found")
 	}
-	return r.replaceTeamAgents(ctx, tenant, id, input.AgentIDs, now)
+	return r.replaceTeamMembers(ctx, tenant, id, input, now)
 }
 
-func (r *MessagingRepository) replaceTeamAgents(ctx context.Context, tenant, team string, agents []string, now time.Time) *apperrors.Error {
+// replaceTeamMembers makes the team's members exactly the input's, in team_agents (agent IDs, kept until EPIC-013 R7)
+// and team_members (user IDs, R2) together, so the two tables name the same people.
+func (r *MessagingRepository) replaceTeamMembers(ctx context.Context, tenant, team string, input types.TeamInput, now time.Time) *apperrors.Error {
 	db := r.db.WithContext(ctx)
-	if err := db.Where("tenant_id = ? AND team_id = ? AND agent_id NOT IN ?", tenant, team, agents).Delete(&agentmodel.TeamAgent{}).Error; err != nil {
+	if err := db.Where("tenant_id = ? AND team_id = ? AND agent_id NOT IN ?", tenant, team, input.AgentIDs).Delete(&agentmodel.TeamAgent{}).Error; err != nil {
 		return salesDBError(ctx, err)
 	}
-	for _, agent := range agents {
+	if err := db.Where("tenant_id = ? AND team_id = ? AND member_id NOT IN ?", tenant, team, input.MemberIDs).Delete(&agentmodel.TeamMember{}).Error; err != nil {
+		return salesDBError(ctx, err)
+	}
+	for _, agent := range input.AgentIDs {
 		if err := db.Exec(`INSERT INTO team_agents (tenant_id, team_id, agent_id, created_at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING`,
 			tenant, team, agent, now).Error; err != nil {
+			return salesDBError(ctx, err)
+		}
+	}
+	for _, member := range input.MemberIDs {
+		if err := db.Exec(`INSERT INTO team_members (tenant_id, team_id, member_id, created_at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+			tenant, team, member, now).Error; err != nil {
 			return salesDBError(ctx, err)
 		}
 	}
 	return nil
 }
 
-// ActivePersonAgents counts the given agent IDs that are active person agents of the tenant.
-func (r *MessagingRepository) ActivePersonAgents(ctx context.Context, tenant string, ids []string) (int64, *apperrors.Error) {
-	var count int64
-	if err := r.db.WithContext(ctx).Model(&agentmodel.Agent{}).Where("tenant_id = ? AND id IN ? AND kind = ? AND status = ?",
-		tenant, ids, types.BotKindPerson, types.AgentStatusActive).Count(&count).Error; err != nil {
-		return 0, salesDBError(ctx, err)
+// ActiveTeamMembers returns the tenant's current members with an active human agent whose user ID is in members or
+// whose agent ID is in agents, ordered by user ID: the people a team may hold.
+func (r *MessagingRepository) ActiveTeamMembers(ctx context.Context, tenant string, members, agents []string) ([]types.TeamMemberRef, *apperrors.Error) {
+	refs := []types.TeamMemberRef{}
+	if len(members) == 0 && len(agents) == 0 {
+		return refs, nil
 	}
-	return count, nil
+	if members == nil {
+		members = []string{}
+	}
+	if agents == nil {
+		agents = []string{}
+	}
+	if err := r.db.WithContext(ctx).Raw(`SELECT a.member_id, a.id AS agent_id FROM agents a
+		WHERE a.tenant_id = ? AND a.kind = ? AND a.status = ? AND a.member_id IS NOT NULL
+			AND (a.member_id IN ? OR a.id::text IN ?)
+			AND EXISTS (SELECT 1 FROM tenant_members m WHERE m.tenant_id = a.tenant_id AND m.user_id = a.member_id)
+		ORDER BY a.member_id`, tenant, types.BotKindPerson, types.AgentStatusActive, append(members, ""), append(agents, "")).Scan(&refs).Error; err != nil {
+		return nil, salesDBError(ctx, err)
+	}
+	return refs, nil
 }

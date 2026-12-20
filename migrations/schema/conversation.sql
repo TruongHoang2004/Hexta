@@ -434,6 +434,20 @@ CREATE TABLE "team_agents" (
 
 CREATE INDEX "idx_team_agents_agent" ON "team_agents" ("tenant_id", "agent_id");
 
+-- A team's members (EPIC-013 R2, D7): tenant members by their user ID (tenant_members.user_id, another bounded
+-- context, so no foreign key). A person may be in several teams; the default team holds every current member.
+-- Written together with team_agents until R7 drops it.
+CREATE TABLE "team_members" (
+  "tenant_id" character varying(36) NOT NULL,
+  "team_id" uuid NOT NULL,
+  "member_id" character varying(255) NOT NULL,
+  "created_at" timestamptz NOT NULL,
+  PRIMARY KEY ("tenant_id", "team_id", "member_id"),
+  CONSTRAINT "team_members_team_fkey" FOREIGN KEY ("tenant_id", "team_id") REFERENCES "teams" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE CASCADE
+);
+
+CREATE INDEX "idx_team_members_member" ON "team_members" ("tenant_id", "member_id");
+
 -- An inbox groups channel connections under one routing rule: a new conversation goes to first_agent_id (the bot
 -- agent while the tenant reply mode is not off), otherwise straight to fallback_team_id's queue (assumed answer to
 -- owner question Q5). is_default marks the inbox that receives every new connection of the tenant.

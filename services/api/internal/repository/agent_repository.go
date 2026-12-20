@@ -82,7 +82,7 @@ func (r *AgentRepository) Teams(ctx context.Context, tenant string) ([]types.Tea
 	if err := r.db.WithContext(ctx).Where("tenant_id = ?", tenant).Order("is_default DESC, name, id").Limit(types.TeamListLimit).Find(&rows).Error; err != nil {
 		return nil, agentDBError(ctx, err)
 	}
-	members := map[string][]string{}
+	agents, members := map[string][]string{}, map[string][]string{}
 	if len(rows) > 0 {
 		ids := make([]string, len(rows))
 		for i, row := range rows {
@@ -93,12 +93,19 @@ func (r *AgentRepository) Teams(ctx context.Context, tenant string) ([]types.Tea
 			return nil, agentDBError(ctx, err)
 		}
 		for _, link := range links {
-			members[link.TeamID] = append(members[link.TeamID], link.AgentID)
+			agents[link.TeamID] = append(agents[link.TeamID], link.AgentID)
+		}
+		var people []agentmodel.TeamMember
+		if err := r.db.WithContext(ctx).Where("tenant_id = ? AND team_id IN ?", tenant, ids).Order("team_id, member_id").Find(&people).Error; err != nil {
+			return nil, agentDBError(ctx, err)
+		}
+		for _, person := range people {
+			members[person.TeamID] = append(members[person.TeamID], person.MemberID)
 		}
 	}
 	result := make([]types.Team, len(rows))
 	for i, row := range rows {
-		result[i] = persistencemap.Team(row, members[row.ID])
+		result[i] = persistencemap.Team(row, agents[row.ID], members[row.ID])
 	}
 	return result, nil
 }

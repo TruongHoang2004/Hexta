@@ -20,12 +20,12 @@ export function TeamList({
   onEdit: (team: Team) => void;
 }) {
   const t = useT();
-  const name = (agent: string) =>
-    people.find((person) => person.agent_id === agent)?.name;
+  const name = (member: string) =>
+    people.find((person) => person.member_id === member)?.name;
   return (
     <ul className="divide-y divide-border rounded-xl border border-border bg-surface">
       {teams.map((team) => {
-        const names = team.agent_ids
+        const names = team.member_ids
           .map(name)
           .filter((value): value is string => !!value);
         return (
@@ -45,7 +45,7 @@ export function TeamList({
                   ? t("botsInboxes.team.defaultHint")
                   : names.join(", ") ||
                     t("botsInboxes.team.memberCount", {
-                      count: team.agent_ids.length,
+                      count: team.member_ids.length,
                     })}
               </p>
             </div>

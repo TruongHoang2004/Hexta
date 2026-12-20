@@ -33,7 +33,7 @@ export function responders(
   const names = new Map(members.map((m) => [m.user_id, m.email || m.user_id]));
   const people = agents
     .filter((a) => a.kind === "person" && a.status === "active" && a.member_id && names.has(a.member_id))
-    .map((a) => ({ agent_id: a.id, name: names.get(a.member_id ?? "") ?? "", kind: a.kind, enabled: true }))
+    .map((a) => ({ agent_id: a.id, member_id: a.member_id ?? "", name: names.get(a.member_id ?? "") ?? "", kind: a.kind, enabled: true }))
     .sort((a, b) => a.name.localeCompare(b.name));
   return [...bots.map((b) => ({ agent_id: b.agent_id, name: b.name, kind: b.kind, enabled: b.enabled })), ...people];
 }

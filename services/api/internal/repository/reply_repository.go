@@ -39,8 +39,9 @@ type ReplySettingsStore interface {
 	TeamCount(ctx context.Context, tenant string) (int64, *apperrors.Error)
 	InsertTeam(ctx context.Context, tenant string, input types.TeamInput, now time.Time) (string, *apperrors.Error)
 	SaveTeam(ctx context.Context, tenant, id string, input types.TeamInput, now time.Time) *apperrors.Error
-	// ActivePersonAgents counts the given agent IDs that are active person agents of the tenant.
-	ActivePersonAgents(ctx context.Context, tenant string, ids []string) (int64, *apperrors.Error)
+	// ActiveTeamMembers returns the tenant's current members with an active human agent named by user ID (members) or
+	// by agent ID (agents): the people a team may hold.
+	ActiveTeamMembers(ctx context.Context, tenant string, members, agents []string) ([]types.TeamMemberRef, *apperrors.Error)
 	// Agent reads one agent of the tenant (any kind); nil when there is none.
 	Agent(ctx context.Context, tenant, id string) (*types.Agent, *apperrors.Error)
 	BotCount(ctx context.Context, tenant string) (int64, *apperrors.Error)

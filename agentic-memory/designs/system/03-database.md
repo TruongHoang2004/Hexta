@@ -425,3 +425,14 @@ turn; `opened_at` is the first message time, else `last_activity_at`. From R1 on
 turn takes the next number, which lies outside that turn's range (design 4.4: it belongs to no session). The read-only
 checker is `testutil.ThreadSeqCheckSQL`. The previous image does not write the new columns and fails the constraints;
 no compatibility shim (owner, 2026-12-20: the test environment's data may be reset).
+
+## Teams of members — 2026-12-20 (EPIC-013 R2, IMPLEMENTED in PR, not merged)
+
+`team_members (tenant_id, team_id, member_id, created_at)`, primary key `(tenant_id, team_id, member_id)`, foreign key
+to `teams` (cascade), index `(tenant_id, member_id)`; same text in `api.sql` and `conversation.sql`. `member_id` is a
+tenant member's user ID (`tenant_members.user_id`, core context: no foreign key, validated by the service). A person
+may be in several teams (D7); the default team holds every current member. Backfill
+`20261220120100_team_members_backfill` copies every `team_agents` row of a person agent (disabled agents included).
+Until R7 drops `team_agents`, every writer writes both tables (team create and update, `agentSync.memberJoined`,
+`agentSync.memberLeft`); `testutil.TeamMembersCheckSQL`, part of the agent foundation check, finds any pair only one
+of them holds. The restricted API role writes it like `teams` (settings table, default privileges).

@@ -59,6 +59,8 @@ var boundedContextTables = map[string][]string{
 		"agents",
 		"teams",
 		"team_agents",
+		// Teams of members (EPIC-013 R2): member_id is a tenant member's user ID, validated by services, no foreign key.
+		"team_members",
 		"conversation_outbox",
 		// Tenant statistics rollup (EPIC-012): derived from the tables above and rebuilt by the stats worker.
 		"stats_hourly",

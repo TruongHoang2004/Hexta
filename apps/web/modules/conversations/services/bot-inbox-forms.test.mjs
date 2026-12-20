@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { hoursToMinutes, inboxBot, minutesToHours, validHours, validName } from "./bot-inbox-forms.ts";
+import { hoursToMinutes, inboxBot, minutesToHours, responders, validHours, validName } from "./bot-inbox-forms.ts";
 
 test("names are 1–80 characters after trimming", () => {
   assert.equal(validName("  Shop  "), true);
@@ -26,4 +26,18 @@ test("an inbox's bot is found by its first agent", () => {
   assert.equal(inboxBot(bots, "a2")?.id, "b2");
   assert.equal(inboxBot(bots, null), undefined);
   assert.equal(inboxBot(bots, "missing"), undefined);
+});
+
+test("people carry their member id, the id a team names them by", () => {
+  const bots = [{ id: "b1", agent_id: "a-bot", name: "Bot", kind: "ai", enabled: true }];
+  const agents = [
+    { id: "a-sale", kind: "person", member_id: "sale", status: "active" },
+    { id: "a-gone", kind: "person", member_id: "gone", status: "active" },
+    { id: "a-off", kind: "person", member_id: "off", status: "disabled" },
+  ];
+  const list = responders(bots, agents, [{ user_id: "sale", email: "sale@example.com" }, { user_id: "off" }]);
+  assert.deepEqual(
+    list.map((item) => [item.agent_id, item.member_id, item.name]),
+    [["a-bot", undefined, "Bot"], ["a-sale", "sale", "sale@example.com"]],
+  );
 });

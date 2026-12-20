@@ -33,7 +33,7 @@ func Agents(values []types.Agent) dto.AgentsResponse {
 }
 
 func Team(value types.Team) dto.Team {
-	return dto.Team{ID: value.ID, Name: value.Name, IsDefault: value.Default, AgentIDs: ids(value.AgentIDs), CreatedAt: value.CreatedAt, UpdatedAt: value.UpdatedAt}
+	return dto.Team{ID: value.ID, Name: value.Name, IsDefault: value.Default, MemberIDs: ids(value.MemberIDs), AgentIDs: ids(value.AgentIDs), CreatedAt: value.CreatedAt, UpdatedAt: value.UpdatedAt}
 }
 
 func Teams(values []types.Team) dto.TeamsResponse {

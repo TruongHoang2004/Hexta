@@ -2869,6 +2869,10 @@ definitions:
         type: string
       is_default:
         type: boolean
+      member_ids:
+        items:
+          type: string
+        type: array
       name:
         type: string
       updated_at:
@@ -2882,11 +2886,16 @@ definitions:
         maxItems: 500
         minItems: 1
         type: array
+      member_ids:
+        items:
+          type: string
+        maxItems: 500
+        minItems: 1
+        type: array
       name:
         maxLength: 320
         type: string
     required:
-    - agent_ids
     - name
     type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.TeamsResponse:

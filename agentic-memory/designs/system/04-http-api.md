@@ -272,6 +272,13 @@ the thread returns an empty page). `MessagingSession` gains `first_seq` and `las
 session's stored open time (before R1: its earliest message time, which is the same instant for sessions opened by a
 message). Design: [thread, agent and session redesign §4.4](../2026-12-20_thread-agent-session_design.md).
 
+## Team members by user ID — 2026-12-20 (EPIC-013 R2, IMPLEMENTED in PR, not merged)
+
+`GET /teams` items and the `POST /teams`, `PUT /teams/{id}` responses gain `member_ids` (the members' user IDs,
+ordered) beside `agent_ids` (their human agent IDs, kept until R7). The request takes `member_ids` or the older
+`agent_ids` (at least one list, 1–500 entries); when both are given they must name the same people (400 otherwise).
+A member must be a current member of the tenant with an active human agent. Owner only, as before.
+
 ## Drafts — 2026-12-03 (agent conversation migration P6a, IMPLEMENTED, merged in #148)
 
 A bot candidate waiting for review is a draft: a `messaging_messages` row with `status = draft` and `draft_state`

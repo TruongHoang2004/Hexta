@@ -20,12 +20,15 @@ func Agent(row agentmodel.Agent) types.Agent {
 		Status: row.Status, ReviewPolicy: row.ReviewPolicy, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt}
 }
 
-// Team maps a team with its member agent IDs; a team without agents has an empty, non-nil list.
-func Team(row agentmodel.Team, agentIDs []string) types.Team {
+// Team maps a team with its members' agent IDs and user IDs; a team without members has empty, non-nil lists.
+func Team(row agentmodel.Team, agentIDs, memberIDs []string) types.Team {
 	if agentIDs == nil {
 		agentIDs = []string{}
 	}
-	return types.Team{ID: row.ID, TenantID: row.TenantID, Name: row.Name, Default: row.IsDefault, AgentIDs: agentIDs,
+	if memberIDs == nil {
+		memberIDs = []string{}
+	}
+	return types.Team{ID: row.ID, TenantID: row.TenantID, Name: row.Name, Default: row.IsDefault, AgentIDs: agentIDs, MemberIDs: memberIDs,
 		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt}
 }
 

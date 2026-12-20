@@ -264,7 +264,7 @@ func (ctrl *AgentController) CreateTeam(c *gin.Context) {
 		return
 	}
 	tenant, actor := salesScope(c)
-	result, err := ctrl.settings.CreateTeam(c.Request.Context(), tenant, actor, types.TeamInput{Name: input.Name, AgentIDs: input.AgentIDs})
+	result, err := ctrl.settings.CreateTeam(c.Request.Context(), tenant, actor, types.TeamInput{Name: input.Name, MemberIDs: input.MemberIDs, AgentIDs: input.AgentIDs})
 	if err != nil {
 		ctrl.ErrorData(c, err)
 		return
@@ -291,7 +291,7 @@ func (ctrl *AgentController) UpdateTeam(c *gin.Context) {
 		return
 	}
 	tenant, actor := salesScope(c)
-	result, err := ctrl.settings.UpdateTeam(c.Request.Context(), tenant, actor, c.Param("id"), types.TeamInput{Name: input.Name, AgentIDs: input.AgentIDs})
+	result, err := ctrl.settings.UpdateTeam(c.Request.Context(), tenant, actor, c.Param("id"), types.TeamInput{Name: input.Name, MemberIDs: input.MemberIDs, AgentIDs: input.AgentIDs})
 	if err != nil {
 		ctrl.ErrorData(c, err)
 		return

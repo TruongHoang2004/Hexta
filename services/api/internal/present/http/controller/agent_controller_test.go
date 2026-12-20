@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 
 	"github.com/TruongHoang2004/Hexta/services/api/common"
@@ -103,6 +104,10 @@ func TestAgentsHTTPContract(t *testing.T) {
 	call(tenant.ID, "/teams", member, http.StatusOK, &teams)
 	if len(teams.Items) != 1 || teams.Items[0].Name != types.DefaultTeamName || !teams.Items[0].IsDefault || len(teams.Items[0].AgentIDs) != 2 {
 		t.Fatalf("one default Sales team holds both members: %+v", teams.Items)
+	}
+	// EPIC-013 R2: the team also names its members by user ID.
+	if members := teams.Items[0].MemberIDs; len(members) != 2 || !slices.Contains(members, owner) || !slices.Contains(members, member) {
+		t.Fatalf("the default team's member_ids are both members: %+v", teams.Items[0])
 	}
 	inbox := func() dto.Inbox {
 		t.Helper()
