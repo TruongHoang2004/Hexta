@@ -13,7 +13,7 @@ Updated 2026-12-20. Navigation/status only: read the relevant epic and latest re
 | [EPIC-007](EPIC-007-orders-workflows/README.md) | Sales, configurable work and owner overview | in-progress | false |
 | [EPIC-008](EPIC-008-integrations-deployment/README.md) | Direct Facebook/Telegram connector and eventual VPS deployment | in-progress | false |
 | [EPIC-009](EPIC-009-agent-conversation/README.md) | Agent-based conversation migration (P0–P10 merged 2026-12-03; P9c contraction in review) | in-review | false |
-| [EPIC-010](EPIC-010-publishing/README.md) | Publishing (from PostPilot) and platform plugin framework | in-progress | false |
+| [EPIC-010](EPIC-010-publishing/README.md) | Publishing (from PostPilot) and platform plugin framework — removed 2026-12-20 | removed | false |
 | [EPIC-011](EPIC-011-ddd-separation/README.md) | DDD bounded-context, service and database separation | in-progress | false |
 | [EPIC-012](EPIC-012-tenant-statistics/README.md) | Tenant statistics: hourly rollup, AI token use, statistics API and page | in-progress | false |
 
