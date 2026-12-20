@@ -197,7 +197,6 @@ class PreviewRequest(InputModel):
     # The durable run (Go's bot decision id); with tenant_id it authorizes live tool calls in Go. Preview has none.
     run_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,100}$")
     context_revision: int = Field(default=0, ge=0)
-    control_generation: int = Field(default=0, ge=0)
 
     @field_validator("knowledge_tags")
     @classmethod

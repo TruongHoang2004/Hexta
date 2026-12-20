@@ -13,7 +13,7 @@ AUTH = (("authorization", f"Bearer {TOKEN}"),)
 
 def request(**changes):
     fields = dict(tenant_id="tenant1", run_id="run1", turn_id="turn1", context_revision=2,
-                  control_generation=3, message="price", scripts=[pb.Script(
+                  message="price", scripts=[pb.Script(
                       id="s1", trigger="price", text="Please select a product.", active=True)])
     return pb.StartRunRequest(**(fields | changes))
 
@@ -63,7 +63,7 @@ def test_idempotency_and_candidate_result():
         assert result.status == pb.RUN_STATUS_SUCCEEDED
         assert result.simulated and result.route == "script"
         assert result.text == "Please select a product."
-        assert result.context_revision == 2 and result.control_generation == 3
+        assert result.context_revision == 2
         assert (await stub.CancelRun(pb.RunRequest(tenant_id="tenant1", run_id="run1"), metadata=AUTH)).status == pb.RUN_STATUS_SUCCEEDED
     asyncio.run(harness(check))
 
@@ -152,5 +152,5 @@ def test_serialization_failure_does_not_publish_partial_candidate():
         assert result.status == pb.RUN_STATUS_FAILED
         assert result.error_code == "SIMULATION_RUN_FAILED"
         assert not any((result.route, result.text, result.script_id, result.reason, result.steps))
-        assert result.context_revision == 2 and result.control_generation == 3
+        assert result.context_revision == 2
     asyncio.run(harness(check, malformed))

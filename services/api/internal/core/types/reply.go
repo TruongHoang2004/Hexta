@@ -5,59 +5,18 @@ import (
 	"time"
 )
 
-// Reply modes (MVP 5 FR-5.1, owner decision 2026-11-26). The owner chooses how much the bot may do alone while a
-// turn is under bot handling.
+// Bot reply constants shared by the conversation commands and the reply router.
 const (
-	// ReplyModeOff is the default for every tenant: new turns wait for staff and the bot never runs. A customer
-	// message on a turn still under bot handling hands it to staff (HandoffReasonBotOff).
-	ReplyModeOff = "off"
-	// ReplyModeSuggest: the bot only proposes; nothing reaches the customer until a sale sends it.
-	ReplyModeSuggest = "suggest"
-	// ReplyModeAutoSend: the bot sends script answers and clarifying questions itself while the turn is BOT_ACTIVE.
-	// AI-written answers wait for staff review unless the owner opted in to AutoSendAnswers (see AutoAnswerPolicy).
-	ReplyModeAutoSend = "auto_send"
-
-	// HandoffReasonBotOff is the handoff reason when a customer writes on a bot-handled turn while the bot is off.
+	// HandoffReasonBotOff is the handover reason when a customer writes on a bot session while the thread's bot agent
+	// is disabled, and the waiting reason of a new conversation of a disabled bot agent.
 	HandoffReasonBotOff = "bot_off"
 
 	// BotActorID is the actor recorded for bot-authored messages, routing jobs and router transitions.
 	BotActorID = "system:bot"
 
-	// DeliveryCancelledReason marks an automatic send cancelled before dispatch because control changed.
+	// DeliveryCancelledReason marks a send cancelled before dispatch because its session closed.
 	DeliveryCancelledReason = "cancelled"
 )
-
-// ReplySettings is a tenant's bot reply configuration. Configured is false while the owner has never saved it;
-// the mode then reads as off.
-type ReplySettings struct {
-	TenantID, Mode, UpdatedBy string
-	Configured                bool
-	// AutoSendAnswers is the owner's opt-in to automatic sending of templated AI price answers (auto_send mode only).
-	AutoSendAnswers bool
-	// AutoSendWrittenAnswers is the owner's opt-in (2026-12-04, replaces D2 for opted-in tenants) to automatic sending
-	// of model-written AI answers, including answers built on live tools (auto_send mode only).
-	AutoSendWrittenAnswers bool
-	Version                int64
-	UpdatedAt              time.Time
-}
-
-// BotOn reports whether the bot may handle turns (suggest or auto_send).
-func (s ReplySettings) BotOn() bool { return s.Mode == ReplyModeSuggest || s.Mode == ReplyModeAutoSend }
-
-// ValidReplyMode reports whether mode is one of the reply modes.
-func ValidReplyMode(mode string) bool {
-	return mode == ReplyModeOff || mode == ReplyModeSuggest || mode == ReplyModeAutoSend
-}
-
-// ReplySettingsUpdate is the owner's change with its optimistic version (0 when never configured).
-type ReplySettingsUpdate struct {
-	Mode            string
-	ExpectedVersion int64
-	// AutoSendAnswers changes the AI answer opt-in; nil keeps it (it is always cleared outside auto_send).
-	AutoSendAnswers *bool
-	// AutoSendWrittenAnswers changes the written answer opt-in; nil keeps it (cleared outside auto_send).
-	AutoSendWrittenAnswers *bool
-}
 
 // Auto-send policy for AI-written answers (owner decision 2026-11-30, replacing D2 for opted-in tenants). The values
 // are PROPOSAL defaults chosen before any live measurement; tune them from the answer eval and suggest-mode data.
@@ -113,12 +72,6 @@ func (s AIAnswerStats) Ready() bool {
 	return s.Reviewed >= AutoAnswerMinReviewed && s.AcceptRate() >= AutoAnswerMinAcceptRate
 }
 
-// ReplySettingsView is the settings with the AI answer readiness the owner sees before opting in.
-type ReplySettingsView struct {
-	ReplySettings
-	Stats AIAnswerStats
-}
-
 // Proposal statuses. routing is a durable router job; pending is a proposal waiting for a sale. The rest are terminal.
 const (
 	ProposalRouting     = "routing"
@@ -142,11 +95,11 @@ const (
 	SourceAI     = "ai"
 )
 
-// ReplyProposal is one router job and, once routed, its candidate. ControlGeneration and ContextRevision are the
-// turn basis it was created under; ScriptVersionID or AIRunID names its source.
+// ReplyProposal is one router job and, once routed, its candidate. TurnID is the session it was created for and
+// ContextRevision that session's revision at the time; ScriptVersionID or AIRunID names its source.
 type ReplyProposal struct {
 	ID, TenantID, ThreadID, TurnID, TriggerMessageID string
-	ControlGeneration, ContextRevision               int64
+	ContextRevision                                  int64
 	Status, Route, Source, ScriptVersionID, AIRunID  string
 	Text, Reason, RequestedBy, DecidedBy             string
 	SentMessageID                                    string
@@ -167,10 +120,11 @@ type ReplyProposal struct {
 	CreatedAt, UpdatedAt time.Time
 }
 
-// Stale reports whether the turn's control changed (or it closed) since the proposal was created. A stale proposal
-// can never be sent; this is the control-generation fence for bot output.
+// Stale reports whether the proposal's session is no longer the open session given: it closed, or another session
+// took over. A stale proposal can never be sent: a session has one handler from open to close, so bot output for a
+// session that ended is fenced by the session being closed (design section 4.5).
 func (p ReplyProposal) Stale(turn MessagingTurn) bool {
-	return turn.ID != p.TurnID || turn.Lifecycle != TurnOpen || turn.ControlGeneration != p.ControlGeneration
+	return turn.ID != p.TurnID || !turn.Open()
 }
 
 // ProposalRef names one due routing job.
@@ -233,10 +187,18 @@ type BotSendResult struct {
 	Turn                                                      MessagingTurn
 }
 
-// DraftApproveInput approves a draft as-is (empty Text) or edited, at the turn version the reviewer saw.
+// DraftApproveInput approves a draft as-is (empty Text) or edited, at the session version the reviewer saw.
 type DraftApproveInput struct {
 	ClientMessageID, Text string
 	ExpectedVersion       int64
+}
+
+// DraftApproval is the result of an approved draft: the reply that was sent, the session it was sent in (the
+// approver's new session when the approval took the conversation over from the bot, E4) and the thread after it.
+type DraftApproval struct {
+	Message MessagingMessage
+	Turn    MessagingTurn
+	Thread  MessagingThread
 }
 
 // ReplyCandidate is the router decision for one customer message. It is untrusted until Go applies its gates.
@@ -282,12 +244,12 @@ type AIHistoryItem struct{ ID, Role, Text string }
 
 // AIRunRequest asks the AI service for a candidate. RunID is the stable idempotency identity.
 type AIRunRequest struct {
-	TenantID, RunID, TurnID            string
-	ContextRevision, ControlGeneration int64
-	Message                            string
-	Scripts                            []AIScript
-	History                            []AIHistoryItem
-	AllowGeneration                    bool
+	TenantID, RunID, TurnID string
+	ContextRevision         int64
+	Message                 string
+	Scripts                 []AIScript
+	History                 []AIHistoryItem
+	AllowGeneration         bool
 	// AllowKnowledgeAnswer opts into knowledge-grounded answers; they always come back with RequiresReview.
 	AllowKnowledgeAnswer bool
 	// Constraints carry the tenant owner's AI instructions (wording guidance only), already within the AI
@@ -303,8 +265,8 @@ type AIRunRequest struct {
 type AIRun struct {
 	RunID, Status, Route, Text, ScriptID, Reason, ErrorCode string
 	// CustomerIntent is the router's untrusted reading of what the customer wants (validated with ValidCustomerIntent).
-	CustomerIntent                     string
-	ContextRevision, ControlGeneration int64
+	CustomerIntent  string
+	ContextRevision int64
 	// CandidateKind is script, generated, clarify or handoff (empty from older AI services).
 	CandidateKind string
 	// CitedSourceIDs are the knowledge sources the candidate relies on (product:<id>, document:<id>, script:<id>,

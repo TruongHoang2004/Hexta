@@ -6,8 +6,6 @@ import (
 	stderrors "errors"
 	"time"
 
-	"github.com/TruongHoang2004/Hexta/packages/shared/events"
-	"github.com/TruongHoang2004/Hexta/packages/shared/events/agent"
 	apperrors "github.com/TruongHoang2004/Hexta/packages/shared/pkg/errors"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/core/types"
 	agentmap "github.com/TruongHoang2004/Hexta/services/api/internal/mapper/agent/persistencemap"
@@ -17,16 +15,16 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-// Routing settings (EPIC-013 R3): routing agents (a bot agent with its AI bot, or a team agent), the connections'
-// agents, teams and the AI bot settings. Every write here runs inside the agent settings transaction, which holds the
+// Routing settings (EPIC-013): agents (a bot agent with its AI bot, or a team agent), the connections' agents, teams
+// and the AI bot settings. Every write here runs inside the agent settings transaction, which holds the
 // default agent's row lock (LockDefaultAgent), the lock every routing rule change takes first.
 
-// botListLimit bounds the bot list (a tenant's AI bots plus legacy script and team bots until R7).
+// botListLimit bounds the bot list (a tenant's AI bots).
 const botListLimit = 100
 
-const botListSQL = `SELECT b.id, b.tenant_id, b.name, b.brain, a.kind, b.team_id, b.is_default, a.id AS agent_id, a.status, a.review_policy, b.auto_send_answers, b.auto_send_written_answers, b.created_at, b.updated_at
+const botListSQL = `SELECT b.id, b.tenant_id, b.name, b.is_default, a.id AS agent_id, a.status, a.review_policy, b.auto_send_answers, b.auto_send_written_answers, b.created_at, b.updated_at
 	FROM bots b JOIN agents a ON a.tenant_id = b.tenant_id AND a.bot_id = b.id
-	WHERE b.tenant_id = ? AND b.brain = 'ai' AND a.type = 'bot'`
+	WHERE b.tenant_id = ? AND a.kind = 'bot'`
 
 // readBots lists the tenant's AI bots (default first, then by creation), or the one bot id when it is not empty.
 func readBots(ctx context.Context, db *gorm.DB, tenant, id string) ([]types.Bot, error) {
@@ -107,7 +105,7 @@ func (r *AgentRepository) Bots(ctx context.Context, tenant string) ([]types.Bot,
 	return bots, nil
 }
 
-// Bot reads one AI bot of the tenant; a bot of another tenant (or a legacy script or team bot) is not found.
+// Bot reads one AI bot of the tenant; a bot of another tenant is not found.
 func (r *MessagingRepository) Bot(ctx context.Context, tenant, id string) (*types.Bot, *apperrors.Error) {
 	bots, err := readBots(ctx, r.db, tenant, id)
 	if err != nil {
@@ -133,7 +131,7 @@ func agentState(enabled, reviewRequired bool) (status, policy string) {
 // SaveBot replaces an AI bot's name, its agent's state (enabled, review policy) and its AI answer opt-ins.
 func (r *MessagingRepository) SaveBot(ctx context.Context, tenant, id string, input types.BotInput, now time.Time) *apperrors.Error {
 	db := r.db.WithContext(ctx)
-	result := db.Model(&agentmodel.Bot{}).Where("tenant_id = ? AND id = ? AND brain = ?", tenant, id, types.BotBrainAI).
+	result := db.Model(&agentmodel.Bot{}).Where("tenant_id = ? AND id = ?", tenant, id).
 		Updates(map[string]any{"name": input.Name, "updated_at": now})
 	if result.Error != nil {
 		return salesDBError(ctx, result.Error)
@@ -171,11 +169,10 @@ func (r *MessagingRepository) LockDefaultAgent(ctx context.Context, tenant strin
 	return &value, nil
 }
 
-// RoutingAgentCount counts the tenant's bot and team agents (for the per-tenant bound).
-func (r *MessagingRepository) RoutingAgentCount(ctx context.Context, tenant string) (int64, *apperrors.Error) {
+// AgentCount counts the tenant's agents (for the per-tenant bound).
+func (r *MessagingRepository) AgentCount(ctx context.Context, tenant string) (int64, *apperrors.Error) {
 	var count int64
-	if err := r.db.WithContext(ctx).Model(&agentmodel.Agent{}).Where("tenant_id = ? AND type IN ?", tenant, []string{types.AgentTypeBot, types.AgentTypeTeam}).
-		Count(&count).Error; err != nil {
+	if err := r.db.WithContext(ctx).Model(&agentmodel.Agent{}).Where("tenant_id = ?", tenant).Count(&count).Error; err != nil {
 		return 0, salesDBError(ctx, err)
 	}
 	return count, nil
@@ -184,7 +181,7 @@ func (r *MessagingRepository) RoutingAgentCount(ctx context.Context, tenant stri
 // InsertTeamAgent creates a team agent of input.TeamID (validated by the service).
 func (r *MessagingRepository) InsertTeamAgent(ctx context.Context, tenant string, input types.AgentInput, now time.Time) (string, *apperrors.Error) {
 	id := uuid.NewString()
-	if err := r.db.WithContext(ctx).Create(&agentmodel.Agent{ID: id, TenantID: tenant, Type: types.AgentTypeTeam, Kind: types.AgentKindTeam,
+	if err := r.db.WithContext(ctx).Create(&agentmodel.Agent{ID: id, TenantID: tenant, Kind: types.AgentKindTeam,
 		Status: types.AgentStatusActive, ReviewPolicy: types.ReviewPolicyNone, Name: input.Name, TeamID: input.TeamID,
 		SessionInactivityMinutes: input.InactivityMinutes, CreatedAt: now, UpdatedAt: now}).Error; err != nil {
 		return "", salesDBError(ctx, err)
@@ -196,12 +193,12 @@ func (r *MessagingRepository) InsertTeamAgent(ctx context.Context, tenant string
 func (r *MessagingRepository) InsertBotAgent(ctx context.Context, tenant string, input types.AgentInput, now time.Time) (string, *apperrors.Error) {
 	db := r.db.WithContext(ctx)
 	botID, agentID := uuid.NewString(), uuid.NewString()
-	if err := db.Create(&agentmodel.Bot{ID: botID, TenantID: tenant, Brain: types.BotBrainAI, Name: input.Name, AgentID: &agentID, Settings: "{}",
+	if err := db.Create(&agentmodel.Bot{ID: botID, TenantID: tenant, Name: input.Name, AgentID: &agentID, Settings: "{}",
 		CreatedAt: now, UpdatedAt: now}).Error; err != nil {
 		return "", salesDBError(ctx, err)
 	}
 	status, policy := agentState(input.Enabled, input.ReviewRequired)
-	if err := db.Create(&agentmodel.Agent{ID: agentID, TenantID: tenant, Type: types.AgentTypeBot, Kind: types.BotKindAI, BotID: &botID,
+	if err := db.Create(&agentmodel.Agent{ID: agentID, TenantID: tenant, Kind: types.AgentKindBot, BotID: &botID,
 		Status: status, ReviewPolicy: policy, Name: input.Name, TeamID: input.TeamID, SessionInactivityMinutes: input.InactivityMinutes,
 		CreatedAt: now, UpdatedAt: now}).Error; err != nil {
 		return "", salesDBError(ctx, err)
@@ -212,7 +209,7 @@ func (r *MessagingRepository) InsertBotAgent(ctx context.Context, tenant string,
 	return agentID, nil
 }
 
-// SaveAgent replaces a routing agent's name, team and inactivity window; a bot agent also takes enabled and review,
+// SaveAgent replaces an agent's name, team and inactivity window; a bot agent also takes enabled and review,
 // and its bot follows the name (and is announced).
 func (r *MessagingRepository) SaveAgent(ctx context.Context, tenant, id string, input types.AgentInput, now time.Time) *apperrors.Error {
 	db := r.db.WithContext(ctx)
@@ -221,13 +218,13 @@ func (r *MessagingRepository) SaveAgent(ctx context.Context, tenant, id string, 
 		return salesDBError(ctx, err)
 	}
 	changes := map[string]any{"name": input.Name, "team_id": input.TeamID, "session_inactivity_minutes": input.InactivityMinutes, "updated_at": now}
-	if row.Type == types.AgentTypeBot {
+	if row.Kind == types.AgentKindBot {
 		changes["status"], changes["review_policy"] = agentState(input.Enabled, input.ReviewRequired)
 	}
 	if err := db.Model(&agentmodel.Agent{}).Where("tenant_id = ? AND id = ?", tenant, id).Updates(changes).Error; err != nil {
 		return salesDBError(ctx, err)
 	}
-	if row.Type != types.AgentTypeBot || row.BotID == nil {
+	if row.Kind != types.AgentKindBot || row.BotID == nil {
 		return nil
 	}
 	if err := db.Model(&agentmodel.Bot{}).Where("tenant_id = ? AND id = ?", tenant, *row.BotID).Updates(map[string]any{"name": input.Name, "updated_at": now}).Error; err != nil {
@@ -290,63 +287,7 @@ func (r *MessagingRepository) SetConnectionAgent(ctx context.Context, tenant, co
 	return nil
 }
 
-// realignTurnsSQL recomputes, with the same mapping as turnAssignmentColumns, the bot of every bot-handled open turn
-// and the team of every other open turn of one connection's threads, and updates the turns whose stored values
-// differ. It returns the changed turns with their assignment before and after. Parameters: tenant, connection, then
-// threadBotAgentSQL's and threadTeamSQL's parameters are inlined through the joins below.
-const realignTurnsSQL = `WITH routing AS (
-	SELECT th.tenant_id, th.id AS thread_id, COALESCE(ca.agent_id, d.id) AS agent_id
-	FROM messaging_threads th
-	LEFT JOIN connection_agents ca ON ca.tenant_id = th.tenant_id AND ca.connection_id = th.connection_id
-	LEFT JOIN agents d ON d.tenant_id = th.tenant_id AND d.is_default
-	WHERE th.tenant_id = ? AND th.connection_id = CAST(? AS uuid)
-), target AS (
-	SELECT t.tenant_id, t.id, t.assignee_agent_id AS old_agent,
-		CASE WHEN t.control = 'system' AND t.assignee_id IS NULL AND NOT t.needs_human
-			THEN COALESCE(CASE WHEN ra.type = 'bot' THEN ra.id END, ba.id) ELSE t.assignee_agent_id END AS new_agent,
-		CASE WHEN t.control = 'system' AND t.assignee_id IS NULL AND NOT t.needs_human THEN NULL ELSE ra.team_id END AS new_team
-	FROM messaging_turns t
-	JOIN routing ro ON ro.tenant_id = t.tenant_id AND ro.thread_id = t.thread_id
-	LEFT JOIN agents ra ON ra.tenant_id = t.tenant_id AND ra.id = ro.agent_id
-	LEFT JOIN bots b ON b.tenant_id = t.tenant_id AND b.is_default
-	LEFT JOIN agents ba ON ba.tenant_id = t.tenant_id AND ba.bot_id = b.id
-	WHERE t.lifecycle = 'open'
-)
-UPDATE messaging_turns t SET assignee_agent_id = target.new_agent, team_id = target.new_team
-FROM target
-WHERE t.tenant_id = target.tenant_id AND t.id = target.id
-	AND (t.assignee_agent_id IS DISTINCT FROM target.new_agent OR t.team_id IS DISTINCT FROM target.new_team)
-RETURNING t.id, t.thread_id, t.lifecycle, t.version, target.old_agent::text AS old_agent, t.assignee_agent_id::text AS assignee_agent_id,
-	t.team_id::text AS team_id`
-
-// RealignTurns brings the dual-written bot and team of the open turns of one connection's threads in line with the
-// connection's current agent, after its agent changed (until R4 makes a new agent start new threads). Only the
-// derived agent-model columns change (no turn version bump: control and the legacy fields are untouched); a
-// bot-handled open turn whose bot changed emits conversation.transferred. The caller holds the connection row lock.
-func (r *MessagingRepository) RealignTurns(ctx context.Context, tenant, connection string) (int, *apperrors.Error) {
-	var rows []struct {
-		ID, ThreadID, Lifecycle           string
-		Version                           int64
-		OldAgent, AssigneeAgentID, TeamID *string
-	}
-	if err := r.db.WithContext(ctx).Raw(realignTurnsSQL, tenant, connection).Scan(&rows).Error; err != nil {
-		return 0, salesDBError(ctx, err)
-	}
-	for _, row := range rows {
-		r.markConversation(tenant, row.ThreadID)
-		if sameID(row.OldAgent, row.AssigneeAgentID) {
-			continue
-		}
-		if err := r.queueAgentEvent(ctx, agent.AgentEvent{Meta: events.NewMeta(tenant, "", time.Now()), EventType: agent.EventConversationTransferred,
-			TurnID: row.ID, ThreadID: row.ThreadID, TurnVersion: row.Version, AssigneeAgentID: row.AssigneeAgentID, TeamID: row.TeamID}); err != nil {
-			return 0, err
-		}
-	}
-	return len(rows), nil
-}
-
-// Team reads one team of the tenant with its members (agent IDs and user IDs, each ordered); another tenant's team is
-// not found.
+// Team reads one team of the tenant with its members' user IDs, ordered; another tenant's team is not found.
 func (r *MessagingRepository) Team(ctx context.Context, tenant, id string) (*types.Team, *apperrors.Error) {
 	var row agentmodel.Team
 	err := r.db.WithContext(ctx).Where("tenant_id = ? AND id = ?", tenant, id).First(&row).Error
@@ -356,16 +297,12 @@ func (r *MessagingRepository) Team(ctx context.Context, tenant, id string) (*typ
 	if err != nil {
 		return nil, salesDBError(ctx, err)
 	}
-	var agents, members []string
-	if err := r.db.WithContext(ctx).Model(&agentmodel.TeamAgent{}).Where("tenant_id = ? AND team_id = ?", tenant, id).
-		Order("agent_id").Pluck("agent_id", &agents).Error; err != nil {
-		return nil, salesDBError(ctx, err)
-	}
+	var members []string
 	if err := r.db.WithContext(ctx).Model(&agentmodel.TeamMember{}).Where("tenant_id = ? AND team_id = ?", tenant, id).
 		Order("member_id").Pluck("member_id", &members).Error; err != nil {
 		return nil, salesDBError(ctx, err)
 	}
-	value := agentmap.Team(row, agents, members)
+	value := agentmap.Team(row, members)
 	return &value, nil
 }
 
@@ -378,7 +315,7 @@ func (r *MessagingRepository) TeamCount(ctx context.Context, tenant string) (int
 	return count, nil
 }
 
-// InsertTeam creates a non-default team with its members (both team_agents and team_members; the input is validated).
+// InsertTeam creates a non-default team with its members (the input is validated).
 func (r *MessagingRepository) InsertTeam(ctx context.Context, tenant string, input types.TeamInput, now time.Time) (string, *apperrors.Error) {
 	id := uuid.NewString()
 	if err := r.db.WithContext(ctx).Create(&agentmodel.Team{ID: id, TenantID: tenant, Name: input.Name, CreatedAt: now, UpdatedAt: now}).Error; err != nil {
@@ -387,7 +324,7 @@ func (r *MessagingRepository) InsertTeam(ctx context.Context, tenant string, inp
 	return id, r.replaceTeamMembers(ctx, tenant, id, input, now)
 }
 
-// SaveTeam replaces a team's name and members (both tables).
+// SaveTeam replaces a team's name and members.
 func (r *MessagingRepository) SaveTeam(ctx context.Context, tenant, id string, input types.TeamInput, now time.Time) *apperrors.Error {
 	result := r.db.WithContext(ctx).Model(&agentmodel.Team{}).Where("tenant_id = ? AND id = ?", tenant, id).Updates(map[string]any{"name": input.Name, "updated_at": now})
 	if result.Error != nil {
@@ -399,21 +336,11 @@ func (r *MessagingRepository) SaveTeam(ctx context.Context, tenant, id string, i
 	return r.replaceTeamMembers(ctx, tenant, id, input, now)
 }
 
-// replaceTeamMembers makes the team's members exactly the input's, in team_agents (agent IDs, kept until EPIC-013 R7)
-// and team_members (user IDs, R2) together, so the two tables name the same people.
+// replaceTeamMembers makes the team's members exactly the input's.
 func (r *MessagingRepository) replaceTeamMembers(ctx context.Context, tenant, team string, input types.TeamInput, now time.Time) *apperrors.Error {
 	db := r.db.WithContext(ctx)
-	if err := db.Where("tenant_id = ? AND team_id = ? AND agent_id NOT IN ?", tenant, team, input.AgentIDs).Delete(&agentmodel.TeamAgent{}).Error; err != nil {
-		return salesDBError(ctx, err)
-	}
 	if err := db.Where("tenant_id = ? AND team_id = ? AND member_id NOT IN ?", tenant, team, input.MemberIDs).Delete(&agentmodel.TeamMember{}).Error; err != nil {
 		return salesDBError(ctx, err)
-	}
-	for _, agent := range input.AgentIDs {
-		if err := db.Exec(`INSERT INTO team_agents (tenant_id, team_id, agent_id, created_at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING`,
-			tenant, team, agent, now).Error; err != nil {
-			return salesDBError(ctx, err)
-		}
 	}
 	for _, member := range input.MemberIDs {
 		if err := db.Exec(`INSERT INTO team_members (tenant_id, team_id, member_id, created_at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING`,
@@ -424,25 +351,30 @@ func (r *MessagingRepository) replaceTeamMembers(ctx context.Context, tenant, te
 	return nil
 }
 
-// ActiveTeamMembers returns the tenant's current members with an active human agent whose user ID is in members or
-// whose agent ID is in agents, ordered by user ID: the people a team may hold.
-func (r *MessagingRepository) ActiveTeamMembers(ctx context.Context, tenant string, members, agents []string) ([]types.TeamMemberRef, *apperrors.Error) {
-	refs := []types.TeamMemberRef{}
-	if len(members) == 0 && len(agents) == 0 {
-		return refs, nil
+// CurrentMembers returns which of the user IDs are current members of the tenant, ordered: the people a team may
+// hold.
+func (r *MessagingRepository) CurrentMembers(ctx context.Context, tenant string, members []string) ([]string, *apperrors.Error) {
+	found := []string{}
+	if len(members) == 0 {
+		return found, nil
 	}
-	if members == nil {
-		members = []string{}
-	}
-	if agents == nil {
-		agents = []string{}
-	}
-	if err := r.db.WithContext(ctx).Raw(`SELECT a.member_id, a.id AS agent_id FROM agents a
-		WHERE a.tenant_id = ? AND a.kind = ? AND a.status = ? AND a.member_id IS NOT NULL
-			AND (a.member_id IN ? OR a.id::text IN ?)
-			AND EXISTS (SELECT 1 FROM tenant_members m WHERE m.tenant_id = a.tenant_id AND m.user_id = a.member_id)
-		ORDER BY a.member_id`, tenant, types.BotKindPerson, types.AgentStatusActive, append(members, ""), append(agents, "")).Scan(&refs).Error; err != nil {
+	if err := r.db.WithContext(ctx).Raw(`SELECT m.user_id FROM tenant_members m WHERE m.tenant_id = ? AND m.user_id IN ? ORDER BY m.user_id`,
+		tenant, members).Scan(&found).Error; err != nil {
 		return nil, salesDBError(ctx, err)
 	}
-	return refs, nil
+	return found, nil
+}
+
+// Agent reads one agent of the tenant; nil when the tenant has no such agent.
+func (r *MessagingRepository) Agent(ctx context.Context, tenant, id string) (*types.Agent, *apperrors.Error) {
+	var row agentmodel.Agent
+	err := r.db.WithContext(ctx).Where("tenant_id = ? AND id = ?", tenant, id).First(&row).Error
+	if stderrors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, salesDBError(ctx, err)
+	}
+	value := agentmap.Agent(row)
+	return &value, nil
 }

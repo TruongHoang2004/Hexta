@@ -21,14 +21,19 @@ message Script {
 }
 
 message StartRunRequest {
+  // control_generation (5) was retired with in-place control changes (EPIC-013 R4): a session has one handler from
+  // open to close, so a run for a session that has closed is stale by the session being closed.
+  reserved 5;
+  reserved "control_generation";
   string tenant_id = 1;
   string run_id = 2;
+  // The session (stored as a turn) the run answers in; also the key of the session summary cache.
   string turn_id = 3;
   int64 context_revision = 4;
-  int64 control_generation = 5;
   string message = 6;
   repeated Script scripts = 7;
-  // Earlier messages of the session (the turn), oldest first: the whole session up to the caller's caps.
+  // Earlier messages of the conversation thread, oldest first, across its sessions (EPIC-013 E9), up to the caller's
+  // caps: a bot that gets a conversation back still sees what the person wrote.
   repeated ConversationMessage history = 8;
   repeated DomainFact facts = 9;
   repeated string constraints = 10;
@@ -73,11 +78,13 @@ enum RunStatus {
 }
 
 message Run {
+  // control_generation (5) was retired with in-place control changes (EPIC-013 R4).
+  reserved 5;
+  reserved "control_generation";
   string tenant_id = 1;
   string run_id = 2;
   string turn_id = 3;
   int64 context_revision = 4;
-  int64 control_generation = 5;
   RunStatus status = 6;
   bool simulated = 7;
   string route = 8;

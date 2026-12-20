@@ -14,7 +14,7 @@ def preview_request(request: pb.StartRunRequest) -> PreviewRequest:
         knowledge_tags=list(request.knowledge_tags), allow_generation=request.allow_generation,
         allow_knowledge_answer=request.allow_knowledge_answer, tenant_id=request.tenant_id or None,
         session_id=request.turn_id or None, run_id=request.run_id or None,
-        context_revision=request.context_revision, control_generation=request.control_generation,
+        context_revision=request.context_revision,
     )
 
 

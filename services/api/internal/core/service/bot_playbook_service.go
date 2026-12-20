@@ -52,20 +52,16 @@ func (s *BotPlaybookService) within(ctx context.Context, tenant, actor, bot stri
 				return apperrors.ErrForbidden(ctx).SetDetail("only the tenant owner or a member allowed to configure bots can change a bot playbook")
 			}
 		}
-		brain, err := r.BotBrain(ctx, tenant, bot)
-		if err != nil {
+		// Every bot is an AI bot (EPIC-013 D9), so every bot has a playbook.
+		if err := r.BotExists(ctx, tenant, bot); err != nil {
 			return err
-		}
-		if brain != types.BotKindAI {
-			// Script and team bots never call the AI, so a playbook would have no effect.
-			return apperrors.ErrBadRequest(ctx).SetDetail("only an AI bot has a playbook")
 		}
 		return fn(r)
 	})
 }
 
 // mayConfigure reports whether the caller may change bot playbooks, use the playground and manage test cases: the
-// tenant owner, or a member the owner granted (owner decision B4). Bot, inbox and reply-mode settings stay owner-only.
+// tenant owner, or a member the owner granted (owner decision B4). Agent, team and bot settings stay owner-only.
 func mayConfigure(ctx context.Context, r repository.BotPlaybookStore, tenant, actor string, scope types.MessagingScope) (bool, *apperrors.Error) {
 	if scope.Owner {
 		return true, nil

@@ -40,7 +40,7 @@ func (r *ReplyBaselineRepository) ReplyBaseline(ctx context.Context, tenant stri
 		Outcomes: map[string]int64{}, OutcomesByRoute: map[string]map[string]int64{},
 		AutoSent:         types.ReplyAutoSent{ByRoute: map[string]int64{}},
 		InboundToReply:   map[string]types.ReplyLatency{},
-		HandoffsByReason: map[string]types.ReplyHandoffCount{}, OpenTurnsByNeedsHumanReason: map[string]int64{},
+		HandoffsByReason: map[string]types.ReplyHandoffCount{}, WaitingThreadsByReason: map[string]int64{},
 	}
 	window := []any{from, to, tenant, tenant}
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -126,12 +126,12 @@ func (r *ReplyBaselineRepository) ReplyBaseline(ctx context.Context, tenant stri
 			Reason string
 			Count  int64
 		}
-		if err := tx.Raw(`SELECT COALESCE(needs_human_reason, 'none') AS reason, count(*) AS count FROM messaging_turns
-			WHERE lifecycle = 'open' AND needs_human AND (? = '' OR tenant_id = ?) GROUP BY 1`, tenant, tenant).Scan(&open).Error; err != nil {
+		if err := tx.Raw(`SELECT COALESCE(waiting_reason, 'none') AS reason, count(*) AS count FROM messaging_threads
+			WHERE state = 'waiting' AND (? = '' OR tenant_id = ?) GROUP BY 1`, tenant, tenant).Scan(&open).Error; err != nil {
 			return err
 		}
 		for _, o := range open {
-			report.OpenTurnsByNeedsHumanReason[o.Reason] = o.Count
+			report.WaitingThreadsByReason[o.Reason] = o.Count
 		}
 		return nil
 	}, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})

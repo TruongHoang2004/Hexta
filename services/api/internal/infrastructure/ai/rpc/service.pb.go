@@ -148,15 +148,16 @@ func (x *Script) GetActive() bool {
 }
 
 type StartRunRequest struct {
-	state             protoimpl.MessageState `protogen:"open.v1"`
-	TenantId          string                 `protobuf:"bytes,1,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
-	RunId             string                 `protobuf:"bytes,2,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
-	TurnId            string                 `protobuf:"bytes,3,opt,name=turn_id,json=turnId,proto3" json:"turn_id,omitempty"`
-	ContextRevision   int64                  `protobuf:"varint,4,opt,name=context_revision,json=contextRevision,proto3" json:"context_revision,omitempty"`
-	ControlGeneration int64                  `protobuf:"varint,5,opt,name=control_generation,json=controlGeneration,proto3" json:"control_generation,omitempty"`
-	Message           string                 `protobuf:"bytes,6,opt,name=message,proto3" json:"message,omitempty"`
-	Scripts           []*Script              `protobuf:"bytes,7,rep,name=scripts,proto3" json:"scripts,omitempty"`
-	// Earlier messages of the session (the turn), oldest first: the whole session up to the caller's caps.
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	TenantId string                 `protobuf:"bytes,1,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
+	RunId    string                 `protobuf:"bytes,2,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
+	// The session (stored as a turn) the run answers in; also the key of the session summary cache.
+	TurnId          string    `protobuf:"bytes,3,opt,name=turn_id,json=turnId,proto3" json:"turn_id,omitempty"`
+	ContextRevision int64     `protobuf:"varint,4,opt,name=context_revision,json=contextRevision,proto3" json:"context_revision,omitempty"`
+	Message         string    `protobuf:"bytes,6,opt,name=message,proto3" json:"message,omitempty"`
+	Scripts         []*Script `protobuf:"bytes,7,rep,name=scripts,proto3" json:"scripts,omitempty"`
+	// Earlier messages of the conversation thread, oldest first, across its sessions (EPIC-013 E9), up to the caller's
+	// caps: a bot that gets a conversation back still sees what the person wrote.
 	History         []*ConversationMessage `protobuf:"bytes,8,rep,name=history,proto3" json:"history,omitempty"`
 	Facts           []*DomainFact          `protobuf:"bytes,9,rep,name=facts,proto3" json:"facts,omitempty"`
 	Constraints     []string               `protobuf:"bytes,10,rep,name=constraints,proto3" json:"constraints,omitempty"`
@@ -229,13 +230,6 @@ func (x *StartRunRequest) GetTurnId() string {
 func (x *StartRunRequest) GetContextRevision() int64 {
 	if x != nil {
 		return x.ContextRevision
-	}
-	return 0
-}
-
-func (x *StartRunRequest) GetControlGeneration() int64 {
-	if x != nil {
-		return x.ControlGeneration
 	}
 	return 0
 }
@@ -470,26 +464,25 @@ func (x *RunRequest) GetRunId() string {
 }
 
 type Run struct {
-	state             protoimpl.MessageState `protogen:"open.v1"`
-	TenantId          string                 `protobuf:"bytes,1,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
-	RunId             string                 `protobuf:"bytes,2,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
-	TurnId            string                 `protobuf:"bytes,3,opt,name=turn_id,json=turnId,proto3" json:"turn_id,omitempty"`
-	ContextRevision   int64                  `protobuf:"varint,4,opt,name=context_revision,json=contextRevision,proto3" json:"context_revision,omitempty"`
-	ControlGeneration int64                  `protobuf:"varint,5,opt,name=control_generation,json=controlGeneration,proto3" json:"control_generation,omitempty"`
-	Status            RunStatus              `protobuf:"varint,6,opt,name=status,proto3,enum=hexta.ai.v1.RunStatus" json:"status,omitempty"`
-	Simulated         bool                   `protobuf:"varint,7,opt,name=simulated,proto3" json:"simulated,omitempty"`
-	Route             string                 `protobuf:"bytes,8,opt,name=route,proto3" json:"route,omitempty"`
-	Text              string                 `protobuf:"bytes,9,opt,name=text,proto3" json:"text,omitempty"`
-	ScriptId          string                 `protobuf:"bytes,10,opt,name=script_id,json=scriptId,proto3" json:"script_id,omitempty"`
-	Reason            string                 `protobuf:"bytes,11,opt,name=reason,proto3" json:"reason,omitempty"`
-	Steps             []string               `protobuf:"bytes,12,rep,name=steps,proto3" json:"steps,omitempty"`
-	ErrorCode         string                 `protobuf:"bytes,13,opt,name=error_code,json=errorCode,proto3" json:"error_code,omitempty"`
-	Provider          string                 `protobuf:"bytes,14,opt,name=provider,proto3" json:"provider,omitempty"`
-	Model             string                 `protobuf:"bytes,15,opt,name=model,proto3" json:"model,omitempty"`
-	Confidence        float64                `protobuf:"fixed64,16,opt,name=confidence,proto3" json:"confidence,omitempty"`
-	InputTokens       int64                  `protobuf:"varint,17,opt,name=input_tokens,json=inputTokens,proto3" json:"input_tokens,omitempty"`
-	OutputTokens      int64                  `protobuf:"varint,18,opt,name=output_tokens,json=outputTokens,proto3" json:"output_tokens,omitempty"`
-	UsageEstimated    bool                   `protobuf:"varint,19,opt,name=usage_estimated,json=usageEstimated,proto3" json:"usage_estimated,omitempty"`
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	TenantId        string                 `protobuf:"bytes,1,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
+	RunId           string                 `protobuf:"bytes,2,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
+	TurnId          string                 `protobuf:"bytes,3,opt,name=turn_id,json=turnId,proto3" json:"turn_id,omitempty"`
+	ContextRevision int64                  `protobuf:"varint,4,opt,name=context_revision,json=contextRevision,proto3" json:"context_revision,omitempty"`
+	Status          RunStatus              `protobuf:"varint,6,opt,name=status,proto3,enum=hexta.ai.v1.RunStatus" json:"status,omitempty"`
+	Simulated       bool                   `protobuf:"varint,7,opt,name=simulated,proto3" json:"simulated,omitempty"`
+	Route           string                 `protobuf:"bytes,8,opt,name=route,proto3" json:"route,omitempty"`
+	Text            string                 `protobuf:"bytes,9,opt,name=text,proto3" json:"text,omitempty"`
+	ScriptId        string                 `protobuf:"bytes,10,opt,name=script_id,json=scriptId,proto3" json:"script_id,omitempty"`
+	Reason          string                 `protobuf:"bytes,11,opt,name=reason,proto3" json:"reason,omitempty"`
+	Steps           []string               `protobuf:"bytes,12,rep,name=steps,proto3" json:"steps,omitempty"`
+	ErrorCode       string                 `protobuf:"bytes,13,opt,name=error_code,json=errorCode,proto3" json:"error_code,omitempty"`
+	Provider        string                 `protobuf:"bytes,14,opt,name=provider,proto3" json:"provider,omitempty"`
+	Model           string                 `protobuf:"bytes,15,opt,name=model,proto3" json:"model,omitempty"`
+	Confidence      float64                `protobuf:"fixed64,16,opt,name=confidence,proto3" json:"confidence,omitempty"`
+	InputTokens     int64                  `protobuf:"varint,17,opt,name=input_tokens,json=inputTokens,proto3" json:"input_tokens,omitempty"`
+	OutputTokens    int64                  `protobuf:"varint,18,opt,name=output_tokens,json=outputTokens,proto3" json:"output_tokens,omitempty"`
+	UsageEstimated  bool                   `protobuf:"varint,19,opt,name=usage_estimated,json=usageEstimated,proto3" json:"usage_estimated,omitempty"`
 	// script | generated | clarify | handoff; empty for runs that produced no candidate.
 	CandidateKind string `protobuf:"bytes,20,opt,name=candidate_kind,json=candidateKind,proto3" json:"candidate_kind,omitempty"`
 	// Knowledge sources the candidate relies on: product:<id>, document:<id>, script:<id>, fact:<id>.
@@ -572,13 +565,6 @@ func (x *Run) GetTurnId() string {
 func (x *Run) GetContextRevision() int64 {
 	if x != nil {
 		return x.ContextRevision
-	}
-	return 0
-}
-
-func (x *Run) GetControlGeneration() int64 {
-	if x != nil {
-		return x.ControlGeneration
 	}
 	return 0
 }
@@ -1143,13 +1129,12 @@ const file_hexta_ai_v1_service_proto_rawDesc = "" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n" +
 	"\atrigger\x18\x02 \x01(\tR\atrigger\x12\x12\n" +
 	"\x04text\x18\x03 \x01(\tR\x04text\x12\x16\n" +
-	"\x06active\x18\x04 \x01(\bR\x06active\"\xbd\x04\n" +
+	"\x06active\x18\x04 \x01(\bR\x06active\"\xa8\x04\n" +
 	"\x0fStartRunRequest\x12\x1b\n" +
 	"\ttenant_id\x18\x01 \x01(\tR\btenantId\x12\x15\n" +
 	"\x06run_id\x18\x02 \x01(\tR\x05runId\x12\x17\n" +
 	"\aturn_id\x18\x03 \x01(\tR\x06turnId\x12)\n" +
-	"\x10context_revision\x18\x04 \x01(\x03R\x0fcontextRevision\x12-\n" +
-	"\x12control_generation\x18\x05 \x01(\x03R\x11controlGeneration\x12\x18\n" +
+	"\x10context_revision\x18\x04 \x01(\x03R\x0fcontextRevision\x12\x18\n" +
 	"\amessage\x18\x06 \x01(\tR\amessage\x12-\n" +
 	"\ascripts\x18\a \x03(\v2\x13.hexta.ai.v1.ScriptR\ascripts\x12:\n" +
 	"\ahistory\x18\b \x03(\v2 .hexta.ai.v1.ConversationMessageR\ahistory\x12-\n" +
@@ -1159,7 +1144,7 @@ const file_hexta_ai_v1_service_proto_rawDesc = "" +
 	"\x10allow_generation\x18\v \x01(\bR\x0fallowGeneration\x124\n" +
 	"\x16allow_knowledge_answer\x18\f \x01(\bR\x14allowKnowledgeAnswer\x12%\n" +
 	"\x0edisabled_tools\x18\r \x03(\tR\rdisabledTools\x12%\n" +
-	"\x0eknowledge_tags\x18\x0e \x03(\tR\rknowledgeTags\"M\n" +
+	"\x0eknowledge_tags\x18\x0e \x03(\tR\rknowledgeTagsJ\x04\b\x05\x10\x06R\x12control_generation\"M\n" +
 	"\x13ConversationMessage\x12\x12\n" +
 	"\x04role\x18\x01 \x01(\tR\x04role\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\x12\x0e\n" +
@@ -1171,13 +1156,12 @@ const file_hexta_ai_v1_service_proto_rawDesc = "" +
 	"\n" +
 	"RunRequest\x12\x1b\n" +
 	"\ttenant_id\x18\x01 \x01(\tR\btenantId\x12\x15\n" +
-	"\x06run_id\x18\x02 \x01(\tR\x05runId\"\x8a\b\n" +
+	"\x06run_id\x18\x02 \x01(\tR\x05runId\"\xf5\a\n" +
 	"\x03Run\x12\x1b\n" +
 	"\ttenant_id\x18\x01 \x01(\tR\btenantId\x12\x15\n" +
 	"\x06run_id\x18\x02 \x01(\tR\x05runId\x12\x17\n" +
 	"\aturn_id\x18\x03 \x01(\tR\x06turnId\x12)\n" +
-	"\x10context_revision\x18\x04 \x01(\x03R\x0fcontextRevision\x12-\n" +
-	"\x12control_generation\x18\x05 \x01(\x03R\x11controlGeneration\x12.\n" +
+	"\x10context_revision\x18\x04 \x01(\x03R\x0fcontextRevision\x12.\n" +
 	"\x06status\x18\x06 \x01(\x0e2\x16.hexta.ai.v1.RunStatusR\x06status\x12\x1c\n" +
 	"\tsimulated\x18\a \x01(\bR\tsimulated\x12\x14\n" +
 	"\x05route\x18\b \x01(\tR\x05route\x12\x12\n" +
@@ -1207,7 +1191,7 @@ const file_hexta_ai_v1_service_proto_rawDesc = "" +
 	"\x11route_probability\x18\x1b \x01(\x01R\x10routeProbability\x124\n" +
 	"\x16router_fallback_reason\x18\x1c \x01(\tR\x14routerFallbackReason\x12'\n" +
 	"\x0fcustomer_intent\x18\x1d \x01(\tR\x0ecustomerIntent\x12.\n" +
-	"\x13cached_input_tokens\x18\x1e \x01(\x03R\x11cachedInputTokens\"\xc7\x02\n" +
+	"\x13cached_input_tokens\x18\x1e \x01(\x03R\x11cachedInputTokensJ\x04\b\x05\x10\x06R\x12control_generation\"\xc7\x02\n" +
 	"\x11KnowledgeDocument\x12\x1f\n" +
 	"\vsource_type\x18\x01 \x01(\tR\n" +
 	"sourceType\x12\x1b\n" +

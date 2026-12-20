@@ -72,7 +72,7 @@ class RunStore(PostgresPool):
     async def submit(self, request, *, simulated=True, provider="fake", model="deterministic"):
         digest = hashlib.sha256(request.SerializeToString(deterministic=True)).digest()
         run = pb.Run(tenant_id=request.tenant_id, run_id=request.run_id, turn_id=request.turn_id,
-                     context_revision=request.context_revision, control_generation=request.control_generation,
+                     context_revision=request.context_revision,
                      status=pb.RUN_STATUS_QUEUED, simulated=simulated, provider=provider, model=model)
         async with self.connect() as db:
             await db.execute("""INSERT INTO ai_runtime.runs(tenant_id,run_id,request,digest,result,status)

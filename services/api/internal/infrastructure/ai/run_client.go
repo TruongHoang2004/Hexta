@@ -168,7 +168,7 @@ func safeOutcome(value string) string {
 
 func startRunRequest(input types.AIRunRequest) *aiv1.StartRunRequest {
 	request := &aiv1.StartRunRequest{TenantId: input.TenantID, RunId: input.RunID, TurnId: input.TurnID, ContextRevision: input.ContextRevision,
-		ControlGeneration: input.ControlGeneration, Message: input.Message, AllowGeneration: input.AllowGeneration,
+		Message: input.Message, AllowGeneration: input.AllowGeneration,
 		AllowKnowledgeAnswer: input.AllowKnowledgeAnswer, Constraints: append([]string(nil), input.Constraints...),
 		DisabledTools: append([]string(nil), input.DisabledTools...), KnowledgeTags: append([]string(nil), input.KnowledgeTags...)}
 	for _, script := range input.Scripts {
@@ -182,7 +182,7 @@ func startRunRequest(input types.AIRunRequest) *aiv1.StartRunRequest {
 
 func runResult(run *aiv1.Run) types.AIRun {
 	result := types.AIRun{RunID: run.GetRunId(), Route: run.GetRoute(), Text: run.GetText(), ScriptID: run.GetScriptId(), Reason: run.GetReason(),
-		ErrorCode: run.GetErrorCode(), ContextRevision: run.GetContextRevision(), ControlGeneration: run.GetControlGeneration(),
+		ErrorCode: run.GetErrorCode(), ContextRevision: run.GetContextRevision(),
 		CandidateKind: run.GetCandidateKind(), CitedSourceIDs: append([]string(nil), run.GetCitedSourceIds()...), NeedsHuman: run.GetNeedsHuman(),
 		HandoffReason: run.GetHandoffReason(), RequiresReview: run.GetRequiresReview(), Router: run.GetRouter(), RouterModel: run.GetRouterModel(),
 		RouteProbability: run.GetRouteProbability(), RouterFallbackReason: run.GetRouterFallbackReason(), CustomerIntent: run.GetCustomerIntent(), Confidence: run.GetConfidence(), Simulated: run.GetSimulated(),

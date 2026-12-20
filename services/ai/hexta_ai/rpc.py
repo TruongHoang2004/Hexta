@@ -53,7 +53,7 @@ class AIService(rpc.AIServiceServicer):
     async def StartRun(self, request, context):
         await self.authorize(context)
         await self.validate_ids(context, request.tenant_id, request.run_id, request.turn_id)
-        if request.context_revision < 0 or request.control_generation < 0:
+        if request.context_revision < 0:
             await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "Revisions must be nonnegative")
         try:
             preview = preview_request(request)
@@ -71,7 +71,7 @@ class AIService(rpc.AIServiceServicer):
         if len(self.runs) >= self.capacity:
             await context.abort(grpc.StatusCode.RESOURCE_EXHAUSTED, "Simulation run capacity reached")
         run = pb.Run(tenant_id=request.tenant_id, run_id=request.run_id, turn_id=request.turn_id,
-                     context_revision=request.context_revision, control_generation=request.control_generation,
+                     context_revision=request.context_revision,
                      status=pb.RUN_STATUS_QUEUED, simulated=self.provider.simulated if self.provider else True,
                      provider=self.provider.name if self.provider else "fake",
                      model=self.provider.model if self.provider else "deterministic")
