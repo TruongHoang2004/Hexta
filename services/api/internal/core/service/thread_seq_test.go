@@ -1,5 +1,3 @@
-//go:build w7todo
-
 package service
 
 import (
@@ -8,7 +6,6 @@ import (
 	"sort"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/TruongHoang2004/Hexta/services/api/internal/core/types"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/repository/messagingmodel"
@@ -18,15 +15,14 @@ import (
 
 // Customer messages and staff replies racing on one thread still get dense, unique per-thread numbers (EPIC-013 R1,
 // design invariant 5): every write path takes the number under the thread row lock. Each returned message carries
-// the number it was stored with, the thread's last_seq equals the message count, and the session's range covers
-// them all. Closing the session ends its range there; the next customer message opens a session right after it.
+// the number it was stored with and the thread's last_seq equals the message count. The first message arrived while
+// the thread waited (team agent), so the member session opened by the claim starts at number 2 and covers every later
+// message. Closing the session ends its range there; the next customer message waits outside every session, and the
+// next claim opens a session after it: ranges are disjoint and increasing.
 func TestThreadSeqUnderConcurrentInboundAndSend(t *testing.T) {
-	f, s, first, turn := messagingFixture(t)
+	f, s, first, _ := messagingFixture(t)
 	ctx := context.Background()
-	turn, err := s.Command(ctx, f.tenant, f.sale, turn.ID, "claim", types.MessagingCommand{ExpectedVersion: turn.Version})
-	if err != nil {
-		t.Fatal(err)
-	}
+	mustClaim(t, f, s, f.sale, first.ThreadID)
 	const inbound, replies = 8, 4
 	var mu sync.Mutex
 	returned := map[string]int64{first.ID: first.ThreadSeq}
@@ -103,12 +99,13 @@ func TestThreadSeqUnderConcurrentInboundAndSend(t *testing.T) {
 		t.Fatal("numbering check", findings)
 	}
 	sessions, err := s.Sessions(ctx, f.tenant, f.sale, first.ThreadID, types.MessagingQuery{Limit: 10})
-	if err != nil || len(sessions.Items) != 1 || sessions.Items[0].MessageCount != total || sessions.Items[0].Turn.FirstSeq != 1 ||
-		sessions.Items[0].Turn.LastSeq != nil || sessions.Items[0].FirstMessageID != first.ID {
-		t.Fatal("the open session covers every message", sessions, err)
+	if err != nil || len(sessions.Items) != 1 || sessions.Items[0].MessageCount != total-1 || sessions.Items[0].Turn.FirstSeq != 2 ||
+		sessions.Items[0].Turn.LastSeq != nil || sessions.Items[0].FirstMessageID != rows[1].ID {
+		t.Fatal("the open session covers every message after the waiting one", sessions, err)
 	}
 
-	// Closing ends the range at the thread's last number; the next customer message opens a session after it.
+	// Closing ends the range at the thread's last number; the next customer message waits outside every session and
+	// the next claim opens a session after it.
 	detail, err := s.Detail(ctx, f.tenant, f.sale, first.ThreadID, types.MessagingQuery{Limit: 1})
 	if err != nil {
 		t.Fatal(err)
@@ -120,13 +117,17 @@ func TestThreadSeqUnderConcurrentInboundAndSend(t *testing.T) {
 	if err != nil || next.ThreadSeq != total+1 {
 		t.Fatal("the next message continues the numbering", next, err)
 	}
+	if thread := threadOf(t, f, s, first.ThreadID); thread.State != types.ThreadWaiting || thread.LastSeq != total+1 {
+		t.Fatal("the next message waits for the team", thread)
+	}
+	reopened := mustClaim(t, f, s, f.sale, first.ThreadID)
 	sessions, err = s.Sessions(ctx, f.tenant, f.sale, first.ThreadID, types.MessagingQuery{Limit: 10})
 	if err != nil || len(sessions.Items) != 2 {
 		t.Fatal("two sessions", sessions, err)
 	}
 	opened, closed := sessions.Items[0], sessions.Items[1]
-	if closed.Turn.LastSeq == nil || *closed.Turn.LastSeq != total || closed.MessageCount != total ||
-		opened.Turn.FirstSeq != total+1 || opened.MessageCount != 1 || opened.FirstMessageID != next.ID || opened.Turn.OpenedAt.Sub(next.CreatedAt).Abs() > time.Microsecond {
+	if closed.Turn.LastSeq == nil || *closed.Turn.LastSeq != total || closed.MessageCount != total-1 ||
+		opened.Turn.ID != reopened.ID || opened.Turn.FirstSeq != total+2 || opened.MessageCount != 0 || opened.FirstMessageID != "" {
 		t.Fatal("ranges after close", opened, closed)
 	}
 	if findings := testutil.ThreadSeqFindings(t, f.db); len(findings) != 0 {

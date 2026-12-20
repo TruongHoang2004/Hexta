@@ -9,7 +9,7 @@ import (
 )
 
 // messagingFacade composes the read and write services so scenario tests can drive both sides.
-// Conversations first rebuilds the read model, standing in for the asynchronous projector.
+// Conversations and Summary first rebuild the read model, standing in for the asynchronous projector.
 type messagingFacade struct {
 	*MessagingCommandService
 	*MessagingQueryService
@@ -33,4 +33,13 @@ func (f *messagingFacade) Conversations(ctx context.Context, tenant, actor strin
 		}
 	}
 	return f.MessagingQueryService.Conversations(ctx, tenant, actor, input)
+}
+
+func (f *messagingFacade) Summary(ctx context.Context, tenant, actor string) (types.MessagingSummary, *apperrors.Error) {
+	if f.views != nil {
+		if err := f.views.Rebuild(ctx, tenant); err != nil {
+			return types.MessagingSummary{}, err
+		}
+	}
+	return f.MessagingQueryService.Summary(ctx, tenant, actor)
 }

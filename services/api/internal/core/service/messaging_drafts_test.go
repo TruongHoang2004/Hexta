@@ -1,11 +1,10 @@
-//go:build w7b
-
 package service
 
 import (
 	"context"
 	"testing"
 
+	apperrors "github.com/TruongHoang2004/Hexta/packages/shared/pkg/errors"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/core/types"
 	"github.com/google/uuid"
 )
@@ -136,12 +135,8 @@ func TestDraftApproveTakesOverAuthorityVersionAndReplay(t *testing.T) {
 	b.ai.run = types.AIRun{Route: "clarify", Text: "Bạn cần size nào ạ?"}
 	message := b.customer(t, "c1", "alo")
 	p, turn := liveDraft(t, b, message.ThreadID)
-	approve := func(actor string, version int64, key, text string) (*types.DraftApproval, error) {
-		result, err := b.messaging.ApproveDraft(ctx, b.tenant, actor, p.DraftMessageID, types.DraftApproveInput{ExpectedVersion: version, ClientMessageID: key, Text: text})
-		if err != nil {
-			return result, err
-		}
-		return result, nil
+	approve := func(actor string, version int64, key, text string) (*types.DraftApproval, *apperrors.Error) {
+		return b.messaging.ApproveDraft(ctx, b.tenant, actor, p.DraftMessageID, types.DraftApproveInput{ExpectedVersion: version, ClientMessageID: key, Text: text})
 	}
 
 	// Input, identity and tenant scope come first.

@@ -1,5 +1,3 @@
-//go:build w7todo
-
 package service
 
 import (

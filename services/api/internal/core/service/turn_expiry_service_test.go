@@ -1,5 +1,3 @@
-//go:build w7todo
-
 package service
 
 import (
@@ -448,7 +446,7 @@ func TestTurnExpiryReplayedIngressDoesNotOpenTurn(t *testing.T) {
 		t.Fatal("historical message reopened or extended the closed session")
 	}
 	var kept messagingmodel.Message
-	if err := b.db.Where("tenant_id = ? AND body = ?", b.tenant, "delayed").First(&kept).Error; err != nil || kept.ThreadID != thread.ID || kept.ThreadSeq <= *closed.LastSeq {
+	if err := b.db.Where("tenant_id = ? AND body = ?", b.tenant, "delayed").First(&kept).Error; err != nil || kept.ThreadID != thread.ID || kept.ThreadSeq == nil || *kept.ThreadSeq <= *closed.LastSeq {
 		t.Fatal("historical message must be kept on the thread outside every session", err)
 	}
 	// A genuinely new message opens the next bot session from its source time.
@@ -459,7 +457,7 @@ func TestTurnExpiryReplayedIngressDoesNotOpenTurn(t *testing.T) {
 		t.Fatal("new message did not open a new session", err)
 	}
 	next, err := repository.NewMessagingRepository(b.db).CurrentTurn(ctx, b.tenant, thread.ID)
-	if err != nil || next == nil || !next.BotSession() || !next.LastActivityAt.Equal(fresh.SourceAt) || next.FirstSeq != kept.ThreadSeq+1 {
+	if err != nil || next == nil || !next.BotSession() || !next.LastActivityAt.Equal(fresh.SourceAt) || next.FirstSeq != *kept.ThreadSeq+1 {
 		t.Fatal("the new bot session must start at the message source time after the history", next, err)
 	}
 	b.requireThread(t, "new message", thread.ID, types.ThreadBot, "")
