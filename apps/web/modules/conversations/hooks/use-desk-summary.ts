@@ -1,17 +1,17 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { messaging } from "../services/messaging";
+import { messaging, type MessagingSummary } from "../services/messaging";
 
-/** How often the desk re-reads the waiting-for-staff count while the tab is visible. */
+/** How often the desk re-reads the summary while the tab is visible. */
 const POLL_MS = 30_000;
 
 /**
- * Tenant-wide count of conversations waiting for staff, polled while the page is visible and reloaded whenever
- * `refresh` changes. `null` while unknown; a failed poll keeps the last known count.
+ * Tenant-wide desk counts (waiting for staff, bot answers waiting for review), polled while the page is visible and
+ * reloaded whenever `refresh` changes. `null` while unknown; a failed poll keeps the last known counts.
  */
-export function useWaitingCount(tenantID: string, refresh: number) {
-  const [count, setCount] = useState<number | null>(null);
+export function useDeskSummary(tenantID: string, refresh: number): MessagingSummary | null {
+  const [summary, setSummary] = useState<MessagingSummary | null>(null);
   useEffect(() => {
     if (!tenantID) return;
     let controller: AbortController | null = null;
@@ -21,8 +21,8 @@ export function useWaitingCount(tenantID: string, refresh: number) {
       const current = new AbortController();
       controller = current;
       try {
-        const summary = await messaging.summary(tenantID, current.signal);
-        if (!current.signal.aborted) setCount(summary.waiting_staff_count);
+        const result = await messaging.summary(tenantID, current.signal);
+        if (!current.signal.aborted) setSummary(result);
       } catch {
         // Polling is best effort; the list and its errors stay authoritative.
       }
@@ -39,5 +39,5 @@ export function useWaitingCount(tenantID: string, refresh: number) {
       controller?.abort();
     };
   }, [tenantID, refresh]);
-  return count;
+  return summary;
 }

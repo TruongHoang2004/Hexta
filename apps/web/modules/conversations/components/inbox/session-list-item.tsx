@@ -6,7 +6,7 @@ import { useLocale, useT } from "@/lib/i18n/provider";
 import type { MessagingSession } from "../../services/messaging";
 import { sessionCause, sessionOutcome, sessionRange } from "../../utils";
 
-/** One session in the "Phiên" panel: time range, state, handler, counts, orders and its actions. */
+/** One session in the "Phiên" panel: time range, state, handler, how it ended, counts, orders and its actions. */
 export function SessionListItem({
   tenantID,
   session,
@@ -34,6 +34,7 @@ export function SessionListItem({
   const locale = useLocale();
   const { turn } = session;
   const open = turn.lifecycle === "open";
+  const outcome = open ? "" : sessionOutcome(t, turn);
   return (
     <li
       aria-current={current ? "true" : undefined}
@@ -54,10 +55,10 @@ export function SessionListItem({
         ) : (
           <StatusChip>{sessionCause(t, turn)}</StatusChip>
         )}
-        {!open && <span>{sessionOutcome(t, turn)}</span>}
+        {outcome && <span>{outcome}</span>}
       </div>
       <p className="text-xs text-muted">
-        {handlerName ? t("desk.sessions.handledBy", { name: handlerName }) : t("desk.sessions.noHandler")} ·{" "}
+        {t(turn.handler_kind === "bot" ? "desk.sessions.handledByBot" : "desk.sessions.handledBy", { name: handlerName })} ·{" "}
         {t("desk.sessions.messages", { count: session.message_count })}
       </p>
       {turn.note && <p className="whitespace-pre-wrap break-words text-xs">{turn.note}</p>}

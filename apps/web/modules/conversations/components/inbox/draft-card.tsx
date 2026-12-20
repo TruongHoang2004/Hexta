@@ -2,9 +2,8 @@
 
 import { StatusChip } from "@/components/primitives";
 import { useT } from "@/lib/i18n/provider";
+import type { BotMode, ProposalAccess } from "../../services/desk-actions";
 import type { ReplyProposal } from "../../services/messaging";
-import type { BotMode } from "../../services/turn-actions";
-import type { ProposalAccess } from "../../utils";
 import { DraftCitations } from "./draft-citations";
 import { DraftEditor } from "./draft-editor";
 import { DraftStale } from "./draft-stale";
@@ -14,7 +13,7 @@ export function DraftCard({
   proposal,
   mode,
   access,
-  assigneeName,
+  handlerName,
   busy,
   error,
   uncertain,
@@ -25,7 +24,8 @@ export function DraftCard({
   proposal: ReplyProposal;
   mode: BotMode | null;
   access: ProposalAccess;
-  assigneeName: string;
+  /** The member handling the session; "" on the bot's session. */
+  handlerName: string;
   busy: boolean;
   error: string;
   uncertain: boolean;
@@ -43,9 +43,9 @@ export function DraftCard({
         ? t("desk.proposal.sourceClarify")
         : t("desk.proposal.sourceAI");
   const sendHint = !access.canSend
-    ? assigneeName
-      ? t("desk.proposal.assignedOnly", { name: assigneeName })
-      : t("desk.proposal.claimFirst")
+    ? handlerName
+      ? t("desk.proposal.assignedOnly", { name: handlerName })
+      : t("desk.proposal.teamOnly")
     : access.claimsOnSend
       ? t("desk.proposal.claimsOnSend")
       : "";

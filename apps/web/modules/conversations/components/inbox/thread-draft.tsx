@@ -1,9 +1,8 @@
 "use client";
 
 import { useDraftActions } from "../../hooks/use-draft-actions";
+import { proposalAccess, type BotMode, type Viewer } from "../../services/desk-actions";
 import type { MessagingTurn, ReplyProposal } from "../../services/messaging";
-import type { BotMode } from "../../services/turn-actions";
-import { proposalAccess } from "../../utils";
 import { DraftCard } from "./draft-card";
 
 /** The live bot draft of the selected conversation, wired to its approve/reject/ask-bot actions. */
@@ -12,9 +11,8 @@ export function ThreadDraft({
   turn,
   proposal,
   mode,
-  userID,
-  owner,
-  assigneeName,
+  viewer,
+  handlerName,
   onChanged,
   onPoll,
 }: {
@@ -22,9 +20,9 @@ export function ThreadDraft({
   turn: MessagingTurn;
   proposal: ReplyProposal;
   mode: BotMode | null;
-  userID: string | undefined;
-  owner: boolean;
-  assigneeName: string;
+  viewer: Viewer;
+  /** The member handling the session, for "only {name} can send"; "" on the bot's session. */
+  handlerName: string;
   onChanged: () => void;
   onPoll: () => void;
 }) {
@@ -33,8 +31,8 @@ export function ThreadDraft({
     <DraftCard
       proposal={proposal}
       mode={mode}
-      access={proposalAccess(turn, userID, owner, mode === "off")}
-      assigneeName={assigneeName}
+      access={proposalAccess(turn, viewer, mode === "off")}
+      handlerName={handlerName}
       busy={actions.busy}
       error={actions.error}
       uncertain={actions.uncertain}

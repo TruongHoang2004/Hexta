@@ -4,24 +4,33 @@ import { StatusChip } from "@/components/primitives";
 import { useT } from "@/lib/i18n/provider";
 import { useAuthStore } from "@/store/useAuthStore";
 import type { Conversation } from "../../services/messaging";
-import { turnState } from "../../utils";
+import { lastActivity, stateChip } from "../../utils";
 import { CustomerAvatar } from "./customer-avatar";
 
-/** A row in the conversation list: customer name with a channel badge, state, assignee and last activity. */
+/**
+ * A row in the conversation list: customer name with a channel badge, state, the conversation's agent and the member
+ * handling it, and last activity. A customer whose channel changed agent has one row per agent.
+ */
 export function ConversationListItem({
   row,
   active,
-  assigneeName,
+  agentName,
+  handlerName,
   onSelect,
 }: {
   row: Conversation;
   active: boolean;
-  assigneeName: string;
+  /** The conversation's agent; "" while the agents are not loaded. */
+  agentName: string;
+  /** The member handling the conversation; "" unless a member handles it. */
+  handlerName: string;
   onSelect: () => void;
 }) {
   const t = useT();
   const userID = useAuthStore((state) => state.user?.id);
-  const state = turnState(t, row.turn, userID);
+  const state = stateChip(t, row, userID);
+  const reviewPending = row.thread.state === "bot" && !!row.turn?.review_pending;
+  const who = [agentName, handlerName].filter(Boolean).join(" · ");
   return (
     <li>
       <button
@@ -36,23 +45,17 @@ export function ConversationListItem({
             <span className="flex items-center justify-between gap-2">
               <span className="truncate font-semibold">{row.thread.display_name}</span>
               <span className="shrink-0 text-xs text-muted">
-                {row.turn &&
-                  new Date(row.turn.last_activity_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                {new Date(lastActivity(row)).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
               </span>
             </span>
             <span className="flex flex-wrap items-center gap-1.5">
               <StatusChip tone={state.tone}>{state.label}</StatusChip>
-              {row.turn?.needs_human && row.turn.lifecycle === "open" && (
-                <StatusChip tone="warning">{t("desk.needsHuman")}</StatusChip>
-              )}
-              {row.turn?.review_pending && row.turn.lifecycle === "open" && (
-                <StatusChip tone="warning">{t("desk.reviewPending")}</StatusChip>
-              )}
+              {reviewPending && <StatusChip tone="warning">{t("desk.reviewPending")}</StatusChip>}
               {row.turn?.customer_intent && (
                 <StatusChip tone="neutral">{t(`desk.intent.${row.turn.customer_intent}`)}</StatusChip>
               )}
             </span>
-            <span className="truncate text-xs text-muted">{assigneeName || t("desk.unassigned")}</span>
+            {who && <span className="truncate text-xs text-muted">{who}</span>}
           </span>
         </span>
       </button>

@@ -6,14 +6,14 @@ import { toast } from "@hexta/ui";
 import { useErrorText } from "@/lib/errors";
 import { useT } from "@/lib/i18n/provider";
 import { messaging, type MessagingTurn, type ReplyProposal } from "../services/messaging";
-import { isTurnVersionConflict } from "../services/turn-actions";
+import { isTurnVersionConflict } from "../services/desk-actions";
 
 /** How often the Desk re-reads a conversation while the bot is still preparing a draft, and for how long. */
 const routingPollMs = 3000;
 const routingPollLimit = 20;
 
 /**
- * Approves (as-is or edited), rejects and regenerates (ask_bot) the live bot draft of a turn (agent conversation P6),
+ * Approves (as-is or edited), rejects and regenerates (ask-bot) the live bot draft of a session (agent conversation P6),
  * at the turn version the Desk shows. A retry after an uncertain approve reuses the same client_message_id and
  * version, so the API replays instead of sending twice. When the turn changed meanwhile (409 TURN_VERSION_CONFLICT)
  * the conversation is refreshed and a toast says so. While the draft is still routing, the conversation is re-read on

@@ -4,7 +4,10 @@ import { Field, Picker } from "@/components/primitives";
 import { useT } from "@/lib/i18n/provider";
 import type { Agent } from "../../services/agents";
 
-/** The agent a channel connection answers with; the owner changes it, everyone else reads it. */
+/**
+ * The agent a channel connection answers with; the owner changes it, everyone else reads it. A change applies to new
+ * conversations: one a person is involved in (waiting for staff or handled by a member) finishes on the old agent.
+ */
 export function ConnectionAgentField({
   agents,
   value,
@@ -29,7 +32,7 @@ export function ConnectionAgentField({
   return (
     <Field title={t("agents.connection.label")}>
       <Picker
-        options={agents.map((agent) => ({ value: agent.id, label: `${agent.name} · ${t(`agents.kind.${agent.type === "bot" ? "ai" : "team"}`)}` }))}
+        options={agents.map((agent) => ({ value: agent.id, label: `${agent.name} · ${t(`agents.kind.${agent.kind}`)}` }))}
         value={value?.id ?? ""}
         disabled={busy}
         onChange={(agentID) => {

@@ -38,6 +38,7 @@ export function AISection({ data, rows }: { data: Statistics; rows: ChartRow[] }
         <MetricTile
           label={t("statistics.ai.handoffs")}
           value={current.handoffs.toLocaleString()}
+          note={t("statistics.ai.handoffsNote")}
           compare={{ current: current.handoffs, previous: previous.handoffs }}
         />
         <MetricTile

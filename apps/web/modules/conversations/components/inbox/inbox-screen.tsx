@@ -4,12 +4,12 @@ import { useCallback, useState } from "react";
 import { ExpiredConnectionBanner } from "@/modules/settings";
 import { useWorkspace } from "@/components/layout/workspace-context";
 import { useT } from "@/lib/i18n/provider";
-import { useAgentDirectory } from "../../hooks/use-agent-directory";
 import { useChannelConnections } from "../../hooks/use-channel-connections";
 import { useConversationStream } from "../../hooks/use-conversation-stream";
+import { useDeskDirectory } from "../../hooks/use-desk-directory";
+import { useDeskSummary } from "../../hooks/use-desk-summary";
 import { useInboxConversations } from "../../hooks/use-inbox-conversations";
 import { useTenantMembers } from "../../hooks/use-tenant-members";
-import { useWaitingCount } from "../../hooks/use-waiting-count";
 import { ConversationList } from "./conversation-list";
 import { ThreadPanel } from "./thread-panel";
 
@@ -27,8 +27,8 @@ export function InboxScreen() {
   const list = useInboxConversations(tenantID, refresh, liveList);
   const { members, error: membersError } = useTenantMembers(tenantID);
   const connections = useChannelConnections(tenantID, refresh);
-  const agents = useAgentDirectory(tenantID, refresh);
-  const waitingCount = useWaitingCount(tenantID, refresh);
+  const directory = useDeskDirectory(tenantID, refresh);
+  const summary = useDeskSummary(tenantID, refresh);
   const reloadList = () => setRefresh((v) => v + 1);
   if (!tenant) return null;
   // Small screens show the list or the open conversation, not both.
@@ -43,8 +43,9 @@ export function InboxScreen() {
           tenantID={tenant.id}
           owner={isOwner}
           members={members}
+          directory={directory}
           list={list}
-          waitingCount={waitingCount}
+          summary={summary}
           live={streamStatus === "live"}
           onOpenWaiting={() => {
             list.setFilter("waiting");
@@ -64,7 +65,7 @@ export function InboxScreen() {
             owner={isOwner}
             members={members}
             connections={connections}
-            agents={agents}
+            directory={directory}
             subscribe={subscribe}
             onChanged={reloadList}
             onBack={() => setSelected("")}

@@ -6,6 +6,8 @@ import { EmptyState, secondaryClass } from "@/components/primitives";
 import { useT } from "@/lib/i18n/provider";
 import { useMemberName } from "@/lib/members";
 import type { useInboxConversations } from "../../hooks/use-inbox-conversations";
+import type { DeskDirectory } from "../../services/desk-actions";
+import type { MessagingSummary } from "../../services/messaging";
 import { ConversationListItem } from "./conversation-list-item";
 import type { DeskFilterOption } from "./inbox-filter-menu";
 import { InboxListHeader } from "./inbox-list-header";
@@ -15,8 +17,9 @@ export function ConversationList({
   tenantID,
   owner,
   members,
+  directory,
   list,
-  waitingCount,
+  summary,
   live,
   onOpenWaiting,
   onRefresh,
@@ -28,9 +31,11 @@ export function ConversationList({
   tenantID: string;
   owner: boolean;
   members: TenantMember[];
+  /** Agents (names on rows, the agent filter) and teams; null until loaded. */
+  directory: DeskDirectory | null;
   list: ReturnType<typeof useInboxConversations>;
-  /** Tenant-wide waiting-for-staff count; null while unknown. */
-  waitingCount: number | null;
+  /** Tenant-wide waiting and review counts; null while unknown. */
+  summary: MessagingSummary | null;
   /** The live update stream is connected. */
   live: boolean;
   onOpenWaiting: () => void;
@@ -43,14 +48,17 @@ export function ConversationList({
 }) {
   const t = useT();
   const memberName = useMemberName(members);
+  const waitingCount = summary?.waiting_staff_count ?? null;
   const filters: DeskFilterOption[] = [
     { value: "all", label: t("desk.filters.all") },
     { value: "mine", label: t("desk.filters.mine") },
     { value: "waiting", label: t("desk.filters.waiting"), count: waitingCount },
-    { value: "review", label: t("desk.filters.review") },
-    { value: "handoff", label: t("desk.filters.handoff") },
+    { value: "review", label: t("desk.filters.review"), count: summary?.review_pending_count ?? null },
     { value: "bot", label: t("desk.filters.bot") },
   ];
+  const agents = Object.values(directory?.agents ?? {})
+    .map((agent) => ({ value: agent.id, label: agent.name }))
+    .sort((a, b) => a.label.localeCompare(b.label));
   return (
     <section
       className={`${className} min-h-dvh min-w-0 flex-1 flex-col border-border bg-surface lg:h-full lg:min-h-0 lg:w-80 lg:flex-none lg:border-r`}
@@ -60,6 +68,9 @@ export function ConversationList({
         filters={filters}
         filter={list.filter}
         onFilterChange={list.setFilter}
+        agents={agents}
+        agentID={list.agentID}
+        onAgentChange={list.setAgent}
         live={live}
         waitingCount={waitingCount}
         waitingActive={list.filter === "waiting"}
@@ -86,7 +97,8 @@ export function ConversationList({
                 key={row.thread.id}
                 row={row}
                 active={selected === row.thread.id}
-                assigneeName={row.turn?.assignee_id ? memberName(row.turn.assignee_id) : ""}
+                agentName={directory?.agents[row.thread.agent_id]?.name ?? ""}
+                handlerName={row.thread.state === "member" ? memberName(row.turn?.handler_member_id) : ""}
                 onSelect={() => onSelect(row.thread.id)}
               />
             ))}

@@ -2,12 +2,12 @@
 
 import { useState } from "react";
 import { useErrorText } from "@/lib/errors";
-import { agentsApi, type Agent, type Team, type TeamInput } from "../services/agents";
+import { agentsApi, type Agent, type AgentKind, type Team, type TeamInput } from "../services/agents";
 import { agentLimits, hoursToMinutes, minutesToHours, validHours, validName } from "../services/agent-forms";
 
 export interface AgentForm {
   id: string;
-  kind: "ai" | "team";
+  kind: AgentKind;
   name: string;
   team_id: string;
   enabled: boolean;
@@ -45,7 +45,7 @@ export function useAgentsEditor(tenantID: string, onSaved: () => void) {
       form: agent
         ? {
             id: agent.id,
-            kind: agent.type === "team" ? "team" : "ai",
+            kind: agent.kind,
             name: agent.name,
             team_id: agent.team_id,
             enabled: agent.status === "active",
@@ -54,7 +54,7 @@ export function useAgentsEditor(tenantID: string, onSaved: () => void) {
             is_default: agent.is_default,
             was_default: agent.is_default,
           }
-        : { id: "", kind: "ai", name: "", team_id: defaultTeam, enabled: false, review_required: true, hours: agentLimits.defaultHours, is_default: false, was_default: false },
+        : { id: "", kind: "bot", name: "", team_id: defaultTeam, enabled: false, review_required: true, hours: agentLimits.defaultHours, is_default: false, was_default: false },
     });
   }
 

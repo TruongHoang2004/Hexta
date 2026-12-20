@@ -2,12 +2,12 @@
 
 import { ArrowLeft, Info, MoreVertical } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger, buttonVariants, cn } from "@hexta/ui";
-import { StatusChip, buttonClass } from "@/components/primitives";
+import { StatusChip } from "@/components/primitives";
 import { useT } from "@/lib/i18n/provider";
 import { useAuthStore } from "@/store/useAuthStore";
+import type { DeskAccess } from "../../services/desk-actions";
 import type { MessagingDetail } from "../../services/messaging";
-import type { ThreadAccess } from "../../utils";
-import { turnState } from "../../utils";
+import { stateChip } from "../../utils";
 import { CustomerAvatar } from "./customer-avatar";
 
 const iconClass = buttonVariants({ variant: "ghost", size: "icon", className: "shrink-0 rounded-full" });
@@ -15,72 +15,72 @@ const menuItemClass =
   "flex w-full items-center rounded-md px-3 py-2 text-left text-sm hover:bg-background disabled:pointer-events-none disabled:opacity-50";
 
 /**
- * One-line conversation header: back (small screens), the customer with the channel badge and handling state, the
- * main action (claim), and the rest (handoff, return to bot, refresh) in a "more" menu. On small screens an info
- * button toggles the customer panel.
+ * One-line conversation header: back (small screens), the customer with the channel badge, the conversation's state
+ * and agent, and the actions of the current state (design 4.2) in a "more" menu: take a waiting conversation, take
+ * it over from the bot, release it to the team, return it to the bot, close the session, refresh. While replies are
+ * locked the reply bar also carries the take button. On small screens an info button toggles the customer panel.
  */
 export function ThreadHeader({
   detail,
   access,
+  handlerName,
   disabled,
   loading,
   infoOpen,
   onBack,
   onToggleInfo,
-  onClaim,
-  onHandoff,
+  onTake,
+  onRelease,
   onReturnToBot,
+  onClose,
   onRefresh,
 }: {
   detail: MessagingDetail | null;
-  access: ThreadAccess;
-  /** Busy, or a send is uncertain: commands could act on stale state. */
+  access: DeskAccess;
+  /** The member handling the conversation, when it is not the viewer. */
+  handlerName: string;
+  /** Busy, or a send is uncertain: actions could act on stale state. */
   disabled: boolean;
   loading: boolean;
   infoOpen: boolean;
   onBack: () => void;
   onToggleInfo: () => void;
-  onClaim: () => void;
-  onHandoff: () => void;
+  onTake: () => void;
+  onRelease: () => void;
   onReturnToBot: () => void;
+  onClose: () => void;
   onRefresh: () => void;
 }) {
   const t = useT();
   const userID = useAuthStore((state) => state.user?.id);
-  const turn = detail?.conversation.turn;
-  const state = turnState(t, turn, userID);
-  const name = detail?.conversation.thread.display_name ?? t("desk.conversation");
-  // While replies are locked the reply bar carries the claim button, so the header does not repeat it.
-  const showClaim = access.canClaim && access.canReply;
+  const conversation = detail?.conversation;
+  const turn = conversation?.turn;
+  const state = stateChip(t, conversation, userID, handlerName);
+  const name = conversation?.thread.display_name ?? t("desk.conversation");
+  const reviewPending = conversation?.thread.state === "bot" && !!turn?.review_pending;
   return (
     <header className="flex min-h-14 shrink-0 items-center gap-2 border-b border-border px-2 py-1.5 sm:px-3">
       <button type="button" className={cn(iconClass, "lg:hidden")} aria-label={t("desk.back")} onClick={onBack}>
         <ArrowLeft aria-hidden="true" className="size-5" />
       </button>
-      {detail && (
-        <CustomerAvatar
-          name={name}
-          avatarURL={detail.conversation.thread.avatar_url}
-          source={detail.conversation.source}
-        />
+      {conversation && (
+        <CustomerAvatar name={name} avatarURL={conversation.thread.avatar_url} source={conversation.source} />
       )}
       <div className="min-w-0 flex-1 pl-1">
         <h2 className="truncate text-sm font-semibold sm:text-base">{name}</h2>
-        {turn && (
+        {conversation && (
           <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs">
             <StatusChip tone={state.tone}>{state.label}</StatusChip>
-            {turn.needs_human && turn.lifecycle === "open" && (
-              <StatusChip tone="warning">{t("desk.needsHuman")}</StatusChip>
+            {reviewPending && <StatusChip tone="warning">{t("desk.reviewPending")}</StatusChip>}
+            {turn?.customer_intent && <StatusChip tone="neutral">{t(`desk.intent.${turn.customer_intent}`)}</StatusChip>}
+            {detail?.agent.name && (
+              <span className="truncate text-muted" title={t("desk.agentLabel")}>
+                {t("desk.viaAgent", { agent: detail.agent.name })}
+              </span>
             )}
-            {turn.customer_intent && <StatusChip tone="neutral">{t(`desk.intent.${turn.customer_intent}`)}</StatusChip>}
           </div>
         )}
       </div>
-      {showClaim && (
-        <button type="button" disabled={disabled} className={cn(buttonClass, "hidden sm:inline-flex")} onClick={onClaim}>
-          {access.assigned ? t("desk.actions.takeControl") : t("desk.actions.claim")}
-        </button>
-      )}
       <button
         type="button"
         className={cn(iconClass, "xl:hidden")}
@@ -94,20 +94,25 @@ export function ThreadHeader({
         <PopoverTrigger className={iconClass} aria-label={t("desk.moreActions")}>
           <MoreVertical aria-hidden="true" className="size-5" />
         </PopoverTrigger>
-        <PopoverContent align="end" className="w-52">
-          {showClaim && (
-            <button type="button" className={`${menuItemClass} sm:hidden`} disabled={disabled} onClick={onClaim}>
-              {access.assigned ? t("desk.actions.takeControl") : t("desk.actions.claim")}
+        <PopoverContent align="end" className="w-56">
+          {(access.canTake || access.canTakeOver) && (
+            <button type="button" className={menuItemClass} disabled={disabled} onClick={onTake}>
+              {access.canTake ? t("desk.actions.take") : t("desk.actions.takeOver")}
             </button>
           )}
-          {access.canHandoff && (
-            <button type="button" className={menuItemClass} disabled={disabled} onClick={onHandoff}>
-              {t("desk.actions.handoff")}
+          {access.canRelease && (
+            <button type="button" className={menuItemClass} disabled={disabled} onClick={onRelease}>
+              {t("desk.actions.release")}
             </button>
           )}
-          {access.canReturn && (
+          {access.canReturnToBot && (
             <button type="button" className={menuItemClass} disabled={disabled} onClick={onReturnToBot}>
               {t("desk.actions.returnToBot")}
+            </button>
+          )}
+          {access.canClose && (
+            <button type="button" className={menuItemClass} disabled={disabled} onClick={onClose}>
+              {t("desk.actions.close")}
             </button>
           )}
           <button type="button" className={menuItemClass} disabled={loading} onClick={onRefresh}>

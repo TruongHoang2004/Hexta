@@ -17,11 +17,11 @@ interface Props {
   onCancel: () => void;
 }
 
-/** Owner form for a new or edited routing agent: kind (fixed after creation), name, team, bot state, window, default. */
+/** Owner form for a new or edited agent: kind (fixed after creation), name, team, bot state, window, default. */
 export function AgentForm({ form, teams, valid, busy, onChange, onSave, onCancel }: Props) {
   const t = useT();
   const creating = !form.id;
-  const bot = form.kind === "ai";
+  const bot = form.kind === "bot";
   return (
     <form
       aria-labelledby="agent-form"
@@ -37,12 +37,12 @@ export function AgentForm({ form, teams, valid, busy, onChange, onSave, onCancel
       <Field title={t("agents.agent.kind")}>
         <Picker
           options={[
-            { value: "ai", label: t("agents.kind.ai") },
+            { value: "bot", label: t("agents.kind.bot") },
             { value: "team", label: t("agents.kind.team") },
           ]}
           value={form.kind}
           disabled={busy || !creating}
-          onChange={(value) => onChange({ kind: value === "team" ? "team" : "ai" })}
+          onChange={(value) => onChange({ kind: value === "team" ? "team" : "bot" })}
         />
         <span className="block text-xs font-normal text-muted">{t(`agents.kindHint.${form.kind}`)}</span>
       </Field>
@@ -56,7 +56,7 @@ export function AgentForm({ form, teams, valid, busy, onChange, onSave, onCancel
           disabled={busy}
           onChange={(value) => onChange({ team_id: value })}
         />
-        <span className="block text-xs font-normal text-muted">{bot ? t("agents.agent.teamHintAi") : t("agents.agent.teamHintTeam")}</span>
+        <span className="block text-xs font-normal text-muted">{bot ? t("agents.agent.teamHintBot") : t("agents.agent.teamHintTeam")}</span>
       </Field>
       {bot && (
         <>

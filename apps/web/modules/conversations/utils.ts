@@ -1,7 +1,10 @@
 import type { ChipTone } from "@/components/primitives";
 import type { Translate } from "@/lib/i18n/translate";
 import type { ChannelConnection, ChannelPlatform } from "@/modules/settings";
+import type { DeskAccess } from "./services/desk-actions";
+import type { SessionRange } from "./services/history";
 import type {
+  Conversation,
   MessageAttachment,
   MessagingDetail,
   MessagingMessage,
@@ -9,11 +12,12 @@ import type {
   MessagingTurn,
 } from "./services/messaging";
 import {
+  closeCauses,
   deliveryReasons,
   mediaKinds,
-  needsHumanReasons,
   resendableReasons,
   sessionOutcomes,
+  waitingReasons,
   type DeliveryReason,
   type MediaKind,
 } from "./types";
@@ -25,33 +29,46 @@ export function isOneOf<T extends string>(values: readonly T[], value: string): 
 export const formatVnd = (value: string | number) =>
   new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(Number(value));
 
-/** Label and tone for a turn's handling state, from the viewer's perspective. */
-export function turnState(
+/** Label and tone of a conversation's state, from the viewer's perspective; `handler` names another handling member. */
+export function stateChip(
   t: Translate,
-  turn: MessagingTurn | null | undefined,
+  conversation: Pick<Conversation, "thread" | "turn"> | null | undefined,
   userID: string | undefined,
+  handler = "",
 ): { label: string; tone: ChipTone } {
-  if (turn?.lifecycle === "closed" || turn?.handling_state === "CLOSED") {
-    return { label: t("desk.states.CLOSED"), tone: "neutral" };
-  }
-  switch (turn?.handling_state) {
-    case "BOT_ACTIVE":
-      return { label: t("desk.states.BOT_ACTIVE"), tone: "neutral" };
-    case "WAITING_STAFF":
-      return { label: t("desk.states.WAITING_STAFF"), tone: "warning" };
-    case "STAFF_ACTIVE":
-      return turn.assignee_id && turn.assignee_id === userID
-        ? { label: t("desk.states.STAFF_ACTIVE_ME"), tone: "solid" }
-        : { label: t("desk.states.STAFF_ACTIVE"), tone: "neutral" };
+  switch (conversation?.thread.state) {
+    case "bot":
+      return { label: t("desk.states.bot"), tone: "neutral" };
+    case "waiting":
+      return { label: t("desk.states.waiting"), tone: "warning" };
+    case "member":
+      return conversation.turn?.handler_member_id && conversation.turn.handler_member_id === userID
+        ? { label: t("desk.states.memberMe"), tone: "solid" }
+        : { label: handler ? t("desk.states.memberNamed", { name: handler }) : t("desk.states.member"), tone: "neutral" };
     default:
-      return { label: t("desk.states.UNKNOWN"), tone: "warning" };
+      return { label: t("desk.states.idle"), tone: "neutral" };
   }
 }
 
-/** Localized needs-human reason; a flag raised without a handoff reason reads as a new customer message. */
-export function needsHumanReason(t: Translate, turn: MessagingTurn): string {
-  const code = turn.needs_human_reason ?? "";
-  return isOneOf(needsHumanReasons, code) ? t(`desk.reasons.${code}`) : t("desk.needsHumanPanel.defaultReason");
+/** Localized reason a conversation waits for staff or a session was handed over; "" when there is none. */
+export function waitingReason(t: Translate, code: string | undefined): string {
+  return code && isOneOf(waitingReasons, code) ? t(`desk.reasons.${code}`) : "";
+}
+
+/** Who handled a session: the agent's bot (by the agent's name) or a member. */
+export function handlerName(
+  t: Translate,
+  turn: Pick<MessagingTurn, "handler_kind" | "handler_member_id">,
+  agentName: string,
+  memberName: (id: string | null | undefined) => string,
+): string {
+  return turn.handler_kind === "bot" ? agentName || t("desk.sessions.bot") : memberName(turn.handler_member_id);
+}
+
+/** When the conversation last changed: its latest session's activity or the conversation's own update. */
+export function lastActivity(conversation: Conversation): string {
+  const turn = conversation.turn?.last_activity_at;
+  return turn && Date.parse(turn) > Date.parse(conversation.thread.updated_at) ? turn : conversation.thread.updated_at;
 }
 
 /** Real channel of a conversation, or null for simulated ones. */
@@ -60,110 +77,59 @@ export function threadPlatform(detail: MessagingDetail | null): ChannelPlatform 
   return source === "facebook" || source === "telegram" || source === "testplatform" ? source : null;
 }
 
-export interface ThreadAccess {
-  assigned: boolean;
+export interface ReplyLock {
+  /** The viewer may send now: they handle the open session and its channel is usable. */
   canReply: boolean;
-  canClaim: boolean;
-  canHandoff: boolean;
-  canReturn: boolean;
-  /** Only the assigned sale can resolve needs-human; the API enforces it. */
-  canResolve: boolean;
-  /** Why the composer is disabled, or "" when the viewer can reply. */
+  /** Why the composer is locked, or "" when the viewer can reply. */
   readOnlyReason: string;
 }
 
 /**
- * What the viewer may do in a thread. UI gating only: the API authorizes every command and send.
- * `connections` is null while unknown, which never locks the composer.
+ * Whether the composer is open for the viewer, and why not. UI gating only: the API authorizes every send. Only the
+ * member who handles the open session sends; `connections` is null while unknown, which never locks the composer.
  */
-export function threadAccess(args: {
+export function replyLock(args: {
   t: Translate;
   detail: MessagingDetail | null;
+  access: DeskAccess;
   connections: ChannelConnection[] | null;
-  userID: string | undefined;
-  owner: boolean;
   channelName: string;
-  assigneeName: string;
-  /** The tenant's reply mode is off: the API refuses a return to the bot, so the action is hidden. */
-  botOff?: boolean;
-}): ThreadAccess {
-  const { t, detail, connections, userID, owner, channelName, assigneeName, botOff = false } = args;
-  const turn = detail?.conversation.turn;
+  /** The member handling the conversation, for "{name} is handling it". */
+  handlerName: string;
+  teamName: string;
+}): ReplyLock {
+  const { t, detail, access, connections, channelName, handlerName, teamName } = args;
   const platform = threadPlatform(detail);
-  const assigned = !!userID && turn?.assignee_id === userID;
   // A known connection that is not active (paused, auth_expired, or disconnected and so absent) locks the composer.
   const connectionID = detail?.conversation.thread.connection_id;
   const connection = connections?.find((c) => c.id === connectionID);
   const locked = !!platform && !!connectionID && connections !== null && connection?.status !== "active";
-  const lockReason = !connection
-    ? t("desk.readOnly.disconnected", { channel: channelName })
-    : connection.status === "paused"
-      ? t("desk.readOnly.paused", { channel: channelName })
-      : platform === "telegram"
-        ? t("desk.readOnly.expiredTelegram")
-        : platform === "testplatform"
-          ? t("desk.readOnly.expiredTestPlatform")
-          : t("desk.readOnly.expiredFacebook");
-  const open = turn?.lifecycle === "open";
-  const canReply = !locked && open && assigned && turn?.control === "sales";
-  const readOnlyReason = locked
-    ? lockReason
-    : canReply || !turn
-      ? ""
-      : !open
-        ? t("desk.readOnly.closed")
-        : turn.assignee_id && !assigned
-          ? t("desk.readOnly.otherStaff", { name: assigneeName })
-          : turn.handling_state === "BOT_ACTIVE"
-            ? t("desk.readOnly.bot")
-            : t("desk.readOnly.waiting");
-  return {
-    assigned,
-    canReply,
-    readOnlyReason,
-    canClaim: open && (!turn.assignee_id || assigned),
-    canHandoff: open && turn.handling_state !== "WAITING_STAFF" && (assigned || owner || turn.handling_state === "BOT_ACTIVE"),
-    canReturn: open && !botOff && (assigned || owner) && turn.control === "sales",
-    canResolve: open && assigned && turn.handling_state === "STAFF_ACTIVE" && turn.needs_human,
-  };
-}
-
-export interface ProposalAccess {
-  /** The viewer may send the proposal (UI gating only; the API authorizes the send). */
-  canSend: boolean;
-  /** Sending from bot handling claims the conversation for the viewer. */
-  claimsOnSend: boolean;
-  canDiscard: boolean;
-  canRegenerate: boolean;
-}
-
-/** What the viewer may do with a bot proposal, mirroring the API rules. A new proposal is refused while the bot is off. */
-export function proposalAccess(
-  turn: MessagingTurn | null | undefined,
-  userID: string | undefined,
-  owner: boolean,
-  botOff = false,
-): ProposalAccess {
-  const open = turn?.lifecycle === "open";
-  const assigned = !!userID && turn?.assignee_id === userID;
-  const bot = open && turn?.handling_state === "BOT_ACTIVE";
-  const staffMine = open && turn?.handling_state === "STAFF_ACTIVE" && assigned;
-  return {
-    canSend: bot || staffMine,
-    claimsOnSend: bot,
-    canDiscard: open && (owner || assigned || !turn?.assignee_id),
-    canRegenerate: !botOff && (bot || staffMine),
-  };
-}
-
-/** What the viewer may do with a session. UI gating only: the API authorizes close and outcome edits. */
-export function sessionAccess(turn: MessagingTurn, userID: string | undefined, owner: boolean) {
-  const open = turn.lifecycle === "open";
-  const assignedStaff = !!userID && turn.assignee_id === userID && turn.handling_state === "STAFF_ACTIVE";
-  return {
-    canClose: open && (owner || assignedStaff),
-    canEditOutcome: !open && (owner || (!!userID && turn.last_handler_id === userID)),
-  };
+  if (locked) {
+    const reason = !connection
+      ? t("desk.readOnly.disconnected", { channel: channelName })
+      : connection.status === "paused"
+        ? t("desk.readOnly.paused", { channel: channelName })
+        : platform === "telegram"
+          ? t("desk.readOnly.expiredTelegram")
+          : platform === "testplatform"
+            ? t("desk.readOnly.expiredTestPlatform")
+            : t("desk.readOnly.expiredFacebook");
+    return { canReply: false, readOnlyReason: reason };
+  }
+  if (access.canReply || !detail) return { canReply: access.canReply, readOnlyReason: "" };
+  switch (detail.conversation.thread.state) {
+    case "bot":
+      return { canReply: false, readOnlyReason: t("desk.readOnly.bot") };
+    case "waiting":
+      return {
+        canReply: false,
+        readOnlyReason: teamName ? t("desk.readOnly.waitingTeam", { team: teamName }) : t("desk.readOnly.waiting"),
+      };
+    case "member":
+      return { canReply: false, readOnlyReason: t("desk.readOnly.otherStaff", { name: handlerName }) };
+    default:
+      return { canReply: false, readOnlyReason: t("desk.readOnly.idle") };
+  }
 }
 
 /** "start – end" of a session (end is "now" while it is open). */
@@ -176,13 +142,13 @@ export function sessionRange(t: Translate, session: Pick<MessagingSession, "open
 }
 
 /**
- * Whether the viewer may resend a failed reply: their own channel reply in the current session, failed for a
+ * Whether the viewer may resend a failed reply: their own channel reply in the open session they handle, failed for a
  * temporary reason (or no stated reason), while they can reply. Its files are their uploads on this session, which
  * the API accepts again.
  */
 export function canResend(
   message: MessagingMessage,
-  turn: MessagingTurn | null | undefined,
+  session: SessionRange | undefined,
   userID: string | undefined,
   canReply: boolean,
 ): boolean {
@@ -190,39 +156,14 @@ export function canResend(
   return (
     canReply &&
     !!userID &&
+    !!session &&
     message.direction === "outbound" &&
     message.status === "channel" &&
     message.actor_id === userID &&
     message.delivery_status === "failed" &&
-    message.turn_id === turn?.id &&
+    message.thread_seq >= session.first_seq &&
     (!reason || (isOneOf<DeliveryReason>(deliveryReasons, reason) && resendableReasons.includes(reason)))
   );
-}
-
-/**
- * Failed replies that were already sent again: a later reply from the same person in the same session carries the
- * same text and files and did not fail. Read from the history, so it holds after a reload. `messages` may be in
- * either order; timestamps decide which came later.
- */
-export function resentReplies(messages: MessagingMessage[]): Set<string> {
-  const signature = (message: MessagingMessage) =>
-    `${message.turn_id}|${message.actor_id}|${message.body.trim()}|${attachmentsOf(message)
-      .map((attachment) => attachment.media_id)
-      .join(",")}`;
-  const latestOK = new Map<string, number>();
-  for (const message of messages) {
-    if (message.direction !== "outbound" || message.delivery_status === "failed") continue;
-    const at = Date.parse(message.created_at);
-    const key = signature(message);
-    if (at > (latestOK.get(key) ?? -Infinity)) latestOK.set(key, at);
-  }
-  const resent = new Set<string>();
-  for (const message of messages) {
-    if (message.delivery_status !== "failed") continue;
-    const later = latestOK.get(signature(message));
-    if (later !== undefined && later > Date.parse(message.created_at)) resent.add(message.id);
-  }
-  return resent;
 }
 
 /** Local calendar day of a timestamp, for grouping messages under a date divider. */
@@ -242,15 +183,21 @@ export function dayLabel(t: Translate, value: string, locale?: string, now: Date
   });
 }
 
-/** Localized outcome of a session, or the "no outcome" text. */
+/**
+ * Localized outcome of a closed session: the recorded one, the "no outcome" text for a session that ended the
+ * conversation, or "" for a handover without an outcome.
+ */
 export function sessionOutcome(t: Translate, turn: MessagingTurn): string {
   const code = turn.outcome ?? "";
-  return isOneOf(sessionOutcomes, code) ? t(`desk.sessions.outcomes.${code}`) : t("desk.sessions.noOutcome");
+  if (isOneOf(sessionOutcomes, code)) return t(`desk.sessions.outcomes.${code}`);
+  return turn.close_cause === "expired" || turn.close_cause === "closed_manually" ? t("desk.sessions.noOutcome") : "";
 }
 
-/** Localized close cause of a closed session. */
+/** Localized close cause of a closed session, with the handover reason when there is one. */
 export function sessionCause(t: Translate, turn: MessagingTurn): string {
-  return turn.close_cause === "closed_manually" ? t("desk.sessions.cause.closed_manually") : t("desk.sessions.cause.expired");
+  const cause = turn.close_cause && isOneOf(closeCauses, turn.close_cause) ? t(`desk.sessions.cause.${turn.close_cause}`) : "";
+  const reason = waitingReason(t, turn.handoff_reason);
+  return reason ? `${cause || t("desk.sessions.closed")} · ${reason}` : cause || t("desk.sessions.closed");
 }
 
 /** First character of a name (whole code point, so emoji and accented names stay intact) for an avatar. */

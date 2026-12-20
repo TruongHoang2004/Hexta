@@ -2,11 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { useErrorText } from "@/lib/errors";
-import { agentsApi, routingAgent, type Agent } from "../services/agents";
+import { agentsApi, type Agent } from "../services/agents";
 
 /**
- * The routing agents of the tenant and the agent each channel connection answers with (EPIC-013 R3), for the channels
- * screen. `set` points a connection at another agent (owner only; the API authorizes).
+ * The agents of the tenant and the agent each channel connection answers with, for the channels screen. `set` points
+ * a connection at another agent (owner only; the API authorizes).
  */
 export function useConnectionAgents(tenantID: string) {
   const errorText = useErrorText();
@@ -21,7 +21,7 @@ export function useConnectionAgents(tenantID: string) {
     agentsApi
       .agents(tenantID, abort.signal)
       .then((rows) => {
-        if (!abort.signal.aborted) setAgents(rows.filter(routingAgent));
+        if (!abort.signal.aborted) setAgents(rows);
       })
       .catch((err) => {
         if (!abort.signal.aborted) setError(errorText(err));

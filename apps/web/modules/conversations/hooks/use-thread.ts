@@ -1,19 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { toast } from "@hexta/ui";
 import { useErrorText } from "@/lib/errors";
-import { useT } from "@/lib/i18n/provider";
-import { messaging, type MessagingDetail, type MessagingMessage, type MessagingTurn } from "../services/messaging";
-import { isTurnVersionConflict, transferTarget, type AgentDirectory } from "../services/turn-actions";
+import { messaging, type MessagingDetail, type MessagingMessage } from "../services/messaging";
 import type { StreamListener } from "./use-conversation-stream";
-import type { HandoffReason, ThreadCommand } from "../types";
 
-/** Newest first by conversation number; time and id only order messages from an API build without numbers. */
-function byNewest(a: MessagingMessage, b: MessagingMessage) {
-  if (a.thread_seq !== undefined && b.thread_seq !== undefined) return b.thread_seq - a.thread_seq;
-  return b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id);
-}
+/** Newest first by conversation number (thread_seq). */
+const byNewest = (a: MessagingMessage, b: MessagingMessage) => b.thread_seq - a.thread_seq;
 
 /** Adds a pushed message once, in number order (pushes may arrive out of order); the same id is never shown twice. */
 function appendMessage(current: MessagingDetail, message: MessagingMessage): MessagingDetail {
@@ -35,24 +28,17 @@ function mergeNewest(current: MessagingDetail, fresh: MessagingDetail): Messagin
 const maxJumpPages = 40;
 
 /**
- * Loads one conversation with its newest messages, pages older ones and runs turn commands
- * (claim, assign, handoff, return to bot, resolve) as agent actions at the turn version shown; when the turn changed
- * meanwhile (409 TURN_VERSION_CONFLICT) it refreshes the conversation and says so in a toast. Through `subscribe` it also
+ * Loads one conversation with its newest messages (ordered by thread_seq) and pages older ones. Through `subscribe` it
  * appends messages pushed for this thread the moment they arrive, patches delivery state, and quietly reloads the
- * turn (its version feeds `expected_version`), keeping older pages already loaded.
+ * conversation (its thread and session versions feed the actions), keeping older pages already loaded. The desk
+ * actions themselves run in useDeskCommands.
  */
 export function useThread(args: {
   tenantID: string;
   threadID: string;
-  /** The signed-in member; their own agent claims turns. */
-  userID?: string;
-  /** Agents and default team that transfers address; null until loaded. */
-  agents: AgentDirectory | null;
   subscribe: (listener: StreamListener) => () => void;
-  onChanged: () => void;
 }) {
-  const { tenantID, threadID, userID, agents, subscribe, onChanged } = args;
-  const t = useT();
+  const { tenantID, threadID, subscribe } = args;
   const errorText = useErrorText();
   const [detail, setDetail] = useState<MessagingDetail | null>(null);
   const [refresh, setRefresh] = useState(0);
@@ -119,53 +105,6 @@ export function useThread(args: {
     [subscribe, threadID],
   );
 
-  /** The agent action a command makes. Null when the agents a transfer addresses are not loaded. */
-  function request(turn: MessagingTurn, action: ThreadCommand, assignee: string | null, reason: HandoffReason) {
-    if (action === "resolve") return () => messaging.resolve(tenantID, turn);
-    const target = agents
-      ? transferTarget({
-          command: action,
-          directory: agents,
-          conversation: detail?.agent,
-          userID: userID ?? "",
-          assignee,
-          reason,
-          currentReason: turn.needs_human_reason,
-        })
-      : null;
-    return target ? () => messaging.transfer(tenantID, turn, target) : null;
-  }
-
-  async function command(action: ThreadCommand, assignee: string | null, reason: HandoffReason) {
-    const turn = detail?.conversation.turn;
-    if (!turn || busy) return false;
-    const run = request(turn, action, assignee, reason);
-    if (!run) {
-      setError(t("desk.actions.agentsUnavailable"));
-      return false;
-    }
-    setBusy(true);
-    setError("");
-    try {
-      await run();
-      reload();
-      onChanged();
-      return true;
-    } catch (err) {
-      if (isTurnVersionConflict(err)) {
-        // The conversation changed since it was shown (a colleague, the bot or the customer): show it as it is now.
-        toast.info(t("desk.turnChanged"));
-        reload();
-        onChanged();
-      } else {
-        setError(errorText(err));
-      }
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function loadOlder() {
     if (!detail?.next_cursor || busy) return;
     setBusy(true);
@@ -179,7 +118,7 @@ export function useThread(args: {
               messages: [
                 ...current.messages,
                 ...result.messages.filter((row) => !current.messages.some((old) => old.id === row.id)),
-              ],
+              ].sort(byNewest),
               next_cursor: result.next_cursor,
             }
           : current,
@@ -192,27 +131,29 @@ export function useThread(args: {
   }
 
   /**
-   * Pages older messages until `messageID` is loaded (or history ends), so the thread can jump to a session's
-   * first message. Bounded so a very long history cannot loop indefinitely. Returns whether it is loaded.
+   * Pages older messages until message number `seq` (or an older one) is loaded, or history ends, so the thread can
+   * jump to where a session starts. Bounded so a very long history cannot loop indefinitely. Returns whether that
+   * position is loaded.
    */
-  async function loadUntil(messageID: string) {
+  async function loadUntil(seq: number) {
     if (!detail || busy) return false;
-    if (detail.messages.some((row) => row.id === messageID)) return true;
+    const reached = (rows: MessagingMessage[], cursor: string) => !cursor || rows.some((row) => row.thread_seq <= seq);
+    if (reached(detail.messages, detail.next_cursor)) return true;
     setBusy(true);
     setError("");
     let messages = detail.messages;
     let cursor = detail.next_cursor;
     try {
-      for (let page = 0; cursor && page < maxJumpPages && !messages.some((row) => row.id === messageID); page++) {
+      for (let page = 0; page < maxJumpPages && !reached(messages, cursor); page++) {
         const result = await messaging.detail(tenantID, threadID, cursor);
         const known = new Set(messages.map((row) => row.id));
-        messages = [...messages, ...result.messages.filter((row) => !known.has(row.id))];
+        messages = [...messages, ...result.messages.filter((row) => !known.has(row.id))].sort(byNewest);
         cursor = result.next_cursor;
       }
       const loaded = messages;
       const next = cursor;
       setDetail((current) => (current ? { ...current, messages: loaded, next_cursor: next } : current));
-      return messages.some((row) => row.id === messageID);
+      return reached(messages, cursor);
     } catch (err) {
       setError(errorText(err));
       return false;
@@ -221,5 +162,5 @@ export function useThread(args: {
     }
   }
 
-  return { detail, loading, busy, error, reload, poll, command, loadOlder, loadUntil };
+  return { detail, loading, busy, error, reload, poll, loadOlder, loadUntil };
 }
