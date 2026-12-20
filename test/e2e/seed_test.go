@@ -26,7 +26,7 @@ func TestSeedEvidenceTenant(t *testing.T) {
 	threads := map[string]string{}
 
 	// Reply mode and knowledge first, so the bot handles the AI conversations below.
-	f.setReplyMode(t, "auto_send")
+	f.setBotMode(t, "auto_send")
 	var script struct {
 		ID       string `json:"id"`
 		Version  int64  `json:"version"`

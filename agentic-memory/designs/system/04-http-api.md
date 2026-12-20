@@ -272,6 +272,18 @@ the thread returns an empty page). `MessagingSession` gains `first_seq` and `las
 session's stored open time (before R1: its earliest message time, which is the same instant for sessions opened by a
 message). Design: [thread, agent and session redesign §4.4](../2026-12-20_thread-agent-session_design.md).
 
+## Agents and connection routing — 2026-12-20 (EPIC-013 R3, IMPLEMENTED in PR, not merged)
+
+Owner writes, every member reads. `GET /agents` items gain `name`, `team_id`, `session_inactivity_minutes`,
+`is_default`, `connection_ids` (type `team` added). `POST /agents` (`kind` ai or team, `name`, `team_id`, `enabled`,
+`review_required`, `session_inactivity_minutes`, `is_default`; kind ai creates the AI bot with its agent),
+`PUT /agents/:id` (same without kind; the current default cannot be set false), `PUT /connections/:id/agent`
+(`agent_id`: a bot or team agent of the tenant). Removed: `/inboxes`, `/inboxes/:id`,
+`/inboxes/:id/connections/:connectionID`, `/settings/reply-mode`, `POST /bots`; `GET /bots` lists AI bots only and
+`PUT /bots/:id` keeps the AI answer opt-ins. `GET /conversations/:id/messages` gains `agent` (id, type, team_id,
+is_default, bot_agent_id, review_required): the conversation's agent. A team transfer (`to_team_id`) must name that
+agent's team.
+
 ## Team members by user ID — 2026-12-20 (EPIC-013 R2, IMPLEMENTED in PR, not merged)
 
 `GET /teams` items and the `POST /teams`, `PUT /teams/{id}` responses gain `member_ids` (the members' user IDs,

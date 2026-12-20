@@ -14,11 +14,11 @@ func TestBotChangedValidation(t *testing.T) {
 		ok     bool
 	}{
 		{"ai bot", func(*BotChanged) {}, true},
-		{"script bot", func(e *BotChanged) { e.Brain = BrainScript }, true},
-		{"team bot", func(e *BotChanged) { e.Brain, e.TeamID = BrainTeam, "team" }, true},
 		{"disabled bot is still a bot", func(e *BotChanged) { e.Enabled = false }, true},
-		{"team bot without team", func(e *BotChanged) { e.Brain = BrainTeam }, false},
-		{"team on a non-team bot", func(e *BotChanged) { e.TeamID = "team" }, false},
+		// EPIC-013 R3: script and team bots are removed; only an AI bot without a team is announced.
+		{"script bot", func(e *BotChanged) { e.Brain = "script" }, false},
+		{"team bot", func(e *BotChanged) { e.Brain, e.TeamID = "team", "team" }, false},
+		{"team on an ai bot", func(e *BotChanged) { e.TeamID = "team" }, false},
 		{"unknown brain", func(e *BotChanged) { e.Brain = "human" }, false},
 		{"no tenant", func(e *BotChanged) { e.TenantID = "" }, false},
 		{"no bot", func(e *BotChanged) { e.BotID = "" }, false},
@@ -34,7 +34,7 @@ func TestBotChangedValidation(t *testing.T) {
 }
 
 func TestBotChangedKeyAndWireShape(t *testing.T) {
-	e := BotChanged{TenantID: "t", BotID: "b", Name: "Bot", Brain: BrainScript, Version: 2}
+	e := BotChanged{TenantID: "t", BotID: "b", Name: "Bot", Brain: BrainAI, Version: 2}
 	if e.Key() != "t:b" {
 		t.Fatal(e.Key())
 	}

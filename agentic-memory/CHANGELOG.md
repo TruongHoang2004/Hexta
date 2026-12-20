@@ -1,5 +1,15 @@
 # Consolidated Project Changelog
 
+## 2026-12-20 — Agents and connection routing (EPIC-013 R3)
+
+- A channel connection answers with one agent (`connection_agents`): a bot agent (an AI bot with a fallback team) or a
+  team agent. `agents` gains `name`, `team_id`, `session_inactivity_minutes`, `is_default`; migrations convert inboxes
+  (plan 5.1, 5.2). Routing, the dual-written team, expiry windows and team transfers follow the conversation's agent;
+  person, script and team bots are gone. New `POST /agents`, `PUT /agents/:id`, `PUT /connections/:id/agent`;
+  `/inboxes*`, `/settings/reply-mode` and `POST /bots` removed; `RealignTurns` by connection only; `bot.changed` is
+  AI-only; the conversation detail reports its agent. Web: Settings › Agents and Teams replace Bots & inboxes and Reply
+  mode; channels show their agent. See [the session](epics/EPIC-013-thread-agent-session/sessions/2026-12-20_r3-agents-routing.md).
+
 ## 2026-12-20 — Teams of members (EPIC-013 R2)
 
 - New `team_members (tenant_id, team_id, member_id)` table (API and conversation schemas), backfilled from

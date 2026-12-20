@@ -1,4 +1,5 @@
-// Package agentmodel holds the GORM rows of the agent model foundation: bots, agents, teams and inboxes.
+// Package agentmodel holds the GORM rows of the agent model: bots, agents, teams, team members and connection agents
+// (inboxes are no longer read since EPIC-013 R3; R7 drops them).
 package agentmodel
 
 import "time"
@@ -31,8 +32,13 @@ type Agent struct {
 	Kind         string
 	Status       string
 	ReviewPolicy string
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	// Routing agent fields (EPIC-013 R3).
+	Name                     string
+	TeamID                   string
+	SessionInactivityMinutes int
+	IsDefault                bool
+	CreatedAt                time.Time
+	UpdatedAt                time.Time
 }
 
 func (Agent) TableName() string { return "agents" }
@@ -67,25 +73,13 @@ type TeamMember struct {
 
 func (TeamMember) TableName() string { return "team_members" }
 
-type Inbox struct {
-	ID                    string
-	TenantID              string
-	Name                  string
-	IsDefault             bool
-	FirstAgentID          *string
-	FallbackTeamID        string
-	TurnInactivityMinutes int
-	CreatedAt             time.Time
-	UpdatedAt             time.Time
-}
-
-func (Inbox) TableName() string { return "inboxes" }
-
-type InboxConnection struct {
-	TenantID     string
-	InboxID      string
+// ConnectionAgent is the agent a channel connection routes new threads to (EPIC-013 R3).
+type ConnectionAgent struct {
 	ConnectionID string
+	TenantID     string
+	AgentID      string
 	CreatedAt    time.Time
+	UpdatedAt    time.Time
 }
 
-func (InboxConnection) TableName() string { return "inbox_connections" }
+func (ConnectionAgent) TableName() string { return "connection_agents" }

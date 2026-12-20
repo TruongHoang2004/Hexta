@@ -159,7 +159,7 @@ func (p replyPlan) traced() replyPlan {
 // planReply is the decision core shared by the bot worker and the playbook playground: rules before the AI, the
 // media handoff, script triggers, then the AI (ask) and the intent rules on its candidate. ask returns wait=true
 // while the AI run is still in progress.
-func planReply(playbook *types.PlaybookContent, facts ruleFacts, message types.MessagingMessage, versions []types.ActiveScriptVersion, kind string,
+func planReply(playbook *types.PlaybookContent, facts ruleFacts, message types.MessagingMessage, versions []types.ActiveScriptVersion,
 	ask func(replyStyle) (*types.ReplyCandidate, bool, *apperrors.Error)) (replyPlan, *apperrors.Error) {
 	before := matchRules(playbook, facts, false, "")
 	plan := replyPlan{rules: append([]string{}, before.fired...)}
@@ -188,10 +188,6 @@ func planReply(playbook *types.PlaybookContent, facts ruleFacts, message types.M
 	}
 	if version, ok := MatchScript(message.Body, versions); ok {
 		return reviewed(&types.ReplyCandidate{Route: types.RouteScript, Source: types.SourceScript, ScriptVersionID: version.VersionID, Text: version.Content.Answer, Reason: "script_trigger_match"}, before.review), nil
-	}
-	if kind != types.BotKindAI {
-		plan.candidate = handoffCandidate("insufficient_information", ReasonBotNoScript)
-		return plan.traced(), nil
 	}
 	candidate, wait, err := ask(replyStyle{playbook: playbook, extra: before.instructions})
 	if err != nil || wait {

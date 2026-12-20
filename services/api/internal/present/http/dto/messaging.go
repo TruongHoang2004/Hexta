@@ -263,6 +263,20 @@ type MessagingDetail struct {
 	NextCursor   string                `json:"next_cursor"`
 	// Proposals are the latest turn's live bot reply proposals (at most one routing or pending proposal).
 	Proposals []ReplyProposal `json:"proposals"`
+	// Agent is the conversation's agent (EPIC-013 R3): its connection's agent, else the tenant's default agent.
+	Agent ConversationAgent `json:"agent"`
+}
+
+// ConversationAgent is the routing rule of a conversation's agent. bot_agent_id is set while the agent is an enabled
+// bot agent (returning the conversation to the bot reaches it; null: the bot is off). review_required reports that the
+// bot's replies wait for staff review. team_id is the team whose queue a team transfer targets.
+type ConversationAgent struct {
+	ID             string  `json:"id"`
+	Type           string  `json:"type" enums:"bot,team"`
+	TeamID         string  `json:"team_id"`
+	IsDefault      bool    `json:"is_default"`
+	BotAgentID     *string `json:"bot_agent_id"`
+	ReviewRequired bool    `json:"review_required"`
 }
 
 // BotSendActionRequest is a bot agent's candidate for the turn's newest customer message (agent conversation P8a).

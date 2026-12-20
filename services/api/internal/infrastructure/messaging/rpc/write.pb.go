@@ -281,11 +281,9 @@ func (*CancelPendingIntentsResponse) Descriptor() ([]byte, []int) {
 }
 
 type RealignTurnsRequest struct {
-	state    protoimpl.MessageState `protogen:"open.v1"`
-	TenantId string                 `protobuf:"bytes,1,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
-	// Exactly one of inbox_id and connection_id is set.
-	InboxId       string `protobuf:"bytes,2,opt,name=inbox_id,json=inboxId,proto3" json:"inbox_id,omitempty"`
-	ConnectionId  string `protobuf:"bytes,3,opt,name=connection_id,json=connectionId,proto3" json:"connection_id,omitempty"`
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	TenantId      string                 `protobuf:"bytes,1,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
+	ConnectionId  string                 `protobuf:"bytes,3,opt,name=connection_id,json=connectionId,proto3" json:"connection_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -323,13 +321,6 @@ func (*RealignTurnsRequest) Descriptor() ([]byte, []int) {
 func (x *RealignTurnsRequest) GetTenantId() string {
 	if x != nil {
 		return x.TenantId
-	}
-	return ""
-}
-
-func (x *RealignTurnsRequest) GetInboxId() string {
-	if x != nil {
-		return x.InboxId
 	}
 	return ""
 }
@@ -400,11 +391,10 @@ const file_hexta_messaging_v1_write_proto_rawDesc = "" +
 	"\ttenant_id\x18\x01 \x01(\tR\btenantId\x12#\n" +
 	"\rconnection_id\x18\x02 \x01(\tR\fconnectionId\x12\x16\n" +
 	"\x06reason\x18\x03 \x01(\tR\x06reason\"\x1e\n" +
-	"\x1cCancelPendingIntentsResponse\"r\n" +
+	"\x1cCancelPendingIntentsResponse\"g\n" +
 	"\x13RealignTurnsRequest\x12\x1b\n" +
-	"\ttenant_id\x18\x01 \x01(\tR\btenantId\x12\x19\n" +
-	"\binbox_id\x18\x02 \x01(\tR\ainboxId\x12#\n" +
-	"\rconnection_id\x18\x03 \x01(\tR\fconnectionId\"4\n" +
+	"\ttenant_id\x18\x01 \x01(\tR\btenantId\x12#\n" +
+	"\rconnection_id\x18\x03 \x01(\tR\fconnectionIdJ\x04\b\x02\x10\x03R\binbox_id\"4\n" +
 	"\x14RealignTurnsResponse\x12\x1c\n" +
 	"\trealigned\x18\x01 \x01(\x05R\trealigned2\xc4\x03\n" +
 	"\x15MessagingWriteService\x12a\n" +

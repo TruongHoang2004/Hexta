@@ -344,13 +344,19 @@ definitions:
     properties:
       bot_id:
         type: string
+      connection_ids:
+        items:
+          type: string
+        type: array
       created_at:
         type: string
       id:
         type: string
+      is_default:
+        type: boolean
       kind:
-        description: 'Kind is how the agent produces replies: person (a member), ai,
-          script.'
+        description: Kind is ai (bot agent), team (team agent) or person (human agent);
+          legacy script bot agents read script.
         enum:
         - person
         - ai
@@ -359,20 +365,27 @@ definitions:
         type: string
       member_id:
         type: string
+      name:
+        type: string
       review_policy:
         enum:
         - none
         - required
         type: string
+      session_inactivity_minutes:
+        type: integer
       status:
         enum:
         - active
         - disabled
         type: string
+      team_id:
+        type: string
       type:
         enum:
         - human
         - bot
+        - team
         type: string
       updated_at:
         type: string
@@ -439,8 +452,6 @@ definitions:
       brain:
         enum:
         - ai
-        - script
-        - team
         type: string
       created_at:
         type: string
@@ -448,27 +459,20 @@ definitions:
         type: boolean
       id:
         type: string
-      inbox_ids:
-        items:
-          type: string
-        type: array
       is_default:
         type: boolean
       kind:
-        description: Kind is the bot's kind (person, ai, script, team); a bot that
-          is not a person has kind = brain.
+        description: Kind is the bot agent's kind (ai).
         enum:
-        - person
         - ai
-        - script
-        - team
         type: string
       name:
         type: string
       review_required:
         type: boolean
       team_id:
-        description: TeamID is the team of a team bot.
+        description: TeamID is always null for an AI bot (the field goes with the
+          legacy team bots).
         type: string
       updated_at:
         type: string
@@ -849,6 +853,13 @@ definitions:
     required:
     - base_url
     type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ConnectionAgentRequest:
+    properties:
+      agent_id:
+        type: string
+    required:
+    - agent_id
+    type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ConnectionDTO:
     properties:
       account_id:
@@ -886,6 +897,51 @@ definitions:
       version:
         type: integer
     type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ConversationAgent:
+    properties:
+      bot_agent_id:
+        type: string
+      id:
+        type: string
+      is_default:
+        type: boolean
+      review_required:
+        type: boolean
+      team_id:
+        type: string
+      type:
+        enum:
+        - bot
+        - team
+        type: string
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.CreateAgentRequest:
+    properties:
+      enabled:
+        type: boolean
+      is_default:
+        type: boolean
+      kind:
+        enum:
+        - ai
+        - team
+        type: string
+      name:
+        maxLength: 320
+        type: string
+      review_required:
+        type: boolean
+      session_inactivity_minutes:
+        maximum: 10080
+        minimum: 60
+        type: integer
+      team_id:
+        type: string
+    required:
+    - kind
+    - name
+    - team_id
+    type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.CreateAttachmentRequest:
     properties:
       client_upload_id:
@@ -904,31 +960,6 @@ definitions:
     - content_type
     - filename
     - size_bytes
-    type: object
-  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.CreateBotRequest:
-    properties:
-      brain:
-        enum:
-        - ai
-        - script
-        - team
-        type: string
-      enabled:
-        type: boolean
-      name:
-        maxLength: 320
-        type: string
-      review_required:
-        type: boolean
-      team_id:
-        description: TeamID is the team of a team bot (required for brain team, refused
-          otherwise).
-        type: string
-    required:
-    - brain
-    - enabled
-    - name
-    - review_required
     type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.CreateKnowledgeDocumentRequest:
     properties:
@@ -997,66 +1028,6 @@ definitions:
         type: object
       status:
         type: string
-    type: object
-  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.Inbox:
-    properties:
-      connection_ids:
-        items:
-          type: string
-        type: array
-      created_at:
-        type: string
-      fallback_team_id:
-        type: string
-      first_agent_id:
-        type: string
-      id:
-        type: string
-      is_default:
-        type: boolean
-      name:
-        type: string
-      turn_inactivity_minutes:
-        description: TurnInactivityMinutes is how long an open conversation of this
-          inbox may stay inactive before it closes.
-        type: integer
-      updated_at:
-        type: string
-    type: object
-  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.InboxRequest:
-    properties:
-      bot_id:
-        type: string
-      fallback_team_id:
-        type: string
-      first_agent_id:
-        type: string
-      name:
-        maxLength: 320
-        type: string
-      turn_inactivity_minutes:
-        maximum: 10080
-        minimum: 60
-        type: integer
-    required:
-    - fallback_team_id
-    - name
-    type: object
-  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.InboxSettingsResponse:
-    properties:
-      bot_enabled:
-        type: boolean
-      inbox:
-        $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.Inbox'
-      review_required:
-        type: boolean
-    type: object
-  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.InboxesResponse:
-    properties:
-      items:
-        items:
-          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.Inbox'
-        type: array
     type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.KnowledgeDocument:
     properties:
@@ -1220,6 +1191,11 @@ definitions:
     type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.MessagingDetail:
     properties:
+      agent:
+        allOf:
+        - $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ConversationAgent'
+        description: 'Agent is the conversation''s agent (EPIC-013 R3): its connection''s
+          agent, else the tenant''s default agent.'
       conversation:
         $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.MessagingConversation'
       messages:
@@ -2178,34 +2154,6 @@ definitions:
       turn_id:
         type: string
     type: object
-  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ReplySettingsResponse:
-    properties:
-      ai_answers:
-        allOf:
-        - $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.AIAnswerReadiness'
-        description: AIAnswers is the readiness bar the opt-in requires and the current
-          staff review results.
-      auto_send_answers:
-        description: 'AutoSendAnswers: in auto_send mode the bot also sends templated
-          AI price answers itself (owner opt-in).'
-        type: boolean
-      auto_send_written_answers:
-        description: 'AutoSendWrittenAnswers: in auto_send mode the bot also sends
-          its own written answers (grounded, cited, confident).'
-        type: boolean
-      configured:
-        type: boolean
-      reply_mode:
-        enum:
-        - "off"
-        - suggest
-        - auto_send
-        type: string
-      updated_at:
-        type: string
-      version:
-        type: integer
-    type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ReviewExample:
     properties:
       ai_text:
@@ -3117,13 +3065,33 @@ definitions:
     required:
     - instructions
     type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.UpdateAgentRequest:
+    properties:
+      enabled:
+        type: boolean
+      is_default:
+        type: boolean
+      name:
+        maxLength: 320
+        type: string
+      review_required:
+        type: boolean
+      session_inactivity_minutes:
+        maximum: 10080
+        minimum: 60
+        type: integer
+      team_id:
+        type: string
+    required:
+    - name
+    - team_id
+    type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.UpdateBotRequest:
     properties:
       auto_send_answers:
         description: |-
-          AutoSendAnswers and AutoSendWrittenAnswers change an AI bot's opt-ins (omit to keep them). true needs an AI bot
-          enabled without review (400) whose own reviewed answers meet the bar (409); disabling the bot or requiring
-          review clears both.
+          AutoSendAnswers and AutoSendWrittenAnswers change the bot's opt-ins (omit to keep them). true needs the bot
+          enabled without review (400); disabling the bot or requiring review clears both.
         type: boolean
       auto_send_written_answers:
         type: boolean
@@ -3134,8 +3102,6 @@ definitions:
         type: string
       review_required:
         type: boolean
-      team_id:
-        type: string
     required:
     - enabled
     - name
@@ -3208,29 +3174,6 @@ definitions:
     required:
     - body
     - title
-    type: object
-  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.UpdateReplySettingsRequest:
-    properties:
-      auto_send_answers:
-        description: |-
-          AutoSendAnswers changes the AI answer opt-in (omit to keep it). true requires reply_mode auto_send and a ready
-          review bar (409 otherwise); any other mode clears it.
-        type: boolean
-      auto_send_written_answers:
-        description: AutoSendWrittenAnswers changes the written answer opt-in (omit
-          to keep it); same rules as auto_send_answers.
-        type: boolean
-      expected_version:
-        minimum: 0
-        type: integer
-      reply_mode:
-        enum:
-        - "off"
-        - suggest
-        - auto_send
-        type: string
-    required:
-    - reply_mode
     type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.UpdateReviewExampleRequest:
     properties:
@@ -3408,6 +3351,12 @@ definitions:
         $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.AIInstructionsResponse'
       meta: {}
     type: object
+  ? github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_Agent
+  : properties:
+      data:
+        $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.Agent'
+      meta: {}
+    type: object
   ? github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_AgentsResponse
   : properties:
       data:
@@ -3502,18 +3451,6 @@ definitions:
   : properties:
       data:
         $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.HealthResponse'
-      meta: {}
-    type: object
-  ? github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_InboxSettingsResponse
-  : properties:
-      data:
-        $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.InboxSettingsResponse'
-      meta: {}
-    type: object
-  ? github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_InboxesResponse
-  : properties:
-      data:
-        $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.InboxesResponse'
       meta: {}
     type: object
   ? github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_KnowledgeDocument
@@ -3664,12 +3601,6 @@ definitions:
   : properties:
       data:
         $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ReplyProposal'
-      meta: {}
-    type: object
-  ? github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_ReplySettingsResponse
-  : properties:
-      data:
-        $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ReplySettingsResponse'
       meta: {}
     type: object
   ? github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_ReviewExample
@@ -4601,11 +4532,13 @@ paths:
       - Tenants
   /api/v1/tenants/{tenantID}/agents:
     get:
-      description: Active tenant membership required. Human agents mirror tenant members
-        (member_id is the member's user ID); the bot agent's status and review_policy
-        are the routing rule of the default inbox (disabled when the reply mode is
-        off, review required in suggest, no review in auto_send). Bot agents first,
-        then by creation time and id (at most 500).
+      description: 'Active tenant membership required. Routing agents are bot agents
+        (type bot, kind ai: an AI bot; status and review_policy are its enabled and
+        review settings) and team agents (type team); each lists the connections routed
+        to it (connection_ids; a connection without its own agent counts for the default
+        agent, is_default). Human agents mirror tenant members (member_id) until the
+        agent rows are contracted. Bot agents first, then by creation time and id
+        (at most 500).'
       parameters:
       - description: Tenant ID
         in: path
@@ -4634,6 +4567,113 @@ paths:
       security:
       - BearerAuth: []
       summary: List the tenant's agents
+      tags:
+      - Agents
+    post:
+      consumes:
+      - application/json
+      description: Tenant owner only (EPIC-013 R3). kind ai creates a bot agent together
+        with its AI bot (enabled and review_required set its state; team_id is its
+        fallback team); kind team creates a team agent of team_id. The agent routes
+        nothing until a connection names it (PUT connections/{id}/agent) or it becomes
+        the default agent (is_default). session_inactivity_minutes (60–10080, default
+        1440) closes an inactive session. 409 when the tenant already has 100 routing
+        agents.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Agent
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.CreateAgentRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_Agent'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Create a routing agent
+      tags:
+      - Agents
+  /api/v1/tenants/{tenantID}/agents/{id}:
+    put:
+      consumes:
+      - application/json
+      description: 'Tenant owner only (EPIC-013 R3). Sets the name, team (a team agent''s
+        team, a bot agent''s fallback team) and session_inactivity_minutes; a bot
+        agent also takes enabled (disabled: new conversations wait for its team, and
+        a bot-handled conversation is handed to staff by its next customer message)
+        and review_required (every reply waits for staff review). is_default true
+        makes it the default agent; the current default cannot be set false. 404 for
+        a human agent row or another tenant''s agent. No optimistic version: the last
+        write wins.'
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Agent ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Agent
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.UpdateAgentRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_Agent'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Replace a routing agent's settings
       tags:
       - Agents
   /api/v1/tenants/{tenantID}/bot-permissions:
@@ -4793,9 +4833,9 @@ paths:
       - Messaging
   /api/v1/tenants/{tenantID}/bots:
     get:
-      description: Active tenant membership required (agent conversation P7b). Each
-        bot has one bot agent whose state (enabled, review_required) applies to every
-        inbox in inbox_ids. Default bot first, then by creation time (at most 50).
+      description: Active tenant membership required. The tenant's AI bots, each with
+        its bot agent's state (enabled, review_required) and AI answer opt-ins. Default
+        bot first, then by creation time (at most 100).
       parameters:
       - description: Tenant ID
         in: path
@@ -4826,61 +4866,16 @@ paths:
       summary: List the tenant's bots
       tags:
       - Agents
-    post:
-      consumes:
-      - application/json
-      description: Tenant owner only (agent conversation P7b). The bot replies nowhere
-        until an inbox names it (PUT inboxes/{id} bot_id). 409 when the tenant already
-        has 50 bots.
-      parameters:
-      - description: Tenant ID
-        in: path
-        name: tenantID
-        required: true
-        type: string
-      - description: Bot
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.CreateBotRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_Bot'
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/errors.ErrorResponse'
-        "401":
-          description: Unauthorized
-          schema:
-            $ref: '#/definitions/errors.ErrorResponse'
-        "403":
-          description: Forbidden
-          schema:
-            $ref: '#/definitions/errors.ErrorResponse'
-        "409":
-          description: Conflict
-          schema:
-            $ref: '#/definitions/errors.ErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: Create a bot
-      tags:
-      - Agents
   /api/v1/tenants/{tenantID}/bots/{id}:
     put:
       consumes:
       - application/json
-      description: 'Tenant owner only (agent conversation P7b). enabled lets the bot
-        take new conversations of the inboxes that name it (disabled: they go to the
-        fallback team, and a bot-handled conversation is handed to staff by its next
-        customer message); review_required makes every reply wait for staff review.
-        Changing the default inbox''s bot changes the reply mode accordingly.'
+      description: 'Tenant owner only. enabled lets the bot agent take new conversations
+        of the connections routed to it (disabled: they wait for its team, and a bot-handled
+        conversation is handed to staff by its next customer message); review_required
+        makes every reply wait for staff review; the AI answer opt-ins apply only
+        while the bot is enabled without review. PUT agents/{id} changes the same
+        name, enabled and review fields.'
       parameters:
       - description: Tenant ID
         in: path
@@ -5817,6 +5812,60 @@ paths:
       summary: Pause, resume, disconnect or rotate the credential of a connection
       tags:
       - Channels
+  /api/v1/tenants/{tenantID}/connections/{id}/agent:
+    put:
+      consumes:
+      - application/json
+      description: Tenant owner only (EPIC-013 R3). New conversations of the connection
+        go to the agent (a bot or team agent of the tenant). Existing conversations
+        keep their control; their next customer message follows the new agent. 400
+        for an agent that is not a bot or team agent of this tenant; 404 for an unknown
+        connection.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Channel connection ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Agent
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ConnectionAgentRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_Agent'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Set the agent of a channel connection
+      tags:
+      - Agents
   /api/v1/tenants/{tenantID}/conversations:
     get:
       consumes:
@@ -6321,196 +6370,6 @@ paths:
       summary: Reject a pending draft (agent action)
       tags:
       - Messaging
-  /api/v1/tenants/{tenantID}/inboxes:
-    get:
-      description: Active tenant membership required. Every tenant has a default inbox
-        holding its non-disconnected channel connections. New conversations of an
-        inbox go to first_agent_id when it is an active bot agent (reply mode suggest
-        or auto_send), otherwise to the fallback_team_id queue. Default first, then
-        by name and id (at most 100); connection_ids ordered by id.
-      parameters:
-      - description: Tenant ID
-        in: path
-        name: tenantID
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_InboxesResponse'
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/errors.ErrorResponse'
-        "401":
-          description: Unauthorized
-          schema:
-            $ref: '#/definitions/errors.ErrorResponse'
-        "403":
-          description: Forbidden
-          schema:
-            $ref: '#/definitions/errors.ErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: List the tenant's inboxes
-      tags:
-      - Agents
-    post:
-      consumes:
-      - application/json
-      description: 'Tenant owner only (agent conversation P7b). A new inbox has no
-        channel connections; move connections into it with PUT inboxes/{id}/connections/{connectionID}.
-        bot_id names the bot that replies on its channels (empty: none, conversations
-        go straight to fallback_team_id''s queue). turn_inactivity_minutes (60–10080,
-        default 1440) closes an inactive open conversation.'
-      parameters:
-      - description: Tenant ID
-        in: path
-        name: tenantID
-        required: true
-        type: string
-      - description: Inbox
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.InboxRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_InboxSettingsResponse'
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/errors.ErrorResponse'
-        "401":
-          description: Unauthorized
-          schema:
-            $ref: '#/definitions/errors.ErrorResponse'
-        "403":
-          description: Forbidden
-          schema:
-            $ref: '#/definitions/errors.ErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: Create an inbox
-      tags:
-      - Agents
-  /api/v1/tenants/{tenantID}/inboxes/{id}:
-    put:
-      consumes:
-      - application/json
-      description: 'Tenant owner only (agent conversation P7b; replaces the P4 bot_enabled/review_required
-        body, which now lives on the bot). Sets the inbox''s name, the bot that replies
-        on its channels (bot_id; empty: none, conversations go straight to fallback_team_id''s
-        queue), the fallback team and turn_inactivity_minutes (60–10080, default 1440).
-        A bot''s enabled/review state is changed with PUT bots/{id}. Changing the
-        default inbox''s bot changes the reply mode (GET settings/reply-mode reads
-        it; the settings version moves on and auto_send_answers is cleared outside
-        auto_send). Existing conversations keep their control; bot-handled ones answer
-        the next customer message with the new bot. No optimistic version: the last
-        write wins.'
-      parameters:
-      - description: Tenant ID
-        in: path
-        name: tenantID
-        required: true
-        type: string
-      - description: Inbox ID
-        in: path
-        name: id
-        required: true
-        type: string
-      - description: Inbox
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.InboxRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_InboxSettingsResponse'
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/errors.ErrorResponse'
-        "401":
-          description: Unauthorized
-          schema:
-            $ref: '#/definitions/errors.ErrorResponse'
-        "403":
-          description: Forbidden
-          schema:
-            $ref: '#/definitions/errors.ErrorResponse'
-        "404":
-          description: Not Found
-          schema:
-            $ref: '#/definitions/errors.ErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: Replace an inbox's settings
-      tags:
-      - Agents
-  /api/v1/tenants/{tenantID}/inboxes/{id}/connections/{connectionID}:
-    put:
-      description: Tenant owner only (agent conversation P7b). The connection's conversations
-        follow the target inbox's bot, fallback team and inactivity window from their
-        next customer message. 404 when the connection is not in an inbox of this
-        tenant (unknown or disconnected). Moving into its current inbox is a no-op.
-      parameters:
-      - description: Tenant ID
-        in: path
-        name: tenantID
-        required: true
-        type: string
-      - description: Inbox ID
-        in: path
-        name: id
-        required: true
-        type: string
-      - description: Channel connection ID
-        in: path
-        name: connectionID
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_InboxSettingsResponse'
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/errors.ErrorResponse'
-        "401":
-          description: Unauthorized
-          schema:
-            $ref: '#/definitions/errors.ErrorResponse'
-        "403":
-          description: Forbidden
-          schema:
-            $ref: '#/definitions/errors.ErrorResponse'
-        "404":
-          description: Not Found
-          schema:
-            $ref: '#/definitions/errors.ErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: Move a channel connection into an inbox
-      tags:
-      - Agents
   /api/v1/tenants/{tenantID}/invitations:
     get:
       consumes:
@@ -8405,106 +8264,6 @@ paths:
       summary: Change the tenant's AI instructions
       tags:
       - Messaging
-  /api/v1/tenants/{tenantID}/settings/reply-mode:
-    get:
-      description: 'Active tenant membership required. reply_mode is off (the default),
-        suggest or auto_send. auto_send_answers is the owner''s opt-in to automatic
-        AI answers; ai_answers reports the staff review results it requires. configured=false
-        means the owner never saved a mode; reply_mode then reads as off and new conversations
-        wait for staff. reply_mode is derived from the default inbox''s routing rule
-        (see PUT inboxes/{id}): off when its first agent is not an active bot, suggest
-        when the bot''s replies need review, auto_send otherwise.'
-      parameters:
-      - description: Tenant ID
-        in: path
-        name: tenantID
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_ReplySettingsResponse'
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/errors.ErrorResponse'
-        "401":
-          description: Unauthorized
-          schema:
-            $ref: '#/definitions/errors.ErrorResponse'
-        "403":
-          description: Forbidden
-          schema:
-            $ref: '#/definitions/errors.ErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: Read the tenant's bot reply mode
-      tags:
-      - Messaging
-    put:
-      consumes:
-      - application/json
-      description: 'Tenant owner only. off: the bot never runs; new conversations
-        wait for staff, and a customer message on a conversation still under bot handling
-        hands it to staff (reason bot_off). suggest: the bot proposes and a sale sends.
-        auto_send: while a conversation is under bot handling the bot sends script
-        answers and clarifying questions itself; AI-written answers wait for staff
-        review unless auto_send_answers is on. auto_send_answers=true (auto_send only)
-        also lets the bot send AI answers that are grounded in cited tenant knowledge,
-        routed by Jev and confident enough, once ai_answers.ready (409 otherwise),
-        up to a daily limit; any other mode turns it off. auto_send_written_answers=true
-        (same rules) also lets the bot send its own written answers, including answers
-        built on live tools, when they cite tenant knowledge, are routed by Jev and
-        are confident enough; an answer in which a contact was masked always waits
-        for staff. With suggest or auto_send new conversations start under bot handling.
-        expected_version is the version last read (0 before the first save); a stale
-        version is 409. A mode change never moves existing conversations and never
-        sends existing proposals. The mode is written to the default inbox and its
-        bot agent (the routing rule every conversation decision reads) in the same
-        transaction.'
-      parameters:
-      - description: Tenant ID
-        in: path
-        name: tenantID
-        required: true
-        type: string
-      - description: Reply mode
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.UpdateReplySettingsRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_ReplySettingsResponse'
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/errors.ErrorResponse'
-        "401":
-          description: Unauthorized
-          schema:
-            $ref: '#/definitions/errors.ErrorResponse'
-        "403":
-          description: Forbidden
-          schema:
-            $ref: '#/definitions/errors.ErrorResponse'
-        "409":
-          description: Conflict
-          schema:
-            $ref: '#/definitions/errors.ErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: Change the tenant's bot reply mode
-      tags:
-      - Messaging
   /api/v1/tenants/{tenantID}/simulator/messages:
     post:
       consumes:
@@ -8638,9 +8397,9 @@ paths:
   /api/v1/tenants/{tenantID}/teams:
     get:
       description: Active tenant membership required. Every tenant has a default "Sales"
-        team holding every member's human agent. Default first, then by name and id
-        (at most 100); agent_ids ordered by id. The owner creates other teams for
-        team bots.
+        team holding every member. Default first, then by name and id (at most 100);
+        member_ids and agent_ids ordered. A team agent routes conversations to a team;
+        a bot agent hands them over to its team.
       parameters:
       - description: Tenant ID
         in: path
@@ -8674,9 +8433,9 @@ paths:
     post:
       consumes:
       - application/json
-      description: Tenant owner only (owner decision 2026-12-06). A team of 1–500
-        active members; a team bot gives an inbox's new conversations to its member
-        with the fewest open conversations.
+      description: Tenant owner only. A team of 1–500 current members, named by user
+        ID (member_ids) or human agent ID (agent_ids). A team agent routes conversations
+        to it; a bot agent hands them over to it.
       parameters:
       - description: Tenant ID
         in: path

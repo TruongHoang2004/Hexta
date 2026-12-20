@@ -159,7 +159,7 @@ func TestBotPlaybookRulesWithoutDatabase(t *testing.T) {
 	store := newFakePlaybookStore()
 	store.scopes["owner"] = types.MessagingScope{Active: true, Member: true, Owner: true}
 	store.scopes["sale"] = types.MessagingScope{Active: true, Member: true}
-	store.brains[bot], store.brains[scriptBot] = types.BotKindAI, types.BotKindScript
+	store.brains[bot], store.brains[scriptBot] = types.BotKindAI, "script"
 	svc := NewBotPlaybookService(store)
 	at := time.Date(2026, 12, 6, 8, 0, 0, 0, time.UTC)
 	svc.now = func() time.Time { return at }

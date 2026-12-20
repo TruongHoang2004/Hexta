@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { StatusChip, buttonClass, secondaryClass } from "@/components/primitives";
 import { useT } from "@/lib/i18n/provider";
 import type { ChannelConnection, ConfirmedAction } from "../../types";
@@ -19,10 +20,12 @@ interface Props {
   onRotate: (credential: string) => Promise<unknown>;
   onReconnect: () => void;
   onAct: (action: ConfirmedAction) => void;
+  /** The agent this connection answers with (EPIC-013 R3); absent for a disconnected connection. */
+  agent?: ReactNode;
 }
 
 /** One connection of any type: type, account, status and the actions the API allows. */
-export function ConnectionRow({ row, owner, busy, statusText, rotating, onToggleRotate, onRotate, onReconnect, onAct }: Props) {
+export function ConnectionRow({ row, owner, busy, statusText, rotating, onToggleRotate, onRotate, onReconnect, onAct, agent }: Props) {
   const t = useT();
   const expired = row.status === "auth_expired";
   const testPlatform = row.platform === "testplatform";
@@ -65,6 +68,7 @@ export function ConnectionRow({ row, owner, busy, statusText, rotating, onToggle
           )}
         </div>
       </div>
+      {agent && <div className="max-w-md">{agent}</div>}
       {owner &&
         rotating &&
         (testPlatform ? (

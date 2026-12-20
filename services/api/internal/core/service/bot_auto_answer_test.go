@@ -9,7 +9,8 @@ import (
 )
 
 // Per-bot AI answer opt-ins (channel routing plan B1). Since the owner decision of 2026-12-06 the opt-ins no longer
-// affect sending and need no readiness; the fields keep their structural rules (AI bot, enabled, no review).
+// affect sending and need no readiness; the fields keep their structural rules (enabled, no review). Since EPIC-013 R3
+// every bot is an AI bot, created with its bot agent.
 
 func botOptIns(t *testing.T, b botFixture, id string) types.Bot {
 	t.Helper()
@@ -25,38 +26,35 @@ func TestAIAnswerOptInsArePerBot(t *testing.T) {
 	b := newBotFixture(t, types.ReplyModeAutoSend)
 	defaultBot := scanID(t, b, `SELECT id FROM bots WHERE tenant_id = ? AND is_default`, b.tenant)
 
-	// The reply-mode facade opts the default inbox's bot (the default bot) in; its readiness is its own answers.
-	if view, err := b.optIn(t, true); err != nil || !view.AutoSendAnswers {
-		t.Fatalf("facade opt-in: %+v %v", view, err)
+	if bot, err := b.optIn(t, true); err != nil || !bot.AutoSendAnswers {
+		t.Fatalf("default bot opt-in: %+v %v", bot, err)
 	}
 	first := botOptIns(t, b, defaultBot)
 	if !first.AutoSendAnswers || first.AutoSendWrittenAnswers {
-		t.Fatalf("the default bot carries the opt-in and its readiness: %+v", first)
+		t.Fatalf("the default bot carries the opt-in: %+v", first)
 	}
 
-	// A new bot is created without opt-ins (any requested value is ignored); a later update may set one, with no
-	// readiness bar.
+	// A new bot agent's bot starts without opt-ins; a later update may set one, with no readiness bar.
 	on := true
-	second, err := b.settings.CreateBot(ctx, b.tenant, b.owner, types.BotInput{Name: "Telegram AI", Brain: types.BotBrainAI, Enabled: true, AutoSendAnswers: &on})
-	if err != nil || second.AutoSendAnswers || second.Stats.Reviewed != 0 {
-		t.Fatalf("create: %+v %v", second, err)
+	team := scanID(t, b, `SELECT id FROM teams WHERE tenant_id = ? AND is_default`, b.tenant)
+	agent, err := b.settings.CreateAgent(ctx, b.tenant, b.owner, types.AgentInput{Kind: types.BotKindAI, Name: "Telegram AI", TeamID: team, Enabled: true})
+	if err != nil || agent.Type != types.AgentTypeBot || agent.BotID == "" || agent.Status != types.AgentStatusActive || agent.ReviewPolicy != types.ReviewPolicyNone {
+		t.Fatalf("create bot agent: %+v %v", agent, err)
+	}
+	second := botOptIns(t, b, agent.BotID)
+	if second.AutoSendAnswers || second.Name != "Telegram AI" || second.AgentID != agent.ID {
+		t.Fatalf("a new bot has no opt-ins: %+v", second)
 	}
 	if updated, err := b.settings.UpdateBot(ctx, b.tenant, b.owner, second.ID, types.BotInput{Name: second.Name, Enabled: true, AutoSendWrittenAnswers: &on}); err != nil || !updated.AutoSendWrittenAnswers {
 		t.Fatalf("an opt-in needs no readiness: %+v %v", updated, err)
 	}
-	// Opt-ins need the bot enabled without review, and only an AI bot has them.
+	// Opt-ins need the bot enabled without review.
 	if _, err := b.settings.UpdateBot(ctx, b.tenant, b.owner, defaultBot, types.BotInput{Name: first.Name, Enabled: true, ReviewRequired: true, AutoSendAnswers: &on}); err == nil || err.GetHttpStatus() != 400 {
 		t.Fatalf("an opt-in with review must be refused: %v", err)
 	}
-	script, err := b.settings.CreateBot(ctx, b.tenant, b.owner, types.BotInput{Name: "Script", Brain: types.BotBrainScript, Enabled: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := b.settings.UpdateBot(ctx, b.tenant, b.owner, script.ID, types.BotInput{Name: script.Name, Enabled: true, AutoSendAnswers: &on}); err == nil || err.GetHttpStatus() != 400 {
-		t.Fatalf("a script bot cannot opt in: %v", err)
-	}
 
-	// Saving the bot without naming the opt-ins keeps them; turning review on clears them (a fresh opt-in is needed).
+	// Saving the bot without naming the opt-ins keeps them; turning review on clears them (a fresh opt-in is needed),
+	// through the bot or through its agent.
 	if kept, err := b.settings.UpdateBot(ctx, b.tenant, b.owner, defaultBot, types.BotInput{Name: "Shop AI", Enabled: true}); err != nil || !kept.AutoSendAnswers {
 		t.Fatalf("an update without opt-ins keeps them: %+v %v", kept, err)
 	}
@@ -64,15 +62,18 @@ func TestAIAnswerOptInsArePerBot(t *testing.T) {
 	if err != nil || cleared.AutoSendAnswers || cleared.AutoSendWrittenAnswers {
 		t.Fatalf("review clears the opt-ins: %+v %v", cleared, err)
 	}
-	if view, _ := b.settings.Get(ctx, b.tenant, b.owner); view.Mode != types.ReplyModeSuggest || view.AutoSendAnswers {
-		t.Fatalf("the facade reads the default inbox's bot: %+v", view)
-	}
-	// The bot's own readiness lets the owner opt it in directly.
 	again, err := b.settings.UpdateBot(ctx, b.tenant, b.owner, defaultBot, types.BotInput{Name: "Shop AI", Enabled: true, AutoSendWrittenAnswers: &on})
 	if err != nil || again.AutoSendAnswers || !again.AutoSendWrittenAnswers {
 		t.Fatalf("per-bot opt-in: %+v %v", again, err)
 	}
-	if view, _ := b.settings.Get(ctx, b.tenant, b.owner); view.Mode != types.ReplyModeAutoSend || !view.AutoSendWrittenAnswers {
-		t.Fatalf("the facade shows the bot's opt-in: %+v", view)
+	bot, _ := b.tenantAgents(t)
+	if bot.Name != "Shop AI" {
+		t.Fatalf("the bot agent follows the bot's name: %+v", bot)
+	}
+	if _, err := b.settings.UpdateAgent(ctx, b.tenant, b.owner, bot.ID, types.AgentInput{Name: bot.Name, TeamID: bot.TeamID, Enabled: true, ReviewRequired: true, Default: true}); err != nil {
+		t.Fatal(err)
+	}
+	if after := botOptIns(t, b, defaultBot); after.AutoSendWrittenAnswers || !after.ReviewRequired {
+		t.Fatalf("review on the agent clears the opt-ins: %+v", after)
 	}
 }

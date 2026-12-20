@@ -3,7 +3,7 @@
 import { StatusChip } from "@/components/primitives";
 import { useT } from "@/lib/i18n/provider";
 import type { ReplyProposal } from "../../services/messaging";
-import type { ReplyMode } from "../../services/reply-mode";
+import type { BotMode } from "../../services/turn-actions";
 import type { ProposalAccess } from "../../utils";
 import { DraftCitations } from "./draft-citations";
 import { DraftEditor } from "./draft-editor";
@@ -23,7 +23,7 @@ export function DraftCard({
   onRegenerate,
 }: {
   proposal: ReplyProposal;
-  mode: ReplyMode | null;
+  mode: BotMode | null;
   access: ProposalAccess;
   assigneeName: string;
   busy: boolean;
@@ -49,7 +49,7 @@ export function DraftCard({
     : access.claimsOnSend
       ? t("desk.proposal.claimsOnSend")
       : "";
-  // An AI-written answer is never sent automatically, in any reply mode (owner decision D2).
+  // An AI-written answer is never sent automatically, whatever the bot agent's review setting (owner decision D2).
   const needsReview = proposal.route === "answer" && proposal.source === "ai" && proposal.status === "pending";
   return (
     <section
@@ -63,7 +63,7 @@ export function DraftCard({
           </StatusChip>
           {proposal.status !== "routing" && <span className="font-normal text-muted">{t("desk.proposal.source", { source })}</span>}
         </h3>
-        {mode && <span className="text-xs text-muted">{t("desk.proposal.mode", { mode: t(`replyMode.modes.${mode}.name`) })}</span>}
+        {mode && <span className="text-xs text-muted">{t("desk.proposal.mode", { mode: t(`agents.mode.${mode}`) })}</span>}
       </header>
       {needsReview && !proposal.stale && (
         <p className="flex flex-wrap items-center gap-2 text-sm">

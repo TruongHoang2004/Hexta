@@ -88,8 +88,9 @@ func newStatsFixture(t *testing.T) *statsFixture {
 	f.tenant = seedTenant(t, db, model.TenantStatusActive, "owner-a")
 	f.other = seedTenant(t, db, model.TenantStatusActive, "owner-b")
 	f.connection = seedConnection(t, db, f.tenant, types.ChannelStatusActive)
-	require.NoError(t, db.Exec(`INSERT INTO agents (id, tenant_id, type, bot_id, status, review_policy, created_at, updated_at, kind) VALUES (?, ?, 'bot', ?, 'active', 'none', now(), now(), 'ai')`,
-		f.botAgent, f.tenant, f.bot).Error)
+	require.NoError(t, db.Exec(`INSERT INTO agents (id, tenant_id, type, bot_id, status, review_policy, created_at, updated_at, kind, name, team_id)
+		VALUES (?, ?, 'bot', ?, 'active', 'none', now(), now(), 'ai', 'Bot', ?)`,
+		f.botAgent, f.tenant, f.bot, statsTeam(t, db, f.tenant)).Error)
 
 	_, turn := f.newThread(t, f.tenant, f.connection, f.at(5))
 	inbound := f.message(t, f.tenant, turn, "inbound", "received", "received", nil, f.at(10))
@@ -287,4 +288,13 @@ func TestProposalUsageRoundTripsThroughTheRepository(t *testing.T) {
 
 	// The table refuses a cached count above the input count.
 	require.Error(t, f.db.Exec(`UPDATE messaging_reply_proposals SET ai_cached_input_tokens = ai_input_tokens + 1 WHERE id = ?`, f.proposalWithUsage).Error)
+}
+
+// statsTeam stores a default team for a fixture tenant written outside the synced paths (every agent has a team since
+// EPIC-013 R3).
+func statsTeam(t *testing.T, db *gorm.DB, tenant string) string {
+	t.Helper()
+	id := uuid.NewString()
+	require.NoError(t, db.Exec(`INSERT INTO teams (id, tenant_id, name, is_default, created_at, updated_at) VALUES (?, ?, 'Sales', true, now(), now())`, id, tenant).Error)
+	return id
 }

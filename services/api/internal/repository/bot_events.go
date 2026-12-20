@@ -55,11 +55,12 @@ func writeBotEvent(db *gorm.DB, s botSnapshot) error {
 	return db.Table(event.OutboxTable()).Create(&event).Error
 }
 
-// emitBotChangedOn queues a bot.changed event for one bot through db, which is the caller's transaction (and context),
+// emitBotChangedOn queues a bot.changed event for one AI bot (legacy script and team bots are no longer announced,
+// EPIC-013 R3) through db, which is the caller's transaction (and context),
 // so the registry change and its event commit together. A bot that does not exist emits nothing.
 func emitBotChangedOn(db *gorm.DB, tenant, bot string) error {
 	var rows []botSnapshot
-	if err := db.Raw(botSnapshotSQL+` WHERE b.tenant_id = ? AND b.id = ?`, tenant, bot).Scan(&rows).Error; err != nil || len(rows) == 0 {
+	if err := db.Raw(botSnapshotSQL+` WHERE b.brain = 'ai' AND b.tenant_id = ? AND b.id = ?`, tenant, bot).Scan(&rows).Error; err != nil || len(rows) == 0 {
 		return err
 	}
 	return writeBotEvent(db, rows[0])
@@ -73,9 +74,9 @@ func (r *MessagingRepository) emitBotChanged(ctx context.Context, tenant, bot st
 // backfill that seeds the conversation context's bot agents before it relies on the feed. Snapshots keep their version,
 // so running it again is harmless. It returns the number of events queued.
 func (r *MessagingRepository) EmitAllBotEvents(ctx context.Context, tenant string) (int, *apperrors.Error) {
-	query, args := botSnapshotSQL+` ORDER BY b.tenant_id, b.id`, []any{}
+	query, args := botSnapshotSQL+` WHERE b.brain = 'ai' ORDER BY b.tenant_id, b.id`, []any{}
 	if tenant != "" {
-		query, args = botSnapshotSQL+` WHERE b.tenant_id = ? ORDER BY b.id`, []any{tenant}
+		query, args = botSnapshotSQL+` WHERE b.brain = 'ai' AND b.tenant_id = ? ORDER BY b.id`, []any{tenant}
 	}
 	var rows []botSnapshot
 	if err := r.db.WithContext(ctx).Raw(query, args...).Scan(&rows).Error; err != nil {

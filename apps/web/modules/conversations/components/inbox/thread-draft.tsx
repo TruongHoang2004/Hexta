@@ -2,7 +2,7 @@
 
 import { useDraftActions } from "../../hooks/use-draft-actions";
 import type { MessagingTurn, ReplyProposal } from "../../services/messaging";
-import type { ReplyMode } from "../../services/reply-mode";
+import type { BotMode } from "../../services/turn-actions";
 import { proposalAccess } from "../../utils";
 import { DraftCard } from "./draft-card";
 
@@ -21,7 +21,7 @@ export function ThreadDraft({
   tenantID: string;
   turn: MessagingTurn;
   proposal: ReplyProposal;
-  mode: ReplyMode | null;
+  mode: BotMode | null;
   userID: string | undefined;
   owner: boolean;
   assigneeName: string;

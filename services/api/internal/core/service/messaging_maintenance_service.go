@@ -13,9 +13,9 @@ import (
 // boundary gRPC client and calls it after its own settings transaction commits. Both operations are idempotent:
 // each recomputes from current state, so a repeated call is a no-op.
 type TurnMaintenance interface {
-	// RealignTurns recomputes the inbox and bot of the turns of one inbox (inbox not empty) or of one connection's
-	// threads (connection not empty) and returns how many turns changed.
-	RealignTurns(ctx context.Context, tenant, inbox, connection string) (int, *apperrors.Error)
+	// RealignTurns recomputes the bot and team of the open turns of one connection's threads (after the connection's
+	// agent changed) and returns how many turns changed.
+	RealignTurns(ctx context.Context, tenant, connection string) (int, *apperrors.Error)
 	// CancelPendingIntents fails the undelivered sends of a paused or disconnected connection with the given reason.
 	CancelPendingIntents(ctx context.Context, tenant, connection, reason string) *apperrors.Error
 }
@@ -30,14 +30,14 @@ func NewTurnMaintenanceService(store repository.MaintenanceStore) *TurnMaintenan
 	return &TurnMaintenanceService{store: store, now: func() time.Time { return time.Now().UTC() }}
 }
 
-func (s *TurnMaintenanceService) RealignTurns(ctx context.Context, tenant, inbox, connection string) (int, *apperrors.Error) {
-	if (inbox == "") == (connection == "") {
-		return 0, apperrors.ErrBadRequest(ctx).SetDetail("exactly one of inbox and connection required")
+func (s *TurnMaintenanceService) RealignTurns(ctx context.Context, tenant, connection string) (int, *apperrors.Error) {
+	if connection == "" {
+		return 0, apperrors.ErrBadRequest(ctx).SetDetail("connection required")
 	}
 	realigned := 0
 	err := s.store.WithinMaintenance(ctx, func(tx repository.MaintenanceTx) *apperrors.Error {
 		var err *apperrors.Error
-		realigned, err = tx.RealignTurns(ctx, tenant, inbox, connection)
+		realigned, err = tx.RealignTurns(ctx, tenant, connection)
 		return err
 	})
 	return realigned, err
@@ -52,22 +52,22 @@ func (s *TurnMaintenanceService) CancelPendingIntents(ctx context.Context, tenan
 var _ TurnMaintenance = (*TurnMaintenanceService)(nil)
 
 // realignRequest is one deferred RealignTurns call.
-type realignRequest struct{ inbox, connection string }
+type realignRequest struct{ connection string }
 
 // deferredRealign wraps a settings transaction's store so a RealignTurns call is recorded, not executed: the public
 // API holds no write access to turns. The recorded requests run through TurnMaintenance after the transaction
 // commits. The count is unknown inside the transaction, so the recorded call reports 0.
 type deferredRealign struct {
-	repository.ReplySettingsStore
+	repository.AgentSettingsStore
 	out *[]realignRequest
 }
 
-func (d *deferredRealign) RealignTurns(_ context.Context, _, inbox, connection string) (int, *apperrors.Error) {
+func (d *deferredRealign) RealignTurns(_ context.Context, _, connection string) (int, *apperrors.Error) {
 	for _, existing := range *d.out {
-		if existing == (realignRequest{inbox, connection}) {
+		if existing == (realignRequest{connection}) {
 			return 0, nil
 		}
 	}
-	*d.out = append(*d.out, realignRequest{inbox, connection})
+	*d.out = append(*d.out, realignRequest{connection})
 	return 0, nil
 }

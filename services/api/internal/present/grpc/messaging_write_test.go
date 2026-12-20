@@ -31,8 +31,8 @@ func (w *recordingWriter) CancelPendingIntents(_ context.Context, tenant, connec
 	return w.err
 }
 
-func (w *recordingWriter) RealignTurns(_ context.Context, tenant, inbox, connection string) (int, *apperrors.Error) {
-	w.realigned = append(w.realigned, [3]string{tenant, inbox, connection})
+func (w *recordingWriter) RealignTurns(_ context.Context, tenant, connection string) (int, *apperrors.Error) {
+	w.realigned = append(w.realigned, [3]string{tenant, "", connection})
 	return w.count, w.err
 }
 
@@ -120,19 +120,19 @@ func TestMessagingWriteCascades(t *testing.T) {
 	writer := &recordingWriter{count: 3}
 	server := NewMessagingWriteServer(token, writer, writer, writer)
 	good := metadata.NewIncomingContext(context.Background(), metadata.Pairs("authorization", "Bearer "+token))
-	tenant, connection, inbox := uuid.NewString(), uuid.NewString(), uuid.NewString()
+	tenant, connection := uuid.NewString(), uuid.NewString()
 	cancel := func(ctx context.Context, tenant, connection, reason string) codes.Code {
 		_, err := server.CancelPendingIntents(ctx, &messagingv1.CancelPendingIntentsRequest{TenantId: tenant, ConnectionId: connection, Reason: reason})
 		return status.Code(err)
 	}
-	realign := func(ctx context.Context, tenant, inbox, connection string) (int32, codes.Code) {
-		response, err := server.RealignTurns(ctx, &messagingv1.RealignTurnsRequest{TenantId: tenant, InboxId: inbox, ConnectionId: connection})
+	realign := func(ctx context.Context, tenant, connection string) (int32, codes.Code) {
+		response, err := server.RealignTurns(ctx, &messagingv1.RealignTurnsRequest{TenantId: tenant, ConnectionId: connection})
 		return response.GetRealigned(), status.Code(err)
 	}
 	if code := cancel(context.Background(), tenant, connection, "connection_paused"); code != codes.Unauthenticated {
 		t.Fatalf("cancel without token: %v", code)
 	}
-	if _, code := realign(context.Background(), tenant, inbox, ""); code != codes.Unauthenticated {
+	if _, code := realign(context.Background(), tenant, connection); code != codes.Unauthenticated {
 		t.Fatalf("realign without token: %v", code)
 	}
 	for name, args := range map[string][3]string{
@@ -143,10 +143,9 @@ func TestMessagingWriteCascades(t *testing.T) {
 			t.Fatalf("cancel %s: %v", name, code)
 		}
 	}
-	for name, args := range map[string][3]string{
-		"both scopes": {tenant, inbox, connection}, "no scope": {tenant, "", ""}, "bad tenant": {"x", inbox, ""}, "bad inbox": {tenant, "x", ""}, "bad connection": {tenant, "", "x"},
-	} {
-		if _, code := realign(good, args[0], args[1], args[2]); code != codes.InvalidArgument {
+	// Since EPIC-013 R3 the scope is one connection (inbox_id is reserved in the contract).
+	for name, args := range map[string][2]string{"no connection": {tenant, ""}, "bad tenant": {"x", connection}, "bad connection": {tenant, "x"}} {
+		if _, code := realign(good, args[0], args[1]); code != codes.InvalidArgument {
 			t.Fatalf("realign %s: %v", name, code)
 		}
 	}
@@ -156,17 +155,14 @@ func TestMessagingWriteCascades(t *testing.T) {
 	if code := cancel(good, tenant, connection, "connection_disconnected"); code != codes.OK || len(writer.cancelled) != 1 || writer.cancelled[0] != [3]string{tenant, connection, "connection_disconnected"} {
 		t.Fatalf("cancel: %v %v", code, writer.cancelled)
 	}
-	if count, code := realign(good, tenant, inbox, ""); code != codes.OK || count != 3 || writer.realigned[0] != [3]string{tenant, inbox, ""} {
-		t.Fatalf("realign inbox: %v %d %v", code, count, writer.realigned)
-	}
-	if _, code := realign(good, tenant, "", connection); code != codes.OK || writer.realigned[1] != [3]string{tenant, "", connection} {
-		t.Fatalf("realign connection: %v %v", code, writer.realigned)
+	if count, code := realign(good, tenant, connection); code != codes.OK || count != 3 || writer.realigned[0] != [3]string{tenant, "", connection} {
+		t.Fatalf("realign connection: %v %d %v", code, count, writer.realigned)
 	}
 	writer.err = apperrors.ErrSystemError(context.Background(), "db down")
 	if code := cancel(good, tenant, connection, "connection_paused"); code != codes.Unavailable {
 		t.Fatalf("cancel storage failure: %v", code)
 	}
-	if _, code := realign(good, tenant, inbox, ""); code != codes.Unavailable {
+	if _, code := realign(good, tenant, connection); code != codes.Unavailable {
 		t.Fatalf("realign storage failure: %v", code)
 	}
 }

@@ -89,7 +89,7 @@ type botFixture struct {
 	salesFixture
 	messaging    *messagingFacade
 	router       *ReplyRouterService
-	settings     *ReplySettingsService
+	settings     *AgentSettingsService
 	scripts      *ScriptService
 	instructions *AIInstructionsService
 	ai           *fakeAI
@@ -128,15 +128,13 @@ func newBotFixture(t *testing.T, mode string) botFixture {
 	t.Helper()
 	f := salesTestFixture(t)
 	repo := repository.NewMessagingRepository(f.db)
-	b := botFixture{salesFixture: f, messaging: NewMessagingService(repo), settings: NewReplySettingsService(repo),
+	b := botFixture{salesFixture: f, messaging: NewMessagingService(repo), settings: NewAgentSettingsService(repo),
 		scripts:      NewScriptService(repository.NewScriptRepository(f.db), repository.NewTenantDBRepository(f.db)),
 		instructions: NewAIInstructionsService(repository.NewAIInstructionsRepository(f.db)), ai: &fakeAI{}}
 	b.router = NewReplyRouterService(repo, b.scripts, b.instructions, b.ai)
 	b = b.withRuntime()
 	if mode != "" {
-		if _, err := b.settings.Update(context.Background(), f.tenant, f.owner, types.ReplySettingsUpdate{Mode: mode}); err != nil {
-			t.Fatal(err)
-		}
+		b.setMode(t, mode)
 	}
 	return b
 }
@@ -272,59 +270,6 @@ func outbound(detail types.MessagingDetail) []types.MessagingMessage {
 		}
 	}
 	return result
-}
-
-func TestReplySettingsOwnerOnlyWithOptimisticVersion(t *testing.T) {
-	b := newBotFixture(t, "")
-	ctx := context.Background()
-	current, err := b.settings.Get(ctx, b.tenant, b.sale)
-	if err != nil || current.Configured || current.Mode != types.ReplyModeOff || current.Version != 0 {
-		t.Fatal("unconfigured tenants read as off", current, err)
-	}
-	// Saving off on a tenant that never saved a mode changes nothing.
-	if same, err := b.settings.Update(ctx, b.tenant, b.owner, types.ReplySettingsUpdate{Mode: types.ReplyModeOff}); err != nil || same.Configured || same.Version != 0 {
-		t.Fatal("saving the default off must be a no-op", same, err)
-	}
-	// With the bot off (the default), a new conversation keeps waiting for staff and nothing is routed.
-	message := b.customer(t, "before-bot", "giá áo")
-	if turn := b.detail(t, message.ThreadID).Conversation.Turn; turn.HandlingState() != "WAITING_STAFF" || len(b.proposals(t, turn.ID)) != 0 {
-		t.Fatal("unconfigured bot must not handle new turns", turn)
-	}
-	for _, actor := range []string{b.sale, b.peer, "stranger"} {
-		_, err := b.settings.Update(ctx, b.tenant, actor, types.ReplySettingsUpdate{Mode: types.ReplyModeAutoSend})
-		requireSalesStatus(t, err, 403)
-	}
-	_, err = b.settings.Update(ctx, b.other, b.sale, types.ReplySettingsUpdate{Mode: types.ReplyModeSuggest})
-	requireSalesStatus(t, err, 403)
-	_, err = b.settings.Update(ctx, b.tenant, b.owner, types.ReplySettingsUpdate{Mode: "always"})
-	requireSalesStatus(t, err, 400)
-	saved, err := b.settings.Update(ctx, b.tenant, b.owner, types.ReplySettingsUpdate{Mode: types.ReplyModeAutoSend})
-	if err != nil || !saved.Configured || saved.Mode != types.ReplyModeAutoSend || saved.Version != 1 {
-		t.Fatal("owner must configure the reply mode", saved, err)
-	}
-	_, err = b.settings.Update(ctx, b.tenant, b.owner, types.ReplySettingsUpdate{Mode: types.ReplyModeSuggest})
-	requireSalesStatus(t, err, 409)
-	back, err := b.settings.Update(ctx, b.tenant, b.owner, types.ReplySettingsUpdate{Mode: types.ReplyModeSuggest, ExpectedVersion: 1})
-	if err != nil || back.Mode != types.ReplyModeSuggest || back.Version != 2 {
-		t.Fatal(back, err)
-	}
-	if auditCount(t, b.db, b.tenant, b.tenant, "messaging.reply_mode_changed") != 2 {
-		t.Fatal("reply mode changes must be audited")
-	}
-	// With suggest, a new conversation starts under bot handling and is routed.
-	message = b.customer(t, "after-bot", "xin chào")
-	if turn := b.detail(t, message.ThreadID).Conversation.Turn; turn.HandlingState() != "BOT_ACTIVE" || routingJobs(t, b, turn.ID) != 1 {
-		t.Fatal("an enabled bot must handle new turns", turn)
-	}
-	// The owner turns the bot off again: new conversations wait for staff, exactly as before the bot.
-	off, err := b.settings.Update(ctx, b.tenant, b.owner, types.ReplySettingsUpdate{Mode: types.ReplyModeOff, ExpectedVersion: 2})
-	if err != nil || off.Mode != types.ReplyModeOff || !off.Configured || off.Version != 3 {
-		t.Fatal("the owner must be able to turn the bot off", off, err)
-	}
-	message = b.customer(t, "bot-off", "xin chào")
-	if turn := b.detail(t, message.ThreadID).Conversation.Turn; turn.HandlingState() != "WAITING_STAFF" || !turn.NeedsHuman || turn.NeedsHumanReason != "" || len(b.proposals(t, turn.ID)) != 0 {
-		t.Fatal("bot off must start new turns waiting for staff without routing", turn)
-	}
 }
 
 func TestRouterScriptHitInSuggestModeNeverSendsWithoutSale(t *testing.T) {
@@ -592,13 +537,10 @@ func TestAutoSendChannelIntentIsCancelledByTakeoverUntilDispatched(t *testing.T)
 	f, channels, _ := channelServiceFixture(t)
 	ctx := context.Background()
 	repo := repository.NewMessagingRepository(f.db)
-	settings := NewReplySettingsService(repo)
-	if _, err := settings.Update(ctx, f.tenant, f.owner, types.ReplySettingsUpdate{Mode: types.ReplyModeAutoSend}); err != nil {
-		t.Fatal(err)
-	}
 	scripts := NewScriptService(repository.NewScriptRepository(f.db), repository.NewTenantDBRepository(f.db))
-	b := botFixture{salesFixture: f, messaging: NewMessagingService(repo), scripts: scripts,
+	b := botFixture{salesFixture: f, messaging: NewMessagingService(repo), scripts: scripts, settings: NewAgentSettingsService(repo),
 		instructions: NewAIInstructionsService(repository.NewAIInstructionsRepository(f.db)), ai: &fakeAI{}}
+	b.setMode(t, types.ReplyModeAutoSend)
 	b.router = NewReplyRouterService(repo, scripts, b.instructions, b.ai)
 	b = b.withRuntime()
 	b.activeScript(t, "giá áo", "Dạ áo giá 200k ạ")

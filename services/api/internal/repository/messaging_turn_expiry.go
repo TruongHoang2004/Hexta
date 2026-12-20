@@ -21,7 +21,7 @@ type TurnExpiryStore interface {
 	// ExpiryCandidates lists open turns that are neither flagged for a person nor holding a bot proposal waiting for
 	// review, whose recorded activity is at or before cutoff, oldest first.
 	// It takes no locks; every candidate is rechecked under the thread lock.
-	// ExpiryCandidates lists open turns inactive for their inbox's whole window at now (P7b), oldest activity first.
+	// ExpiryCandidates lists open turns inactive for their agent's whole window at now (E5), oldest activity first.
 	ExpiryCandidates(context.Context, time.Time, int) ([]types.TurnRef, *apperrors.Error)
 	WithinExpiry(context.Context, func(TurnExpiryStore) *apperrors.Error) *apperrors.Error
 	// LockThreadSkipLocked locks the thread unless another transaction holds it; false means skip this round.
@@ -42,15 +42,19 @@ func (r *MessagingRepository) ExpiryCandidates(ctx context.Context, now time.Tim
 		TenantID, ThreadID, ID string
 		Minutes                int
 	}
-	// The shortest possible window bounds the scan; each turn is then compared with its own inbox's window (a turn
-	// without a stored inbox uses the 24 h default).
-	if err := r.db.WithContext(ctx).Raw(`SELECT t.tenant_id, t.thread_id, t.id, COALESCE(i.turn_inactivity_minutes, ?) AS minutes
-		FROM messaging_turns t LEFT JOIN inboxes i ON i.tenant_id = t.tenant_id AND i.id = t.inbox_id
+	// The shortest possible window bounds the scan; each turn is then compared with its thread agent's own window
+	// (E5: the window belongs to the agent; a thread without an agent uses the 24 h default).
+	if err := r.db.WithContext(ctx).Raw(`SELECT t.tenant_id, t.thread_id, t.id, COALESCE(a.session_inactivity_minutes, ?) AS minutes
+		FROM messaging_turns t
+		JOIN messaging_threads th ON th.tenant_id = t.tenant_id AND th.id = t.thread_id
+		LEFT JOIN connection_agents ca ON ca.tenant_id = th.tenant_id AND ca.connection_id = th.connection_id
+		LEFT JOIN agents d ON d.tenant_id = t.tenant_id AND d.is_default
+		LEFT JOIN agents a ON a.tenant_id = t.tenant_id AND a.id = COALESCE(ca.agent_id, d.id)
 		WHERE t.lifecycle = ? AND t.needs_human = FALSE AND t.review_pending = FALSE AND t.last_activity_at <= ?
-			AND t.last_activity_at <= ?::timestamptz - make_interval(mins => COALESCE(i.turn_inactivity_minutes, ?))
+			AND t.last_activity_at <= ?::timestamptz - make_interval(mins => COALESCE(a.session_inactivity_minutes, ?))
 		ORDER BY t.last_activity_at LIMIT ?`,
-		types.InboxInactivityDefault, types.TurnOpen, now.Add(-time.Duration(types.InboxInactivityMin)*time.Minute), now,
-		types.InboxInactivityDefault, limit).Scan(&rows).Error; err != nil {
+		types.InactivityDefault, types.TurnOpen, now.Add(-time.Duration(types.InactivityMin)*time.Minute), now,
+		types.InactivityDefault, limit).Scan(&rows).Error; err != nil {
 		return nil, salesDBError(ctx, err)
 	}
 	refs := make([]types.TurnRef, len(rows))

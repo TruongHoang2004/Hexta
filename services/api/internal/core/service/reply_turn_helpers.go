@@ -19,20 +19,14 @@ func applyHandoff(turn *types.MessagingTurn, reason string) {
 	turn.ReviewPending = false
 }
 
-// routeNewTurn sets a new turn's starting control from its inbox's routing rule (agent conversation migration P4,
-// replacing the tenant reply mode). When the inbox's first agent is an active bot the bot handles the turn (with
-// review required nothing is sent without a sale). Otherwise the turn waits in the inbox's fallback team queue:
-// staff control with needs_human raised and no reason, and no routing job is created. The result is expressed in the
-// legacy fields; the turn assignment dual write derives the agent, team and inbox columns from them.
-func routeNewTurn(turn *types.MessagingTurn, routing types.InboxRouting) {
+// routeNewTurn sets a new turn's starting control from its thread agent's routing rule (EPIC-013 R3). When the agent
+// is an active bot agent the bot handles the turn (with review required nothing is sent without a sale). Otherwise
+// (a team agent, or a disabled bot agent) the turn waits in the agent's team queue: staff control with needs_human
+// raised and no reason, and no routing job is created. The result is expressed in the legacy fields; the turn
+// assignment dual write derives the agent and team columns from them.
+func routeNewTurn(turn *types.MessagingTurn, routing types.AgentRouting) {
 	if routing.BotOn() {
 		turn.Control, turn.NeedsHuman = "system", false
-		return
-	}
-	// A person bot holds the new turn as its assignee (STAFF_ACTIVE), as if the member had claimed it.
-	if routing.PersonMemberID != "" {
-		member := routing.PersonMemberID
-		turn.Control, turn.NeedsHuman, turn.AssigneeID, turn.LastHandlerID = "sales", false, &member, &member
 		return
 	}
 	turn.Control, turn.NeedsHuman = "sales", true
@@ -63,9 +57,9 @@ func botHandoff(ctx context.Context, r repository.MessagingStore, turn *types.Me
 	return r.Audit(ctx, turn.TenantID, types.BotActorID, "messaging.handoff", "messaging_turn", turn.ID, payload)
 }
 
-// botIntake applies the inbox routing rule to a live customer message appended to an existing turn, before the
-// caller records the message, bumps the turn and saves it. On a BOT_ACTIVE turn whose inbox no longer routes to an
-// active bot (the routing rule changed: the bot was turned off) the turn is transferred to the fallback team queue
+// botIntake applies the agent routing rule to a live customer message appended to an existing turn, before the
+// caller records the message, bumps the turn and saves it. On a BOT_ACTIVE turn whose agent no longer routes to an
+// active bot (the routing rule changed: the bot was turned off) the turn is transferred to the agent's team queue
 // (reason bot_off) instead of being routed; otherwise the message will supersede the turn's live proposal
 // (supersedeBotWork), so a proposal waiting for review no longer holds the turn in the waiting queue.
 func botIntake(ctx context.Context, r repository.MessagingStore, turn *types.MessagingTurn, now time.Time) *apperrors.Error {
@@ -83,9 +77,9 @@ func botIntake(ctx context.Context, r repository.MessagingStore, turn *types.Mes
 	return nil
 }
 
-// errBotOff refuses an action that needs the bot while the conversation's inbox has no active bot (reply mode off).
+// errBotOff refuses an action that needs the bot while the conversation's agent is not an active bot agent.
 func errBotOff(ctx context.Context, action string) *apperrors.Error {
-	return apperrors.ErrConflict(ctx, "bot", "is off: choose a reply mode in Settings before "+action)
+	return apperrors.ErrConflict(ctx, "bot", "is off: enable the conversation's bot agent in Settings before "+action)
 }
 
 // supersedeBotWork closes the bot's live work on a turn when a newer customer message arrives on it while the bot
@@ -98,10 +92,10 @@ func supersedeBotWork(ctx context.Context, r repository.MessagingStore, turn typ
 	return r.SupersedeLiveProposals(ctx, turn.TenantID, turn.ID, now)
 }
 
-// requestBot records a member's ask-bot request for the bot worker (P9b): a waiting decision of the inbox's bot for
+// requestBot records a member's ask-bot request for the bot worker (P9b): a waiting decision of the agent's bot for
 // the turn's newest customer message. The worker answers with a draft for that member (never an automatic send). It
 // is returned as a routing proposal so the desk shows the bot preparing a reply.
-func requestBot(ctx context.Context, r repository.MessagingStore, turn types.MessagingTurn, routing types.InboxRouting, message types.MessagingMessage, member string, now time.Time) (*types.ReplyProposal, *apperrors.Error) {
+func requestBot(ctx context.Context, r repository.MessagingStore, turn types.MessagingTurn, routing types.AgentRouting, message types.MessagingMessage, member string, now time.Time) (*types.ReplyProposal, *apperrors.Error) {
 	id := messagingID()
 	decision := types.BotDecision{ID: id, TenantID: turn.TenantID, EventID: id, TurnID: turn.ID, ThreadID: turn.ThreadID, TriggerMessageID: message.ID,
 		BotAgentID: routing.BotAgentID, RequestedBy: member, Mode: types.BotDecisionAct, Status: types.BotDecisionWaiting,

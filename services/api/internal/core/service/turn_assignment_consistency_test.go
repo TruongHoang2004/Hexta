@@ -53,9 +53,7 @@ func loadAssignmentRefs(t *testing.T, b botFixture) assignmentRefs {
 	if err := b.db.Raw(`SELECT id FROM teams WHERE tenant_id = ? AND is_default`, b.tenant).Scan(&refs.team).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := b.db.Raw(`SELECT id FROM inboxes WHERE tenant_id = ? AND is_default`, b.tenant).Scan(&refs.inbox).Error; err != nil {
-		t.Fatal(err)
-	}
+	// refs.inbox stays empty: the dual write no longer stores an inbox (EPIC-013 R3), so every turn's inbox_id is NULL.
 	var rows []struct{ MemberID, ID string }
 	if err := b.db.Raw(`SELECT member_id, id FROM agents WHERE tenant_id = ? AND type = 'human'`, b.tenant).Scan(&rows).Error; err != nil {
 		t.Fatal(err)
@@ -63,7 +61,7 @@ func loadAssignmentRefs(t *testing.T, b botFixture) assignmentRefs {
 	for _, row := range rows {
 		refs.agents[row.MemberID] = row.ID
 	}
-	if refs.bot == "" || refs.team == "" || refs.inbox == "" || len(refs.agents) != 3 {
+	if refs.bot == "" || refs.team == "" || len(refs.agents) != 3 {
 		t.Fatalf("setup: incomplete agent foundation %+v", refs)
 	}
 	return refs
@@ -212,30 +210,36 @@ func TestTurnAssignmentDualWriteOnEveryWritePath(t *testing.T) {
 	off := b.turnOf(t, b.customer(t, "c6", "alo").ThreadID)
 	requireAssignment(t, b, "new simulator turn (bot off)", off.ID, "", refs.team, refs.inbox)
 
-	// Channel ingress: the turn takes the inbox holding the thread's connection.
+	// Channel ingress: a queued turn takes the team of its connection's agent (EPIC-013 R3).
 	channels := NewChannelService(repository.NewChannelRepository(b.db), &fakeConnector{pages: []types.ChannelPage{{PageID: "page-a", PageName: "Shop A"}}},
 		ChannelSettings{AppID: "app", AllowedOrigins: []string{"http://localhost:3000"}})
 	connected, _ := connectPages(t, channels, b.tenant, b.owner, "page-a")
 	channelThread := receiveChannelEvent(t, f, connected[0], "psid-1", "alo").ID
 	channelTurn := b.turnOf(t, channelThread)
 	requireAssignment(t, b, "new channel turn", channelTurn.ID, "", refs.team, refs.inbox)
-	second := uuid.NewString()
-	if err := b.db.Exec(`INSERT INTO inboxes (id, tenant_id, name, is_default, fallback_team_id, created_at, updated_at) VALUES (?, ?, 'Page A', false, ?, now(), now())`, second, b.tenant, refs.team).Error; err != nil {
+	// The connection moves to a team agent of another team behind the settings' back (no realignment): the checker
+	// surfaces the turn's stale team, and the next write derives the new one.
+	support, queue := uuid.NewString(), uuid.NewString()
+	if err := b.db.Exec(`INSERT INTO teams (id, tenant_id, name, created_at, updated_at) VALUES (?, ?, 'Support', now(), now())`, support, b.tenant).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := b.db.Exec(`UPDATE inbox_connections SET inbox_id = ? WHERE tenant_id = ? AND connection_id = ?`, second, b.tenant, connected[0].ID).Error; err != nil {
+	if err := b.db.Exec(`INSERT INTO agents (id, tenant_id, type, kind, status, review_policy, name, team_id, created_at, updated_at)
+		VALUES (?, ?, 'team', 'team', 'active', 'none', 'Support', ?, now(), now())`, queue, b.tenant, support).Error; err != nil {
 		t.Fatal(err)
 	}
-	if report := checkAssignments(t, b, b.tenant); report.Mismatched != 1 || len(report.Samples) != 1 || report.Samples[0].TurnID != channelTurn.ID || !report.Samples[0].InboxMismatch {
-		t.Fatalf("moving the connection must surface the turn's stale inbox: %+v", report)
+	if err := b.db.Exec(`UPDATE connection_agents SET agent_id = ? WHERE tenant_id = ? AND connection_id = ?`, queue, b.tenant, connected[0].ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if report := checkAssignments(t, b, b.tenant); report.Mismatched != 1 || len(report.Samples) != 1 || report.Samples[0].TurnID != channelTurn.ID || !report.Samples[0].TeamMismatch {
+		t.Fatalf("moving the connection must surface the turn's stale team: %+v", report)
 	}
 	receiveChannelEvent(t, f, connected[0], "psid-1", "còn đó không")
-	requireAssignment(t, b, "channel inbound append", channelTurn.ID, "", refs.team, second)
+	requireAssignment(t, b, "channel inbound append", channelTurn.ID, "", support, refs.inbox)
 	channelTurn = cmd(b.sale, "claim", b.turnOf(t, channelThread), nil)
 	if _, err := b.messaging.SendChannel(ctx, b.tenant, b.sale, channelTurn.ID, types.ChannelSendInput{ClientMessageID: uuid.NewString(), Text: "Dạ", ExpectedVersion: channelTurn.Version, ContextRevision: channelTurn.ContextRevision}); err != nil {
 		t.Fatal(err)
 	}
-	requireAssignment(t, b, "channel send", channelTurn.ID, refs.agents[b.sale], refs.team, second)
+	requireAssignment(t, b, "channel send", channelTurn.ID, refs.agents[b.sale], support, refs.inbox)
 
 	report := checkAssignments(t, b, b.tenant)
 	// The c2 routing pass also handed off the bot turn opened after the manual close (its job saw the same AI answer).

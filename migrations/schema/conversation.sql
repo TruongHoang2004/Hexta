@@ -397,7 +397,18 @@ CREATE TABLE "agents" (
   CONSTRAINT "agents_tenant_id_id_key" UNIQUE ("tenant_id", "id"),
   CONSTRAINT "agents_tenant_member_key" UNIQUE ("tenant_id", "member_id"),
   CONSTRAINT "agents_tenant_bot_key" UNIQUE ("tenant_id", "bot_id"),
-  CONSTRAINT "agents_type_check" CHECK ((type)::text = ANY ((ARRAY['human'::character varying, 'bot'::character varying])::text[])),
+  -- Routing agent (EPIC-013 R3): the name shown in settings (empty for human agents, which R7 removes), its team (a
+  -- team agent's team, a bot agent's fallback team), the inactivity window of its sessions (E5) and whether it is the
+  -- tenant's default agent (new connections and simulator threads).
+  "name" character varying(80) NOT NULL DEFAULT '',
+  "team_id" uuid NOT NULL,
+  "session_inactivity_minutes" integer NOT NULL DEFAULT 1440,
+  "is_default" boolean NOT NULL DEFAULT false,
+  CONSTRAINT "agents_type_check" CHECK ((type)::text = ANY ((ARRAY['human'::character varying, 'bot'::character varying, 'team'::character varying])::text[])),
+  CONSTRAINT "agents_inactivity_check" CHECK (("session_inactivity_minutes" >= 60) AND ("session_inactivity_minutes" <= 10080)),
+  -- A team agent (neither member nor bot) has kind team; a routing agent has a name.
+  CONSTRAINT "agents_team_kind_check" CHECK (("type" = 'team') = ("kind" = 'team')),
+  CONSTRAINT "agents_name_check" CHECK ("type" = 'human' OR char_length("name") BETWEEN 1 AND 80),
   CONSTRAINT "agents_link_check" CHECK ((((type)::text = 'human'::text) = (member_id IS NOT NULL)) AND (((type)::text = 'bot'::text) = (bot_id IS NOT NULL))),
   CONSTRAINT "agents_member_id_check" CHECK (char_length((member_id)::text) >= 1),
   CONSTRAINT "agents_status_check" CHECK ((status)::text = ANY ((ARRAY['active'::character varying, 'disabled'::character varying])::text[])),
@@ -421,6 +432,11 @@ CREATE TABLE "teams" (
 );
 
 CREATE UNIQUE INDEX "uq_teams_tenant_default" ON "teams" ("tenant_id") WHERE is_default;
+
+-- One default agent per tenant (EPIC-013 R3): the agent of new connections and simulator threads.
+CREATE UNIQUE INDEX "uq_agents_tenant_default" ON "agents" ("tenant_id") WHERE "is_default";
+
+ALTER TABLE "agents" ADD CONSTRAINT "agents_team_fkey" FOREIGN KEY ("tenant_id", "team_id") REFERENCES "teams" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION;
 
 CREATE TABLE "team_agents" (
   "tenant_id" character varying(36) NOT NULL,
@@ -484,6 +500,21 @@ CREATE TABLE "inbox_connections" (
 );
 
 CREATE INDEX "idx_inbox_connections_inbox" ON "inbox_connections" ("tenant_id", "inbox_id");
+
+-- The agent a channel connection routes new threads to (EPIC-013 R3, D2). A connection without a row resolves to the
+-- tenant's default agent; the row is kept when the connection is disconnected, so a reconnect keeps its agent.
+CREATE TABLE "connection_agents" (
+  "connection_id" uuid NOT NULL,
+  "tenant_id" character varying(36) NOT NULL,
+  "agent_id" uuid NOT NULL,
+  "created_at" timestamptz NOT NULL,
+  "updated_at" timestamptz NOT NULL,
+  PRIMARY KEY ("connection_id"),
+  CONSTRAINT "connection_agents_connection_fkey" FOREIGN KEY ("tenant_id", "connection_id") REFERENCES "messaging_connections" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE CASCADE,
+  CONSTRAINT "connection_agents_agent_fkey" FOREIGN KEY ("tenant_id", "agent_id") REFERENCES "agents" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION
+);
+
+CREATE INDEX "idx_connection_agents_agent" ON "connection_agents" ("tenant_id", "agent_id");
 
 -- Turn assignment (P3): tenant-scoped references from messaging_turns into the agent model.
 ALTER TABLE "messaging_turns" ADD CONSTRAINT "messaging_turns_assignee_agent_fkey" FOREIGN KEY ("tenant_id", "assignee_agent_id") REFERENCES "agents" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION;

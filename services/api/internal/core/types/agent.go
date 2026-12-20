@@ -2,12 +2,14 @@ package types
 
 import "time"
 
-// Agent model foundation (agent-based conversation migration P2). Human and bot agents, teams and inboxes are
-// stored and kept in sync with members, channel connections and the reply mode, but no conversation behavior reads
-// them yet.
+// Agent model (agent-based conversation migration P2, EPIC-013 R3). A connection routes new threads to one agent: a
+// bot agent (one AI bot, with a fallback team) or a team agent (one team). Human agent rows (one per member) remain
+// until EPIC-013 R7 for the turn assignment and team_agents.
 const (
 	AgentTypeHuman = "human"
 	AgentTypeBot   = "bot"
+	// AgentTypeTeam is a team agent (EPIC-013 R3): it stands for one team and has neither member nor bot.
+	AgentTypeTeam = "team"
 
 	AgentStatusActive   = "active"
 	AgentStatusDisabled = "disabled"
@@ -16,65 +18,50 @@ const (
 	ReviewPolicyRequired = "required"
 	ReviewPolicyNone     = "none"
 
-	BotBrainAI     = "ai"
-	BotBrainScript = "script"
-	// BotBrainTeam is a team bot: the team's active members take the conversations (owner decision 2026-12-06).
-	BotBrainTeam = "team"
+	// BotBrainAI is the only bot brain since EPIC-013 R3 (D9: script and team bots are removed).
+	BotBrainAI = "ai"
 
-	// DefaultTeamName and DefaultInboxName name the team and inbox every tenant gets.
-	DefaultTeamName  = "Sales"
-	DefaultInboxName = "Default"
+	// DefaultTeamName and DefaultBotName name the team and the disabled AI bot every tenant gets (E10).
+	DefaultTeamName = "Sales"
+	DefaultBotName  = "Bot"
 
-	// Read bounds: agents grow with members (plus the bot); teams and inboxes are a handful per tenant.
+	// Read bounds: agents grow with members (plus the routing agents); teams are a handful per tenant.
 	AgentListLimit = 500
 	TeamListLimit  = 100
-	InboxListLimit = 100
+	// RoutingAgentLimit bounds a tenant's bot and team agents; each is configured by the owner.
+	RoutingAgentLimit = 100
 )
 
-// Bot kinds (channel routing plan A1, owner decision 2026-12-04). A bot is a tenant's responder that Hexta can put in
-// charge of a conversation; its kind is how it produces replies. Kinds are open-ended: adding one adds an entry to
-// BotKinds (and to the agents_kind_check constraint). The conversation core never branches on the kind.
+// Agent kinds. A routing agent is kind ai (a bot agent; renamed bot in R7) or team; a human agent row is kind person.
+// Script, team and person bots are gone (D9, EPIC-013 R3); stored script bot agents stay unroutable until R7.
 const (
-	// BotKindPerson is a member answering in the inbox UI (a human agent).
+	// BotKindPerson is a human agent row (one per member, until R7).
 	BotKindPerson = "person"
-	// BotKindAI answers through the reply router and the AI runtime.
+	// BotKindAI is a bot agent: its AI bot answers through the reply router and the AI runtime.
 	BotKindAI = "ai"
-	// BotKindScript answers with the tenant's scripts.
-	BotKindScript = "script"
-	// BotKindTeam is a team of one or more members (owner decision 2026-12-06: a person bot is a whole team): each new
-	// conversation is assigned to its active member with the fewest open conversations.
-	BotKindTeam = "team"
+	// AgentKindTeam is a team agent: a member of its team handles its conversations.
+	AgentKindTeam = "team"
 )
-
-// BotKindSpec describes one bot kind.
-type BotKindSpec struct {
-	// Worker reports whether the bot worker produces this kind's replies; a person replies in the UI instead.
-	Worker bool
-}
-
-// BotKinds is the registry of bot kinds. A kind missing here is unknown: its bot never takes conversations (fail
-// closed to the inbox's team).
-var BotKinds = map[string]BotKindSpec{
-	BotKindPerson: {},
-	BotKindAI:     {Worker: true},
-	BotKindScript: {Worker: true},
-	BotKindTeam:   {},
-}
-
-// WorkerBotKind reports whether kind is a known kind whose replies the bot worker produces.
-func WorkerBotKind(kind string) bool {
-	spec, ok := BotKinds[kind]
-	return ok && spec.Worker
-}
 
 // Agent is a tenant-scoped actor that can be assigned conversations. MemberID (the member's user ID) is set for a
-// human agent, BotID for a bot agent.
+// human agent, BotID for a bot agent; a team agent has neither.
 type Agent struct {
 	ID, TenantID, Type, MemberID, BotID string
-	// Kind is the bot kind (BotKinds); a human agent is a person.
+	// Kind is ai (bot agent), team (team agent) or person (human agent).
 	Kind                 string
 	Status, ReviewPolicy string
+	// Name, TeamID (a team agent's team, a bot agent's fallback team), InactivityMinutes and Default describe a
+	// routing agent (EPIC-013 R3). ConnectionIDs are the connections routed to it (listing only).
+	Name, TeamID         string
+	InactivityMinutes    int
+	Default              bool
+	ConnectionIDs        []string
 	CreatedAt, UpdatedAt time.Time
+}
+
+// RoutingAgent reports whether the agent can be a connection's agent: a bot agent of an AI bot or a team agent.
+func (a Agent) RoutingAgent() bool {
+	return (a.Type == AgentTypeBot && a.Kind == BotKindAI) || a.Type == AgentTypeTeam
 }
 
 // Team is a named group of agents; AgentIDs are its members, ordered by ID.
@@ -87,36 +74,19 @@ type Team struct {
 	CreatedAt, UpdatedAt time.Time
 }
 
-// Inbox groups channel connections under one routing rule: FirstAgentID (empty when none) takes new conversations,
-// otherwise they go to FallbackTeamID's queue. ConnectionIDs are ordered by ID. InactivityMinutes is how long an open
-// turn of the inbox may stay inactive before it closes (P7b, owner decision Q7).
-type Inbox struct {
-	ID, TenantID, Name           string
-	Default                      bool
-	FirstAgentID, FallbackTeamID string
-	InactivityMinutes            int
-	ConnectionIDs                []string
-	CreatedAt, UpdatedAt         time.Time
-}
-
-// Multiple bots (agent conversation migration P7b, owner decision Q4): a tenant has many bots; each inbox names the
-// bot that replies on its channels (its first agent). A bot's agent carries whether it is enabled and whether its
-// replies wait for review, for every inbox it serves.
+// Session inactivity window of an agent in minutes (E5; formerly per inbox): 24 h by default, 1 h to 7 days.
 const (
-	// InboxInactivityDefault, Min and Max bound an inbox's turn inactivity window in minutes (24 h, 1 h, 7 days).
-	InboxInactivityDefault = 1440
-	InboxInactivityMin     = 60
-	InboxInactivityMax     = 10080
-	// BotListLimit bounds a tenant's bots; each bot is configured by the owner.
-	BotListLimit = 50
+	InactivityDefault = 1440
+	InactivityMin     = 60
+	InactivityMax     = 10080
 )
 
-// Bot is one bot with its agent's state and the inboxes it serves.
+// Bot is one AI bot with its agent's state.
 type Bot struct {
 	ID, TenantID, Name, Brain string
-	// Kind is the bot agent's kind (BotKinds); it equals Brain.
+	// Kind is the bot agent's kind (ai).
 	Kind string
-	// TeamID is the team of a team bot (empty otherwise).
+	// TeamID is a legacy team bot's team (empty for AI bots; the column goes in R7).
 	TeamID                  string
 	Default                 bool
 	AgentID                 string
@@ -127,14 +97,13 @@ type Bot struct {
 	// Stats is the readiness of this bot's own AI answers (staff reviews in the window) and the tenant's automatic
 	// AI answers of the last 24 hours (the daily cap is per tenant).
 	Stats                AIAnswerStats
-	InboxIDs             []string
 	CreatedAt, UpdatedAt time.Time
 }
 
-// BotInput creates or replaces a bot's settings (the brain is fixed at creation). TeamID names the team of a team bot
-// (required for brain team, refused otherwise).
+// BotInput replaces an AI bot's settings (PUT /bots/:id): name, enabled, review and the AI answer opt-ins. Agent
+// settings (AgentInput) change the same name, enabled and review fields on the bot agent.
 type BotInput struct {
-	Name, Brain, TeamID     string
+	Name                    string
 	Enabled, ReviewRequired bool
 	// AutoSendAnswers and AutoSendWrittenAnswers change the AI bot's opt-ins; nil keeps them. Both are cleared while
 	// the bot is disabled or reviews every reply, and enabling one needs the bot's readiness (AIAnswerStats.Ready).
@@ -158,41 +127,28 @@ type TeamMemberRef struct {
 // TeamMemberLimit bounds a team's members.
 const TeamMemberLimit = 500
 
-// InboxInput creates or replaces an inbox's settings. FirstAgentID names the bot of any kind (an agent of the tenant)
-// that takes new conversations; BotID is the older way to name a non-person bot by its bot ID. Both empty means no
-// bot: conversations go straight to the fallback team (owner decision Q5).
-type InboxInput struct {
-	Name, BotID, FirstAgentID, FallbackTeamID string
-	InactivityMinutes                         int
+// AgentInput creates or changes a routing agent (EPIC-013 R3). Kind (ai or team) is fixed at creation; a bot agent
+// is created together with its AI bot. TeamID is the team (team agent) or fallback team (bot agent). Enabled and
+// ReviewRequired apply to a bot agent only. Default true makes the agent the tenant's default agent (new connections
+// and simulator threads); the flag moves from the previous default, it cannot be cleared directly.
+type AgentInput struct {
+	Kind, Name, TeamID      string
+	Enabled, ReviewRequired bool
+	InactivityMinutes       int
+	Default                 bool
 }
 
-// InactivityWindow is the inbox's turn inactivity window; zero (unknown) is the 24 h default.
+// ConnectionAgentInput points a channel connection at a routing agent.
+type ConnectionAgentInput struct {
+	AgentID string
+}
+
+// InactivityWindow is an agent's session inactivity window; zero (unknown) is the 24 h default.
 func InactivityWindow(minutes int) time.Duration {
 	if minutes <= 0 {
 		return TurnInactivityWindow
 	}
 	return time.Duration(minutes) * time.Minute
-}
-
-// BotAgentState is how the tenant reply mode is expressed on the default bot agent and default inbox.
-type BotAgentState struct {
-	Status, ReviewPolicy string
-	// FirstOnInbox puts the bot agent first on the default inbox; otherwise conversations go to the fallback team.
-	FirstOnInbox bool
-}
-
-// BotAgentStateFor maps a reply mode to the default bot agent: off (or never saved) disables it and takes it off the
-// inbox; suggest keeps it first with every reply reviewed; auto_send keeps it first without review. The
-// auto_send_answers opt-in stays a reply setting. The backfill migration applies the same mapping.
-func BotAgentStateFor(mode string) BotAgentState {
-	switch mode {
-	case ReplyModeSuggest:
-		return BotAgentState{Status: AgentStatusActive, ReviewPolicy: ReviewPolicyRequired, FirstOnInbox: true}
-	case ReplyModeAutoSend:
-		return BotAgentState{Status: AgentStatusActive, ReviewPolicy: ReviewPolicyNone, FirstOnInbox: true}
-	default:
-		return BotAgentState{Status: AgentStatusDisabled, ReviewPolicy: ReviewPolicyRequired}
-	}
 }
 
 // Agent actions (agent conversation migration P5): one contract for every agent, guarded by the turn version.
@@ -201,7 +157,8 @@ func BotAgentStateFor(mode string) BotAgentState {
 // version; the error data is the current turn.
 const TurnVersionConflictCode = "TURN_VERSION_CONFLICT"
 
-// TurnTransferInput moves a turn to exactly one of an agent (ToAgentID) or a team queue (ToTeamID, with Reason).
+// TurnTransferInput moves a turn to exactly one of an agent (ToAgentID: a member's human agent or the conversation's
+// bot agent) or the team queue of the conversation's agent (ToTeamID, with Reason).
 type TurnTransferInput struct {
 	ExpectedVersion     int64
 	ToAgentID, ToTeamID string
@@ -221,11 +178,12 @@ type TurnSendInput struct {
 // migration P3: dual write, nothing reads it yet). The repository resolves each part to a row ID inside the tenant;
 // a part that does not resolve is stored as NULL and reported by the consistency checker.
 type TurnAssignment struct {
-	// BotAgent assigns the turn to its inbox's bot agent, else the tenant's default bot agent (P7b).
+	// BotAgent assigns the turn to its thread's bot agent, else the tenant's default bot agent (EPIC-013 R3).
 	BotAgent bool
 	// MemberID assigns the turn to that member's human agent.
 	MemberID *string
-	// SalesTeam puts the turn in the default Sales team (its queue when no agent is assigned).
+	// SalesTeam puts the turn in the team of its thread's agent (its queue when no agent is assigned; the name is kept
+	// from when it was always the default Sales team).
 	SalesTeam bool
 }
 
@@ -286,27 +244,24 @@ type TurnAssignmentSample struct {
 	Unresolved    bool   `json:"unresolved"`
 }
 
-// InboxRouting is the routing rule that applies to one conversation thread (agent conversation migration P4): the
-// inbox holding the thread's channel connection, else the tenant's default inbox (simulator threads, disconnected
-// connections). New turns go to BotAgentID when the inbox's first agent is an active bot agent, otherwise to the
-// FallbackTeamID queue (owner default Q5: an inbox without an active bot routes straight to its team). A tenant with no
-// inbox resolves to the zero value: no bot, which fails closed to staff.
-type InboxRouting struct {
-	InboxID, FallbackTeamID string
-	DefaultInbox            bool
-	// BotAgentID is the inbox's first agent when it is an active bot agent of a known worker kind; empty when no bot
-	// takes new turns (an unknown kind fails closed to the team).
+// AgentRouting is the routing rule of one conversation thread (EPIC-013 R3, replacing the inbox): the agent of the
+// thread's connection (connection_agents), else the tenant's default agent (simulator threads, connections without a
+// row). New turns go to BotAgentID when that agent is an active bot agent; otherwise they wait in TeamID's queue (a
+// team agent, or a disabled bot agent's fallback team). A tenant with no default agent resolves to the zero value: no
+// bot, which fails closed to staff.
+type AgentRouting struct {
+	// AgentID, AgentType and TeamID describe the thread's agent; Default marks the tenant's default agent.
+	AgentID, AgentType, TeamID string
+	Default                    bool
+	// BotAgentID is the agent when it is an active bot agent; empty when no bot takes new turns.
 	BotAgentID string
-	// BotKind is that bot agent's kind (empty without a bot).
+	// BotKind is that bot agent's kind (ai; empty without a bot).
 	BotKind string
-	// PersonMemberID is the member new turns of the inbox are assigned to: the member of an active person first agent
-	// (channel routing plan A2), or the chosen active member of a team bot's team. Empty otherwise.
-	PersonMemberID string
 	// ReviewPolicy is that bot agent's review policy (empty without a bot).
 	ReviewPolicy string
 	// AutoSendAnswers and AutoSendWrittenAnswers are that bot's AI answer opt-ins (false without a bot).
 	AutoSendAnswers, AutoSendWrittenAnswers bool
-	// InactivityMinutes is the inbox's turn inactivity window (0 without an inbox: the 24 h default).
+	// InactivityMinutes is the agent's session inactivity window (0 without an agent: the 24 h default).
 	InactivityMinutes int
 }
 
@@ -332,41 +287,9 @@ type BotDecision struct {
 	AvailableAt, CreatedAt, UpdatedAt                     time.Time
 }
 
-// BotOn reports whether the bot takes conversations of this inbox (today's reply mode suggest or auto_send).
-func (r InboxRouting) BotOn() bool { return r.BotAgentID != "" }
+// BotOn reports whether the thread's agent is an active bot agent (the former reply modes suggest and auto_send).
+func (r AgentRouting) BotOn() bool { return r.BotAgentID != "" }
 
 // AutoSend reports whether the bot may send its eligible replies without staff review (today's auto_send). Any
 // review policy other than none keeps every reply waiting for review.
-func (r InboxRouting) AutoSend() bool { return r.BotOn() && r.ReviewPolicy == ReviewPolicyNone }
-
-// ReplyMode expresses the routing rule as the legacy tenant reply mode, the inverse of BotAgentStateFor for the
-// default inbox (used by the reply-mode facade).
-func (r InboxRouting) ReplyMode() string {
-	switch {
-	case !r.BotOn():
-		return ReplyModeOff
-	case r.AutoSend():
-		return ReplyModeAutoSend
-	default:
-		return ReplyModeSuggest
-	}
-}
-
-// ReplyModeFor maps an inbox's bot settings to the reply mode with the same behavior: bot off is off whatever the
-// review choice; bot on is suggest with review, auto_send without.
-func ReplyModeFor(botEnabled, reviewRequired bool) string {
-	switch {
-	case !botEnabled:
-		return ReplyModeOff
-	case reviewRequired:
-		return ReplyModeSuggest
-	default:
-		return ReplyModeAutoSend
-	}
-}
-
-// InboxSettings is an inbox with the routing rule its bot agent gives it.
-type InboxSettings struct {
-	Inbox   Inbox
-	Routing InboxRouting
-}
+func (r AgentRouting) AutoSend() bool { return r.BotOn() && r.ReviewPolicy == ReviewPolicyNone }

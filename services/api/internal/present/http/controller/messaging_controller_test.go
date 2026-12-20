@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	apperrors "github.com/TruongHoang2004/Hexta/packages/shared/pkg/errors"
 	"github.com/TruongHoang2004/Hexta/services/api/common"
 	applog "github.com/TruongHoang2004/Hexta/services/api/common/log"
 	"github.com/TruongHoang2004/Hexta/services/api/config"
@@ -108,7 +109,22 @@ func TestMessagingHTTPFlowAndValidation(t *testing.T) {
 	}
 	request("POST", "/turns/"+turn.ID+"/send-simulation", "owner", `{"expected_version":2,"context_revision":1,"body":"No","request_key":"`+uuid.NewString()+`"}`, 403)
 	request("POST", "/turns/"+turn.ID+"/send-simulation", "sale", `{"expected_version":2,"context_revision":1,"body":"Reply","request_key":"`+uuid.NewString()+`"}`, 200)
-	if _, err := service.NewReplySettingsService(store).Update(ctx, tenant, "owner", types.ReplySettingsUpdate{Mode: types.ReplyModeSuggest}); err != nil {
+	// The former reply mode suggest: the default bot agent enabled with review becomes the default agent (R3). The
+	// tenant was written outside the synced paths, so its agent defaults are created first.
+	if err := store.WithinAgentSettings(ctx, func(r repository.AgentSettingsStore) *apperrors.Error {
+		_, err := r.LockDefaultAgent(ctx, tenant)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var bot, team string
+	if err := db.Raw(`SELECT a.id FROM agents a JOIN bots b ON b.id = a.bot_id AND b.is_default WHERE a.tenant_id = ?`, tenant).Scan(&bot).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Raw(`SELECT id FROM teams WHERE tenant_id = ? AND is_default`, tenant).Scan(&team).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.NewAgentSettingsService(store).UpdateAgent(ctx, tenant, "owner", bot, types.AgentInput{Name: types.DefaultBotName, TeamID: team, Enabled: true, ReviewRequired: true, Default: true}); err != nil {
 		t.Fatal(err)
 	}
 	returned, cmdErr := commands.Command(ctx, tenant, "sale", turn.ID, "return-to-bot", types.MessagingCommand{ExpectedVersion: 3})

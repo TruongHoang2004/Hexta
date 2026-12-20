@@ -215,17 +215,13 @@ func TestPlaybookRuleAnswersMediaWithAScript(t *testing.T) {
 	photo := types.MessagingMessage{ID: "m1", ContentType: types.ContentMedia}
 
 	// Without a playbook, media goes to staff.
-	if candidate, _, err := router.decide(ctx, job, photo, types.BotKindAI); err != nil || candidate.Route != types.RouteHandoff {
+	if candidate, _, err := router.decide(ctx, job, photo); err != nil || candidate.Route != types.RouteHandoff {
 		t.Fatalf("no playbook: %+v %v", candidate, err)
 	}
 	router.UsePlaybooks(&stubPlaybooks{content: &types.PlaybookContent{SchemaVersion: 1, Rules: []types.PlaybookRule{reply}}})
-	candidate, wait, err := router.decide(ctx, job, photo, types.BotKindAI)
+	candidate, wait, err := router.decide(ctx, job, photo)
 	if err != nil || wait || candidate.Route != types.RouteScript || candidate.ScriptVersionID != "v-photo" || candidate.Reason != ReasonPlaybookRule || len(ai.started) != 0 {
 		t.Fatalf("media rule: %+v %v", candidate, err)
-	}
-	// A script bot never reads a playbook.
-	if candidate, _, _ := router.decide(ctx, job, photo, types.BotKindScript); candidate.Route != types.RouteHandoff {
-		t.Fatalf("script bot: %+v", candidate)
 	}
 }
 
@@ -253,13 +249,13 @@ func TestPlanReplyTracesTheRulesAndPlaybook(t *testing.T) {
 	ask := func(replyStyle) (*types.ReplyCandidate, bool, *apperrors.Error) {
 		return &types.ReplyCandidate{Route: types.RouteClarify, Source: types.SourceAI, Text: "Dạ?", CustomerIntent: types.CustomerIntentAfterSales}, false, nil
 	}
-	plan, err := planReply(content, facts, message, nil, types.BotKindAI, ask)
+	plan, err := planReply(content, facts, message, nil, ask)
 	if err != nil || plan.candidate.Route != types.RouteHandoff || plan.candidate.PlaybookHash != content.Hash() ||
 		len(plan.candidate.RuleIDs) != 2 || plan.candidate.RuleIDs[0] != "hint" || plan.candidate.RuleIDs[1] != "after" {
 		t.Fatalf("trace: %+v %v", plan.candidate, err)
 	}
 	// Without a playbook there is nothing to trace.
-	plan, err = planReply(nil, facts, message, nil, types.BotKindAI, ask)
+	plan, err = planReply(nil, facts, message, nil, ask)
 	if err != nil || plan.candidate.PlaybookHash != "" || len(plan.candidate.RuleIDs) != 0 {
 		t.Fatalf("no playbook: %+v %v", plan.candidate, err)
 	}

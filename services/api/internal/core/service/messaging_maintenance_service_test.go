@@ -20,8 +20,8 @@ type recordingMaintenance struct {
 	err       *apperrors.Error
 }
 
-func (m *recordingMaintenance) RealignTurns(_ context.Context, tenant, inbox, connection string) (int, *apperrors.Error) {
-	m.realigned = append(m.realigned, [3]string{tenant, inbox, connection})
+func (m *recordingMaintenance) RealignTurns(_ context.Context, tenant, connection string) (int, *apperrors.Error) {
+	m.realigned = append(m.realigned, [3]string{tenant, "", connection})
 	if m.check != nil {
 		m.check()
 	}
@@ -99,63 +99,71 @@ func TestChannelPauseDefersCancellationToMaintenance(t *testing.T) {
 	}
 }
 
-// Realignment of a bot or inbox change is requested once, after the settings commit, and never when the settings
-// change is rejected.
-func TestSettingsChangeDefersRealignmentToMaintenance(t *testing.T) {
-	b := newBotFixture(t, types.ReplyModeSuggest)
+// connectionAgentFixture is a tenant in suggest mode with one connected page, a team of the sale and a team agent of
+// it: the target of a connection's agent change.
+func connectionAgentFixture(t *testing.T) (botFixture, types.ChannelConnection, types.Agent) {
+	t.Helper()
+	f, channels, _ := channelServiceFixture(t)
+	b := botFixtureFrom(t, f)
+	b.setMode(t, types.ReplyModeSuggest)
+	connected, _ := connectPages(t, channels, f.tenant, f.owner, "page-a")
+	receiveChannelEvent(t, f, connected[0], "psid-1", "alo")
+	memberAgent(t, b, b.sale)
 	ctx := context.Background()
-	b.customer(t, "c1", "alo")
-	inbox := scanID(t, b, `SELECT id FROM inboxes WHERE tenant_id = ? AND is_default`, b.tenant)
-	team := scanID(t, b, `SELECT id FROM teams WHERE tenant_id = ? AND is_default`, b.tenant)
+	team, err := b.settings.CreateTeam(ctx, b.tenant, b.owner, types.TeamInput{Name: "Support", MemberIDs: []string{b.sale}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	queue, err := b.settings.CreateAgent(ctx, b.tenant, b.owner, types.AgentInput{Kind: types.AgentKindTeam, Name: "Support", TeamID: team.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b, connected[0], queue
+}
 
-	firstAgentWhenCalled := "unset"
+// Realignment of a connection's agent change is requested once, after the settings commit, and never when the
+// settings change is rejected or changes nothing.
+func TestSettingsChangeDefersRealignmentToMaintenance(t *testing.T) {
+	b, conn, queue := connectionAgentFixture(t)
+	ctx := context.Background()
+	agentWhenCalled := "unset"
 	maintenance := &recordingMaintenance{check: func() {
-		var first *string
-		b.db.Raw(`SELECT first_agent_id::text FROM inboxes WHERE id = ?`, inbox).Scan(&first)
-		if first == nil {
-			firstAgentWhenCalled = ""
-		} else {
-			firstAgentWhenCalled = *first
-		}
+		b.db.Raw(`SELECT agent_id::text FROM connection_agents WHERE connection_id = ?`, conn.ID).Scan(&agentWhenCalled)
 	}}
-	settings := NewReplySettingsService(repository.NewMessagingRepository(b.db)).WithMaintenance(maintenance)
+	settings := NewAgentSettingsService(repository.NewMessagingRepository(b.db)).WithMaintenance(maintenance)
+	target := types.ConnectionAgentInput{AgentID: queue.ID}
 
-	// Only the owner changes inboxes: a rejected change requests nothing.
-	if _, err := settings.UpdateInbox(ctx, b.tenant, b.sale, inbox, types.InboxInput{Name: "Default", FallbackTeamID: team}); err == nil {
-		t.Fatal("a member must not change an inbox")
+	// Only the owner changes a connection's agent: a rejected change requests nothing.
+	if _, err := settings.SetConnectionAgent(ctx, b.tenant, b.sale, conn.ID, target); err == nil {
+		t.Fatal("a member must not change a connection's agent")
 	}
 	if len(maintenance.realigned) != 0 {
 		t.Fatalf("a rejected change requested realignment: %v", maintenance.realigned)
 	}
-	// Bot off through the inbox changes its first agent: one request, after the commit.
-	if _, err := settings.UpdateInbox(ctx, b.tenant, b.owner, inbox, types.InboxInput{Name: "Default", FallbackTeamID: team}); err != nil {
+	if _, err := settings.SetConnectionAgent(ctx, b.tenant, b.owner, conn.ID, target); err != nil {
 		t.Fatal(err)
 	}
-	if len(maintenance.realigned) != 1 || maintenance.realigned[0] != [3]string{b.tenant, inbox, ""} {
+	if len(maintenance.realigned) != 1 || maintenance.realigned[0] != [3]string{b.tenant, "", conn.ID} {
 		t.Fatalf("realignment request: %v", maintenance.realigned)
 	}
-	if firstAgentWhenCalled != "" {
-		t.Fatalf("the request must follow the commit of the new bot setting, saw %q", firstAgentWhenCalled)
+	if agentWhenCalled != queue.ID {
+		t.Fatalf("the request must follow the commit of the new agent, saw %q", agentWhenCalled)
 	}
-	// Unchanged settings request nothing.
-	if _, err := settings.UpdateInbox(ctx, b.tenant, b.owner, inbox, types.InboxInput{Name: "Default", FallbackTeamID: team}); err != nil {
+	// An unchanged agent requests nothing.
+	if _, err := settings.SetConnectionAgent(ctx, b.tenant, b.owner, conn.ID, target); err != nil {
 		t.Fatal(err)
 	}
 	if len(maintenance.realigned) != 1 {
-		t.Fatalf("an unchanged bot must not be realigned again: %v", maintenance.realigned)
+		t.Fatalf("an unchanged agent must not be realigned again: %v", maintenance.realigned)
 	}
 }
 
-// The command-side service refuses an ambiguous or empty scope before touching any turn.
+// The command-side service refuses an empty scope before touching any turn.
 func TestTurnMaintenanceServiceValidatesScope(t *testing.T) {
 	f, _, _ := channelServiceFixture(t)
 	command := NewTurnMaintenanceService(repository.NewMessagingRepository(f.db))
-	ctx := context.Background()
-	if _, err := command.RealignTurns(ctx, f.tenant, "", ""); err == nil {
-		t.Fatal("a scope is required")
-	}
-	if _, err := command.RealignTurns(ctx, f.tenant, "a", "b"); err == nil {
-		t.Fatal("exactly one scope is allowed")
+	if _, err := command.RealignTurns(context.Background(), f.tenant, ""); err == nil {
+		t.Fatal("a connection is required")
 	}
 }
 
@@ -204,35 +212,26 @@ func TestChannelPauseUnderRestrictedRole(t *testing.T) {
 }
 
 // A bot or inbox change by the restricted role realigns turns through the command process; without it the realignment
-// would write turns from the API process and is refused.
-func TestInboxBotChangeUnderRestrictedRole(t *testing.T) {
-	b := newBotFixture(t, types.ReplyModeSuggest)
+// A connection's agent change as the restricted API role: the settings commit and the realignment runs in the
+// command process. Without that cascade the API process would update turns itself and is refused by PostgreSQL, and
+// the change rolls back.
+func TestConnectionAgentChangeUnderRestrictedRole(t *testing.T) {
+	b, conn, queue := connectionAgentFixture(t)
 	app := testutil.AppRoleDatabase(t, b.db)
 	ctx := context.Background()
-	b.customer(t, "c1", "alo")
-	inbox := scanID(t, b, `SELECT id FROM inboxes WHERE tenant_id = ? AND is_default`, b.tenant)
-	team := scanID(t, b, `SELECT id FROM teams WHERE tenant_id = ? AND is_default`, b.tenant)
-	bot := scanID(t, b, `SELECT id FROM bots WHERE tenant_id = ? AND is_default`, b.tenant)
-	off := types.InboxInput{Name: "Default", FallbackTeamID: team}
-	on := types.InboxInput{Name: "Default", BotID: bot, FallbackTeamID: team}
-
+	bot, _ := b.tenantAgents(t)
 	command := NewTurnMaintenanceService(repository.NewMessagingRepository(b.db))
-	api := NewReplySettingsService(repository.NewMessagingRepository(app)).WithMaintenance(command)
-	if _, err := api.UpdateInbox(ctx, b.tenant, b.owner, inbox, off); err != nil {
-		t.Fatalf("bot off as the restricted role: %v", err)
+	api := NewAgentSettingsService(repository.NewMessagingRepository(app)).WithMaintenance(command)
+	if _, err := api.SetConnectionAgent(ctx, b.tenant, b.owner, conn.ID, types.ConnectionAgentInput{AgentID: queue.ID}); err != nil {
+		t.Fatalf("change as the restricted role: %v", err)
 	}
-	if _, err := api.UpdateInbox(ctx, b.tenant, b.owner, inbox, on); err != nil {
-		t.Fatalf("bot on as the restricted role: %v", err)
-	}
-
-	// Control: without the cascade the API process would update turns itself and is refused.
-	local := NewReplySettingsService(repository.NewMessagingRepository(app))
-	if _, err := local.UpdateInbox(ctx, b.tenant, b.owner, inbox, off); err == nil {
+	local := NewAgentSettingsService(repository.NewMessagingRepository(app))
+	if _, err := local.SetConnectionAgent(ctx, b.tenant, b.owner, conn.ID, types.ConnectionAgentInput{AgentID: bot.ID}); err == nil {
 		t.Fatal("the restricted role must not realign turns itself")
 	}
-	var first *string
-	b.db.Raw(`SELECT first_agent_id::text FROM inboxes WHERE id = ?`, inbox).Scan(&first)
-	if first == nil {
-		t.Fatal("the refused change must roll back and leave the bot on")
+	var agent string
+	b.db.Raw(`SELECT agent_id::text FROM connection_agents WHERE connection_id = ?`, conn.ID).Scan(&agent)
+	if agent != queue.ID {
+		t.Fatalf("the refused change must roll back and keep the team agent, got %q", agent)
 	}
 }

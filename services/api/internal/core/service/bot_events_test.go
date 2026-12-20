@@ -30,8 +30,10 @@ func TestBotRegistryChangesEmitBotChanged(t *testing.T) {
 	b := newBotFixture(t, types.ReplyModeAutoSend)
 	before := len(botEvents(t, b))
 
-	created, err := b.settings.CreateBot(ctx, b.tenant, b.owner, types.BotInput{Name: "Telegram AI", Brain: types.BotBrainAI, Enabled: true})
+	team := scanID(t, b, `SELECT id FROM teams WHERE tenant_id = ? AND is_default`, b.tenant)
+	createdAgent, err := b.settings.CreateAgent(ctx, b.tenant, b.owner, types.AgentInput{Kind: types.BotKindAI, Name: "Telegram AI", TeamID: team, Enabled: true})
 	require.Nil(t, err)
+	created := types.Bot{ID: createdAgent.BotID}
 	events := botEvents(t, b)
 	require.Len(t, events, before+1)
 	first := events[len(events)-1]
@@ -70,10 +72,13 @@ func TestBotRegistryChangesEmitBotChanged(t *testing.T) {
 func TestBotBackfillEmitsOneEventPerBot(t *testing.T) {
 	ctx := context.Background()
 	b := newBotFixture(t, types.ReplyModeAutoSend)
-	_, err := b.settings.CreateBot(ctx, b.tenant, b.owner, types.BotInput{Name: "Second", Brain: types.BotBrainAI, Enabled: true})
+	team := scanID(t, b, `SELECT id FROM teams WHERE tenant_id = ? AND is_default`, b.tenant)
+	_, err := b.settings.CreateAgent(ctx, b.tenant, b.owner, types.AgentInput{Kind: types.BotKindAI, Name: "Second", TeamID: team, Enabled: true})
 	require.Nil(t, err)
+	// A legacy script bot (no longer created, kept until R7) is not announced.
+	require.NoError(t, b.db.Exec(`INSERT INTO bots (id, tenant_id, brain, name, settings, created_at, updated_at) VALUES (gen_random_uuid(), ?, 'script', 'Legacy', '{}', now(), now())`, b.tenant).Error)
 	var bots int64
-	require.NoError(t, b.db.Raw(`SELECT count(*) FROM bots WHERE tenant_id = ?`, b.tenant).Scan(&bots).Error)
+	require.NoError(t, b.db.Raw(`SELECT count(*) FROM bots WHERE tenant_id = ? AND brain = 'ai'`, b.tenant).Scan(&bots).Error)
 	before := len(botEvents(t, b))
 
 	count, failure := repository.NewMessagingRepository(b.db).EmitAllBotEvents(ctx, b.tenant)

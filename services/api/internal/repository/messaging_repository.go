@@ -40,9 +40,8 @@ type MessagingStore interface {
 	SendConnection(context.Context, string, string) (*types.ChannelConnection, *apperrors.Error)
 	InsertOutbound(context.Context, types.OutboundIntent, types.OutboundAttempt, *model.DomainEvent) *apperrors.Error
 	// Bot reply routing and proposals (MVP 5). See reply_repository.go.
-	ReplySettings(context.Context, string, bool) (types.ReplySettings, *apperrors.Error)
-	// ThreadRouting is the routing rule of the thread's inbox (agent conversation P4). See inbox_routing.go.
-	ThreadRouting(ctx context.Context, tenant, thread string) (types.InboxRouting, *apperrors.Error)
+	// ThreadRouting is the routing rule of the thread's agent (EPIC-013 R3). See agent_routing.go.
+	ThreadRouting(ctx context.Context, tenant, thread string) (types.AgentRouting, *apperrors.Error)
 	InsertRouting(context.Context, types.ReplyProposal) *apperrors.Error
 	SupersedeLiveProposals(ctx context.Context, tenant, turn string, now time.Time) *apperrors.Error
 	// Bot worker decisions (P9b: ask-bot records a request, bot send checks it). See bot_runtime_repository.go.

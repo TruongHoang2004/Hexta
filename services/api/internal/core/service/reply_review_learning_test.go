@@ -68,20 +68,6 @@ func TestReviewKnowledgeAndRankCursor(t *testing.T) {
 	}
 }
 
-func (b botFixture) optInWritten(t *testing.T, on bool) (types.ReplySettingsView, error) {
-	t.Helper()
-	ctx := context.Background()
-	current, err := b.settings.Get(ctx, b.tenant, b.owner)
-	if err != nil {
-		t.Fatal(err)
-	}
-	view, appErr := b.settings.Update(ctx, b.tenant, b.owner, types.ReplySettingsUpdate{Mode: current.Mode, ExpectedVersion: current.Version, AutoSendWrittenAnswers: &on})
-	if appErr != nil {
-		return view, appErr
-	}
-	return view, nil
-}
-
 func (b botFixture) examples(t *testing.T) []knowledgemodel.ReviewExample {
 	t.Helper()
 	rows := []knowledgemodel.ReviewExample{}

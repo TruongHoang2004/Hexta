@@ -436,3 +436,15 @@ may be in several teams (D7); the default team holds every current member. Backf
 Until R7 drops `team_agents`, every writer writes both tables (team create and update, `agentSync.memberJoined`,
 `agentSync.memberLeft`); `testutil.TeamMembersCheckSQL`, part of the agent foundation check, finds any pair only one
 of them holds. The restricted API role writes it like `teams` (settings table, default privileges).
+
+## Agents and connection routing — 2026-12-20 (EPIC-013 R3, IMPLEMENTED in PR, not merged)
+
+`agents` becomes the routing agent: `type` bot (kind ai, one AI bot) or team (kind team, neither member nor bot), plus
+human rows (kind person) until R7; `name` (1–80 for routing agents), `team_id` NOT NULL (a team agent's team, a bot
+agent's fallback team, E1), `session_inactivity_minutes` (60–10080, default 1440, E5), `is_default` (one per tenant:
+new connections and simulator threads). `connection_agents (connection_id PK, tenant_id, agent_id, timestamps)`: the
+agent of each connection, kept when it disconnects; a connection without a row resolves to the default agent. The
+conversion `20261220123921_agent_routing_conversion` maps every inbox to one agent (plan 5.1) and every
+`inbox_connections` row to a `connection_agents` row (5.2). `messaging_turns.team_id` is now the thread agent's team and
+`inbox_id` is no longer written. Inbox tables, `tenant_reply_settings`, script and team bot rows stay until R7. Same
+text in `api.sql` and `conversation.sql`.

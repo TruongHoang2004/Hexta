@@ -89,9 +89,20 @@ func Page(value types.MessagingPage) dto.MessagingPage {
 	return result
 }
 func Detail(value types.MessagingDetail) dto.MessagingDetail {
-	result := dto.MessagingDetail{Conversation: Conversation(value.Conversation), Messages: make([]dto.MessagingMessage, len(value.Messages)), NextCursor: value.NextCursor, Proposals: replymap.Proposals(value.Proposals)}
+	result := dto.MessagingDetail{Conversation: Conversation(value.Conversation), Messages: make([]dto.MessagingMessage, len(value.Messages)), NextCursor: value.NextCursor, Proposals: replymap.Proposals(value.Proposals),
+		Agent: ConversationAgent(value.Routing)}
 	for i, row := range value.Messages {
 		result.Messages[i] = Message(row)
+	}
+	return result
+}
+
+// ConversationAgent maps a conversation's routing rule.
+func ConversationAgent(value types.AgentRouting) dto.ConversationAgent {
+	result := dto.ConversationAgent{ID: value.AgentID, Type: value.AgentType, TeamID: value.TeamID, IsDefault: value.Default, ReviewRequired: !value.AutoSend()}
+	if value.BotAgentID != "" {
+		bot := value.BotAgentID
+		result.BotAgentID = &bot
 	}
 	return result
 }
