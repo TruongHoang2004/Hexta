@@ -71,11 +71,6 @@ export const metadata: Metadata = {
       "Hộp thư đa kênh, bot AI, đơn hàng và lên lịch đăng bài cho doanh nghiệp nhỏ.",
     images: ["/brand/hexta-dark.png"],
   },
-  icons: {
-    icon: "/brand/hexta-icon.png",
-    shortcut: "/brand/hexta-icon.png",
-    apple: "/brand/hexta-icon.png",
-  },
 };
 
 export default function RootLayout({

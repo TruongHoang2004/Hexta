@@ -5,6 +5,7 @@ import Link from "next/link";
 import { BrandLogo } from "./brand-logo";
 import { ThemeToggle } from "@hexta/ui";
 import { Menu, X, ChevronRight, ArrowDown } from "lucide-react";
+import { APP_LOGIN_URL } from "@/lib/app-url";
 
 const NAV_LINKS = [
   { name: "Tính năng", href: "/#features" },
@@ -72,6 +73,13 @@ export function Navbar() {
             <ThemeToggle />
 
             <a
+              href={APP_LOGIN_URL}
+              className="inline-flex items-center justify-center px-4 py-2 text-xs md:text-sm font-semibold text-foreground bg-surface border border-border hover:bg-surface-hover rounded-lg transition-all cursor-pointer"
+            >
+              <span>Đăng nhập</span>
+            </a>
+
+            <a
               href="#features"
               onClick={scrollToDemo}
               className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs md:text-sm font-semibold text-primary-foreground bg-primary hover:bg-primary-hover rounded-lg transition-all shadow-xs cursor-pointer"
@@ -119,7 +127,13 @@ export function Navbar() {
             ))}
           </nav>
 
-          <div className="pt-3 border-t border-border">
+          <div className="pt-3 border-t border-border space-y-2">
+            <a
+              href={APP_LOGIN_URL}
+              className="w-full flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-foreground bg-surface border border-border rounded-lg"
+            >
+              <span>Đăng nhập</span>
+            </a>
             <a
               href="#features"
               onClick={scrollToDemo}
