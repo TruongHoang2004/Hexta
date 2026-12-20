@@ -1,7 +1,7 @@
 ---
 epic: EPIC-013
 session: 2026-12-20_design-and-plan
-status: in-progress
+status: in-review
 completed: false
 date: 2026-12-20
 ---
@@ -56,6 +56,7 @@ Record the owner's decisions of the 2026-12-20 design session and write the targ
 
 - The owner reviews the design and plan and approves or amends E1–E12 and the open questions; amendments go into
   the design first.
-- Then R0 (plan section 4). The branch has no pull request yet.
+- Then R0 (plan section 4). The documents are in [PR #224](https://github.com/TruongHoang2004/Hexta/pull/224), open
+  against `main` for the owner's review; not merged.
 - Separate from this epic: `feat/inbox-compact-layout` needs a rebase on `main` (publishing was removed after its
   base) and its own session record when it is opened as a pull request.

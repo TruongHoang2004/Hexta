@@ -57,8 +57,8 @@ the session record lists what was read and what was not verified.
 
 ## Sessions
 
-- [2026-12-20 design and plan](sessions/2026-12-20_design-and-plan.md) — in-progress: owner decisions recorded,
-  design and plan written on branch `docs/thread-agent-session-redesign`; not merged.
+- [2026-12-20 design and plan](sessions/2026-12-20_design-and-plan.md) — in-review: owner decisions recorded,
+  design and plan written ([PR #224](https://github.com/TruongHoang2004/Hexta/pull/224), open, not merged).
 
 ## Next work
 
