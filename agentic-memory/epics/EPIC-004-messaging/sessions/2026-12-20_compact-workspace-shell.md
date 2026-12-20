@@ -65,4 +65,4 @@ NOT_RUN:
 
 ## Remaining work and handoff
 
-Pull request against `main` is open and unmerged; merging releases to the test cluster. Owner to decide the consultant mismatch above. EPIC-013 phase R3 should start from this layout once merged. Follow-up not done here: the theme toggle in `packages/ui` has an English-only accessible name.
+[PR #226](https://github.com/TruongHoang2004/Hexta/pull/226) against `main` is open and unmerged; merging releases to the test cluster. Owner to decide the consultant mismatch above. EPIC-013 phase R3 should start from this layout once merged. Follow-up not done here: the theme toggle in `packages/ui` has an English-only accessible name.
