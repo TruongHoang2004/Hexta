@@ -193,6 +193,11 @@ must provide the owner-specified contract (including product IDs/variant metadat
 for live use. HTTP fixtures verify the integration boundary, not a live Python
 provider or browser checkout. [Primary session](../../epics/EPIC-002-ai-runtime/sessions/2026-11-03_shopping-consultant.md).
 
+2026-12-20, branch `feat/inbox-compact-layout` (in review, unmerged): the web routes
+`/tenants/{tenantId}/storefront` and `/checkout` and the consultant widget are deleted
+from `apps/web`, so once merged no web screen calls `POST /api/v1/ai/converse`. The API
+described above is unchanged. [Session](../../epics/EPIC-004-messaging/sessions/2026-12-20_compact-workspace-shell.md).
+
 ## Chatbot / Desk control extension — local 2026-11-10
 
 IMPLEMENTED locally/unmerged, same tenant route and active-membership gate:
