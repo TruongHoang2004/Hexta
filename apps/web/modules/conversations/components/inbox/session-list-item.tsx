@@ -53,7 +53,8 @@ export function SessionListItem({
         {open ? (
           <StatusChip tone="warning">{t("desk.sessions.open")}</StatusChip>
         ) : (
-          <StatusChip>{sessionCause(t, turn)}</StatusChip>
+          // How it ended can be long (cause and handover reason): plain text wraps where a chip would overflow.
+          <span className="min-w-0 break-words text-muted">{sessionCause(t, turn)}</span>
         )}
         {outcome && <span>{outcome}</span>}
       </div>

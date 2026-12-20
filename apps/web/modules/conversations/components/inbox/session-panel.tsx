@@ -8,7 +8,7 @@ import { SessionListItem } from "./session-list-item";
 
 /**
  * The conversation's sessions ("Phiên"), newest first, each with its handler: the agent's bot or one member. Clicking
- * one jumps the thread to where it starts; the current session is highlighted. Only the open session can be closed
+ * one jumps the thread to where it starts; the open session is highlighted as the current one. Only the open session can be closed
  * (its member or the owner); a closed one is read-only except for its outcome, which the owner or the member who
  * handled it may record. The dialogs live with the thread.
  */
@@ -72,7 +72,7 @@ export function SessionPanel({
                 key={session.turn.id}
                 tenantID={tenantID}
                 session={session}
-                current={session.turn.id === currentTurnID}
+                current={session.turn.id === currentTurnID && session.turn.lifecycle === "open"}
                 handlerName={handler(session)}
                 canClose={access.canClose}
                 canEditOutcome={access.canEditOutcome}
