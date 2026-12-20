@@ -1,0 +1,65 @@
+---
+epic: EPIC-013
+title: Thread, agent and session redesign
+status: in-progress
+completed: false
+updated: 2026-12-20
+---
+
+# Thread, agent and session redesign
+
+## Scope
+
+Replace the inbox model of [EPIC-009](../EPIC-009-agent-conversation/README.md) (connection → inbox → first agent →
+bot, one turn that changes hands in place, messages bound to a turn) with: connection → agent; an agent is a bot or a
+team; a thread is keyed by connection, customer and agent; a session has exactly one handler (the bot or one team
+member); messages are numbered per thread. Inboxes, script, team and person bots and human agent rows are removed.
+
+- Target design: [thread, agent and session redesign](../../designs/2026-12-20_thread-agent-session_design.md) — PROPOSAL.
+- Phased plan: [migration plan R0–R8](../../plans/2026-12-20_thread-agent-session-migration_plan.md) — PROPOSAL.
+- Whiteboard of the design session (private claude.ai artifact): https://claude.ai/artifact/JSofkR57NNxP8Dm78ap4Sz
+- Related epics: [EPIC-009](../EPIC-009-agent-conversation/README.md) (the model being replaced),
+  [EPIC-011](../EPIC-011-ddd-separation/README.md) (three schema files must change together),
+  [EPIC-012](../EPIC-012-tenant-statistics/README.md) (per-session measures).
+
+## Decisions and context
+
+- DECIDED (owner, 2026-12-20): D1–D14 in the design, section 2. In short: a connection has exactly one agent;
+  agents are bots or teams and a team is not an agent; a team is created first and one agent links to one team; a
+  person may be in several teams; a bot keeps a fallback team; bot → person closes the bot's session and opens the
+  person's; script and team bots go; messages belong to the thread with a per-thread sequence; a thread's agent
+  never changes and connection, customer and agent are its key; after a person's session the next one is the bot's;
+  changing a connection's agent starts new threads; changing a team agent's team moves its threads to that team.
+- PROPOSED (engineer, awaiting the owner): E1–E12 in the design, section 10. The ones that change behavior the owner
+  sees: E2 (a conversation a person is involved in finishes on the old agent), E6 (no `resolve`; a claimed session
+  does not expire until the member replied), E8 (only the agent's team may claim).
+- OPEN: design section 11 (dismissing a waiting thread, preferring the last handler, thesis timing).
+- Safety invariants that must never regress: design section 8.
+
+## Acceptance checklist
+
+A phase is checked once its PR is merged into `main`.
+
+- [ ] R0 — Approvals (E1–E12) and safety net
+- [ ] R1 — Per-thread message sequence
+- [ ] R2 — Teams of members
+- [ ] R3 — Agents and connection routing
+- [ ] R4 — Thread keyed by agent
+- [ ] R5 — Single-handler sessions (R5a additive, R5b cutover)
+- [ ] R6 — Messages leave the session
+- [ ] R7 — Contraction
+- [ ] R8 — Documentation and thesis
+
+## Evidence and verification boundary
+
+No code has changed. The design and plan were written from `main` 0072defe and checked against the code they name;
+the session record lists what was read and what was not verified.
+
+## Sessions
+
+- [2026-12-20 design and plan](sessions/2026-12-20_design-and-plan.md) — in-review: owner decisions recorded,
+  design and plan written ([PR #224](https://github.com/TruongHoang2004/Hexta/pull/224)); E1–E12 await approval.
+
+## Next work
+
+Owner review of the design and plan; approval of E1–E12; then R0.

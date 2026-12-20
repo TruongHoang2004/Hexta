@@ -1,0 +1,394 @@
+# Migration plan: thread, agent and session redesign
+
+Status: PROPOSAL (2026-12-20). Target design:
+[thread, agent and session redesign](../designs/2026-12-20_thread-agent-session_design.md) (owner decisions D1–D14
+DECIDED; engineer proposals E1–E12 await approval). Nothing here is approved or IMPLEMENTED. Epic:
+[EPIC-013](../epics/EPIC-013-thread-agent-session/README.md).
+
+## 1. Goal
+
+Move from the inbox model (connection → inbox → first agent → bot; one turn that changes hands in place; messages
+bound to a turn; four bot kinds; a human agent row per member) to the target model (connection → agent; agent is a
+bot or a team; thread keyed by connection, customer and agent; a session has exactly one handler; messages numbered
+per thread), without a period in which a customer message is lost, answered twice or left with nobody responsible.
+
+Strategy: expand, convert, switch, contract. Phases R1–R4 and R6–R7 are additive or equivalent and each ships on its
+own. R5 changes how a conversation changes hands and is the only one-way cutover.
+
+## 2. Current state touched by the migration (`main` 0072defe)
+
+| Area | Current artifacts |
+| --- | --- |
+| Schema, live (`migrations/schema/api.sql`, history `migrations/api`) | `messaging_threads`, `messaging_turns`, `messaging_messages`, `messaging_conversation_views`, `messaging_reply_proposals`, `messaging_uploads`, `messaging_connections`, `agents`, `teams`, `team_agents`, `inboxes`, `inbox_connections`, `bots`, `bot_runtime_decisions`, `tenant_reply_settings`, `stats_hourly` |
+| Schema, future split (`conversation.sql`, `bot.sql`, own histories, applied nowhere) | The same tables per context; kept in step by the CI drift check |
+| Go API services | `ingress_service`, `messaging_command_service`, `messaging_turn_actions`, `messaging_bot_actions`, `messaging_proposal_commands`, `messaging_session_commands`, `reply_turn_helpers`, `reply_router_service`, `playbook_rules`, `bot_runtime_service`, `turn_expiry_service`, `bot_inbox_service`, `reply_settings_service`, `messaging_maintenance_service`, `conversation_projector`, `messaging_query_service`, `delivery_service`, `sales_service` (session orders), stats rollup |
+| Go API repositories | `messaging_repository`, `messaging_query_repository`, `messaging_session_repository`, `messaging_turn_expiry`, `messaging_conversation_events`, `conversation_view_repository`, `agent_events`, `agent_sync`, `agent_repository`, `bot_inbox_repository`, `inbox_routing`, `turn_assignment`, `reply_repository`, `delivery_repository`, `channel_repository`, `stats_rollup_sql` |
+| HTTP | Writes on `messaging-command`: `/turns/:id/actions/{send,transfer,resolve,ask-bot}`, `/turns/:id/{close,outcome,attachments}`, `/drafts/:id/{approve,reject}`, `/simulator/messages`, bot routes `/bot/tenants/:tenantId/turns/:id/actions/{send,transfer}`. Reads and settings on the API: `/conversations*`, `/agents`, `/teams`, `/inboxes*`, `/bots*`, `/settings/reply-mode` |
+| Events (`packages/shared/events`) | `agent/agent_event.go`, `messaging/conversation_changed.go`, `bots/bot_changed.go`; proto `hexta/messaging/v1/write.proto` (`RealignTurns`), `hexta/ai/v1/service.proto` (`turn_id`, `control_generation`) |
+| Other Go modules | `services/conversation` (projects bot agents and connections into `hexta_conversation`; not deployed), `services/bot` (tool store reads `bot_runtime_decisions`, `bots.agent_id`) |
+| Python AI | `run_mapper.py` (`session_id = turn_id`), `context.py` (summary cache per session); unchanged by this plan |
+| Web (`apps/web`) | `modules/conversations` desk (`services/messaging.ts`, `turn-actions.ts`, `utils.ts`, `types.ts`, hooks, `components/inbox/*`), settings (`components/bots-inboxes/*`, `components/reply-mode/*`), `modules/settings` channels, `modules/statistics` bot filter, `components/layout/nav-config.ts`, i18n groups `desk`, `botsInboxes`, `replyMode` |
+| Tests | Go unit and DB tests listed per phase; `test/e2e` (`client_test.go`, `seed_test.go`, `ai_test.go`, `media_test.go`); `test/cmd/loadgen` reads `messaging_messages` directly |
+| Processes | `api`, `messaging-command` (only writer of conversation tables), `ingress` (consumers, projector), `bot-worker`, `stats-worker`, `web`. No process or topic is added or removed |
+
+## 3. Phase overview
+
+| Phase | Name | Size | Depends on | User-visible change |
+| --- | --- | --- | --- | --- |
+| R0 | Approvals and safety net | S | — | none |
+| R1 | Per-thread message sequence | M | R0 | none |
+| R2 | Teams of members | M | R0 | none |
+| R3 | Agents and connection routing | L | R2 | Settings: "Agents" and "Teams" replace "Bots & inboxes" and "Reply mode"; each channel shows its agent; script, team and person bots are gone |
+| R4 | Thread keyed by agent | M | R3 | Desk shows the agent of each conversation; changing a channel's agent starts new conversations |
+| R5 | Single-handler sessions | XL | R1, R4 | Handing over, taking and returning a conversation open and close sessions; "resolve" disappears; waiting conversations sit between sessions |
+| R6 | Messages leave the session | M | R5 | none |
+| R7 | Contraction | M | R6 | none |
+| R8 | Documentation and thesis | S | each phase | none |
+
+R1 and R2 are independent of each other and can run in parallel.
+
+## 4. Phases in detail
+
+Every phase lists schema, code, tests, an exit check and a rollback. "Schema" always means the desired SQL in
+`migrations/schema/api.sql` plus a versioned migration under `migrations/api`, and the same change in
+`conversation.sql` or `bot.sql` with its own history.
+
+### R0 — Approvals and safety net
+
+- The owner approves or amends E1–E12 and the open questions (design sections 10 and 11). Amendments go into the
+  design before any code.
+- Repair the end-to-end helpers that still call removed routes: `test/e2e/seed_test.go` `claimThread` and `sendOn`
+  post to `/turns/:id/claim`, `/handoff` and `/messages` and ignore the response status. They move to the action
+  routes that `client_test.go` already uses, and check the status.
+- Sort the tests that pin current behavior by fate, in the session record: **keep** (survives: tenant isolation,
+  idempotent send and replay, history placement, review gate, draft rules, delivery), **rewrite** in R5 (who holds a
+  conversation, handoff, claim, expiry, events, projection), **delete** in R3 (person, script and team bots, inbox
+  routing).
+- Write down the one-off database dump and restore procedure used before R5 (periodic backups stay declined; this is
+  a single pre-cutover dump of the `hexta` database).
+
+Exit: `go test ./... -race` and the E2E suite are green on `main` on the local stack; the fate table is recorded.
+
+### R1 — Per-thread message sequence
+
+Schema:
+
+- `messaging_threads.last_seq bigint NOT NULL DEFAULT 0`.
+- `messaging_messages.thread_seq bigint NULL` with unique `(tenant_id, thread_id, thread_seq)`.
+- `messaging_turns.first_seq`, `last_seq`, `opened_at` (nullable in this migration).
+- Data migration: number the non-draft messages of each thread in `(turn_id, id)` order (both are UUIDv7, so each
+  stored session stays contiguous even where a replayed message was attached to a closed turn later); set
+  `last_seq`; set each turn's range from its own messages; a turn without messages gets an empty range right after
+  the previous turn; `opened_at` is the first message time, else `last_activity_at`.
+- Second migration: check `thread_seq` is set exactly for non-draft rows; `first_seq` and `opened_at` NOT NULL;
+  `last_seq` set exactly for closed turns.
+
+Code:
+
+- `MessagingRepository.InsertMessage` gives every non-draft message `last_seq + 1` with one
+  `UPDATE messaging_threads … RETURNING` in the caller's transaction (ingress, simulator, staff send, bot auto-send,
+  draft approval).
+- `SaveTurn` on create sets `first_seq` and `opened_at`; `CloseTurn` sets `last_seq`.
+- Readers: the history query orders and pages by `thread_seq`; the session list takes message count and first
+  message from the range. Message DTO gains `thread_seq`; session DTO gains `first_seq`, `last_seq`, `opened_at`.
+- Web: `use-thread.ts` orders by `thread_seq`; nothing else changes.
+
+Tests: numbering under concurrent inbound and send on one thread; the backfill on a database with replayed history;
+pagination by sequence.
+
+Exit: a checker query finds no non-draft message without a number, `max(thread_seq) = count = last_seq` per thread,
+and disjoint ranges per thread. Rollback: previous image; the new columns are unused by old code.
+
+### R2 — Teams of members
+
+Schema: `team_members (tenant_id, team_id, member_id, created_at)`, backfilled from `team_agents` joined to
+`agents.member_id`.
+
+Code:
+
+- `agentSync.memberJoined` also inserts the default team's `team_members` row. Removing a tenant member deletes
+  that member's `team_members` rows (today nothing mirrors a leave).
+- Team create and update write both tables; `types.Team` gains `MemberIDs`; `validTeam` validates active members.
+  DTO: `member_ids` added, `agent_ids` kept until R7.
+- Web: `team-form.tsx`, `team-list.tsx`, `services/bots-inboxes.ts` use member ids.
+
+Tests: backfill mapping (`agent_foundation_db_test.go`), team service tests, member removal.
+
+Exit: a checker finds `team_members` equal to `team_agents` mapped through agents. Rollback: previous image.
+
+### R3 — Agents and connection routing
+
+Routing moves from the inbox to connection → agent. Sessions still behave as today.
+
+Schema:
+
+- `agents`: add `name`, `team_id`, `session_inactivity_minutes`, `is_default`; allow team agents (`type = 'team'`,
+  neither `member_id` nor `bot_id`) by relaxing `agents_type_check`, `agents_link_check`, `agents_kind_type_check`.
+- `connection_agents (connection_id primary key, tenant_id, agent_id, created_at, updated_at)`.
+- Data migration (section 5.1 and 5.2), then `team_id` NOT NULL and the one-default-agent unique index.
+
+Code (API):
+
+- `AgentRouting` replaces `InboxRouting`: resolved from the thread's connection through `connection_agents`, else
+  the default agent (also for simulator threads). It carries the agent, its kind and team, the active bot agent,
+  the review policy and the inactivity window. `inbox_routing.go` becomes `agent_routing.go`.
+- Callers move to it: `ingress_service`, the simulator inbound, `routeNewTurn`, `botIntake`, the return-to-bot and
+  team targets of `applyTurnAction` and `resolveTransfer` (the team target is the agent's team, no longer the
+  default team), `messaging_bot_actions`, `askBotLocked`, `bot_runtime_service`, `reply_router_service`, and the
+  expiry candidates (window from the agent).
+- The turn assignment dual write stores the agent's team and stops writing `inbox_id`.
+- Removed: person first agents and team round-robin (`PersonMemberID`, `teamMember`), the non-AI branch of
+  `planReply` (`ReasonBotNoScript`), the `BotKinds` registry, brain validation other than `ai`.
+- Settings: an agent service (owner writes) creates a team agent, creates a bot agent together with its AI bot,
+  updates name, team, enabled, review policy and window, and sets a connection's agent. Changes are serialized on
+  the default agent's row. `agentSync.ensureDefaults` creates the default team, the default team agent and the
+  disabled default AI bot with its agent (E10); `connectionAdded` writes the `connection_agents` row and a
+  disconnect keeps it.
+- Routes: add `POST /agents`, `PUT /agents/:id`, `PUT /connections/:id/agent`; remove `/inboxes*`,
+  `/settings/reply-mode` and bot creation by brain. `GET /bots` and the playbook routes stay.
+- `RealignTurns` keeps only `connection_id` (called when a connection's agent changes, until R4); `inbox_id` is
+  reserved in `write.proto`.
+- `bot.changed`: validation accepts brain `ai` only and no team.
+
+Web:
+
+- Settings › Agents replaces `components/bots-inboxes/*` (inbox list and form, bot list and form) and
+  `components/reply-mode/*`; the playbook editor, permissions and tests move under the bot agent. Settings › Teams
+  keeps the team list and form. `modules/settings` channels shows and changes each connection's agent.
+- `nav-config.ts` and i18n: `botsInboxes` and `replyMode` groups become `agents` and `teams`.
+- Desk: `agentDirectory` stops assuming one bot agent per tenant; "return to bot" and the "bot is off" hint come
+  from the conversation's own agent, which the API reports on each conversation.
+
+Tests: delete `script_bot_test.go`, `team_bot_test.go`, `person_bot_test.go`; rewrite `inbox_routing_test.go`,
+`multi_bot_test.go`, `reply_mode_decisions_test.go` and the new-turn part of
+`characterization_agent_migration_test.go` against agents; `testutil/agent_foundation.go`;
+`bot-inbox-forms.test.mjs`; `test/e2e/ai_test.go` switches from the reply-mode endpoints to agent settings.
+
+Exit: every connection resolves to exactly one agent; new-turn handling for a bot agent with review, a bot agent
+without review, a disabled bot agent and a team agent equals the former `suggest`, `auto_send`, `off` and "no bot";
+no code reads `inboxes` or `inbox_connections`. Rollback: previous image; inbox tables are untouched after the
+conversion, so settings changed after it are lost on rollback.
+
+### R4 — Thread keyed by agent
+
+Schema: `messaging_threads.agent_id` (backfill: the agent of its connection; default agent for simulator threads),
+then NOT NULL with a foreign key; unique `(tenant_id, external_key, agent_id)` replaces `(tenant_id, external_key)`;
+`messaging_conversation_views.agent_id`; `close_cause` gains `rerouted`.
+
+Code:
+
+- `UpsertThread` locks the customer's threads by `external_key` and applies design section 4.3 (until R5 "engaged"
+  means "has an open turn"; rule 3 closes the old agent's bot turn with `rerouted`).
+- The routing of an existing thread comes from `thread.agent_id`; `authorizeBotAction` compares the thread's agent.
+- Changing a connection's agent takes the connection row lock and changes only `connection_agents`.
+  `RealignTurns`, `realignTurnsSQL` and the realign half of `messaging_maintenance_service` are removed.
+- `ConversationChanged`, the projector, the list and detail DTOs carry `agent_id`; the list accepts an `agent_id`
+  filter.
+- Web: agent name on list rows and in the thread header.
+
+Tests: agent change creates a new thread and leaves the old history intact; a thread waiting for staff or held by a
+member keeps receiving the customer's messages (E2); concurrent first messages of one customer; the realign tests go.
+
+Exit: the unique index holds and no thread lacks an agent. Rollback: previous image (the new key is a superset of
+the old one while no connection changed agent; after a change, threads created under the new agent stay).
+
+### R5 — Single-handler sessions
+
+**R5a (additive, ships alone).** Schema only: turns gain `handler_kind`, `handler_member_id`, `handoff_reason` and
+the close causes `handed_off`, `taken_over`, `reassigned`, `released`, `returned_to_bot`; threads gain `state`,
+`version`, `waiting_since`, `waiting_reason`; `messaging_messages.turn_id` becomes nullable; the view gains the
+matching columns. Closed turns are backfilled where the handler is derivable (section 5.4). No behavior change.
+
+**R5b (cutover: API, workers and web in one release).** A conversion migration for open turns (section 5.3) plus:
+
+- Types: thread state, version and waiting fields; turn handler. `HandlingState` is derived from the thread state
+  for the API response only and removed in R7.
+- Ingress and simulator: the transitions of design section 4.2 (`idle` → `bot` or `waiting`, append, hand over when
+  the bot is off).
+- Thread actions (new): claim and assign, authorized by team membership (E8), guarded by
+  `expected_thread_version`; routes `POST /conversations/:id/actions/{claim,assign}` on `messaging-command`.
+- Session actions: `transfer` to the team or to the bot; close; draft approval takes over (E4). The `resolve`
+  route, controller and service go.
+- Bot actions: send on the bot's own open session; transfer closes it and sets the thread waiting; ask-bot answers
+  a member session of a bot agent's thread.
+- One opening helper and one closing write (`CloseTurn`) set ranges, cause and thread state together.
+- Expiry: window from the agent; a bot session with a pending review and a member session without a member reply
+  do not expire (E6); a waiting thread is not a candidate.
+- Bot send cancellation, undispatched-send cancellation, pending-intent locking and send activity select by session
+  range instead of `messaging_messages.turn_id`.
+- Events: `turnWritten` emits `conversation.assigned` when a session opens and `conversation.resolved` when it
+  closes; no agent event for a message outside a session; the bot worker acts only on an open bot session of its
+  agent. `ConversationChanged` carries the thread state and an optional session; the projector, the view upsert
+  order (`thread_version`) and `Rebuild` follow.
+- Queries: filters `waiting` (thread waiting), `review`, `bot`, `mine` (I handle the open session), `all`;
+  `handoff` becomes an alias of `waiting` until the web stops sending it; priority ranks and the waiting count
+  follow the thread state; detail returns the thread, its latest session and live proposals; the session list
+  returns handler and range.
+- AI history: `RecentMessages` reads the thread by sequence across sessions (E9).
+- Statistics: first response per session by range; closed conversations count `expired` and `closed_manually`;
+  handoffs count `handed_off`.
+- Legacy columns (`control`, `assignee_id`, `needs_human`, `control_generation`, `assignee_agent_id`, `team_id`)
+  lose their NOT NULL and check constraints and are no longer written; `messaging_turns_review_pending_check` is
+  restated on the handler.
+- Web desk: `types.ts`, `utils.ts` (`threadAccess`, `turnState`, `sessionAccess`), `use-thread.ts`,
+  `thread-panel.tsx`, `thread-header.tsx`, `assign-control.tsx`, `handoff-dialog.tsx`; `needs-human-panel.tsx`
+  goes; `message-history.tsx` groups by session range and shows the waiting stretch; `session-panel.tsx` and
+  `session-list-item.tsx` show the handler (bot name or member); the list filters and the `desk` i18n group follow.
+  Uploads and resend stay keyed by session id; an upload in progress is dropped when a takeover opens a new session.
+- New read-only checker `cmd/thread-state-check`: thread state against open session, disjoint ranges, one engaged
+  thread per customer.
+
+Tests to rewrite: `characterization_agent_migration_test.go`, `messaging_session_test.go`,
+`turn_expiry_service_test.go`, `messaging_service_test.go`, `messaging_turn_actions_test.go`,
+`agent_events_paths_test.go`, `conversation_projector_test.go`, `messaging_drafts_test.go`,
+`messaging_bot_actions_test.go`, `bot_runtime_service_test.go`, `reply_router_service_test.go`,
+`types/messaging_test.go`, `agent_events_db_test.go`, `stats_repository_db_test.go`, the messaging controller and
+router tests, `turn-actions.test.mjs`, and the E2E scenarios.
+
+Exit: design invariants 1–5 are tests; the checker reports zero findings on the converted database; E2E passes for
+bot answers → hand over → waiting → claim → reply → close → next message back to the bot, a team agent's thread,
+take over from the bot, return to the bot, and approve a draft in review mode. Rollback: previous images and restore
+of the pre-cutover dump; the conversion is not reversible in place.
+
+### R6 — Messages leave the session
+
+- The remaining readers of `messaging_messages.turn_id` move to ranges or proposals: `LatestInbound`, `lockedDraft`
+  (through `ProposalByDraft`), the agent event flush, `bot_runtime_service`.
+- Writers stop setting it; the column, its foreign key, `idx_messaging_messages_turn` and
+  `idx_messaging_messages_one_pending_draft` are dropped (the one-live-proposal index already allows one pending
+  draft per session). The message DTO drops `turn_id`; web `canResend` and `resentReplies` use the session range.
+
+Exit: the column is gone from `api.sql` and `conversation.sql`; `test/cmd/loadgen` still passes (it reads only
+`direction` and `body`). Rollback: previous image plus a migration that re-adds and refills the column from ranges.
+
+### R7 — Contraction
+
+- Drop `inboxes`, `inbox_connections`, `team_agents`, `tenant_reply_settings`; delete human agent rows after
+  clearing `author_agent_id` on member-written messages (`actor_id` already names the member); drop `agents.type`
+  and `agents.member_id`; rename kind `ai` to `bot`; drop the legacy turn columns, `control_generation` on turns,
+  proposals, decisions and the view, `bots.brain` and `bots.team_id`.
+- Contracts: `bot.changed` loses `brain` and `team_id` (and the `services/conversation` projection its kind
+  mapping); team DTO loses `agent_ids`; `handling_state` and `control` leave the conversation DTO;
+  `control_generation` is reserved in the AI proto and removed from the Python request builder.
+- Dead code: the reply settings facade and reply-mode types, `cmd/turn-assignment-check` and the turn assignment
+  types and tests, the routeless wrappers `Command`, `SendChannel`, `SendProposal`, `DiscardProposal`,
+  `RegenerateProposal` and the tests that only exercise them.
+- Guards: table and writer lists in `write_boundary_test.go`, `bounded_context_boundary_test.go` and the role
+  revoke migration name the new tables. Settings tables (`agents`, `teams`, `team_members`, `connection_agents`)
+  stay writable by the API as agents and teams are today; conversation tables stay `messaging-command` only.
+
+Exit: Atlas history and drift checks are clean for `api`, `conversation` and `bot`; no removed name remains in Go,
+proto, Python or web. Rollback: previous image and restore; contraction ships only after R5 and R6 have run without
+findings.
+
+### R8 — Documentation and thesis
+
+Each phase updates the system-design modules it changes; this phase closes what is left:
+
+- `agentic-memory/designs/system/`: `01-product-decisions.md` (conversation policy, sessions),
+  `03-database.md`, `04-http-api.md`, `06-kafka-events.md`, `07-workflows.md`, `09-current-erd.md` and its overview.
+- Rules: `rules/api-service/authorization.md` SEC-007 wording ("the turn it holds" becomes "the session it
+  handles"); `apps/web/AGENTS.md` module table.
+- `docs/specs/prd/mvp-4-channels-desk.md` and `mvp-5-bot-replies.md`: state models marked superseded with a link.
+- EPIC-009 README: pointer to this epic for the parts it replaces; `ARCHIVE_INDEX.md` for removed sections.
+- Thesis (folder `hexta-thesis`, not in git): the inbox line of the glossary and the owner role line
+  (`chapters/03-system-design.tex`), the precondition in `chapters/03-pillar3-ai.tex`, and the screenshots
+  `ui-ai-settings` and `ui-inbox`.
+
+## 5. Data conversion
+
+### 5.1 Agents (R3)
+
+| Existing | Becomes |
+| --- | --- |
+| AI bot and its bot agent | Bot agent, same agent id. `team_id` is the fallback team of the inbox it is first on (several inboxes: the default inbox's, else the oldest; differences are reported). `session_inactivity_minutes` is the largest window among those inboxes. |
+| Script bot and its agent | Removed from routing (E11). Its inboxes map to the team agent of their fallback team. The bot and agent rows stay until R7 because old messages and proposals reference the agent id. |
+| Team bot and its agent | A team agent of `bots.team_id`, same agent id. |
+| Person as first agent of an inbox | The team agent of the inbox's fallback team (E11). |
+| Inbox without a first agent | The team agent of its fallback team. |
+| Each team that needs one | One team agent named after the team. |
+| Default agent | The agent the default inbox maps to. |
+
+### 5.2 Connections (R3)
+
+Each row of `inbox_connections` becomes a `connection_agents` row with the agent its inbox maps to. Connections
+without a row get the default agent at read time.
+
+### 5.3 Open turns at the R5 cutover
+
+| Open turn today | Becomes |
+| --- | --- |
+| `BOT_ACTIVE` | Open bot session; thread `bot`. |
+| `STAFF_ACTIVE` | Open member session of `assignee_id`; thread `member`. |
+| `WAITING_STAFF` | The turn is closed with cause `handed_off`, `handoff_reason` from `needs_human_reason` (else `staff_handoff`), `last_seq` the thread's `last_seq`. Thread `waiting` since the turn's `last_activity_at` with the same reason. |
+| `UNKNOWN` combinations | As `WAITING_STAFF` (fails closed to staff), and reported. |
+
+### 5.4 Closed turns (R5a)
+
+`handler_kind = 'member'` with `handler_member_id = last_handler_id` when a member handled it; else `'bot'` when
+the turn has a bot-written message or a bot proposal; else no handler (a turn that closed while waiting). A closed
+session without a handler is legal only for turns converted from the old model.
+
+### 5.5 Verification
+
+Each conversion ships with a read-only check run before and after on a disposable copy: row counts per table, the
+R1 numbering check, every connection and thread resolves to an agent, and `cmd/thread-state-check` after R5.
+
+## 6. Deployment order and compatibility
+
+- One database (`hexta`) and one image tag for `api`, `messaging-command`, `ingress`, `bot-worker` and
+  `stats-worker`; the migration job runs before the deployments (existing Argo CD order).
+- R1, R2, R5a, R6 and R7 migrations are compatible with the previous image for the length of a rollout.
+- R3 and R4 change settings routes and the thread key; API and web roll out together and the web may show errors on
+  the removed settings screens for the length of the rollout.
+- R5b is a stop-the-world cutover: scale `ingress`, `bot-worker` and `messaging-command` to zero, take the dump,
+  run the migration, deploy every process and the web, scale up. Kafka keeps inbound events during the window and
+  `ingress` catches up, so no customer message is lost. In-flight events of the old shape are harmless: a bot
+  decision for a turn that the conversion closed fails its version check; the conversion migration rebuilds
+  `messaging_conversation_views` from the write tables (the SQL of `ConversationViewRepository.Rebuild`, which no
+  command calls today) instead of replaying old snapshots.
+- No topic, process or secret changes in `Hexta-infra`. `services/conversation` is not deployed; its projection is
+  kept compiling and its schema in step.
+
+## 7. Cross-cutting rules
+
+- Atlas only (MIG-001 to MIG-008). Applied migrations are never edited. The three desired schemas change together.
+- `messaging-command` stays the only writer of conversation tables.
+- The design's invariants are enforced by tests in the phase that introduces them, not by review.
+- One PR per phase (R5: one for R5a, one for R5b). Each PR updates the EPIC-013 session record and the system
+  design modules it changes, and runs: `gofmt`, `go vet`, `go test -race`, `make migrate-validate`, web lint and
+  build, the E2E suite on the local stack. DB tests use disposable databases; a check that cannot run is NOT_RUN.
+- Conversation and bot agent ids never change, so history, proposals and statistics keep their references.
+
+## 8. Risks
+
+| Risk | Mitigation |
+| --- | --- |
+| R5b cannot be undone in place. | Pre-cutover dump, the checker, E2E on a copy of the test data first; schedule it away from the thesis defense. |
+| Three schema files drift apart. | Every phase edits all three; CI drift check must stay green. |
+| Unmerged local work touches the same code: `feat/inbox-compact-layout` (desk and settings layout; needs a rebase since publishing was removed from `main`), `claude/remove-auto-send-gates` (reply router), `feat/tenant-model-choice`. | Merge or drop them before R3 (web) and R5 (reply router). |
+| A handover now produces two sessions, so "closed conversations" and "first response" change meaning. | R5 restates the measures (section R5b) and the statistics page text. |
+| The owner changes a channel's agent and expects an immediate switch, but conversations in which a person is involved finish on the old agent (E2). | Say so in the settings screen; owner decision on E2 before R4. |
+| A team without active members would hide waiting conversations from everyone but the owner (E8). | An agent's team must have at least one active member; the owner can always claim. |
+| The web and the API are briefly out of step during R3 and R5b. | Roll out together; production is a development environment (owner, 2026-12-03). |
+| Thesis text and screenshots no longer match the product. | R8; decide the timing against the defense date before R3. |
+
+## 9. Definition of done (whole migration)
+
+- A connection has exactly one agent; an agent is a bot or a team; a thread is unique per connection, customer and
+  agent and never changes agent.
+- A session has exactly one handler; a handover closes one session and a person opens the next; a waiting thread
+  has no open session.
+- Every conversation message has a dense per-thread number; no message references a session.
+- Inboxes, script, team and person bots, human agent rows, the reply-mode facade and the legacy control columns are
+  gone from schema, code, contracts and web.
+- All phases are merged into `main`, the checker reports zero findings on the test cluster, and the system design
+  modules describe the implemented model.
+
+## 10. Before starting
+
+1. Owner approval of E1–E12, with special attention to E2 (continuity when a channel's agent changes), E6 (no
+   `resolve`; expiry rule) and E8 (only the agent's team may claim).
+2. Owner decision on timing against the thesis defense: R1 and R2 are invisible; R3 onward changes screens the
+   thesis shows.
+3. `feat/inbox-compact-layout` rebased on `main` and merged (or dropped) before R3's web work.
