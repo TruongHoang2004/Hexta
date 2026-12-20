@@ -53,7 +53,7 @@ export function ThreadHeader({
   // While replies are locked the reply bar carries the claim button, so the header does not repeat it.
   const showClaim = access.canClaim && access.canReply;
   return (
-    <header className="flex items-center gap-2 border-b border-border px-2 py-2 sm:px-3">
+    <header className="flex min-h-14 shrink-0 items-center gap-2 border-b border-border px-2 py-1.5 sm:px-3">
       <button type="button" className={cn(iconClass, "lg:hidden")} aria-label={t("desk.back")} onClick={onBack}>
         <ArrowLeft aria-hidden="true" className="size-5" />
       </button>

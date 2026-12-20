@@ -2,7 +2,6 @@
 
 import { useCallback, useState } from "react";
 import { ExpiredConnectionBanner } from "@/modules/settings";
-import { secondaryClass } from "@/components/primitives";
 import { useWorkspace } from "@/components/layout/workspace-context";
 import { useT } from "@/lib/i18n/provider";
 import { useAgentDirectory } from "../../hooks/use-agent-directory";
@@ -13,7 +12,6 @@ import { useTenantMembers } from "../../hooks/use-tenant-members";
 import { useWaitingCount } from "../../hooks/use-waiting-count";
 import { ConversationList } from "./conversation-list";
 import { ThreadPanel } from "./thread-panel";
-import { WaitingStaffButton } from "./waiting-staff-button";
 
 /** The desk: conversation list and the selected conversation. */
 export function InboxScreen() {
@@ -33,41 +31,26 @@ export function InboxScreen() {
   const waitingCount = useWaitingCount(tenantID, refresh);
   const reloadList = () => setRefresh((v) => v + 1);
   if (!tenant) return null;
-  // Small screens show the list or the open conversation, not both; the page intro is hidden with the list.
+  // Small screens show the list or the open conversation, not both.
   const listOnly = selected ? "hidden lg:flex" : "flex";
   return (
-    // Large screens: the desk fills the viewport under the shell header (4rem) and its padding (2 × 1.25rem); the
-    // columns scroll inside so the reply bar stays at the bottom of the screen.
-    <div className="flex flex-col gap-3 lg:h-[calc(100dvh-6.5rem)]">
-      <div className={`${selected ? "hidden lg:flex" : "flex"} flex-wrap items-end justify-between gap-3`}>
-        <div>
-          <h1 className="text-2xl font-semibold">{t("desk.title")}</h1>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <p role="status" className="text-xs text-muted">
-            {streamStatus === "live" ? t("desk.liveOn") : t("desk.liveOff")}
-          </p>
-          <WaitingStaffButton
-            count={waitingCount}
-            active={list.filter === "waiting"}
-            onOpen={() => {
-              list.setFilter("waiting");
-              reloadList();
-            }}
-          />
-          <button type="button" className={secondaryClass} disabled={list.loading} onClick={reloadList}>
-            {t("desk.refresh")}
-          </button>
-        </div>
-      </div>
+    // Large screens: the desk fills the whole viewport (the shell has no header and gives this page no padding);
+    // the columns scroll inside so the reply bar stays at the bottom of the screen.
+    <div className="flex flex-col lg:h-dvh">
       <ExpiredConnectionBanner tenant={tenant.id} connections={connections ?? []} owner={isOwner} />
-      <div className="flex min-h-0 flex-1 gap-4">
+      <div className="flex min-h-0 flex-1">
         <ConversationList
           tenantID={tenant.id}
           owner={isOwner}
           members={members}
           list={list}
           waitingCount={waitingCount}
+          live={streamStatus === "live"}
+          onOpenWaiting={() => {
+            list.setFilter("waiting");
+            reloadList();
+          }}
+          onRefresh={reloadList}
           error={list.error || membersError}
           selected={selected}
           onSelect={setSelected}
@@ -87,7 +70,7 @@ export function InboxScreen() {
             onBack={() => setSelected("")}
           />
         ) : (
-          <div className="hidden min-w-0 flex-1 rounded-xl border border-dashed border-border p-8 text-center text-muted lg:block">
+          <div className="hidden min-w-0 flex-1 items-center justify-center p-8 text-center text-muted lg:flex">
             {t("desk.selectPrompt")}
           </div>
         )}
