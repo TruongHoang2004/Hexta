@@ -24,8 +24,8 @@ checks on `main`. No application code, schema, contract or deployment changes. P
 - Routes checked against `services/api/internal/present/http/router/{router,agent_routes,messaging_command_routes}.go`
   and the request DTOs in `present/http/dto/messaging.go`.
 - A local stack of the user (`hexta-test-*` containers from `Hexta-infra` `test/local.sh`) was running Hexta
-  `5c45554`, an older commit that still has `publishing-worker` and no media service. It was not stopped, rebuilt,
-  seeded or used.
+  `5c45554`, an older commit that still has `publishing-worker` and no media service. It was never rebuilt, seeded
+  or used. With the owner's approval it was paused for the E2E run (follow-up below) and started again.
 
 ## Outcome and decisions
 
@@ -205,21 +205,37 @@ created before any test database.
 | Race tests | `go test -race -p 1 -count=1` on the same seven patterns, with `API_TEST_DATABASE_URL`, `MEDIA_TEST_DATABASE_URL`, `CONNECTOR_TEST_DATABASE_URL`, `API_TEST_APP_ROLE_PASSWORD`, `KAFKA_TEST_BROKERS`, `API_TEST_REDIS_ADDR` set | PASS: 64 packages with tests, 667 tests passed (844 with subtests), 0 failed, 8 skipped (below) |
 | Kafka SASL/TLS live test | `packages/shared/kafkatransport` `TestSecurityPublishAndReadLive` | NOT_RUN: no secured broker (`KAFKA_TEST_SECURE_BROKERS`) |
 | Redis AUTH/TLS live test | `services/api/internal/infrastructure/cache` `TestRedisSettingsAuthenticateLive` | NOT_RUN: no secured Redis (`API_TEST_REDIS_AUTH_ADDR`) |
-| End-to-end suite | `cd test && HEXTA_API_URL=… HEXTA_WEB_URL=… HEXTA_MOCK_URL=… make e2e` | NOT_RUN: six tests skipped. It needs an environment built from current `main` with the media service and the mock platform; the only stack on this machine is the user's, at `5c45554` and without media |
-| Repaired helpers | `claimThread`, `sendOn` | Compiled and vetted only; NOT_RUN against an API, because only the opt-in evidence seed calls them |
+| End-to-end suite | `cd test && HEXTA_E2E=1 HEXTA_API_URL=http://localhost:8080 HEXTA_WEB_URL=http://localhost:3000 HEXTA_MOCK_URL=http://localhost:58090 go test -count=1 ./e2e/...` (what `make e2e` runs) | PASS (follow-up below): 5 tests with 10 subtests passed, 0 failed, 1 skipped (the opt-in evidence seed), 36 s |
+| Repaired helpers | Same environment plus `HEXTA_EVIDENCE_SEED=1 HEXTA_EVIDENCE_DIR=<scratch> go test -count=1 -v -run TestSeedEvidenceTenant ./e2e/...` | PASS, 29 s: `claimThread` and `sendOn` ran against the API; the claimed conversation ended `STAFF_ACTIVE` with the owner and its staff photo failed with `media_rejected`, as the scenario intends |
 | Migrations, web lint and build | `make migrate-validate`, `pnpm` | NOT_RUN: no schema or web change |
 
 `go test ./...` from the repository root does not apply to a Go workspace without a root module; the seven patterns
 are the workspace modules of `go.work`.
 
+### Follow-up: E2E run (2026-12-20, owner approved pausing the local stack)
+
+- The owner's `hexta-test` stack was stopped with `docker compose -p hexta-test stop` (containers and volumes
+  kept). A temporary stack was built from this branch at `46fa3f71`, whose service, web and infrastructure sources
+  equal `main` `2a7d5e53`: `COMPOSE_PROJECT_NAME=hexta-r0-e2e ./scripts/local.sh --media up --build -d --wait`
+  (fake AI provider, mock Meta and Telegram, media service on the local S3 gateway). All services became healthy.
+- Results are the two rows above. Passed: inbound media and avatars on both platforms, staff uploads delivered to
+  both platforms, upload rejections, provider media rejection, and the reply router scenario (script answer
+  auto-sent, cited answer waiting for staff then approved, request for a person handed off, auto-send opt-in).
+- The temporary stack was removed with its volumes and images (`down -v --rmi local`), the generated
+  `infrastructure/.env.local*` deleted, and `hexta-test` started again with `docker compose -p hexta-test start`:
+  the same 13 containers on the same images, health endpoints answering, both volumes present.
+- Side effect on `hexta-test`: its mock platform keeps state in memory, so after the restart it lists no Telegram
+  bot while the stack's database has one active Telegram connection. That connection receives nothing from the mock
+  until it is paused and resumed (or reconnected) in Settings › Channels, as `infrastructure/README.demo.md`
+  describes. Not repaired here: it needs the owner's sign-in on that stack. The start also re-ran the stack's
+  one-shot init and migration jobs with their own images (all exited 0).
+
 ## Remaining work and handoff
 
-- R0's exit check asks for a green E2E suite on `main` on a local stack. That run is open. It needs
-  `./scripts/local.sh --media up --build -d --wait` from current `main` (media service and mock platform). The host
-  ports of `infrastructure/compose.demo.yml` are fixed and held by the user's `hexta-test` stack, so that stack has
-  to be stopped for the run or rebuilt at current `main` with media: the owner decides. Whether the scenarios pass
-  on current `main` is unknown until then.
-- The R0 checklist line of the epic is ticked only after [PR #228](https://github.com/TruongHoang2004/Hexta/pull/228) is merged and the E2E run is recorded.
+- R0's exit check (race tests and the E2E suite green on `main` on a local stack, fate table recorded) is met by
+  the runs above. The host ports of `infrastructure/compose.demo.yml` are fixed, so a later E2E run again needs
+  the ports of any other local stack.
+- The R0 checklist line of the epic is ticked only after [PR #228](https://github.com/TruongHoang2004/Hexta/pull/228) is merged.
 - Not changed here: PR #226 merged `feat/inbox-compact-layout`, which settles item 3 of the plan's section 10 and
   one risk row, and it reshaped desk components that the plan's R5 web list names; the plan text still says
   otherwise.

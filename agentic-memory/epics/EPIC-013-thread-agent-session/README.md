@@ -40,8 +40,8 @@ member); messages are numbered per thread. Inboxes, script, team and person bots
 
 A phase is checked once its PR is merged into `main`.
 
-- [ ] R0 — Approvals (E1–E12 approved 2026-12-20) and safety net (E2E helpers, test fate table, dump procedure: in
-  review; E2E run on a stack built from `main`: NOT_RUN, open)
+- [ ] R0 — Approvals (E1–E12 approved 2026-12-20) and safety net (E2E helpers, test fate table, dump procedure,
+  race tests and E2E green on a stack built from `main`: in review)
 - [ ] R1 — Per-thread message sequence
 - [ ] R2 — Teams of members
 - [ ] R3 — Agents and connection routing
@@ -57,9 +57,11 @@ No application code has changed. The design and plan were written from `main` 00
 they name; the session record lists what was read and what was not verified.
 
 R0 (2026-12-20, on `8436f62b` plus the test helper repair; `main` at `2a7d5e53` has the same Go sources): `gofmt`, `go vet` and `go test -race` over the Go
-workspace pass with disposable PostgreSQL, Kafka and Redis (667 tests; the two secured-broker live tests and the six
-E2E tests are NOT_RUN). The E2E suite has not run against current `main`, and the dump procedure has been rehearsed
-only on a disposable database. Details: [R0 session](sessions/2026-12-20_r0-safety-net.md).
+workspace pass with disposable PostgreSQL, Kafka and Redis (667 tests; the two secured-broker live tests are
+NOT_RUN). The E2E suite passes against a temporary local stack built from the branch (sources equal to `main`
+`2a7d5e53`; fake AI, mock providers, local media): 5 tests, and the opt-in evidence seed that uses the repaired
+helpers. The dump procedure has been rehearsed only on a disposable database. Details:
+[R0 session](sessions/2026-12-20_r0-safety-net.md).
 
 ## Sessions
 
@@ -72,6 +74,5 @@ only on a disposable database. Details: [R0 session](sessions/2026-12-20_r0-safe
 
 ## Next work
 
-Close R0: merge its PR, then run the E2E suite against a stack built from current `main` (owner decides how: the
-local stack on this machine runs an older commit without the media service). R1 and R2 can run in parallel; both
-start from the fate table of the R0 session.
+Close R0: merge its PR and tick the checklist line. R1 and R2 can run in parallel; both start from the fate table
+of the R0 session.
