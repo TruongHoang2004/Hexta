@@ -55,8 +55,7 @@ func (r *SalesRepository) VariantBySKU(ctx context.Context, tenant, sku string) 
 // orders it reads.
 func (r *SalesRepository) ThreadOrders(ctx context.Context, tenant, thread string, limit int) ([]model.Order, *apperrors.Error) {
 	rows := []model.Order{}
-	turns := r.db.WithContext(ctx).Table("messaging_turns").Select("id").Where("tenant_id = ? AND thread_id = ?", tenant, thread)
-	if err := r.db.WithContext(ctx).Where("tenant_id = ? AND messaging_turn_id IN (?)", tenant, turns).
+	if err := r.db.WithContext(ctx).Where("tenant_id = ? AND messaging_thread_id = ?", tenant, thread).
 		Order("created_at DESC, id").Limit(limit).Find(&rows).Error; err != nil {
 		return nil, salesDBError(ctx, err)
 	}

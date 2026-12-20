@@ -338,7 +338,8 @@ func TestBotConfigureGrantLetsAMemberEditPlaybooks(t *testing.T) {
 	if err := b.db.Exec(`DELETE FROM tenant_members WHERE tenant_id = ? AND user_id = ?`, b.tenant, b.peer).Error; err != nil {
 		t.Fatal(err)
 	}
-	if grants, _ := playbooks.Grants(ctx, b.tenant, b.owner); len(grants) != 0 {
-		t.Fatalf("a removed member loses the grant: %+v", grants)
-	}
+	// Grants no longer cascade from membership (cross-BC FK dropped, DDD plan 2.1); a removed member's leftover grant
+	// is inert because every playbook path requires an active member.
+	_, err = playbooks.SaveDraft(ctx, b.tenant, b.peer, bot, types.PlaybookDraftInput{Content: playbookDraft("mình"), ExpectedVersion: 3})
+	requireSalesStatus(t, err, http.StatusForbidden)
 }

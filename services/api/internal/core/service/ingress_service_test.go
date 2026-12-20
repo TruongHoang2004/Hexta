@@ -63,7 +63,7 @@ func TestIngressNamesThreadFromSenderName(t *testing.T) {
 	}
 	// The rename reaches the Desk read model through the conversation projection.
 	var outbox []model.DomainEvent
-	if err := f.db.Where("aggregate_id = ? AND event_type = ?", row.ID, model.DomainEventConversationChanged).Order("created_at").Find(&outbox).Error; err != nil || len(outbox) == 0 {
+	if err := f.db.Table("conversation_outbox").Where("aggregate_id = ? AND event_type = ?", row.ID, model.DomainEventConversationChanged).Order("created_at").Find(&outbox).Error; err != nil || len(outbox) == 0 {
 		t.Fatal("no conversation events", err)
 	}
 	views := repository.NewConversationViewRepository(f.db)

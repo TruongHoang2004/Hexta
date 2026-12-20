@@ -17,6 +17,9 @@ COPY packages/shared/go.mod packages/shared/go.sum* ./packages/shared/
 COPY services/api/go.mod services/api/go.sum* ./services/api/
 COPY services/connector/go.mod services/connector/go.sum* ./services/connector/
 COPY services/media/go.mod services/media/go.sum* ./services/media/
+COPY services/publishing/go.mod services/publishing/go.sum* ./services/publishing/
+COPY services/bot/go.mod services/bot/go.sum* ./services/bot/
+COPY services/conversation/go.mod services/conversation/go.sum* ./services/conversation/
 COPY test/go.mod test/go.sum* ./test/
 
 # Download dependencies
@@ -52,6 +55,9 @@ COPY --from=binaries /app/bin/ingress .
 COPY --from=binaries /app/bin/messaging-command .
 # Operator CLI: enqueue all AI knowledge sources after an embedding model switch (services/ai/README.md).
 COPY --from=binaries /app/bin/knowledge-resync .
+COPY --from=binaries /app/bin/channel-events-backfill .
+COPY --from=binaries /app/bin/bot-events-backfill .
+COPY --from=binaries /app/bin/connection-events-backfill .
 # Bot runtime worker (agent conversation P8): agent event consumer; run with ./bot-worker.
 COPY --from=binaries /app/bin/bot-worker .
 # Publishing scheduler and result consumer; run with ./publishing-worker.

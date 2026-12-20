@@ -44,7 +44,7 @@ func requireNoAssignmentMismatch(t *testing.T, b botFixture, step string) {
 func transferredEvents(t *testing.T, b botFixture, turn string) int64 {
 	t.Helper()
 	var count int64
-	if err := b.db.Raw(`SELECT count(*) FROM domain_events WHERE aggregate_id = ? AND payload::jsonb->>'event_type' = 'conversation.transferred'`, turn).Scan(&count).Error; err != nil {
+	if err := b.db.Raw(`SELECT count(*) FROM conversation_outbox WHERE aggregate_id = ? AND payload::jsonb->>'event_type' = 'conversation.transferred'`, turn).Scan(&count).Error; err != nil {
 		t.Fatal(err)
 	}
 	return count

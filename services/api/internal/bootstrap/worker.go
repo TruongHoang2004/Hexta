@@ -2,6 +2,7 @@ package bootstrap
 
 import (
 	"context"
+	"github.com/TruongHoang2004/Hexta/packages/shared/pkg/outbox"
 
 	"github.com/TruongHoang2004/Hexta/services/api/config"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/infrastructure/ai"
@@ -28,7 +29,8 @@ func BuildIngressWorker() fx.Option {
 			repository.NewKnowledgeRepository,
 			func(r *repository.KnowledgeRepository) repository.KnowledgeSyncStore { return r },
 		),
-		BuildOutbox(),
+		// Core, conversation and bot outboxes; the publishing worker relays its own publishing outbox.
+		BuildOutbox(outbox.Core, outbox.Conversation, outbox.Bot),
 		// The run client's close hook is registered before knowledge sync, so sync stops before the client closes.
 		buildAIRunClient(),
 		BuildKnowledgeSync(),

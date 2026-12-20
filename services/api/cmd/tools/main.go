@@ -27,7 +27,6 @@ func main() {
 		&model.Order{},
 		&model.OrderItem{},
 		&model.AuditLog{},
-		&model.AIDraft{},
 		&repository.WorkflowDefinition{}, &repository.WorkflowVersion{}, &repository.WorkflowStep{}, &repository.WorkItem{}, &repository.WorkEvent{},
 	)
 	if err != nil {

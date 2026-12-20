@@ -22,6 +22,36 @@ env "ai" {
   }
 }
 
+env "publishing" {
+ url = getenv("PUBLISHING_DATABASE_URL")
+ dev = getenv("PUBLISHING_DEV_URL") != "" ? getenv("PUBLISHING_DEV_URL") : "docker://postgres/17.7-alpine3.23/dev"
+ src = "file://migrations/schema/publishing.sql"
+ migration {
+  dir = "file://migrations/publishing"
+  revisions_schema = "atlas_publishing_revisions"
+ }
+}
+
+env "bot" {
+ url = getenv("BOT_DATABASE_URL")
+ dev = getenv("BOT_DEV_URL") != "" ? getenv("BOT_DEV_URL") : "docker://postgres/17.7-alpine3.23/dev"
+ src = "file://migrations/schema/bot.sql"
+ migration {
+  dir = "file://migrations/bot"
+  revisions_schema = "atlas_bot_revisions"
+ }
+}
+
+env "conversation" {
+ url = getenv("CONVERSATION_DATABASE_URL")
+ dev = getenv("CONVERSATION_DEV_URL") != "" ? getenv("CONVERSATION_DEV_URL") : "docker://postgres/17.7-alpine3.23/dev"
+ src = "file://migrations/schema/conversation.sql"
+ migration {
+  dir = "file://migrations/conversation"
+  revisions_schema = "atlas_conversation_revisions"
+ }
+}
+
 env "connector" {
  url = getenv("CONNECTOR_DATABASE_URL")
  dev = getenv("CONNECTOR_DEV_URL") != "" ? getenv("CONNECTOR_DEV_URL") : "docker://postgres/17.7-alpine3.23/dev"

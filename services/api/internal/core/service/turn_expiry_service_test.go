@@ -339,7 +339,7 @@ func sendChannel(t *testing.T, f salesFixture, turn types.MessagingTurn, text st
 		t.Fatal(err)
 	}
 	var event model.DomainEvent
-	if err := f.db.Where("tenant_id = ? AND event_type = ? AND payload->>'text' = ?", f.tenant, model.DomainEventOutboundIntent, text).First(&event).Error; err != nil {
+	if err := f.db.Table("conversation_outbox").Where("tenant_id = ? AND event_type = ? AND payload->>'text' = ?", f.tenant, model.DomainEventOutboundIntent, text).First(&event).Error; err != nil {
 		t.Fatal(err)
 	}
 	var request delivery.SendRequested

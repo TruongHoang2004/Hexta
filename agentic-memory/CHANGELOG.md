@@ -1,5 +1,25 @@
 # Consolidated Project Changelog
 
+## 2026-12-10 — Bot, conversation databases and core cleanup (EPIC-011 phases 4-6)
+
+- `hexta_bot` and `hexta_conversation` databases with Atlas envs, `bot.changed` feed, `orders.messaging_thread_id`, `bots.agent_id`, core catalog tools API, `services/bot` (tool service, decision and policy store, core client), removal of the unused order service and `AIDraft` model, and architecture doc section 2.2a. None is cut over in production.
+
+## 2026-12-10 — Standalone publishing service, local split stack (EPIC-011 phase 3)
+
+- Publishing now has its own Go module `services/publishing` (image `publishing` in CI). New `hexta_publishing` database and Atlas env, `channel.changed` events from the channel registry (`hexta.channels.events.v1`, backfill command), `PublishingDirectory`/`WorkspaceDirectory` ports, core internal workspace API, `cmd/publishing-http`, and an opt-in `--split-publishing` stack behind Traefik. Production topic/database/ingress wiring and the data cutover are NOT done.
+
+## 2026-12-09 — Per-context outboxes (EPIC-011 phase 2.2)
+
+- `core_outbox`, `conversation_outbox`, `bot_outbox`, `publishing_outbox` replace the shared `domain_events` for writes (legacy table kept until a contract migration); the relay moved to `packages/shared/pkg/outbox`; `publishing-worker` relays its own outbox instead of relying on ingress.
+
+## 2026-12-09 — Cross-BC foreign keys dropped (EPIC-011 phase 2.1)
+
+- Migration `20261209130926_drop_cross_bc_foreign_keys` drops 29 FKs between bounded-context table groups (api: 84 -> 55 FKs, none cross-BC). Grants/memberships are validated by services, not by cascade; see the session for the behavior change.
+
+## 2026-12-09 — `hexta_ai` database split (EPIC-011 phase 1)
+
+- Local/demo AI now runs in its own `hexta_ai` database (isolated role, pgvector); the shared API database no longer accepts the AI, connector or media logins. `scripts/ai-db-split.sh` copies existing `ai_runtime` data with row-count verification. Production provisioning is in Hexta-infra and still OPEN.
+
 ## 2026-12-09 — Auto-send gates removed (EPIC-009)
 
 - Owner decision 2026-12-06: in `auto_send` mode the bot sends every real candidate, including AI-written answers. Removed the readiness bar, per-answer gates, per-bot opt-ins' effect, daily cap, the opt-in UI and the playbook test gate on enabling opt-ins. Handoffs and simulated candidates are never sent.

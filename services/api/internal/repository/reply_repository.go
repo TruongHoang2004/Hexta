@@ -7,6 +7,7 @@ import (
 	"time"
 
 	apperrors "github.com/TruongHoang2004/Hexta/packages/shared/pkg/errors"
+	"github.com/TruongHoang2004/Hexta/packages/shared/pkg/outbox"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/core/model"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/core/types"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/mapper/messaging/persistencemap"
@@ -280,7 +281,7 @@ WHERE i.tenant_id = ? AND m.turn_id = ? AND (CAST(? AS text) = '' OR m.actor_id 
 		return 0, nil
 	}
 	var undispatched []string
-	if err := db.Raw(`UPDATE domain_events SET state = ? WHERE event_type = ? AND aggregate_id IN ? AND state = ? RETURNING aggregate_id`,
+	if err := db.Raw(`UPDATE `+outbox.Conversation+` SET state = ? WHERE event_type = ? AND aggregate_id IN ? AND state = ? RETURNING aggregate_id`,
 		model.DomainEventStateCancelled, model.DomainEventOutboundIntent, ids, model.DomainEventStatePending).Scan(&undispatched).Error; err != nil {
 		return 0, salesDBError(ctx, err)
 	}

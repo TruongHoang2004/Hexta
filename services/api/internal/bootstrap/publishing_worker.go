@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/TruongHoang2004/Hexta/packages/shared/pkg/outbox"
 	"strings"
 	"time"
 
@@ -33,6 +34,8 @@ func BuildPublishingWorker() fx.Option {
 		// Queries carry post text; keep SQL out of the logs.
 		fx.Decorate(silenceSQL),
 		fx.Provide(func() *config.Config { return config.AppConfig }),
+		// publishing_outbox is relayed here, not by the ingress worker, so publishing no longer depends on ingress.
+		BuildOutbox(outbox.Publishing),
 		fx.Invoke(registerPublishingWorker),
 	)
 }
@@ -46,7 +49,9 @@ func registerPublishingWorker(lc fx.Lifecycle, cfg *config.Config, db *gorm.DB, 
 	if err != nil {
 		return err
 	}
-	posts := service.NewPublishingDispatchService(repository.NewPublishingDispatchRepository(db),
+	// The monolith worker reads channels and workspace status from the shared database; the standalone worker lives in
+	// services/publishing and reads them through the workspace directory and its channel projection.
+	posts := service.NewPublishingDispatchService(repository.NewPublishingDispatchRepositoryWith(db, repository.NewCorePublishingDirectory(db)),
 		service.ChannelSettings{PublishingEnabled: cfg.Facebook.PublishingEnabled})
 	if cfg.Media.GRPCAddr != "" && !strings.Contains(cfg.Media.GRPCAddr, "${") {
 		client, err := media.NewClient(cfg.Media.GRPCAddr, cfg.Media.InternalToken)

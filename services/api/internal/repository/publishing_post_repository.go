@@ -52,6 +52,11 @@ func NewPublishingPostRepository(db *gorm.DB) *PublishingPostRepository {
 	return &PublishingPostRepository{NewPublishingGroupRepository(db)}
 }
 
+// NewPublishingPostRepositoryWith reads other contexts through dir (standalone publishing service).
+func NewPublishingPostRepositoryWith(db *gorm.DB, dir PublishingDirectory) *PublishingPostRepository {
+	return &PublishingPostRepository{NewPublishingGroupRepositoryWith(db, dir)}
+}
+
 func postDBError(ctx context.Context) *apperrors.Error {
 	return apperrors.ErrSystemError(ctx, "publishing persistence operation failed")
 }
@@ -59,7 +64,7 @@ func postDBError(ctx context.Context) *apperrors.Error {
 func (r *PublishingPostRepository) WithinPosts(ctx context.Context, fn func(PublishingPostStore) *apperrors.Error) *apperrors.Error {
 	var failure *apperrors.Error
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if failure = fn(NewPublishingPostRepository(tx)); failure != nil {
+		if failure = fn(NewPublishingPostRepositoryWith(tx, r.dir.Within(tx))); failure != nil {
 			return failure
 		}
 		return nil

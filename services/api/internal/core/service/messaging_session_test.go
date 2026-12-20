@@ -176,7 +176,7 @@ func TestSessionManualCloseCancelsUnstartedSendsAndNextMessageOpensNewTurn(t *te
 	unstarted := sendChannel(t, f, turn, "not dispatched")
 	turn = loadTurn(t, f.db, f.tenant, turn.ID)
 	dispatched := sendChannel(t, f, turn, "already dispatched")
-	if err := f.db.Model(&model.DomainEvent{}).Where("aggregate_id = ?", dispatched.IntentID).Update("state", "published").Error; err != nil {
+	if err := f.db.Table("conversation_outbox").Where("aggregate_id = ?", dispatched.IntentID).Update("state", "published").Error; err != nil {
 		t.Fatal(err)
 	}
 	turn = loadTurn(t, f.db, f.tenant, turn.ID)
@@ -460,6 +460,9 @@ func TestSessionOrderLinking(t *testing.T) {
 	order, status := link(f.tenant, f.sale, turn.ID)
 	if status != 0 || order.MessagingTurnID == nil || *order.MessagingTurnID != turn.ID || order.Status != model.OrderStatusDraft {
 		t.Fatal("a draft created from Desk must link its session", order, status)
+	}
+	if order.MessagingThreadID == nil || *order.MessagingThreadID != turn.ThreadID {
+		t.Fatal("the order must carry its session's thread so the bot's order tool needs no conversation tables", order.MessagingThreadID, turn.ThreadID)
 	}
 	// Editing the draft never moves or clears the link.
 	other := uuid.NewString()

@@ -179,7 +179,7 @@ func TestTestPlatformIngressAndSend(t *testing.T) {
 		t.Fatal("send", err)
 	}
 	var outbox []model.DomainEvent
-	f.db.Where("tenant_id = ? AND event_type = ?", f.tenant, model.DomainEventOutboundIntent).Find(&outbox)
+	f.db.Table("conversation_outbox").Where("tenant_id = ? AND event_type = ?", f.tenant, model.DomainEventOutboundIntent).Find(&outbox)
 	if len(outbox) != 1 {
 		t.Fatal("one outbound intent", len(outbox))
 	}

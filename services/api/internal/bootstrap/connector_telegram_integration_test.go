@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"github.com/TruongHoang2004/Hexta/packages/shared/pkg/outbox"
 	"io"
 	"net"
 	"net/http"
@@ -203,7 +204,7 @@ func TestConnectorTelegramConnectIngressSendAndResults(t *testing.T) {
 	defer func() { cancel(); <-consumerDone }()
 	intents := kafkatransport.NewTopicPublisher([]string{broker}, delivery.SendRequestedTopic)
 	defer intents.Writer.Close()
-	relay := service.NewOutboxRelay(repository.NewOutboxRepository(db), intentsOnly{intents})
+	relay := outbox.NewRelay(repository.NewOutboxRepository(db), intentsOnly{intents})
 
 	update := 0
 	post := func(chat int64, chatType, content, secretHeader string) int {

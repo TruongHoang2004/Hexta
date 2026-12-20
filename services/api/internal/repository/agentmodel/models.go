@@ -11,6 +11,8 @@ type Bot struct {
 	Settings  string `gorm:"type:jsonb"`
 	Name      string
 	TeamID    *string
+	// AgentID is the conversation agent of this bot, set when the agent is created.
+	AgentID *string
 	// AI answer opt-ins (an AI bot only); a new bot starts without them.
 	AutoSendAnswers        bool
 	AutoSendWrittenAnswers bool

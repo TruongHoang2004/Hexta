@@ -6,20 +6,22 @@ import (
 	"time"
 
 	"github.com/TruongHoang2004/Hexta/packages/shared/kafkatransport"
+	"github.com/TruongHoang2004/Hexta/packages/shared/pkg/outbox"
 	"github.com/TruongHoang2004/Hexta/services/api/config"
-	"github.com/TruongHoang2004/Hexta/services/api/internal/core/service"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/repository"
 	"go.uber.org/fx"
 	"go.uber.org/zap"
+	"gorm.io/gorm"
 )
 
 const outboxPollInterval = time.Second
 
-// BuildOutbox runs the domain event outbox relay in the ingress worker (BuildIngressWorker); HTTP processes only
-// write outbox rows.
-func BuildOutbox() fx.Option {
+// BuildOutbox runs the outbox relay for the named outbox tables (none names every table). Each bounded context owns
+// its own outbox (DDD plan phase 2.2): the ingress worker relays core, conversation and bot; the publishing worker
+// relays publishing. HTTP processes only write outbox rows.
+func BuildOutbox(tables ...string) fx.Option {
 	return fx.Options(
-		fx.Provide(fx.Annotate(repository.NewOutboxRepository, fx.As(new(repository.IOutboxRepository)))),
+		fx.Provide(func(db *gorm.DB) repository.IOutboxRepository { return repository.NewOutboxRepository(db, tables...) }),
 		fx.Invoke(registerOutboxRelay),
 	)
 }
@@ -38,7 +40,7 @@ func registerOutboxRelay(lc fx.Lifecycle, cfg *config.Config, store repository.I
 	}
 	logger.Infow("Outbox relay Kafka connection", "security", security.String())
 	publisher := kafkatransport.NewMultiTopicPublisher(strings.Split(brokers, ","), kafkatransport.WithSecurity(security))
-	relay := service.NewOutboxRelay(store, publisher)
+	relay := outbox.NewRelay(store, publisher)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	lc.Append(fx.Hook{
@@ -63,7 +65,7 @@ func registerOutboxRelay(lc fx.Lifecycle, cfg *config.Config, store repository.I
 }
 
 // runOutboxRelay drains due events, then polls. Errors are logged without payloads and retried by lease expiry/backoff.
-func runOutboxRelay(ctx context.Context, relay *service.OutboxRelay, logger *zap.SugaredLogger) {
+func runOutboxRelay(ctx context.Context, relay *outbox.Relay, logger *zap.SugaredLogger) {
 	for {
 		claimed, err := relay.RelayOne(ctx)
 		if err != nil && ctx.Err() == nil {

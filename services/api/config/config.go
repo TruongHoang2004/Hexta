@@ -106,6 +106,15 @@ type Config struct {
 		GRPCAddr      string `yaml:"grpc_addr" mapstructure:"grpc_addr"`
 		InternalToken string `yaml:"internal_token" mapstructure:"internal_token"`
 	} `yaml:"media" mapstructure:"media"`
+	// WorkspaceDirectory is the core-platform read API the publishing service calls for workspace standing and
+	// membership (DDD plan phase 3). An empty or unresolved token leaves the endpoints unregistered (fail closed).
+	WorkspaceDirectory struct {
+		InternalToken string `yaml:"internal_token" mapstructure:"internal_token"`
+		// BaseURL is the core API the standalone publishing service asks for workspace standing and membership
+		// (WORKSPACE_DIRECTORY_URL). Set, the publishing processes run on their own database (hexta_publishing);
+		// empty, they run inside the monolith against the shared database.
+		BaseURL string `yaml:"base_url" mapstructure:"base_url"`
+	} `yaml:"workspace_directory" mapstructure:"workspace_directory"`
 	// Channels holds channel type switches.
 	Channels struct {
 		// TestPlatformEnabled lists and accepts the "Test platform" channel type (TEST_PLATFORM_ENABLED, default off): a

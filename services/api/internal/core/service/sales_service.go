@@ -256,7 +256,7 @@ func (s *SalesService) SaveDraft(ctx context.Context, tenant, actor, id string, 
 				if _, err := uuid.Parse(*turn); err != nil {
 					return apperrors.ErrBadRequest(ctx).SetDetail("messaging_turn_id must be a UUID")
 				}
-				open, err := r.SessionTurnOpen(ctx, tenant, *turn)
+				open, thread, err := r.SessionTurnOpen(ctx, tenant, *turn)
 				if err != nil {
 					return err
 				}
@@ -264,6 +264,7 @@ func (s *SalesService) SaveDraft(ctx context.Context, tenant, actor, id string, 
 					return apperrors.ErrConflict(ctx, "conversation session", "is closed; open the current session before linking an order")
 				}
 				row.MessagingTurnID = turn
+				row.MessagingThreadID = &thread
 			}
 		} else {
 			var err *apperrors.Error

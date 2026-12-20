@@ -68,7 +68,8 @@ services:
       - >-
         for t in hexta.ingress.received.v1 hexta.outbound.intent.v1 hexta.outbound.result.v1
         hexta.orders.events.v1 hexta.messaging.conversations.v1 hexta.agent.events.v1
-        hexta.publishing.intent.v1 hexta.publishing.result.v1;
+        hexta.publishing.intent.v1 hexta.publishing.result.v1
+        hexta.channels.events.v1 hexta.bot.events.v1 hexta.connections.events.v1;
         do kafka-topics --bootstrap-server kafka:9092 --create --if-not-exists --topic "$$t"
         --partitions 3 --replication-factor 1 || exit 1; done
   db-init:
@@ -103,7 +104,7 @@ services:
         condition: service_completed_successfully
     environment:
       MIGRATE_TARGET: ai
-      AI_DATABASE_URL: postgres://hexta_ai:local-ai-only@postgres:5432/hexta_demo?sslmode=disable
+      AI_DATABASE_URL: postgres://hexta_ai:local-ai-only@postgres:5432/hexta_ai?sslmode=disable
     volumes:
       - ../atlas.hcl:/workspace/atlas.hcl:ro
       - ../migrations:/workspace/migrations:ro
@@ -115,11 +116,20 @@ services:
     environment:
       MIGRATE_TARGET: all
       API_DATABASE_URL: postgres://hexta_demo:local-demo-only@postgres:5432/hexta_demo?sslmode=disable&search_path=public
-      AI_DATABASE_URL: postgres://hexta_ai:local-ai-only@postgres:5432/hexta_demo?sslmode=disable
+      AI_DATABASE_URL: postgres://hexta_ai:local-ai-only@postgres:5432/hexta_ai?sslmode=disable
       API_DEV_URL: postgres://hexta_demo:local-demo-only@postgres:5432/hexta_atlas_dev_api?sslmode=disable&search_path=public
       AI_DEV_URL: postgres://hexta_demo:local-demo-only@postgres:5432/hexta_atlas_dev_ai?sslmode=disable
       CONNECTOR_DATABASE_URL: postgres://hexta_connector:local-connector-only@postgres:5432/hexta_connector?sslmode=disable
       CONNECTOR_DEV_URL: postgres://hexta_demo:local-demo-only@postgres:5432/hexta_atlas_dev_connector?sslmode=disable
+      # Publishing database (DDD plan phase 3); no service uses it yet, the tables still live in the API database.
+      PUBLISHING_DATABASE_URL: postgres://hexta_publishing:local-publishing-only@postgres:5432/hexta_publishing?sslmode=disable
+      PUBLISHING_DEV_URL: postgres://hexta_demo:local-demo-only@postgres:5432/hexta_atlas_dev_publishing?sslmode=disable
+      # Bot runtime database (DDD plan phase 4); no service uses it yet, the tables still live in the API database.
+      BOT_DATABASE_URL: postgres://hexta_bot:local-bot-only@postgres:5432/hexta_bot?sslmode=disable
+      BOT_DEV_URL: postgres://hexta_demo:local-demo-only@postgres:5432/hexta_atlas_dev_bot?sslmode=disable
+      # Conversation database (DDD plan phase 5); no service uses it yet, the tables still live in the API database.
+      CONVERSATION_DATABASE_URL: postgres://hexta_conversation:local-conversation-only@postgres:5432/hexta_conversation?sslmode=disable
+      CONVERSATION_DEV_URL: postgres://hexta_demo:local-demo-only@postgres:5432/hexta_atlas_dev_conversation?sslmode=disable
       # Media has no demo service yet; these let `make migrate-apply|migrate-diff svc=media` run locally.
       MEDIA_DATABASE_URL: postgres://hexta_media:local-media-only@postgres:5432/hexta_media?sslmode=disable
       MEDIA_DEV_URL: postgres://hexta_demo:local-demo-only@postgres:5432/hexta_atlas_dev_media?sslmode=disable
@@ -204,6 +214,10 @@ services:
       API_DATABASE_URL: postgresql://${DEMO_APP_DB_USER:-hexta_demo}:${DEMO_APP_DB_PASSWORD:-local-demo-only}@postgres:5432/hexta_demo?sslmode=disable&search_path=public
       KAFKA_BROKERS: kafka:9092
       REDIS_ADDR: redis:6379
+      # Consumed inbound messages and delivery results are forwarded to the messaging-command write boundary; without
+      # these two the consumer retries every message forever and no conversation is ever created.
+      MESSAGING_WRITE_ADDRESS: messaging-command:50062
+      MESSAGING_WRITE_TOKEN: ${DEMO_AI_INTERNAL_TOKEN:?Set DEMO_AI_INTERNAL_TOKEN to a random local service token}
       # Knowledge sync calls the AI service over gRPC (ai.run_addr in local/api.yaml).
       AI_RUN_ADDR: ai:50051
       AI_INTERNAL_TOKEN: ${DEMO_AI_INTERNAL_TOKEN:?Set DEMO_AI_INTERNAL_TOKEN to a random local service token}
@@ -222,6 +236,8 @@ services:
       kafka-topics:
         condition: service_completed_successfully
     environment:
+      API_DB_USER: ${DEMO_APP_DB_USER:-hexta_demo}
+      API_DB_PASSWORD: ${DEMO_APP_DB_PASSWORD:-local-demo-only}
       KAFKA_BROKERS: kafka:9092
       AI_RUN_ADDR: ai:50051
       AI_INTERNAL_TOKEN: ${DEMO_AI_INTERNAL_TOKEN:?Set DEMO_AI_INTERNAL_TOKEN to a random local service token}
@@ -247,6 +263,9 @@ services:
       kafka-topics:
         condition: service_completed_successfully
     environment:
+      API_DB_USER: ${DEMO_APP_DB_USER:-hexta_demo}
+      API_DB_PASSWORD: ${DEMO_APP_DB_PASSWORD:-local-demo-only}
+      KAFKA_BROKERS: kafka:9092
       META_PUBLISHING_ENABLED: ${META_PUBLISHING_ENABLED:-}
     volumes:
       - ./local/api.yaml:/app/config/config.yaml:ro
@@ -348,7 +367,7 @@ services:
     build:
       context: ../services/ai
     environment:
-      AI_DATABASE_URL: postgresql://hexta_ai:local-ai-only@postgres:5432/hexta_demo?sslmode=disable
+      AI_DATABASE_URL: postgresql://hexta_ai:local-ai-only@postgres:5432/hexta_ai?sslmode=disable
       AI_PROVIDER: fake
       AI_INTERNAL_TOKEN: ${DEMO_AI_INTERNAL_TOKEN:?Set DEMO_AI_INTERNAL_TOKEN to a random local service token}
       # Run completion callback to the reply router (P8b); empty keeps Go polling GetRun.

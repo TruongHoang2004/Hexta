@@ -1,0 +1,68 @@
+# Architecture boundaries enforced with depguard (DDD separation plan, phase 2). Run per Go module, for example
+#   cd services/api && golangci-lint run --disable-all --enable depguard ./...
+# Rules cover what holds today: layering inside services/api and ownership between deployable modules. When a bounded
+# context moves into internal/modules/<name> or its own service (phases 3-5), add its internal/domain and internal/infra
+# packages to the "modules" rule so other contexts can only import its contract.go port.
+run:
+  timeout: 5m
+
+linters-settings:
+  depguard:
+    rules:
+      domain-types-are-leaves:
+        files:
+          - "**/services/api/internal/core/types/**"
+          - "**/services/api/internal/core/model/**"
+        deny:
+          - pkg: github.com/TruongHoang2004/Hexta/services/api/internal/core/service
+            desc: domain types and models must not depend on services
+          - pkg: github.com/TruongHoang2004/Hexta/services/api/internal/repository
+            desc: domain types and models must not depend on persistence
+          - pkg: github.com/TruongHoang2004/Hexta/services/api/internal/present
+            desc: domain types and models must not depend on transport
+          - pkg: github.com/TruongHoang2004/Hexta/services/api/internal/bootstrap
+            desc: domain types and models must not depend on wiring
+      services-do-not-know-transport:
+        files:
+          - "**/services/api/internal/core/service/**"
+        deny:
+          - pkg: github.com/TruongHoang2004/Hexta/services/api/internal/present
+            desc: services must not depend on HTTP/gRPC transport
+          - pkg: github.com/TruongHoang2004/Hexta/services/api/internal/bootstrap
+            desc: services must not depend on process wiring
+      repositories-do-not-know-services:
+        files:
+          - "**/services/api/internal/repository/**"
+        deny:
+          - pkg: github.com/TruongHoang2004/Hexta/services/api/internal/core/service
+            desc: repositories must not depend on services
+          - pkg: github.com/TruongHoang2004/Hexta/services/api/internal/present
+            desc: repositories must not depend on transport
+          - pkg: github.com/TruongHoang2004/Hexta/services/api/internal/bootstrap
+            desc: repositories must not depend on wiring
+      shared-does-not-know-services:
+        files:
+          - "**/packages/shared/**"
+        deny:
+          - pkg: github.com/TruongHoang2004/Hexta/services
+            desc: the shared package is a dependency of services, never the reverse
+      services-are-independent:
+        files:
+          - "**/services/connector/**"
+          - "**/services/media/**"
+          - "**/services/publishing/**"
+          - "**/services/bot/**"
+          - "**/services/conversation/**"
+        deny:
+          - pkg: github.com/TruongHoang2004/Hexta/services/api
+            desc: connector, media and publishing own their data; they talk to the API only through Kafka, gRPC and the internal HTTP contracts
+      api-does-not-import-other-services:
+        files:
+          - "**/services/api/**"
+        deny:
+          - pkg: github.com/TruongHoang2004/Hexta/services/publishing
+            desc: the API reaches the publishing service only through HTTP routing and Kafka events
+          - pkg: github.com/TruongHoang2004/Hexta/services/bot
+            desc: the API reaches the bot service only through HTTP routing and Kafka events
+          - pkg: github.com/TruongHoang2004/Hexta/services/conversation
+            desc: the API reaches the conversation service only through HTTP routing, gRPC and Kafka events

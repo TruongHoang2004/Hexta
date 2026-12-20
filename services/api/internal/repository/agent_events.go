@@ -21,7 +21,7 @@ import (
 //   - a turn write that closes the turn (CloseTurn) → conversation.resolved (only that one event, whatever the
 //     close did to the assignment).
 //
-// Events are queued during the transaction and written to the outbox (domain_events) by flushEvents just before
+// Events are queued during the transaction and written to the conversation outbox (conversation_outbox) by flushEvents just before
 // commit, so they commit or roll back with the change. A message event takes the turn's version and assignment as
 // committed by its transaction (an outbound send inserts the message before bumping the turn); a turn event takes
 // them right after its own write. A write that changes neither assignment nor lifecycle emits nothing.
@@ -132,7 +132,7 @@ func (r *MessagingRepository) writeAgentEvent(ctx context.Context, event agent.A
 	}
 	row := model.DomainEvent{ID: event.EventID, TenantID: event.TenantID, EventType: model.DomainEventAgentEvent, AggregateID: event.TurnID,
 		Payload: string(payload), State: model.DomainEventStatePending}
-	if err := r.db.WithContext(ctx).Create(&row).Error; err != nil {
+	if err := r.db.WithContext(ctx).Table(row.OutboxTable()).Create(&row).Error; err != nil {
 		return salesDBError(ctx, err)
 	}
 	return nil

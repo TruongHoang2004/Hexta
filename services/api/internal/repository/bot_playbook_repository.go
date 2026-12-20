@@ -411,10 +411,10 @@ func (r *BotPlaybookRepository) AutoSendsAI(ctx context.Context, tenant, bot str
 }
 
 // publishedPlaybookSQL reads the published content of the bot behind a bot agent. Parameters: tenant, agent.
-const publishedPlaybookSQL = `SELECT v.content FROM agents a
-	JOIN bot_playbooks p ON p.tenant_id = a.tenant_id AND p.bot_id = a.bot_id
+const publishedPlaybookSQL = `SELECT v.content FROM bots b
+	JOIN bot_playbooks p ON p.tenant_id = b.tenant_id AND p.bot_id = b.id
 	JOIN bot_playbook_versions v ON v.tenant_id = p.tenant_id AND v.bot_id = p.bot_id AND v.id = p.active_version_id
-	WHERE a.tenant_id = ? AND a.id = ?`
+	WHERE b.tenant_id = ? AND b.agent_id = ?`
 
 func (r *BotPlaybookRepository) PublishedPlaybook(ctx context.Context, tenant, botAgent string) (*types.PlaybookContent, *apperrors.Error) {
 	var rows []playbookmodel.Version

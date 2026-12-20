@@ -152,6 +152,9 @@ CREATE TABLE "orders" (
   "delivery_address" text NOT NULL DEFAULT '',
   -- Conversation session (messaging turn) the order was created from in Desk; NULL for orders made elsewhere.
   "messaging_turn_id" uuid NULL,
+  -- The conversation thread of that session, kept on the order so the bot's order tool can find a conversation's orders
+  -- without joining conversation tables (DDD plan phase 4); set with messaging_turn_id at creation.
+  "messaging_thread_id" uuid NULL,
   PRIMARY KEY ("id")
 );
 -- Create index "idx_orders_customer_id" to table: "orders"
@@ -466,7 +469,7 @@ CREATE TABLE "work_events" (
 -- Simulator messaging aggregate. Real channel bindings are a separate delivery.
 CREATE TABLE "messaging_threads" (
  "id" uuid NOT NULL PRIMARY KEY,
- "tenant_id" character varying(36) NOT NULL REFERENCES "tenants" ("id"),
+ "tenant_id" character varying(36) NOT NULL,
  "external_key" character varying(120) NOT NULL,
  "display_name" character varying(120) NOT NULL,
  "created_at" timestamptz NOT NULL,
@@ -534,12 +537,12 @@ CREATE INDEX "idx_messaging_turn_assignment" ON "messaging_turns" ("tenant_id", 
 -- whose bot proposal waits for review (review_pending); the predicate still covers it.
 CREATE INDEX "idx_messaging_turn_expiry" ON "messaging_turns" ("last_activity_at") WHERE "lifecycle" = 'open' AND "needs_human" = false;
 -- Orders linked to a conversation session; the composite key keeps the link inside the tenant.
-ALTER TABLE "orders" ADD CONSTRAINT "orders_messaging_turn_fkey" FOREIGN KEY ("tenant_id", "messaging_turn_id") REFERENCES "messaging_turns" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION;
 CREATE INDEX "idx_orders_messaging_turn" ON "orders" ("tenant_id", "messaging_turn_id") WHERE "messaging_turn_id" IS NOT NULL;
+CREATE INDEX "idx_orders_messaging_thread" ON "orders" ("tenant_id", "messaging_thread_id") WHERE "messaging_thread_id" IS NOT NULL;
 -- Conversation read model (CQRS). Projected from messaging.conversation.changed events; never written by commands.
 -- One row per thread with its latest turn (open, or the most recently closed). Rebuildable from messaging_threads and messaging_turns.
 CREATE TABLE "messaging_conversation_views" (
- "tenant_id" character varying(36) NOT NULL REFERENCES "tenants" ("id"),
+ "tenant_id" character varying(36) NOT NULL,
  "thread_id" uuid NOT NULL,
  "external_key" character varying(120) NOT NULL,
  "display_name" character varying(120) NOT NULL,
@@ -652,7 +655,7 @@ CREATE TABLE "channels" (
 -- A channel group gives its members a publishing role on its channels.
 CREATE TABLE "publishing_groups" (
  id uuid PRIMARY KEY,
- tenant_id varchar(36) NOT NULL REFERENCES tenants(id),
+ tenant_id varchar(36) NOT NULL,
  name text NOT NULL,
  name_key text NOT NULL,
  require_approval boolean NOT NULL DEFAULT false,
@@ -667,8 +670,7 @@ CREATE TABLE "publishing_group_channels" (
  group_id uuid NOT NULL,
  channel_id uuid NOT NULL,
  PRIMARY KEY(group_id,channel_id),
- CONSTRAINT "publishing_group_channels_group_fkey" FOREIGN KEY(tenant_id,group_id) REFERENCES publishing_groups(tenant_id,id) ON DELETE CASCADE,
- CONSTRAINT "publishing_group_channels_channel_fkey" FOREIGN KEY(tenant_id,channel_id) REFERENCES channels(tenant_id,id) ON DELETE CASCADE
+ CONSTRAINT "publishing_group_channels_group_fkey" FOREIGN KEY(tenant_id,group_id) REFERENCES publishing_groups(tenant_id,id) ON DELETE CASCADE
 );
 -- Membership is checked against tenant_members when read, so removing someone from the tenant needs no cleanup here.
 CREATE TABLE "publishing_group_members" (
@@ -683,7 +685,7 @@ CREATE TABLE "publishing_group_members" (
 -- One piece of content for one channel. Channels are never deleted while posts refer to them.
 CREATE TABLE "publishing_posts" (
  id uuid PRIMARY KEY,
- tenant_id varchar(36) NOT NULL REFERENCES tenants(id),
+ tenant_id varchar(36) NOT NULL,
  channel_id uuid NOT NULL,
  batch_id uuid NULL,
  client_request_id uuid NULL,
@@ -718,8 +720,7 @@ CREATE TABLE "publishing_posts" (
  -- Position of the item in the bulk request that made the post; 0 otherwise.
  bulk_index int NOT NULL DEFAULT 0,
  UNIQUE(tenant_id,id),
- CHECK(status NOT IN ('pending_approval','scheduled','publishing','processing','published') OR scheduled_at IS NOT NULL),
- CONSTRAINT "publishing_posts_channel_fkey" FOREIGN KEY(tenant_id,channel_id) REFERENCES channels(tenant_id,id)
+ CHECK(status NOT IN ('pending_approval','scheduled','publishing','processing','published') OR scheduled_at IS NOT NULL)
 );
 CREATE INDEX "idx_publishing_posts_calendar" ON "publishing_posts" (tenant_id, scheduled_at);
 CREATE INDEX "idx_publishing_posts_due" ON "publishing_posts" ((COALESCE(retry_at, scheduled_at))) WHERE status = 'scheduled';
@@ -728,7 +729,7 @@ CREATE UNIQUE INDEX "uq_publishing_posts_request" ON "publishing_posts" (tenant_
 -- "archive after publish"; the item can be restored.
 CREATE TABLE "publishing_library_items" (
  id uuid PRIMARY KEY,
- tenant_id varchar(36) NOT NULL REFERENCES tenants(id),
+ tenant_id varchar(36) NOT NULL,
  -- Preferred channel; NULL for any.
  channel_id uuid NULL,
  title text NOT NULL DEFAULT '',
@@ -743,8 +744,7 @@ CREATE TABLE "publishing_library_items" (
  created_by varchar(255) NOT NULL,
  created_at timestamptz NOT NULL,
  updated_at timestamptz NOT NULL,
- UNIQUE(tenant_id,id),
- CONSTRAINT "publishing_library_items_channel_fkey" FOREIGN KEY(tenant_id,channel_id) REFERENCES channels(tenant_id,id)
+ UNIQUE(tenant_id,id)
 );
 CREATE INDEX "idx_publishing_library_items_list" ON "publishing_library_items" (tenant_id, updated_at DESC);
 CREATE TABLE "publishing_library_media" (
@@ -768,7 +768,7 @@ CREATE TABLE "publishing_post_media" (
 CREATE INDEX "idx_publishing_post_media_object" ON "publishing_post_media" (tenant_id, media_id);
 -- Who uploaded a publishing photo. pinned: media keeps it past retention because a post still needs it.
 CREATE TABLE "publishing_uploads" (
- tenant_id varchar(36) NOT NULL REFERENCES tenants(id),
+ tenant_id varchar(36) NOT NULL,
  media_id uuid NOT NULL,
  actor_id varchar(255) NOT NULL,
  kind text NOT NULL DEFAULT 'image' CHECK(kind IN ('image','video')),
@@ -808,7 +808,7 @@ CREATE TABLE "publishing_reviews" (
 
 CREATE TABLE "messaging_connections" (
  id uuid PRIMARY KEY,
- tenant_id varchar(36) NOT NULL REFERENCES tenants(id),
+ tenant_id varchar(36) NOT NULL,
  version bigint NOT NULL CHECK(version>0),
  platform text NOT NULL,
  account_id text NOT NULL,
@@ -822,8 +822,7 @@ CREATE TABLE "messaging_connections" (
  updated_at timestamptz NOT NULL DEFAULT now(),
  -- NULL only for rows written before channels existed.
  channel_id uuid NULL,
- UNIQUE(tenant_id,id),
- CONSTRAINT "messaging_connections_channel_fkey" FOREIGN KEY(tenant_id,channel_id) REFERENCES channels(tenant_id,id)
+ UNIQUE(tenant_id,id)
 );
 CREATE UNIQUE INDEX "uq_messaging_connections_active_page" ON "messaging_connections" (platform, account_id) WHERE status <> 'disconnected';
 CREATE INDEX "idx_messaging_connections_tenant" ON "messaging_connections" (tenant_id, platform);
@@ -919,6 +918,76 @@ CREATE TABLE "domain_events" (
 );
 -- Create index "idx_domain_events_pending" to table: "domain_events"
 CREATE INDEX "idx_domain_events_pending" ON "domain_events" ("available_at") WHERE ((state)::text = ANY ((ARRAY['pending'::character varying, 'leased'::character varying])::text[]));
+-- Per-context transactional outboxes (DDD separation plan 2.2). Each bounded context owns one and its own relay drains
+-- it; domain_events above is the legacy shared outbox, no longer written, kept until a contract migration drops it.
+-- Outbox of the core-platform context.
+CREATE TABLE "core_outbox" (
+  "id" uuid NOT NULL,
+  "tenant_id" character varying(36) NOT NULL,
+  "event_type" character varying(64) NOT NULL,
+  "aggregate_id" character varying(36) NOT NULL,
+  "payload" jsonb NOT NULL,
+  "state" character varying(20) NOT NULL DEFAULT 'pending',
+  "attempts" integer NOT NULL DEFAULT 0,
+  "fence" bigint NOT NULL DEFAULT 0,
+  "available_at" timestamptz NOT NULL DEFAULT clock_timestamp(),
+  "created_at" timestamptz NOT NULL DEFAULT clock_timestamp(),
+  "published_at" timestamptz NULL,
+  PRIMARY KEY ("id"),
+  CONSTRAINT "chk_core_outbox_state" CHECK ((state)::text = ANY ((ARRAY['pending'::character varying, 'leased'::character varying, 'published'::character varying, 'failed'::character varying, 'cancelled'::character varying])::text[]))
+);
+CREATE INDEX "idx_core_outbox_pending" ON "core_outbox" ("available_at") WHERE ((state)::text = ANY ((ARRAY['pending'::character varying, 'leased'::character varying])::text[]));
+-- Outbox of the conversation context.
+CREATE TABLE "conversation_outbox" (
+  "id" uuid NOT NULL,
+  "tenant_id" character varying(36) NOT NULL,
+  "event_type" character varying(64) NOT NULL,
+  "aggregate_id" character varying(36) NOT NULL,
+  "payload" jsonb NOT NULL,
+  "state" character varying(20) NOT NULL DEFAULT 'pending',
+  "attempts" integer NOT NULL DEFAULT 0,
+  "fence" bigint NOT NULL DEFAULT 0,
+  "available_at" timestamptz NOT NULL DEFAULT clock_timestamp(),
+  "created_at" timestamptz NOT NULL DEFAULT clock_timestamp(),
+  "published_at" timestamptz NULL,
+  PRIMARY KEY ("id"),
+  CONSTRAINT "chk_conversation_outbox_state" CHECK ((state)::text = ANY ((ARRAY['pending'::character varying, 'leased'::character varying, 'published'::character varying, 'failed'::character varying, 'cancelled'::character varying])::text[]))
+);
+CREATE INDEX "idx_conversation_outbox_pending" ON "conversation_outbox" ("available_at") WHERE ((state)::text = ANY ((ARRAY['pending'::character varying, 'leased'::character varying])::text[]));
+-- Outbox of the bot runtime context.
+CREATE TABLE "bot_outbox" (
+  "id" uuid NOT NULL,
+  "tenant_id" character varying(36) NOT NULL,
+  "event_type" character varying(64) NOT NULL,
+  "aggregate_id" character varying(36) NOT NULL,
+  "payload" jsonb NOT NULL,
+  "state" character varying(20) NOT NULL DEFAULT 'pending',
+  "attempts" integer NOT NULL DEFAULT 0,
+  "fence" bigint NOT NULL DEFAULT 0,
+  "available_at" timestamptz NOT NULL DEFAULT clock_timestamp(),
+  "created_at" timestamptz NOT NULL DEFAULT clock_timestamp(),
+  "published_at" timestamptz NULL,
+  PRIMARY KEY ("id"),
+  CONSTRAINT "chk_bot_outbox_state" CHECK ((state)::text = ANY ((ARRAY['pending'::character varying, 'leased'::character varying, 'published'::character varying, 'failed'::character varying, 'cancelled'::character varying])::text[]))
+);
+CREATE INDEX "idx_bot_outbox_pending" ON "bot_outbox" ("available_at") WHERE ((state)::text = ANY ((ARRAY['pending'::character varying, 'leased'::character varying])::text[]));
+-- Outbox of the publishing context.
+CREATE TABLE "publishing_outbox" (
+  "id" uuid NOT NULL,
+  "tenant_id" character varying(36) NOT NULL,
+  "event_type" character varying(64) NOT NULL,
+  "aggregate_id" character varying(36) NOT NULL,
+  "payload" jsonb NOT NULL,
+  "state" character varying(20) NOT NULL DEFAULT 'pending',
+  "attempts" integer NOT NULL DEFAULT 0,
+  "fence" bigint NOT NULL DEFAULT 0,
+  "available_at" timestamptz NOT NULL DEFAULT clock_timestamp(),
+  "created_at" timestamptz NOT NULL DEFAULT clock_timestamp(),
+  "published_at" timestamptz NULL,
+  PRIMARY KEY ("id"),
+  CONSTRAINT "chk_publishing_outbox_state" CHECK ((state)::text = ANY ((ARRAY['pending'::character varying, 'leased'::character varying, 'published'::character varying, 'failed'::character varying, 'cancelled'::character varying])::text[]))
+);
+CREATE INDEX "idx_publishing_outbox_pending" ON "publishing_outbox" ("available_at") WHERE ((state)::text = ANY ((ARRAY['pending'::character varying, 'leased'::character varying])::text[]));
 -- Bot reply scripts (MVP 5). A script has at most one active version pointer; versions are never deleted so
 -- proposals can keep their source version. A version's content is frozen from its first activation (published_at).
 CREATE TABLE "scripts" (
@@ -935,7 +1004,6 @@ CREATE TABLE "scripts" (
   "archived_at" timestamptz NULL,
   PRIMARY KEY ("id"),
   CONSTRAINT "scripts_tenant_id_id_key" UNIQUE ("tenant_id", "id"),
-  CONSTRAINT "scripts_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "scripts_status_check" CHECK ((status)::text = ANY ((ARRAY['inactive'::character varying, 'active'::character varying, 'archived'::character varying])::text[])),
   CONSTRAINT "scripts_active_pointer_check" CHECK (((status)::text = 'active'::text) = (active_version_id IS NOT NULL)),
   CONSTRAINT "scripts_archived_check" CHECK (((status)::text = 'archived'::text) = (archived_at IS NOT NULL)),
@@ -985,7 +1053,6 @@ CREATE TABLE "script_member_permissions" (
   "created_at" timestamptz NOT NULL DEFAULT now(),
   "updated_at" timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY ("tenant_id", "user_id"),
-  CONSTRAINT "script_member_permissions_member_fkey" FOREIGN KEY ("tenant_id", "user_id") REFERENCES "tenant_members" ("tenant_id", "user_id") ON UPDATE NO ACTION ON DELETE CASCADE,
   CONSTRAINT "script_member_permissions_version_check" CHECK (version > 0)
 );
 -- Order exception cases (MVP 6). At most one case per order; the original order and its lines are never modified.
@@ -1068,7 +1135,6 @@ CREATE TABLE "tenant_reply_settings" (
   "updated_by" character varying(255) NOT NULL,
   "updated_at" timestamptz NOT NULL,
   PRIMARY KEY ("tenant_id"),
-  CONSTRAINT "tenant_reply_settings_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "tenant_reply_settings_version_check" CHECK (version > 0)
 );
 -- Bot reply proposals (MVP 5 FR-5.2/FR-5.3). A row starts as a durable routing job for one customer message and
@@ -1111,7 +1177,6 @@ CREATE TABLE "messaging_reply_proposals" (
   CONSTRAINT "messaging_reply_proposals_trigger_fkey" FOREIGN KEY ("tenant_id", "trigger_message_id") REFERENCES "messaging_messages" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "messaging_reply_proposals_draft_fkey" FOREIGN KEY ("tenant_id", "draft_message_id") REFERENCES "messaging_messages" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "messaging_reply_proposals_sent_fkey" FOREIGN KEY ("tenant_id", "sent_message_id") REFERENCES "messaging_messages" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION,
-  CONSTRAINT "messaging_reply_proposals_script_fkey" FOREIGN KEY ("tenant_id", "script_version_id") REFERENCES "script_versions" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "messaging_reply_proposals_status_check" CHECK ((status)::text = ANY ((ARRAY['routing'::character varying, 'pending'::character varying, 'sent'::character varying, 'auto_sent'::character varying, 'discarded'::character varying, 'superseded'::character varying, 'handed_off'::character varying, 'no_candidate'::character varying])::text[])),
   CONSTRAINT "messaging_reply_proposals_route_check" CHECK ((route)::text = ANY ((ARRAY['script'::character varying, 'answer'::character varying, 'clarify'::character varying, 'handoff'::character varying])::text[])),
   CONSTRAINT "messaging_reply_proposals_source_check" CHECK ((source)::text = ANY ((ARRAY['script'::character varying, 'ai'::character varying])::text[])),
@@ -1149,7 +1214,6 @@ CREATE TABLE "knowledge_documents" (
   "deleted_at" timestamptz NULL,
   PRIMARY KEY ("id"),
   CONSTRAINT "knowledge_documents_tenant_id_id_key" UNIQUE ("tenant_id", "id"),
-  CONSTRAINT "knowledge_documents_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "knowledge_documents_title_check" CHECK ((char_length((title)::text) >= 1) AND (char_length((title)::text) <= 200)),
   CONSTRAINT "knowledge_documents_body_check" CHECK ((char_length(body) >= 1) AND (char_length(body) <= 20000)),
   CONSTRAINT "knowledge_documents_version_check" CHECK (version > 0),
@@ -1174,7 +1238,6 @@ CREATE TABLE "knowledge_sync_jobs" (
   "revision" bigint NULL,
   "updated_at" timestamptz NOT NULL,
   PRIMARY KEY ("tenant_id", "source_type", "source_id"),
-  CONSTRAINT "knowledge_sync_jobs_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "knowledge_sync_jobs_source_type_check" CHECK ((source_type)::text = ANY ((ARRAY['product'::character varying, 'document'::character varying, 'script'::character varying, 'review'::character varying])::text[])),
   CONSTRAINT "knowledge_sync_jobs_state_check" CHECK ((state)::text = ANY ((ARRAY['pending'::character varying, 'leased'::character varying, 'done'::character varying, 'failed'::character varying])::text[])),
   CONSTRAINT "knowledge_sync_jobs_attempts_check" CHECK (attempts >= 0),
@@ -1203,7 +1266,6 @@ CREATE TABLE "reply_review_examples" (
   "updated_at" timestamptz NOT NULL,
   "deleted_at" timestamptz NULL,
   PRIMARY KEY ("id"),
-  CONSTRAINT "reply_review_examples_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "reply_review_examples_outcome_check" CHECK ((outcome)::text = ANY ((ARRAY['sent'::character varying, 'edited'::character varying, 'discarded'::character varying])::text[])),
   CONSTRAINT "reply_review_examples_priority_check" CHECK ((priority >= 0) AND (priority <= 2)),
   CONSTRAINT "reply_review_examples_question_check" CHECK ((char_length(question) >= 1) AND (char_length(question) <= 2000)),
@@ -1230,7 +1292,6 @@ CREATE TABLE "quick_replies" (
   "created_at" timestamptz NOT NULL,
   "updated_at" timestamptz NOT NULL,
   PRIMARY KEY ("id"),
-  CONSTRAINT "quick_replies_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "quick_replies_title_check" CHECK ((char_length((title)::text) >= 1) AND (char_length((title)::text) <= 80)),
   CONSTRAINT "quick_replies_title_key_check" CHECK (char_length((title_key)::text) >= 1),
   CONSTRAINT "quick_replies_body_check" CHECK ((char_length(body) >= 1) AND (char_length(body) <= 2000)),
@@ -1249,7 +1310,6 @@ CREATE TABLE "tenant_ai_instructions" (
   "updated_by" character varying(255) NOT NULL,
   "updated_at" timestamptz NOT NULL,
   PRIMARY KEY ("tenant_id"),
-  CONSTRAINT "tenant_ai_instructions_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON UPDATE NO ACTION ON DELETE CASCADE,
   CONSTRAINT "tenant_ai_instructions_instructions_check" CHECK (char_length(instructions) <= 2000),
   CONSTRAINT "tenant_ai_instructions_version_check" CHECK (version > 0)
 );
@@ -1273,13 +1333,16 @@ CREATE TABLE "bots" (
   "updated_at" timestamptz NOT NULL,
   -- The team of a team bot (brain team): its active members take the inbox's new conversations.
   "team_id" uuid NULL,
+  -- The conversation context's agent of this bot (its id), kept here so the bot runtime can find a bot from the agent a
+  -- decision or event names without reading conversation tables (DDD plan phase 4). Set when the agent is created.
+  "agent_id" uuid NULL,
   -- AI answer opt-ins of an AI bot (channel routing plan B1): send templated price answers / model-written answers
   -- itself once its own staff-reviewed answers meet the readiness bar. Only an AI bot can opt in.
   "auto_send_answers" boolean NOT NULL DEFAULT false,
   "auto_send_written_answers" boolean NOT NULL DEFAULT false,
   PRIMARY KEY ("id"),
   CONSTRAINT "bots_tenant_id_id_key" UNIQUE ("tenant_id", "id"),
-  CONSTRAINT "bots_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
+  CONSTRAINT "bots_tenant_agent_key" UNIQUE ("tenant_id", "agent_id"),
   CONSTRAINT "bots_brain_check" CHECK ((brain)::text = ANY ((ARRAY['script'::character varying, 'ai'::character varying, 'team'::character varying])::text[])),
   CONSTRAINT "bots_team_check" CHECK ((((brain)::text = 'team'::text) = (team_id IS NOT NULL))),
   CONSTRAINT "bots_auto_answers_check" CHECK ((((brain)::text = 'ai'::text) OR (NOT (auto_send_answers OR auto_send_written_answers)))),
@@ -1339,8 +1402,7 @@ CREATE TABLE "bot_configure_grants" (
   "user_id" character varying(255) NOT NULL,
   "granted_by" character varying(255) NOT NULL,
   "created_at" timestamptz NOT NULL,
-  PRIMARY KEY ("tenant_id", "user_id"),
-  CONSTRAINT "bot_configure_grants_member_fkey" FOREIGN KEY ("tenant_id", "user_id") REFERENCES "tenant_members" ("tenant_id", "user_id") ON UPDATE NO ACTION ON DELETE CASCADE
+  PRIMARY KEY ("tenant_id", "user_id")
 );
 -- Shop-written test cases of a bot's playbook (P3): a sample conversation and what the bot should do. content is the
 -- validated case JSON; at most 10 per bot (service rule).
@@ -1383,8 +1445,6 @@ CREATE TABLE "agents" (
   CONSTRAINT "agents_tenant_id_id_key" UNIQUE ("tenant_id", "id"),
   CONSTRAINT "agents_tenant_member_key" UNIQUE ("tenant_id", "member_id"),
   CONSTRAINT "agents_tenant_bot_key" UNIQUE ("tenant_id", "bot_id"),
-  CONSTRAINT "agents_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
-  CONSTRAINT "agents_bot_fkey" FOREIGN KEY ("tenant_id", "bot_id") REFERENCES "bots" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "agents_type_check" CHECK ((type)::text = ANY ((ARRAY['human'::character varying, 'bot'::character varying])::text[])),
   CONSTRAINT "agents_link_check" CHECK ((((type)::text = 'human'::text) = (member_id IS NOT NULL)) AND (((type)::text = 'bot'::text) = (bot_id IS NOT NULL))),
   CONSTRAINT "agents_member_id_check" CHECK (char_length((member_id)::text) >= 1),
@@ -1404,7 +1464,6 @@ CREATE TABLE "teams" (
   "updated_at" timestamptz NOT NULL,
   PRIMARY KEY ("id"),
   CONSTRAINT "teams_tenant_id_id_key" UNIQUE ("tenant_id", "id"),
-  CONSTRAINT "teams_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "teams_name_check" CHECK ((char_length((name)::text) >= 1) AND (char_length((name)::text) <= 80))
 );
 CREATE UNIQUE INDEX "uq_teams_tenant_default" ON "teams" ("tenant_id") WHERE is_default;
@@ -1435,7 +1494,6 @@ CREATE TABLE "inboxes" (
   PRIMARY KEY ("id"),
   CONSTRAINT "inboxes_inactivity_check" CHECK (("turn_inactivity_minutes" >= 60) AND ("turn_inactivity_minutes" <= 10080)),
   CONSTRAINT "inboxes_tenant_id_id_key" UNIQUE ("tenant_id", "id"),
-  CONSTRAINT "inboxes_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "inboxes_first_agent_fkey" FOREIGN KEY ("tenant_id", "first_agent_id") REFERENCES "agents" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "inboxes_fallback_team_fkey" FOREIGN KEY ("tenant_id", "fallback_team_id") REFERENCES "teams" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "inboxes_name_check" CHECK ((char_length((name)::text) >= 1) AND (char_length((name)::text) <= 80))
@@ -1461,7 +1519,6 @@ CREATE INDEX "idx_messaging_turns_open_agent" ON "messaging_turns" ("tenant_id",
 CREATE INDEX "idx_messaging_turns_open_team_queue" ON "messaging_turns" ("tenant_id", "team_id") WHERE "lifecycle" = 'open' AND "assignee_agent_id" IS NULL;
 -- Message author (P6): tenant-scoped reference into the agent model.
 ALTER TABLE "messaging_messages" ADD CONSTRAINT "messaging_messages_author_agent_fkey" FOREIGN KEY ("tenant_id", "author_agent_id") REFERENCES "agents" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION;
-ALTER TABLE "bots" ADD CONSTRAINT "bots_team_fkey" FOREIGN KEY ("tenant_id", "team_id") REFERENCES "teams" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION;
 ALTER TABLE "messaging_reply_proposals" ADD CONSTRAINT "messaging_reply_proposals_bot_agent_fkey" FOREIGN KEY ("tenant_id", "bot_agent_id") REFERENCES "agents" ("tenant_id", "id") ON UPDATE NO ACTION ON DELETE NO ACTION;
 -- Bot runtime decisions (agent conversation P8/P9). The bot worker records one row per customer message event it
 -- handled (event_id deduplicates redeliveries) and one per staff ask-bot request (event_id = the request's own ID,
@@ -1492,7 +1549,6 @@ CREATE TABLE "bot_runtime_decisions" (
   "updated_at" timestamptz NOT NULL,
   PRIMARY KEY ("id"),
   CONSTRAINT "bot_runtime_decisions_event_key" UNIQUE ("event_id"),
-  CONSTRAINT "bot_runtime_decisions_tenant_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenants" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "bot_runtime_decisions_mode_check" CHECK ("mode" IN ('shadow', 'act')),
   CONSTRAINT "bot_runtime_decisions_status_check" CHECK ("status" IN ('waiting', 'done')),
   CONSTRAINT "bot_runtime_decisions_route_check" CHECK ("route" IS NULL OR "route" IN ('script', 'answer', 'clarify', 'handoff', 'ai'))

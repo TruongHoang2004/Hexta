@@ -10,13 +10,15 @@ import (
 )
 
 type proposal struct {
-	ID        string `json:"id"`
-	Status    string `json:"status"`
-	Route     string `json:"route"`
-	Source    string `json:"source"`
-	Text      string `json:"text"`
-	Reason    string `json:"reason"`
-	Citations []struct {
+	ID string `json:"id"`
+	// DraftMessageID is the draft holding the candidate; staff approve the draft, not the proposal.
+	DraftMessageID string `json:"draft_message_id"`
+	Status         string `json:"status"`
+	Route          string `json:"route"`
+	Source         string `json:"source"`
+	Text           string `json:"text"`
+	Reason         string `json:"reason"`
+	Citations      []struct {
 		SourceID string `json:"source_id"`
 		Kind     string `json:"kind"`
 		Label    string `json:"label"`
@@ -27,6 +29,7 @@ type replyDetail struct {
 	Conversation struct {
 		Turn struct {
 			ID               string `json:"id"`
+			Version          int64  `json:"version"`
 			HandlingState    string `json:"handling_state"`
 			NeedsHuman       bool   `json:"needs_human"`
 			NeedsHumanReason string `json:"needs_human_reason"`
@@ -173,7 +176,8 @@ func TestBotRepliesThroughTheReplyRouter(t *testing.T) {
 			}
 		}
 		// Staff review: send the draft unchanged.
-		f.owner.call("POST", f.path("/turns/"+d.Conversation.Turn.ID+"/proposals/"+p.ID+"/send"), map[string]any{"client_message_id": uuid.NewString()}, nil, 200)
+		// The proposal is a draft now (agent conversation P6/P9): approve it as sent by the staff agent.
+		f.owner.call("POST", f.path("/drafts/"+p.DraftMessageID+"/approve"), map[string]any{"expected_turn_version": d.Conversation.Turn.Version, "client_message_id": uuid.NewString()}, nil, 200)
 		var sent []mockMessage
 		eventually(t, "reviewed answer delivered", 60*time.Second, func() bool {
 			sent = nil
@@ -210,13 +214,15 @@ func TestBotRepliesThroughTheReplyRouter(t *testing.T) {
 		evidence["handoff"] = map[string]any{"customer_message": "cho mình gặp nhân viên với", "needs_human_reason": d.Conversation.Turn.NeedsHumanReason, "handling_state": d.Conversation.Turn.HandlingState}
 	})
 
-	t.Run("automatic AI answers need the review bar", func(t *testing.T) {
+	// The review bar for auto-sending AI answers was removed by the owner decision of 2026-12-06 (PR #216): in auto_send
+	// mode the bot sends every real candidate, so opting in is accepted immediately.
+	t.Run("auto-send opt-in is accepted without a review bar", func(t *testing.T) {
 		f.owner.t = t
 		var cur replySettings
 		f.owner.call("GET", f.path("/settings/reply-mode"), nil, &cur, 200)
 		status, raw := f.owner.do("PUT", f.path("/settings/reply-mode"), map[string]any{"reply_mode": "auto_send", "expected_version": cur.Version, "auto_send_answers": true})
-		if status != 409 {
-			t.Fatalf("opt-in before the bar: %d %s", status, raw)
+		if status != 200 {
+			t.Fatalf("opt-in without a review bar: %d %s", status, raw)
 		}
 		evidence["auto_answer_opt_in"] = map[string]any{"status": status, "reviewed": cur.AIAnswers.Reviewed, "min_reviewed": cur.AIAnswers.MinReviewed, "ready": cur.AIAnswers.Ready}
 	})

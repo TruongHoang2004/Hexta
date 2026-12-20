@@ -332,10 +332,13 @@ func (r *MessagingRepository) InsertOutbound(ctx context.Context, intent types.O
 	intentRow := channelmap.IntentRow(intent)
 	attemptRow := channelmap.AttemptRow(attempt)
 	db := r.db.WithContext(ctx)
-	for _, row := range []any{&intentRow, &attemptRow, event} {
+	for _, row := range []any{&intentRow, &attemptRow} {
 		if err := db.Create(row).Error; err != nil {
 			return salesDBError(ctx, err)
 		}
+	}
+	if err := db.Table(event.OutboxTable()).Create(event).Error; err != nil {
+		return salesDBError(ctx, err)
 	}
 	return nil
 }

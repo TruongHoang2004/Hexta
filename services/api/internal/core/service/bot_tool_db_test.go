@@ -40,18 +40,18 @@ func TestBotToolsAgainstSalesRepositoryPostgres(t *testing.T) {
 		}
 		return thread, turn
 	}
-	placeOrder := func(tenant, turn string, total int64) model.Order {
+	placeOrder := func(tenant, turn, thread string, total int64) model.Order {
 		order := model.Order{ID: uuid.NewString(), TenantID: tenant, OrderNumber: "DH-" + uuid.NewString()[:6], Status: model.OrderStatusConfirmed,
-			PaymentStatus: model.PaymentStatusPaid, TotalAmount: decimal.NewFromInt(total), Source: model.OrderSourceWebForm, DeliveryAddress: "12 Lê Lợi", MessagingTurnID: &turn}
+			PaymentStatus: model.PaymentStatusPaid, TotalAmount: decimal.NewFromInt(total), Source: model.OrderSourceWebForm, DeliveryAddress: "12 Lê Lợi", MessagingTurnID: &turn, MessagingThreadID: &thread}
 		if err := f.db.Create(&order).Error; err != nil {
 			t.Fatal(err)
 		}
 		return order
 	}
 	thread, turn := conversation(f.tenant)
-	_, otherTurn := conversation(f.tenant)
-	order := placeOrder(f.tenant, turn, 300000)
-	otherCustomer := placeOrder(f.tenant, otherTurn, 900000)
+	otherThread, otherTurn := conversation(f.tenant)
+	order := placeOrder(f.tenant, turn, thread, 300000)
+	otherCustomer := placeOrder(f.tenant, otherTurn, otherThread, 900000)
 	run := uuid.NewString()
 	tools := NewBotToolService(toolDecisions{run: {ID: run, TenantID: f.tenant, ThreadID: thread, Mode: types.BotDecisionAct, Status: types.BotDecisionWaiting}}, repository.NewSalesRepository(f.db))
 

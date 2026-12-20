@@ -47,7 +47,7 @@ func salesTestFixture(t *testing.T) salesFixture {
 func (f salesFixture) outboxEvents(t *testing.T, orderID string) []model.DomainEvent {
 	t.Helper()
 	var events []model.DomainEvent
-	if err := f.db.Where("aggregate_id = ? AND event_type = ?", orderID, model.DomainEventOrderConfirmed).Find(&events).Error; err != nil {
+	if err := f.db.Table("core_outbox").Where("aggregate_id = ? AND event_type = ?", orderID, model.DomainEventOrderConfirmed).Find(&events).Error; err != nil {
 		t.Fatal(err)
 	}
 	return events

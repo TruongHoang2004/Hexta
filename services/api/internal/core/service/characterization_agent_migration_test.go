@@ -148,7 +148,7 @@ func routingJobs(t *testing.T, b botFixture, turn string) int {
 	t.Helper()
 	count := 0
 	var rows []struct{ ID, Payload string }
-	if err := b.db.Raw(`SELECT id, payload FROM domain_events WHERE tenant_id = ? AND aggregate_id = ? AND event_type = ?`,
+	if err := b.db.Raw(`SELECT id, payload FROM conversation_outbox WHERE tenant_id = ? AND aggregate_id = ? AND event_type = ?`,
 		b.tenant, turn, model.DomainEventAgentEvent).Scan(&rows).Error; err != nil {
 		t.Fatal(err)
 	}

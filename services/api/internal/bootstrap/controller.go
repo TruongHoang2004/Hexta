@@ -1,8 +1,11 @@
 package bootstrap
 
 import (
+	"github.com/TruongHoang2004/Hexta/services/api/config"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/present/http/controller"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/present/http/validator"
+	"github.com/TruongHoang2004/Hexta/services/api/internal/repository"
+	"gorm.io/gorm"
 
 	"go.uber.org/fx"
 )
@@ -28,6 +31,12 @@ func BuildController() fx.Option {
 		fx.Provide(controller.NewBotPlaybookController),
 		fx.Provide(controller.NewBotPlaygroundController),
 		fx.Provide(controller.NewAgentController),
+		fx.Provide(func(db *gorm.DB, cfg *config.Config) *controller.WorkspaceDirectoryController {
+			return controller.NewWorkspaceDirectoryController(repository.NewCoreWorkspaceDirectory(db), cfg.WorkspaceDirectory.InternalToken)
+		}),
+		fx.Provide(func(db *gorm.DB) *controller.CatalogToolsController {
+			return controller.NewCatalogToolsController(repository.NewSalesRepository(db))
+		}),
 		fx.Provide(controller.NewHealthController),
 		fx.Provide(controller.NewAuthController),
 		fx.Provide(controller.NewTenantController),

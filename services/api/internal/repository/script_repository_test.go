@@ -176,11 +176,11 @@ func TestScriptPermissionsFollowMembership(t *testing.T) {
 	require.Nil(t, err)
 	require.Len(t, members, 2)
 
-	// A non-member cannot hold grants, and removing a membership removes its grants.
-	outsider := types.ScriptPermissionSet{TenantID: f.tenant, UserID: "outsider", Edit: true, Version: 1, UpdatedBy: "owner", UpdatedAt: now}
-	require.NotNil(t, f.repo.SavePermissionSet(ctx, outsider, 0))
+	// Membership lives in another bounded context, so the database no longer ties grants to it (cross-BC FKs dropped,
+	// DDD plan 2.1): the service refuses to grant a non-member (ScriptService.SetPermission checks IsMember), and a
+	// grant that outlives a removed membership is inert because every authorization path requires Access.Member.
 	require.NoError(t, f.db.Exec(`DELETE FROM tenant_members WHERE tenant_id=? AND user_id='member'`, f.tenant).Error)
-	set, err = f.repo.PermissionSet(ctx, f.tenant, "member")
+	removed, err := f.repo.Access(ctx, f.tenant, "member")
 	require.Nil(t, err)
-	require.Zero(t, set.Version)
+	require.False(t, removed.Member, "a removed member is not a member")
 }

@@ -78,17 +78,18 @@ FROM messaging_messages m WHERE m.tenant_id = ? AND m.turn_id IN ? AND m.draft_s
 	return result, nil
 }
 
-// SessionTurnOpen share-locks a turn of the tenant and reports whether it is open, so a draft order is linked only to
-// a live session and a concurrent close waits for the order to commit. A missing turn is not found.
-func (r *SalesRepository) SessionTurnOpen(ctx context.Context, tenant, turn string) (bool, *apperrors.Error) {
+// SessionTurnOpen share-locks a turn of the tenant and reports whether it is open, with the turn's thread, so a draft
+// order is linked only to a live session and a concurrent close waits for the order to commit. A missing turn is not
+// found.
+func (r *SalesRepository) SessionTurnOpen(ctx context.Context, tenant, turn string) (bool, string, *apperrors.Error) {
 	var row messagingmodel.Turn
-	err := r.db.WithContext(ctx).Clauses(clause.Locking{Strength: "SHARE"}).Select("id", "lifecycle").
+	err := r.db.WithContext(ctx).Clauses(clause.Locking{Strength: "SHARE"}).Select("id", "lifecycle", "thread_id").
 		Where("tenant_id = ? AND id = ?", tenant, turn).First(&row).Error
 	if stderrors.Is(err, gorm.ErrRecordNotFound) {
-		return false, apperrors.ErrNotFound(ctx, "conversation session", "not found")
+		return false, "", apperrors.ErrNotFound(ctx, "conversation session", "not found")
 	}
 	if err != nil {
-		return false, salesDBError(ctx, err)
+		return false, "", salesDBError(ctx, err)
 	}
-	return row.Lifecycle == types.TurnOpen, nil
+	return row.Lifecycle == types.TurnOpen, row.ThreadID, nil
 }

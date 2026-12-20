@@ -34,7 +34,7 @@ type ISalesRepository interface {
 	Audit(context.Context, string, string, string, string, string, any) *apperrors.Error
 	SaveOutboxEvent(context.Context, *model.DomainEvent) *apperrors.Error
 	// SessionTurnOpen share-locks a conversation session (turn) for linking a new draft order to it.
-	SessionTurnOpen(context.Context, string, string) (bool, *apperrors.Error)
+	SessionTurnOpen(context.Context, string, string) (open bool, thread string, err *apperrors.Error)
 	// EnqueueKnowledgeSync records a changed AI knowledge source in the caller's transaction.
 	EnqueueKnowledgeSync(ctx context.Context, tenant, sourceType, sourceID string, at time.Time) *apperrors.Error
 }
@@ -254,7 +254,7 @@ func (r *SalesRepository) SaveOrder(ctx context.Context, row *model.Order, expec
 
 // SaveOutboxEvent must run inside Transaction so the event commits or rolls back with its business change.
 func (r *SalesRepository) SaveOutboxEvent(ctx context.Context, event *model.DomainEvent) *apperrors.Error {
-	if err := r.db.WithContext(ctx).Create(event).Error; err != nil {
+	if err := r.db.WithContext(ctx).Table(event.OutboxTable()).Create(event).Error; err != nil {
 		return salesDBError(ctx, err)
 	}
 	return nil

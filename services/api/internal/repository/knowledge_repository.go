@@ -66,10 +66,12 @@ type KnowledgeSyncStore interface {
 const knowledgeSyncCoalesce = ` ON CONFLICT (tenant_id, source_type, source_id) DO UPDATE SET state='pending', attempts=0,
 	fence=knowledge_sync_jobs.fence+1, available_at=EXCLUDED.available_at, last_error=NULL, updated_at=EXCLUDED.updated_at`
 
-// EnqueueKnowledgeSync records in the caller's transaction that a knowledge source changed (transactional outbox).
+// EnqueueKnowledgeSync records in the caller's transaction that a knowledge source changed (transactional outbox). The
+// job is due at the earlier of at and the database clock, so an application clock running ahead of the database never
+// delays a change that happened now (the claim compares with the database clock).
 func (r *SalesRepository) EnqueueKnowledgeSync(ctx context.Context, tenant, sourceType, sourceID string, at time.Time) *apperrors.Error {
 	err := r.db.WithContext(ctx).Exec(`INSERT INTO knowledge_sync_jobs (tenant_id, source_type, source_id, state, attempts, fence, available_at, updated_at)
-		VALUES (?, ?, ?, 'pending', 0, 1, ?, ?)`+knowledgeSyncCoalesce, tenant, sourceType, sourceID, at, at).Error
+		VALUES (?, ?, ?, 'pending', 0, 1, LEAST(?::timestamptz, clock_timestamp()), ?)`+knowledgeSyncCoalesce, tenant, sourceType, sourceID, at, at).Error
 	if err != nil {
 		return salesDBError(ctx, err)
 	}
@@ -80,7 +82,7 @@ func (r *SalesRepository) EnqueueKnowledgeSync(ctx context.Context, tenant, sour
 // knowledge (the "stock" attribute) must be synced. Same tenant only; no job when the variant does not exist.
 func enqueueVariantProductSync(tx *gorm.DB, tenant, variantID string, at time.Time) error {
 	return tx.Exec(`INSERT INTO knowledge_sync_jobs (tenant_id, source_type, source_id, state, attempts, fence, available_at, updated_at)
-		SELECT v.tenant_id, ?, v.product_id, 'pending', 0, 1, ?, ? FROM product_variants v WHERE v.tenant_id = ? AND v.id = ?`+
+		SELECT v.tenant_id, ?, v.product_id, 'pending', 0, 1, LEAST(?::timestamptz, clock_timestamp()), ? FROM product_variants v WHERE v.tenant_id = ? AND v.id = ?`+
 		knowledgeSyncCoalesce, types.KnowledgeSourceProduct, at, at, tenant, variantID).Error
 }
 

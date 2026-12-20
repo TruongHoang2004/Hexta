@@ -78,7 +78,7 @@ func newAgentEventsFixture(t *testing.T) agentEventsFixture {
 func (f agentEventsFixture) agentEvents(t *testing.T, turn string) []agent.AgentEvent {
 	t.Helper()
 	var rows []model.DomainEvent
-	require.NoError(t, f.db.Where("event_type = ? AND aggregate_id = ?", model.DomainEventAgentEvent, turn).Order("created_at, id").Find(&rows).Error)
+	require.NoError(t, f.db.Table("conversation_outbox").Where("event_type = ? AND aggregate_id = ?", model.DomainEventAgentEvent, turn).Order("created_at, id").Find(&rows).Error)
 	result := make([]agent.AgentEvent, len(rows))
 	for i, row := range rows {
 		require.NoError(t, json.Unmarshal([]byte(row.Payload), &result[i]))
@@ -158,7 +158,7 @@ func TestAgentEventsFollowTurnAndMessageWrites(t *testing.T) {
 	require.Equal(t, message.ID, got[2].MessageID)
 	require.Equal(t, agent.DirectionOutbound, got[2].Direction)
 	var payload string
-	require.NoError(t, f.db.Raw(`SELECT payload::text FROM domain_events WHERE id = ?`, got[2].EventID).Scan(&payload).Error)
+	require.NoError(t, f.db.Raw(`SELECT payload::text FROM conversation_outbox WHERE id = ?`, got[2].EventID).Scan(&payload).Error)
 	require.NotContains(t, payload, "secret text")
 	require.NotContains(t, payload, f.saleUser)
 

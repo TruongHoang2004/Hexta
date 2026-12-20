@@ -54,7 +54,7 @@ func TestSeedEvidenceTenant(t *testing.T) {
 		return c.Turn != nil && c.Turn.HandlingState != "BOT_ACTIVE"
 	})
 	conv = f.conversationFor(t, "facebook")
-	f.owner.call("POST", f.path("/turns/"+conv.Turn.ID+"/claim"), map[string]any{"expected_version": conv.Turn.Version}, nil, 200)
+	f.claim(t, conv.Turn.ID, conv.Turn.Version)
 	conv = f.conversationFor(t, "facebook")
 	var ids []string
 	for _, file := range []struct{ name, ct string }{{"photo.jpg", "image/jpeg"}, {"clip.mp4", "video/mp4"}, {"pricelist.pdf", "application/pdf"}} {

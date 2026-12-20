@@ -5,5 +5,8 @@ use (
 	./services/api
 	./services/connector
 	./services/media
+	./services/publishing
+	./services/bot
+	./services/conversation
 	./test
 )
