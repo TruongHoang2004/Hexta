@@ -1025,3 +1025,9 @@ remain pending; [session](epics/EPIC-002-ai-runtime/sessions/2026-11-03_shopping
 - 2026-11-13 merge with main: owner chose main's LangGraph consultant (#63) to own `/internal/v1/consult`; the branch-local `consult.py` was removed. Fail-closed credentials retained in the provider factory and extended to the graph model adapter (no fake-model fallback for real providers).
 - Added optional AI/API Compose wiring and scoped launcher; preserved fake preview for explicit offline use. No migration or live provider call.
 - [Session](epics/EPIC-002-ai-runtime/sessions/2026-11-11_real-consultant.md) records verification and key-dependent live acceptance.
+
+## 2026-12-20 — Thread, agent and session redesign: design and plan (proposal, EPIC-013)
+
+- Owner decisions D1–D14 recorded: a connection has exactly one agent; an agent is a bot or a team; a thread is keyed by connection, customer and agent; a session has one handler and a handover opens a new session; messages are numbered per thread; inboxes, script and team bots go.
+- Added the [design](designs/2026-12-20_thread-agent-session_design.md) and the [migration plan R0–R8](plans/2026-12-20_thread-agent-session-migration_plan.md), both PROPOSAL; engineer proposals E1–E12 await the owner. No code, schema or deployment change.
+- [Session](epics/EPIC-013-thread-agent-session/sessions/2026-12-20_design-and-plan.md) records what was read and that no check was run.
