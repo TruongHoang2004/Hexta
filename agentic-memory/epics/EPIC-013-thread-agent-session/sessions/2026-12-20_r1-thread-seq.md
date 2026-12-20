@@ -20,7 +20,8 @@ parallel in another worktree.
 ## Starting evidence
 
 - Branch `feat/epic-013-r1-thread-seq` in worktree `Hexta-epic013-r1`, cut from `origin/main` `481db5cd` (merge of
-  PR #228, R0). Go 1.27.4, Atlas v1.2.1, swag v1.16.4, pnpm 10.33.2.
+  PR #228, R0). Go 1.27.4, Atlas v1.2.1, swag v1.16.4, pnpm 10.33.2. Delivered as
+  [PR #230](https://github.com/TruongHoang2004/Hexta/pull/230) (open).
 - Plan checked against the code: every file and function R1 names exists (`MessagingRepository.InsertMessage`,
   `SaveTurn`, `CloseTurn`, the history query `Messages`, the session list `Sessions`, `apps/web/.../use-thread.ts`).
   Turn and message IDs are UUIDv7 (`messagingID`); no migration ever inserted turns or conversation messages with

@@ -82,7 +82,7 @@ secured-broker live tests, a browser pass. Details: [R1 session](sessions/2026-1
   ([PR #228](https://github.com/TruongHoang2004/Hexta/pull/228), merged).
 - [2026-12-20 R1 per-thread message sequence](sessions/2026-12-20_r1-thread-seq.md) — in-review: `thread_seq`,
   thread `last_seq`, session ranges and `opened_at` with backfill and constraints; history pages by number; plan R1
-  rollback corrected (owner: data may be reset).
+  rollback corrected (owner: data may be reset) ([PR #230](https://github.com/TruongHoang2004/Hexta/pull/230), open).
 
 ## Next work
 
