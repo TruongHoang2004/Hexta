@@ -18,6 +18,7 @@ func RegisterRoutes(
 	salesController *controller.SalesController,
 	workflows *controller.WorkflowController,
 	overview *controller.OverviewController,
+	stats *controller.StatsController,
 	messagingQuery *controller.MessagingQueryController,
 	conversationStream *controller.ConversationStreamController,
 	messagingCommands *MessagingCommandGateway,
@@ -102,6 +103,8 @@ func RegisterRoutes(
 
 	// Read-only owner overview; the service enforces owner identity (PRD MVP 6 rule 3).
 	resources.GET("/overview", overview.Overview)
+	// Tenant statistics from the hourly rollup; every member reads it (the tenant route already requires membership).
+	resources.GET("/statistics", stats.Stats)
 
 	resources.GET("/conversations", messagingQuery.List)
 	resources.GET("/conversations/summary", messagingQuery.Summary)

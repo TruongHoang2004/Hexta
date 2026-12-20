@@ -269,6 +269,21 @@ services:
       META_PUBLISHING_ENABLED: ${META_PUBLISHING_ENABLED:-}
     volumes:
       - ./local/api.yaml:/app/config/config.yaml:ro
+  # Statistics worker (EPIC-012): rolls the conversation tables up into hourly figures for the tenant statistics page. It
+  # reads the conversation tables and writes only the stats_* tables, so it needs no Kafka and no write boundary access.
+  stats-worker:
+    build:
+      context: ..
+      dockerfile: services/api/Dockerfile
+    command: ["./stats-worker"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      API_DB_USER: ${DEMO_APP_DB_USER:-hexta_demo}
+      API_DB_PASSWORD: ${DEMO_APP_DB_PASSWORD:-local-demo-only}
+    volumes:
+      - ./local/api.yaml:/app/config/config.yaml:ro
   # Conversation write side; the api service forwards conversation writes here.
   messaging-command:
     build:

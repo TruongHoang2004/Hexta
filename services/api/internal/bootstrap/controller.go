@@ -17,6 +17,7 @@ func BuildController() fx.Option {
 		fx.Provide(controller.NewOrderCaseController),
 		fx.Provide(controller.NewWorkflowController),
 		fx.Provide(controller.NewOverviewController),
+		fx.Provide(controller.NewStatsController),
 		fx.Provide(controller.NewMessagingQueryController),
 		fx.Provide(controller.NewMessagingCommandController),
 		fx.Provide(controller.NewConversationStreamController),

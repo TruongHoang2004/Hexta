@@ -157,7 +157,10 @@ type ReplyProposal struct {
 	// DraftMessageID is the draft message holding the candidate for review (set when the proposal became pending).
 	DraftMessageID string
 	// BotAgentID is the bot agent that made this decision (channel routing plan A4); empty for older records.
-	BotAgentID           string
+	BotAgentID string
+	// Usage is the token use of the AI run behind this proposal (zero for scripts, handoffs without a run and
+	// records older than tenant statistics). It is informational: no decision reads it.
+	Usage                TokenUsage
 	Attempts             int
 	AvailableAt          time.Time
 	Version              int64
@@ -218,6 +221,9 @@ type BotSendInput struct {
 	// RequestedBy is set when the bot answers a member's ask-bot request (P9b): the candidate is drafted for that
 	// member even on a turn they hold, and never sent automatically.
 	RequestedBy string
+	// Usage is the bot's report of the AI tokens the candidate cost. It is untrusted and informational only (it feeds
+	// tenant statistics); the service bounds it before storing.
+	Usage TokenUsage
 }
 
 // BotSendResult is the outcome Go decided: Status is the proposal status (pending: a draft waits for review;
@@ -254,6 +260,8 @@ type ReplyCandidate struct {
 	Router, RouterFallbackReason string
 	RouteProbability, Confidence float64
 	Simulated                    bool
+	// Usage is the token use of the AI run that produced the candidate (zero for scripts and static decisions).
+	Usage TokenUsage
 }
 
 // AI run contract (transport-neutral mirror of the internal gRPC run).
@@ -314,6 +322,26 @@ type AIRun struct {
 	Confidence float64
 	// Simulated marks an offline (fake provider) run; it is never sent automatically as an AI answer.
 	Simulated bool
+	// Usage is the provider token use the AI service reported (zero from older services).
+	Usage TokenUsage
+}
+
+// TokenUsage is the token use of one AI run. CachedInputTokens is the part of InputTokens the provider served from its
+// prompt cache. Hexta stores tokens, never money: a price changes, a count does not.
+type TokenUsage struct {
+	InputTokens, OutputTokens, CachedInputTokens int64
+}
+
+// MaxTokenUsage bounds each reported count so a faulty or hostile report cannot overflow later sums. It is far above
+// any model's context window.
+const MaxTokenUsage int64 = 100_000_000
+
+// Bounded returns the usage with every count inside [0, MaxTokenUsage] and the cached part not above the input.
+func (u TokenUsage) Bounded() TokenUsage {
+	clamp := func(v int64) int64 { return min(max(v, 0), MaxTokenUsage) }
+	u.InputTokens, u.OutputTokens, u.CachedInputTokens = clamp(u.InputTokens), clamp(u.OutputTokens), clamp(u.CachedInputTokens)
+	u.CachedInputTokens = min(u.CachedInputTokens, u.InputTokens)
+	return u
 }
 
 // ErrAIUnavailable means no AI service is configured; the router then hands the conversation to staff.

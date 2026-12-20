@@ -283,6 +283,11 @@ type BotSendActionRequest struct {
 	// PlaybookHash and RuleIDs trace the playbook content and rules behind the candidate; audit only.
 	PlaybookHash string   `json:"playbook_hash" validate:"omitempty,len=64,hexadecimal"`
 	RuleIDs      []string `json:"rule_ids" validate:"omitempty,max=20,dive,max=32"`
+	// InputTokens, OutputTokens and CachedInputTokens report what the AI run behind the candidate used. They only feed
+	// tenant statistics; omitted (older bots) means zero.
+	InputTokens       int64 `json:"input_tokens" validate:"min=0,max=100000000"`
+	OutputTokens      int64 `json:"output_tokens" validate:"min=0,max=100000000"`
+	CachedInputTokens int64 `json:"cached_input_tokens" validate:"min=0,max=100000000"`
 }
 
 // BotSendActionResponse is the outcome Go decided for a bot candidate: status pending (a draft waits for review),

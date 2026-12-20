@@ -185,7 +185,8 @@ func runResult(run *aiv1.Run) types.AIRun {
 		ErrorCode: run.GetErrorCode(), ContextRevision: run.GetContextRevision(), ControlGeneration: run.GetControlGeneration(),
 		CandidateKind: run.GetCandidateKind(), CitedSourceIDs: append([]string(nil), run.GetCitedSourceIds()...), NeedsHuman: run.GetNeedsHuman(),
 		HandoffReason: run.GetHandoffReason(), RequiresReview: run.GetRequiresReview(), Router: run.GetRouter(), RouterModel: run.GetRouterModel(),
-		RouteProbability: run.GetRouteProbability(), RouterFallbackReason: run.GetRouterFallbackReason(), CustomerIntent: run.GetCustomerIntent(), Confidence: run.GetConfidence(), Simulated: run.GetSimulated()}
+		RouteProbability: run.GetRouteProbability(), RouterFallbackReason: run.GetRouterFallbackReason(), CustomerIntent: run.GetCustomerIntent(), Confidence: run.GetConfidence(), Simulated: run.GetSimulated(),
+		Usage: types.TokenUsage{InputTokens: run.GetInputTokens(), OutputTokens: run.GetOutputTokens(), CachedInputTokens: run.GetCachedInputTokens()}}
 	switch run.GetStatus() {
 	case aiv1.RunStatus_RUN_STATUS_QUEUED:
 		result.Status = types.AIRunQueued

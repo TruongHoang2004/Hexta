@@ -27,6 +27,7 @@ Owner decision 2026-11-21: business code is grouped into domain modules matching
 | `modules/knowledge` | Settings › Documents (business FAQ/policy texts the bot may answer from; owner writes, members read) |
 | `modules/publishing` | posts (compose, schedule, outcomes), channel groups and publishing roles (shown on Settings › Channels) |
 | `modules/overview` | owner-only read-only overview (order and work counts, waiting/stuck work) |
+| `modules/statistics` | tenant statistics for every member (messages, conversations and customers, AI and bots, from the hourly rollup; Recharts charts) |
 
 The workspace shell is layout, not a domain: `components/layout/` owns the dashboard shell, sidebar and its groups (`nav-config.ts`), workspace switcher and `useWorkspace` context.
 

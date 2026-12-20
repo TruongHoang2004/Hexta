@@ -24,6 +24,7 @@ func BuildService() fx.Option {
 		service.NewOrderCaseService,
 		service.NewWorkflowService,
 		service.NewOverviewService,
+		service.NewStatsService,
 		newMediaClient,
 		newMessagingQueryService,
 		newMessagingCommandService,

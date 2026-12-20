@@ -60,6 +60,9 @@ type sendRequest struct {
 	CustomerIntent       string   `json:"customer_intent,omitempty"`
 	PlaybookHash         string   `json:"playbook_hash,omitempty"`
 	RuleIDs              []string `json:"rule_ids,omitempty"`
+	InputTokens          int64    `json:"input_tokens,omitempty"`
+	OutputTokens         int64    `json:"output_tokens,omitempty"`
+	CachedInputTokens    int64    `json:"cached_input_tokens,omitempty"`
 }
 
 // SendResult is the outcome Go decided for the bot's candidate.
@@ -77,7 +80,8 @@ func (c *Client) Send(ctx context.Context, tenant, agent, turn string, input typ
 		ScriptVersionID: input.ScriptVersionID, AIRunID: input.AIRunID, Text: input.Text, Reason: truncate(input.Reason, 64), HandoffReason: input.HandoffReason,
 		CitedSourceIDs: input.CitedSourceIDs, RequiresReview: input.RequiresReview, Simulated: input.Simulated, Router: truncate(input.Router, 32),
 		RouterFallbackReason: truncate(input.RouterFallbackReason, 64), RouteProbability: clamp(input.RouteProbability), Confidence: clamp(input.Confidence),
-		CustomerIntent: types.ValidCustomerIntent(input.CustomerIntent), PlaybookHash: input.PlaybookHash, RuleIDs: input.RuleIDs}
+		CustomerIntent: types.ValidCustomerIntent(input.CustomerIntent), PlaybookHash: input.PlaybookHash, RuleIDs: input.RuleIDs,
+		InputTokens: input.Usage.InputTokens, OutputTokens: input.Usage.OutputTokens, CachedInputTokens: input.Usage.CachedInputTokens}
 	var result SendResult
 	if err := c.post(ctx, tenant, agent, "/turns/"+turn+"/actions/send", body, &result); err != nil {
 		return nil, err

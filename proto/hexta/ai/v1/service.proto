@@ -113,6 +113,9 @@ message Run {
   // after_sales (an order or product already bought) or information; empty when the router is unsure or not used.
   // Untrusted: Go validates the value and decides what to store.
   string customer_intent = 29;
+  // Input tokens the provider served from its prompt cache (a subset of input_tokens); 0 when none or unknown.
+  // Added for tenant statistics: Go stores the usage on the reply proposal. Older AI services leave it 0.
+  int64 cached_input_tokens = 30;
 }
 
 message KnowledgeDocument {

@@ -137,3 +137,17 @@ def test_old_callers_keep_old_semantics_and_wire_format():
     decoded = pb.Run.FromString(new.SerializeToString())
     assert decoded.requires_review and list(decoded.cited_source_ids) == ["product:p1"]
     assert decoded.route == "generate" and decoded.router_model == "jev-1.14.0"
+
+
+def test_completed_run_carries_token_usage_including_cached_tokens():
+    from hexta_ai.providers.base import Usage
+
+    result = PreviewResult(route="generate", text="answer", reason="knowledge_answer", steps=[],
+                           usage=Usage(input_tokens=120, output_tokens=30, cached_input_tokens=80))
+    decoded = pb.Run.FromString(completed_run(pb.Run(tenant_id="t1", run_id="r1"), result).SerializeToString())
+    assert (decoded.input_tokens, decoded.output_tokens, decoded.cached_input_tokens) == (120, 30, 80)
+    # A run without usage (a script answer) reports zero, and bytes written by an older service decode to 0 as well.
+    plain = completed_run(pb.Run(), PreviewResult(route="script", text="x", script_id="s1", reason="r", steps=[]))
+    assert plain.cached_input_tokens == 0
+    old = pb.Run(tenant_id="t1", run_id="r1", input_tokens=5, output_tokens=2)
+    assert pb.Run.FromString(old.SerializeToString()).cached_input_tokens == 0

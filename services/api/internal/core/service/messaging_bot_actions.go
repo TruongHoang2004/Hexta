@@ -223,6 +223,8 @@ func (s *MessagingCommandService) BotSend(ctx context.Context, tenant, agent, tu
 		if err != nil {
 			return err
 		}
+		// The bot's usage report is untrusted: bound it, keep it for statistics only.
+		candidate.Usage = input.Usage.Bounded()
 		message, err := r.LatestInbound(ctx, tenant, turnID)
 		if err != nil {
 			return err

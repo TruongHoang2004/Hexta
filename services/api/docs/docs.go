@@ -8582,6 +8582,110 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/tenants/{tenantID}/statistics": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Read-only; every tenant member may read it. Figures come from an hourly rollup of messages, conversations and bot replies, so they are as fresh as computed_through says, never live (open_conversations is the one live count). The interval [from, to) is widened to whole UTC hours; it defaults to the last 7 days and may not exceed 93 days (7 days for hourly points). granularity defaults to hour for up to 2 days, else day; day buckets start at local midnight in tz (default UTC). connection_id (a channel connection of the Channels page) and bot_id narrow the read; an ID the tenant does not own gives zero figures. With bot_id only what a bot made is counted (bot_scoped is true): customer messages, conversation counts and customers belong to no bot and read 0. previous is the interval of equal length right before the requested one. The series has one point per bucket, zero where nothing happened.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Statistics"
+                ],
+                "summary": "Read the tenant statistics",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenantID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Inclusive lower bound, RFC3339 with offset; default 7 days before to",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Exclusive upper bound, RFC3339 with offset; default now",
+                        "name": "to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Channel connection ID, as listed by GET /connections",
+                        "name": "connection_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Bot ID, as listed by GET /bots",
+                        "name": "bot_id",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "hour",
+                            "day"
+                        ],
+                        "type": "string",
+                        "description": "Series bucket",
+                        "name": "granularity",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "IANA time zone that cuts day buckets, default UTC",
+                        "name": "tz",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_StatsResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/tenants/{tenantID}/teams": {
             "get": {
                 "security": [
@@ -10250,6 +10354,10 @@ const docTemplate = `{
                         "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_core_model.OrderItem"
                     }
                 },
+                "messaging_thread_id": {
+                    "description": "MessagingThreadID is the conversation thread of that session, set with it, so a conversation's orders can be found\nwithout reading conversation tables.",
+                    "type": "string"
+                },
                 "messaging_turn_id": {
                     "description": "MessagingTurnID is the conversation session the draft was created from in Desk; set once at creation.",
                     "type": "string"
@@ -10907,6 +11015,11 @@ const docTemplate = `{
                     "type": "string",
                     "maxLength": 100
                 },
+                "cached_input_tokens": {
+                    "type": "integer",
+                    "maximum": 100000000,
+                    "minimum": 0
+                },
                 "cited_source_ids": {
                     "type": "array",
                     "maxItems": 20,
@@ -10935,6 +11048,17 @@ const docTemplate = `{
                 "handoff_reason": {
                     "type": "string",
                     "maxLength": 64
+                },
+                "input_tokens": {
+                    "description": "InputTokens, OutputTokens and CachedInputTokens report what the AI run behind the candidate used. They only feed\ntenant statistics; omitted (older bots) means zero.",
+                    "type": "integer",
+                    "maximum": 100000000,
+                    "minimum": 0
+                },
+                "output_tokens": {
+                    "type": "integer",
+                    "maximum": 100000000,
+                    "minimum": 0
                 },
                 "playbook_hash": {
                     "description": "PlaybookHash and RuleIDs trace the playbook content and rules behind the candidate; audit only.",
@@ -14231,6 +14355,10 @@ const docTemplate = `{
                         "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_core_model.OrderItem"
                     }
                 },
+                "messaging_thread_id": {
+                    "description": "MessagingThreadID is the conversation thread of that session, set with it, so a conversation's orders can be found\nwithout reading conversation tables.",
+                    "type": "string"
+                },
                 "messaging_turn_id": {
                     "description": "MessagingTurnID is the conversation session the draft was created from in Desk; set once at creation.",
                     "type": "string"
@@ -14764,6 +14892,201 @@ const docTemplate = `{
                 },
                 "expires_at": {
                     "type": "string"
+                }
+            }
+        },
+        "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.StatsFiltersResponse": {
+            "type": "object",
+            "properties": {
+                "bot_id": {
+                    "type": "string"
+                },
+                "connection_id": {
+                    "type": "string"
+                },
+                "from": {
+                    "description": "From and To are the interval actually read: the request widened to whole UTC hours.",
+                    "type": "string"
+                },
+                "granularity": {
+                    "type": "string",
+                    "enum": [
+                        "hour",
+                        "day"
+                    ]
+                },
+                "timezone": {
+                    "type": "string"
+                },
+                "to": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.StatsPointResponse": {
+            "type": "object",
+            "properties": {
+                "active_customers": {
+                    "description": "ActiveCustomers counts distinct customers who wrote in the interval or bucket.",
+                    "type": "integer"
+                },
+                "ai_auto_sent": {
+                    "type": "integer"
+                },
+                "ai_cached_input_tokens": {
+                    "type": "integer"
+                },
+                "ai_discarded": {
+                    "type": "integer"
+                },
+                "ai_errors": {
+                    "description": "AIErrors are AI runs that failed or timed out. AIHeld approximates the answers a guardrail kept for staff review.",
+                    "type": "integer"
+                },
+                "ai_held": {
+                    "type": "integer"
+                },
+                "ai_input_tokens": {
+                    "description": "Tokens, never money. AICachedInputTokens is the part of AIInputTokens served from the provider's prompt cache.",
+                    "type": "integer"
+                },
+                "ai_output_tokens": {
+                    "type": "integer"
+                },
+                "ai_sent": {
+                    "type": "integer"
+                },
+                "bucket": {
+                    "description": "Bucket is the start of the hour or local day, in the requested time zone.",
+                    "type": "string"
+                },
+                "closed_conversations": {
+                    "type": "integer"
+                },
+                "failed_messages": {
+                    "description": "FailedMessages are outbound messages whose delivery failed.",
+                    "type": "integer"
+                },
+                "first_response_avg_ms": {
+                    "description": "FirstResponseAvgMs is the mean time from a session's first customer message to its first reply, over\nFirstResponseCount sessions; 0 when none was measured.",
+                    "type": "integer"
+                },
+                "first_response_count": {
+                    "type": "integer"
+                },
+                "handoffs": {
+                    "description": "Handoffs are replies handed to staff. AISent includes AIAutoSent, the AI answers sent without staff review.",
+                    "type": "integer"
+                },
+                "inbound_messages": {
+                    "type": "integer"
+                },
+                "new_conversations": {
+                    "description": "NewConversations counts threads created (new customers); ClosedConversations counts sessions closed.",
+                    "type": "integer"
+                },
+                "outbound_messages": {
+                    "type": "integer"
+                }
+            }
+        },
+        "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.StatsResponse": {
+            "type": "object",
+            "properties": {
+                "bot_scoped": {
+                    "description": "BotScoped is true when bot_id narrowed the read. Customer messages, conversation counts and customers belong to\nno bot, so they read 0 and clients should hide them.",
+                    "type": "boolean"
+                },
+                "computed_through": {
+                    "description": "ComputedThrough is the hour the rollup has reached; figures after it are not counted yet. Null before the first run.",
+                    "type": "string"
+                },
+                "current": {
+                    "description": "Current covers the filtered interval; Previous the interval of equal length right before it.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.StatsTotalsResponse"
+                        }
+                    ]
+                },
+                "filters": {
+                    "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.StatsFiltersResponse"
+                },
+                "open_conversations": {
+                    "description": "OpenConversations is a live count now, not part of the rollup; 0 with bot_scoped.",
+                    "type": "integer"
+                },
+                "previous": {
+                    "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.StatsTotalsResponse"
+                },
+                "series": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.StatsPointResponse"
+                    }
+                }
+            }
+        },
+        "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.StatsTotalsResponse": {
+            "type": "object",
+            "properties": {
+                "active_customers": {
+                    "description": "ActiveCustomers counts distinct customers who wrote in the interval or bucket.",
+                    "type": "integer"
+                },
+                "ai_auto_sent": {
+                    "type": "integer"
+                },
+                "ai_cached_input_tokens": {
+                    "type": "integer"
+                },
+                "ai_discarded": {
+                    "type": "integer"
+                },
+                "ai_errors": {
+                    "description": "AIErrors are AI runs that failed or timed out. AIHeld approximates the answers a guardrail kept for staff review.",
+                    "type": "integer"
+                },
+                "ai_held": {
+                    "type": "integer"
+                },
+                "ai_input_tokens": {
+                    "description": "Tokens, never money. AICachedInputTokens is the part of AIInputTokens served from the provider's prompt cache.",
+                    "type": "integer"
+                },
+                "ai_output_tokens": {
+                    "type": "integer"
+                },
+                "ai_sent": {
+                    "type": "integer"
+                },
+                "closed_conversations": {
+                    "type": "integer"
+                },
+                "failed_messages": {
+                    "description": "FailedMessages are outbound messages whose delivery failed.",
+                    "type": "integer"
+                },
+                "first_response_avg_ms": {
+                    "description": "FirstResponseAvgMs is the mean time from a session's first customer message to its first reply, over\nFirstResponseCount sessions; 0 when none was measured.",
+                    "type": "integer"
+                },
+                "first_response_count": {
+                    "type": "integer"
+                },
+                "handoffs": {
+                    "description": "Handoffs are replies handed to staff. AISent includes AIAutoSent, the AI answers sent without staff review.",
+                    "type": "integer"
+                },
+                "inbound_messages": {
+                    "type": "integer"
+                },
+                "new_conversations": {
+                    "description": "NewConversations counts threads created (new customers); ClosedConversations counts sessions closed.",
+                    "type": "integer"
+                },
+                "outbound_messages": {
+                    "type": "integer"
                 }
             }
         },
@@ -16162,6 +16485,15 @@ const docTemplate = `{
             "properties": {
                 "data": {
                     "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.StartFacebookOAuthResponse"
+                },
+                "meta": {}
+            }
+        },
+        "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_StatsResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.StatsResponse"
                 },
                 "meta": {}
             }
