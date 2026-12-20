@@ -6,6 +6,7 @@ import (
 	"sort"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/TruongHoang2004/Hexta/services/api/internal/core/types"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/repository/messagingmodel"
@@ -123,7 +124,7 @@ func TestThreadSeqUnderConcurrentInboundAndSend(t *testing.T) {
 	}
 	opened, closed := sessions.Items[0], sessions.Items[1]
 	if closed.Turn.LastSeq == nil || *closed.Turn.LastSeq != total || closed.MessageCount != total ||
-		opened.Turn.FirstSeq != total+1 || opened.MessageCount != 1 || opened.FirstMessageID != next.ID || !opened.Turn.OpenedAt.Equal(next.CreatedAt) {
+		opened.Turn.FirstSeq != total+1 || opened.MessageCount != 1 || opened.FirstMessageID != next.ID || opened.Turn.OpenedAt.Sub(next.CreatedAt).Abs() > time.Microsecond {
 		t.Fatal("ranges after close", opened, closed)
 	}
 	if findings := testutil.ThreadSeqFindings(t, f.db); len(findings) != 0 {

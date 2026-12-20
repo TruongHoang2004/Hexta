@@ -142,6 +142,11 @@ record.
 | Browser check of the desk | none | NOT_RUN: ordering is covered by the API tests; no manual UI pass was made |
 | Web `*.test.mjs` | none | NOT_RUN: not in CI and no tested web file changed |
 
+Follow-up on [PR #230](https://github.com/TruongHoang2004/Hexta/pull/230): CI `Test & Lint Backend (Go)` failed
+`TestThreadSeqUnderConcurrentInboundAndSend` at the `opened_at` comparison. PostgreSQL stores microseconds while Go's
+clock on Linux has nanoseconds; macOS clocks have microseconds, so the local runs passed. The ranges themselves were
+right. The test now allows 1 µs; rerun locally with `-race -count=3` on a disposable PostgreSQL: PASS.
+
 The temporary E2E stack was removed with its volumes and images (`down -v --rmi local`) and the generated
 `infrastructure/.env.local*` files deleted. `hexta-test` stayed stopped and untouched; the test fixture was removed
 after the runs.
