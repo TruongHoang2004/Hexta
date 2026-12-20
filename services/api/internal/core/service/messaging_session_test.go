@@ -368,7 +368,7 @@ func TestSessionListPaginationAndTenantIsolation(t *testing.T) {
 	if expired.Turn.ID != first.ID || expired.Turn.CloseCause != types.TurnCloseExpired || expired.Turn.Outcome != "" || expired.MessageCount != 2 || expired.FirstMessageID != message.ID {
 		t.Fatal("expired session: cause expired, no outcome, its messages", expired)
 	}
-	if expired.Turn.LastHandlerID == nil || *expired.Turn.LastHandlerID != f.sale || expired.OpenedAt.IsZero() || len(expired.Orders) != 0 {
+	if expired.Turn.LastHandlerID == nil || *expired.Turn.LastHandlerID != f.sale || expired.Turn.OpenedAt.IsZero() || len(expired.Orders) != 0 {
 		t.Fatal("expired session handler and opening time", expired)
 	}
 	// Tenant isolation: another tenant's member cannot see the conversation; outsiders are refused.

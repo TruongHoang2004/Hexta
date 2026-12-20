@@ -36,8 +36,8 @@ func (f *statsFixture) newThread(t *testing.T, tenant, connection string, create
 	}
 	require.NoError(t, f.db.Exec(`INSERT INTO messaging_threads (id, tenant_id, external_key, display_name, created_at, updated_at, connection_id, recipient_id)
 		VALUES (?, ?, ?, 'Customer', ?, ?, ?, ?)`, thread, tenant, "key-"+thread, created, created, conn, recipient).Error)
-	require.NoError(t, f.db.Exec(`INSERT INTO messaging_turns (id, tenant_id, thread_id, lifecycle, control, context_revision, control_generation, version, last_activity_at)
-		VALUES (?, ?, ?, 'open', 'system', 1, 1, 1, ?)`, turn, tenant, thread, created).Error)
+	require.NoError(t, f.db.Exec(`INSERT INTO messaging_turns (id, tenant_id, thread_id, lifecycle, control, context_revision, control_generation, version, last_activity_at, first_seq, opened_at)
+		VALUES (?, ?, ?, 'open', 'system', 1, 1, 1, ?, 1, ?)`, turn, tenant, thread, created, created).Error)
 	return thread, turn
 }
 
@@ -48,9 +48,12 @@ func (f *statsFixture) message(t *testing.T, tenant, turn, direction, status, de
 	if status == "draft" {
 		draft = "pending"
 	}
-	require.NoError(t, f.db.Exec(`INSERT INTO messaging_messages (id, tenant_id, thread_id, turn_id, direction, actor_id, body, request_key, request_hash, status, created_at, delivery_status, author_agent_id, draft_state)
-		SELECT ?, tenant_id, thread_id, id, ?, 'actor', 'text', ?, 'h', ?, ?, ?, ?, ? FROM messaging_turns WHERE id = ?`,
-		id, direction, uuid.NewString(), status, created, delivery, author, draft, turn).Error)
+	// A conversation message takes the thread's next number (EPIC-013 R1); a draft takes none.
+	require.NoError(t, f.db.Exec(`WITH seq AS (UPDATE messaging_threads th SET last_seq = th.last_seq + 1 FROM messaging_turns t
+			WHERE t.id = ? AND th.tenant_id = t.tenant_id AND th.id = t.thread_id AND ? = 'none' RETURNING th.last_seq)
+		INSERT INTO messaging_messages (id, tenant_id, thread_id, turn_id, direction, actor_id, body, request_key, request_hash, status, created_at, delivery_status, author_agent_id, draft_state, thread_seq)
+		SELECT ?, tenant_id, thread_id, id, ?, 'actor', 'text', ?, 'h', ?, ?, ?, ?, ?, (SELECT last_seq FROM seq) FROM messaging_turns WHERE id = ?`,
+		turn, draft, id, direction, uuid.NewString(), status, created, delivery, author, draft, turn).Error)
 	return id
 }
 
@@ -99,7 +102,8 @@ func newStatsFixture(t *testing.T) *statsFixture {
 	f.proposal(t, f.tenant, turn, inbound, "discarded", "ai", "ai_decision", nil, nil, [3]int64{10, 5, 0}, f.at(40))
 	f.proposal(t, f.tenant, turn, inbound, "pending", "ai", "internal_id_in_text", nil, nil, [3]int64{}, f.at(45))
 	f.proposal(t, f.tenant, turn, inbound, "no_candidate", "", "ai_timeout", nil, nil, [3]int64{}, f.at(46))
-	require.NoError(t, db.Exec(`UPDATE messaging_turns SET lifecycle = 'closed', closed_at = ?, close_cause = 'expired' WHERE id = ?`, f.at(50), turn).Error)
+	require.NoError(t, db.Exec(`UPDATE messaging_turns t SET lifecycle = 'closed', closed_at = ?, close_cause = 'expired',
+		last_seq = (SELECT th.last_seq FROM messaging_threads th WHERE th.tenant_id = t.tenant_id AND th.id = t.thread_id) WHERE id = ?`, f.at(50), turn).Error)
 
 	_, simulatorTurn := f.newThread(t, f.tenant, "", f.at(30))
 	f.message(t, f.tenant, simulatorTurn, "inbound", "simulated", "received", nil, f.at(31))

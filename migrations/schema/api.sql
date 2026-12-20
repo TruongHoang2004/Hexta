@@ -479,6 +479,8 @@ CREATE TABLE "messaging_threads" (
  "recipient_id" text NULL CHECK (char_length("recipient_id") BETWEEN 1 AND 255),
  -- Customer avatar object owned by the media service (hexta_media); NULL until one is ingested.
  "avatar_media_id" uuid NULL,
+ -- Last per-thread message number given out (EPIC-013 R1); every conversation message takes last_seq + 1.
+ "last_seq" bigint NOT NULL DEFAULT 0 CHECK ("last_seq" >= 0),
  UNIQUE ("tenant_id", "id"),
  UNIQUE ("tenant_id", "external_key"),
  CHECK (("connection_id" IS NULL) = ("recipient_id" IS NULL))
@@ -523,7 +525,15 @@ CREATE TABLE "messaging_turns" (
  "assignee_agent_id" uuid NULL,
  "team_id" uuid NULL,
  "inbox_id" uuid NULL,
+ -- Session range (EPIC-013 R1): the thread's message numbers this session covers. first_seq is the thread's
+ -- last_seq + 1 when the session opens; last_seq is the thread's last_seq when it closes (NULL while open), so an
+ -- empty session has last_seq = first_seq - 1. opened_at is when the session opened.
+ "first_seq" bigint NOT NULL CHECK ("first_seq" > 0),
+ "last_seq" bigint NULL,
+ "opened_at" timestamptz NOT NULL,
  CONSTRAINT "messaging_turns_closed_at_check" CHECK (("lifecycle" = 'closed') = ("closed_at" IS NOT NULL)),
+ CONSTRAINT "messaging_turns_last_seq_check" CHECK (("lifecycle" = 'closed') = ("last_seq" IS NOT NULL)),
+ CONSTRAINT "messaging_turns_range_check" CHECK ("last_seq" IS NULL OR "last_seq" >= "first_seq" - 1),
  CONSTRAINT "messaging_turns_review_pending_check" CHECK (NOT "review_pending" OR ("lifecycle" = 'open' AND "control" = 'system' AND "assignee_id" IS NULL AND NOT "needs_human")),
  CONSTRAINT "messaging_turns_close_lifecycle_check" CHECK (("lifecycle" = 'closed') = ("close_cause" IS NOT NULL)),
  CONSTRAINT "messaging_turns_manual_close_check" CHECK ("close_cause" IS DISTINCT FROM 'closed_manually' OR ("closed_by" IS NOT NULL AND "outcome" IS NOT NULL)),
@@ -597,13 +607,18 @@ CREATE TABLE "messaging_messages" (
  "author_agent_id" uuid NULL,
  "draft_state" character varying(16) NOT NULL DEFAULT 'none' CHECK ("draft_state" IN ('none', 'pending', 'approved', 'rejected')),
  "cited_source_ids" jsonb NOT NULL DEFAULT '[]' CHECK (jsonb_typeof("cited_source_ids") = 'array' AND jsonb_array_length("cited_source_ids") <= 20),
+ -- Per-thread message number (EPIC-013 R1): dense from 1 in commit order per thread; NULL exactly for drafts.
+ "thread_seq" bigint NULL CHECK ("thread_seq" > 0),
  CONSTRAINT "messaging_messages_draft_check" CHECK (("status" = 'draft') = ("draft_state" <> 'none')),
+ CONSTRAINT "messaging_messages_thread_seq_draft_check" CHECK (("thread_seq" IS NULL) = ("draft_state" <> 'none')),
  CONSTRAINT "messaging_messages_body_content_check" CHECK ("content_type" IN ('unsupported_media', 'media') OR char_length("body") >= 1),
  UNIQUE ("tenant_id", "id"),
  UNIQUE ("tenant_id", "request_key"),
  FOREIGN KEY ("tenant_id", "thread_id", "turn_id") REFERENCES "messaging_turns" ("tenant_id", "thread_id", "id")
 );
 CREATE INDEX "idx_messaging_messages_history" ON "messaging_messages" ("tenant_id", "thread_id", "id" DESC);
+-- History order and paging (EPIC-013 R1): one number per conversation message of a thread.
+CREATE UNIQUE INDEX "idx_messaging_messages_thread_seq" ON "messaging_messages" ("tenant_id", "thread_id", "thread_seq");
 -- Session list: message count and first message of each turn.
 CREATE INDEX "idx_messaging_messages_turn" ON "messaging_messages" ("tenant_id", "turn_id", "id");
 -- At most one pending draft per turn (P6): a newer customer message or regenerate rejects the older one.

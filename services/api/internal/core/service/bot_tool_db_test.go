@@ -35,7 +35,7 @@ func TestBotToolsAgainstSalesRepositoryPostgres(t *testing.T) {
 		if err := f.db.Exec(`INSERT INTO messaging_threads (id, tenant_id, external_key, display_name, created_at, updated_at) VALUES (?, ?, ?, 'Khách', now(), now())`, thread, tenant, uuid.NewString()).Error; err != nil {
 			t.Fatal(err)
 		}
-		if err := f.db.Exec(`INSERT INTO messaging_turns (id, tenant_id, thread_id, lifecycle, control, context_revision, control_generation, version, last_activity_at) VALUES (?, ?, ?, 'open', 'system', 1, 1, 1, now())`, turn, tenant, thread).Error; err != nil {
+		if err := f.db.Exec(`INSERT INTO messaging_turns (id, tenant_id, thread_id, lifecycle, control, context_revision, control_generation, version, last_activity_at, first_seq, opened_at) VALUES (?, ?, ?, 'open', 'system', 1, 1, 1, now(), 1, now())`, turn, tenant, thread).Error; err != nil {
 			t.Fatal(err)
 		}
 		return thread, turn

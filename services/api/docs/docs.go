@@ -10287,6 +10287,10 @@ const docTemplate = `{
                 "thread_id": {
                     "type": "string"
                 },
+                "thread_seq": {
+                    "description": "ThreadSeq is the message's number in its conversation: dense from 1, in the order messages were stored.",
+                    "type": "integer"
+                },
                 "turn_id": {
                     "type": "string"
                 }
@@ -10337,11 +10341,19 @@ const docTemplate = `{
                     "description": "FirstMessageID lets the thread jump to where the session starts.",
                     "type": "string"
                 },
+                "first_seq": {
+                    "description": "FirstSeq and LastSeq are the session's range of the conversation's message numbers (thread_seq); last_seq is\nnull while the session is open, and an empty closed session has last_seq = first_seq - 1.",
+                    "type": "integer"
+                },
+                "last_seq": {
+                    "type": "integer"
+                },
                 "message_count": {
+                    "description": "MessageCount is the number of messages in the session's range.",
                     "type": "integer"
                 },
                 "opened_at": {
-                    "description": "OpenedAt is the time of the session's earliest message.",
+                    "description": "OpenedAt is when the session opened.",
                     "type": "string"
                 },
                 "orders": {

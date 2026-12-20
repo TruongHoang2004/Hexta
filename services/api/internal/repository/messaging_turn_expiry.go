@@ -95,9 +95,15 @@ func (r *MessagingRepository) LockPendingIntents(ctx context.Context, tenant, tu
 // CloseTurn is the single closing write for expiry and manual close: it bumps the version and control generation
 // (staling proposals and router jobs), clears needs_human, records the cause and keeps the history. It applies only
 // to the exact observed open version; an expiry additionally requires the turn to be unflagged with unchanged
-// activity, because the delivery consumer advances activity without the thread lock or a version bump.
+// activity, because the delivery consumer advances activity without the thread lock or a version bump. The session's
+// range ends at the thread's last message number (EPIC-013 R1).
 func (r *MessagingRepository) CloseTurn(ctx context.Context, turn types.MessagingTurn, closure types.TurnClosure, now time.Time) (bool, *apperrors.Error) {
+	last, err := r.threadLastSeq(ctx, turn.TenantID, turn.ThreadID)
+	if err != nil {
+		return false, err
+	}
 	closed := turn
+	closed.LastSeq = &last
 	closed.Lifecycle, closed.ClosedAt = types.TurnClosed, &now
 	closed.Version++
 	closed.ControlGeneration++
@@ -117,7 +123,7 @@ func (r *MessagingRepository) CloseTurn(ctx context.Context, turn types.Messagin
 	columns := turnAssignmentColumns(closed)
 	maps.Copy(columns, map[string]any{"lifecycle": row.Lifecycle, "closed_at": row.ClosedAt, "version": row.Version, "control_generation": row.ControlGeneration,
 		"review_pending": false, "close_cause": row.CloseCause, "closed_by": row.ClosedBy, "outcome": row.Outcome, "note": row.Note,
-		"last_handler_id": gorm.Expr("COALESCE(assignee_id, last_handler_id)")})
+		"last_handler_id": gorm.Expr("COALESCE(assignee_id, last_handler_id)"), "last_seq": last})
 	result := q.Updates(columns)
 	if result.Error != nil {
 		return false, salesDBError(ctx, result.Error)

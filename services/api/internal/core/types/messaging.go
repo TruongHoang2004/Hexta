@@ -15,6 +15,8 @@ type MessagingThread struct {
 	// AvatarMediaID is the customer's avatar object in the media service; AvatarURL is its presigned URL, resolved
 	// at read time only.
 	AvatarMediaID, AvatarURL string
+	// LastSeq is the last per-thread message number given out (EPIC-013 R1, design section 4.4).
+	LastSeq int64
 }
 type MessagingTurn struct {
 	ID, TenantID, ThreadID, Lifecycle, Control string
@@ -43,6 +45,26 @@ type MessagingTurn struct {
 	// CustomerIntent is the bot's latest reading of what the customer wants (one of CustomerIntents), empty until a
 	// bot run reported one. A label only: written by the bot's send action without changing the turn version.
 	CustomerIntent string
+	// FirstSeq and LastSeq are the session's range of the thread's message numbers (EPIC-013 R1): FirstSeq is the
+	// thread's last_seq + 1 when the turn opened, LastSeq the thread's last_seq when it closed (nil while open). An
+	// empty closed session has LastSeq = FirstSeq - 1. Both are stored by the repository, never set by services.
+	FirstSeq int64
+	LastSeq  *int64
+	// OpenedAt is when the turn opened.
+	OpenedAt time.Time
+}
+
+// MessageCount is the number of conversation messages in the turn's range; an open turn's range ends at the thread's
+// last number.
+func (t MessagingTurn) MessageCount(threadLastSeq int64) int64 {
+	last := threadLastSeq
+	if t.LastSeq != nil {
+		last = *t.LastSeq
+	}
+	if t.FirstSeq < 1 || last < t.FirstSeq {
+		return 0
+	}
+	return last - t.FirstSeq + 1
 }
 
 // Customer intents a bot may report (owner decision B1, 2026-12-06) and the turn's customer_intent check.
@@ -94,10 +116,9 @@ type SessionOrder struct {
 	ID, OrderNumber, Status string
 }
 
-// MessagingSession is one turn of a thread with its message count, first message and linked orders.
+// MessagingSession is one turn of a thread with its message count (from its range), first message and linked orders.
 type MessagingSession struct {
 	Turn           MessagingTurn
-	OpenedAt       time.Time
 	MessageCount   int64
 	FirstMessageID string
 	Orders         []SessionOrder
@@ -181,6 +202,8 @@ type MessagingMessage struct {
 	AuthorAgentID string
 	// CitedSourceIDs are the knowledge sources of a bot draft.
 	CitedSourceIDs []string
+	// ThreadSeq is the message's per-thread number (EPIC-013 R1), given out by the repository on insert; 0 for a draft.
+	ThreadSeq int64
 }
 
 // Drafts (agent conversation migration P6). A draft is an outbound message row waiting for review. Approving it sends

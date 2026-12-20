@@ -17,7 +17,7 @@ func Turn(value types.MessagingTurn) dto.MessagingTurn {
 func Sessions(value types.MessagingSessionPage) dto.MessagingSessionPage {
 	result := dto.MessagingSessionPage{Items: make([]dto.MessagingSession, len(value.Items)), NextCursor: value.NextCursor}
 	for i, row := range value.Items {
-		session := dto.MessagingSession{Turn: Turn(row.Turn), OpenedAt: row.OpenedAt, MessageCount: row.MessageCount, FirstMessageID: row.FirstMessageID, Orders: make([]dto.MessagingSessionOrder, len(row.Orders))}
+		session := dto.MessagingSession{Turn: Turn(row.Turn), OpenedAt: row.Turn.OpenedAt, FirstSeq: row.Turn.FirstSeq, LastSeq: row.Turn.LastSeq, MessageCount: row.MessageCount, FirstMessageID: row.FirstMessageID, Orders: make([]dto.MessagingSessionOrder, len(row.Orders))}
 		for j, order := range row.Orders {
 			session.Orders[j] = dto.MessagingSessionOrder{ID: order.ID, OrderNumber: order.OrderNumber, Status: order.Status}
 		}
@@ -29,7 +29,7 @@ func Summary(value types.MessagingSummary) dto.MessagingSummary {
 	return dto.MessagingSummary{WaitingStaffCount: value.WaitingStaff}
 }
 func Message(value types.MessagingMessage) dto.MessagingMessage {
-	result := dto.MessagingMessage{ID: value.ID, ThreadID: value.ThreadID, TurnID: value.TurnID, Direction: value.Direction, ActorID: value.ActorID, Body: value.Body, Status: value.Status, CreatedAt: value.CreatedAt, ContentType: value.ContentType, DeliveryStatus: value.DeliveryStatus, DeliveryErrorReason: value.DeliveryErrorReason}
+	result := dto.MessagingMessage{ID: value.ID, ThreadID: value.ThreadID, TurnID: value.TurnID, ThreadSeq: value.ThreadSeq, Direction: value.Direction, ActorID: value.ActorID, Body: value.Body, Status: value.Status, CreatedAt: value.CreatedAt, ContentType: value.ContentType, DeliveryStatus: value.DeliveryStatus, DeliveryErrorReason: value.DeliveryErrorReason}
 	if result.ContentType == "" {
 		result.ContentType = types.ContentText
 	}

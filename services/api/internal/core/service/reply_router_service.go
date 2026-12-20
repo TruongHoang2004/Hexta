@@ -515,7 +515,7 @@ func insertBotDraft(ctx context.Context, r repository.MessagingStore, turn types
 		Body: p.Text, RequestKey: id, RequestHash: messagingHash(struct{ Draft, Proposal string }{id, p.ID}), Status: types.MessageStatusDraft,
 		CreatedAt: now, ContentType: types.ContentText, DraftState: types.DraftPending, CitedSourceIDs: p.CitedSourceIDs,
 	}
-	if err := r.InsertMessage(ctx, draft); err != nil {
+	if err := r.InsertMessage(ctx, &draft); err != nil {
 		return err
 	}
 	p.DraftMessageID = id
@@ -672,7 +672,7 @@ func recordProposalReply(ctx context.Context, r repository.MessagingStore, threa
 		}
 	} else {
 		message = &types.MessagingMessage{ID: messagingID(), TenantID: thread.TenantID, ThreadID: thread.ID, TurnID: turn.ID, Direction: "outbound", ActorID: actor, Body: text, RequestKey: key, RequestHash: hash, Status: "simulated", CreatedAt: now}
-		if err := r.InsertMessage(ctx, *message); err != nil {
+		if err := r.InsertMessage(ctx, message); err != nil {
 			return nil, "", "", err
 		}
 		turn.LastActivityAt = now
