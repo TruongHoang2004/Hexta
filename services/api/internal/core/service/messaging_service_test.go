@@ -1,5 +1,3 @@
-//go:build w7apending
-
 package service
 
 import (

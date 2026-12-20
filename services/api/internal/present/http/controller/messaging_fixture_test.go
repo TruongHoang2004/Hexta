@@ -66,7 +66,6 @@ func newConversationHTTP(t *testing.T) *conversationHTTP {
 	store := repository.NewMessagingRepository(db)
 	f.commands = service.NewMessagingCommandService(store)
 	f.settings = service.NewAgentSettingsService(store)
-	requireThreadStateWrites(t, db, f.commands)
 	desk, err := f.settings.CreateTeam(ctx, f.tenant, "owner", types.TeamInput{Name: "Desk", MemberIDs: []string{"sale"}})
 	if err != nil {
 		t.Fatal(err)
@@ -102,30 +101,6 @@ func newConversationHTTP(t *testing.T) *conversationHTTP {
 	group.POST("/drafts/:draftID/approve", commands.ApproveDraft)
 	group.POST("/drafts/:draftID/reject", commands.RejectDraft)
 	return f
-}
-
-// requireThreadStateWrites skips the test while the repository's thread state write does not persist (found in EPIC-013
-// R4 W7): messagingmodel.Thread marks state, version and the waiting fields read-only (gorm "->"), so
-// writeThreadState's Updates through that model drops them and a thread never leaves idle. The probe runs in a tenant
-// of its own: a customer of a new tenant's default team agent must leave the thread waiting.
-func requireThreadStateWrites(t *testing.T, db *gorm.DB, commands *service.MessagingCommandService) {
-	t.Helper()
-	ctx := context.Background()
-	tenant := uuid.NewString()
-	if _, err := repository.NewTenantDBRepository(db).CreateTenant(ctx, &model.Tenant{ID: tenant, Name: "Probe", Slug: tenant, OwnerID: "owner", Status: model.TenantStatusActive}, "owner"); err != nil {
-		t.Fatal(err)
-	}
-	message, err := commands.Inbound(ctx, tenant, "owner", types.MessagingInbound{ExternalKey: "probe", DisplayName: "Probe", Body: "Hi", RequestKey: uuid.NewString()})
-	if err != nil {
-		t.Fatal(err)
-	}
-	thread, err := repository.NewMessagingRepository(db).Thread(ctx, tenant, message.ThreadID, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if thread.State == types.ThreadIdle {
-		t.Skip("needs repository.writeThreadState to persist state, version and waiting fields (messagingmodel.Thread has them read-only)")
-	}
 }
 
 // useAgent makes the agent the tenant's default agent, so simulator conversations start with it.

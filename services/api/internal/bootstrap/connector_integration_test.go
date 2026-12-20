@@ -39,7 +39,6 @@ func TestConnectorFacebookToInbox(t *testing.T) {
 	connection := uuid.NewString()
 	app := uuid.NewString()
 	page := uuid.NewString()
-	requireThreadStateWrites(t, db)
 	fixtureTenant(t, db, tenant, "operator")
 	if err := db.Exec("INSERT INTO messaging_connections(id,tenant_id,version,platform,account_id,enabled) VALUES(?,?,1,'facebook',?,true)", connection, tenant, page).Error; err != nil {
 		t.Fatal(err)

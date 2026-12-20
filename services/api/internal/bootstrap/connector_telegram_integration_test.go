@@ -106,7 +106,6 @@ func TestConnectorTelegramConnectIngressSendAndResults(t *testing.T) {
 	}
 	db := testutil.Database(t)
 	tenant, other, owner, sale := uuid.NewString(), uuid.NewString(), "fixture-owner", "fixture-sale"
-	requireThreadStateWrites(t, db)
 	for _, id := range []string{tenant, other} {
 		fixtureTenant(t, db, id, owner, sale)
 	}

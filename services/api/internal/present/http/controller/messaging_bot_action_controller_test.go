@@ -53,7 +53,6 @@ func TestBotActionHTTPContract(t *testing.T) {
 	}
 	store := repository.NewMessagingRepository(db)
 	commands := service.NewMessagingCommandService(store)
-	requireThreadStateWrites(t, db, commands)
 	message, err := commands.Inbound(ctx, tenant, "owner", types.MessagingInbound{ExternalKey: "c1", DisplayName: "Customer", Body: "alo", RequestKey: uuid.NewString()})
 	if err != nil {
 		t.Fatal(err)

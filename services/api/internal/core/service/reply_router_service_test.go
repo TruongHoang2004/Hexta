@@ -1,5 +1,3 @@
-//go:build w7b
-
 package service
 
 import (

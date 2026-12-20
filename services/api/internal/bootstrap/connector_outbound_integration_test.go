@@ -109,7 +109,6 @@ func TestConnectorFacebookOAuthSendAndDeliveryResults(t *testing.T) {
 	db := testutil.Database(t)
 	tenant, owner, sale := uuid.NewString(), "fixture-owner", "fixture-sale"
 	page := "page-" + uuid.NewString()[:8]
-	requireThreadStateWrites(t, db)
 	fixtureTenant(t, db, tenant, owner, sale)
 	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Second)
 	defer cancel()

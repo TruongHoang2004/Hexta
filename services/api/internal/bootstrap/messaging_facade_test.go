@@ -58,26 +58,3 @@ func fixtureTenant(t *testing.T, db *gorm.DB, id, owner string, members ...strin
 		}
 	}
 }
-
-// requireThreadStateWrites skips the test while the repository's thread state write does not persist (found in EPIC-013
-// R4 W7): messagingmodel.Thread marks state, version and the waiting fields read-only (gorm "->"), so
-// writeThreadState's Updates through that model drops them and a thread never leaves idle. The probe runs in a tenant
-// of its own: a customer of a new tenant's default team agent must leave the thread waiting.
-func requireThreadStateWrites(t *testing.T, db *gorm.DB) {
-	t.Helper()
-	ctx := context.Background()
-	tenant := uuid.NewString()
-	fixtureTenant(t, db, tenant, "probe-owner")
-	repo := repository.NewMessagingRepository(db)
-	message, err := service.NewMessagingCommandService(repo).Inbound(ctx, tenant, "probe-owner", types.MessagingInbound{ExternalKey: "probe", DisplayName: "Probe", Body: "Hi", RequestKey: uuid.NewString()})
-	if err != nil {
-		t.Fatal(err)
-	}
-	thread, err := repo.Thread(ctx, tenant, message.ThreadID, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if thread.State == types.ThreadIdle {
-		t.Skip("needs repository.writeThreadState to persist state, version and waiting fields (messagingmodel.Thread has them read-only)")
-	}
-}
