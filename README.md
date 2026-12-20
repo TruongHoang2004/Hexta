@@ -8,10 +8,10 @@ This repository is a monorepo: Next.js apps, Go services, a Python AI service, s
 
 | Path | What it is |
 | --- | --- |
-| `apps/web` | Main web app (Next.js): sign-in, tenants, inbox, bots, products, orders, publishing |
+| `apps/web` | Main web app (Next.js): sign-in, tenants, inbox, bots, products, orders |
 | `apps/landing` | Marketing site (Next.js) |
 | `apps/docs` | Documentation site (Next.js) |
-| `services/api` | Go API: HTTP API plus the messaging workers (`cmd/messaging-command`, `cmd/ingress`, `cmd/bot-worker`, `cmd/publishing-worker`) |
+| `services/api` | Go API: HTTP API plus the messaging workers (`cmd/messaging-command`, `cmd/ingress`, `cmd/bot-worker`) |
 | `services/ai` | Python AI service: runs the bot answers (gRPC) |
 | `services/connector` | Go service that talks to Facebook and Telegram and moves messages through Kafka |
 | `services/media` | Go service that stores customer media and avatars |

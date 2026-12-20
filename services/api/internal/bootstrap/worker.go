@@ -29,7 +29,7 @@ func BuildIngressWorker() fx.Option {
 			repository.NewKnowledgeRepository,
 			func(r *repository.KnowledgeRepository) repository.KnowledgeSyncStore { return r },
 		),
-		// Core, conversation and bot outboxes; the publishing worker relays its own publishing outbox.
+		// Core, conversation and bot outboxes.
 		BuildOutbox(outbox.Core, outbox.Conversation, outbox.Bot),
 		// The run client's close hook is registered before knowledge sync, so sync stops before the client closes.
 		buildAIRunClient(),

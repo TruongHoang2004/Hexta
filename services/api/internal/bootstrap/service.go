@@ -35,8 +35,6 @@ func BuildService() fx.Option {
 		newReplySettingsService,
 		service.NewKnowledgeService,
 		service.NewQuickReplyService,
-		service.NewPublishingGroupService,
-		newPublishingPostService,
 		service.NewAIInstructionsService,
 		service.NewBotPlaybookService,
 		service.NewBotPlaygroundService,
@@ -62,7 +60,6 @@ func BuildService() fx.Option {
 			ai.NewPreviewClient,
 			fx.As(new(service.AIPreviewer)),
 		),
-		ai.NewCaptionClient,
 		fx.Annotate(
 			service.NewConsultantService,
 			fx.As(new(service.IAIAgentService)),
@@ -113,7 +110,7 @@ func newReplySettingsService(store repository.ReplySettingsStore, writer *messag
 
 // newChannelSettings allows OAuth redirects only to the configured frontend origin (plus localhost outside production).
 func newChannelSettings(cfg *config.Config) service.ChannelSettings {
-	settings := service.ChannelSettings{AppID: cfg.Facebook.AppID, GraphVersion: cfg.Facebook.GraphVersion, DialogURL: cfg.Facebook.DialogURL, TestPlatformEnabled: cfg.Channels.TestPlatformEnabled, PublishingEnabled: cfg.Facebook.PublishingEnabled}
+	settings := service.ChannelSettings{AppID: cfg.Facebook.AppID, GraphVersion: cfg.Facebook.GraphVersion, DialogURL: cfg.Facebook.DialogURL, TestPlatformEnabled: cfg.Channels.TestPlatformEnabled}
 	if origin := strings.TrimRight(cfg.Server.FrontendURL, "/"); origin != "" {
 		settings.AllowedOrigins = append(settings.AllowedOrigins, origin)
 	}
@@ -121,9 +118,4 @@ func newChannelSettings(cfg *config.Config) service.ChannelSettings {
 		settings.AllowedOrigins = append(settings.AllowedOrigins, "http://localhost:3000", "http://127.0.0.1:3000")
 	}
 	return settings
-}
-
-// newPublishingPostService lets posts carry photos stored by the media service.
-func newPublishingPostService(store repository.PublishingPostStore, settings service.ChannelSettings, client *media.Client, captions *ai.CaptionClient) *service.PublishingPostService {
-	return service.NewPublishingPostService(store, settings).WithMedia(client).WithCaptions(captions)
 }

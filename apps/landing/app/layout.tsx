@@ -18,18 +18,16 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   metadataBase: new URL("https://hexta.org"),
   title: {
-    default: "Hexta | Tư vấn, bán hàng và đăng bài trên một nền tảng",
+    default: "Hexta | Tư vấn, bán hàng và bàn giao việc trên một nền tảng",
     template: "%s | Hexta",
   },
   description:
-    "Hexta gom hộp thư đa kênh, bot AI, đơn hàng, bàn giao công việc và lịch đăng bài Facebook vào một nền tảng. AI đề xuất, nhân viên duyệt.",
+    "Hexta gom hộp thư đa kênh, bot AI, đơn hàng và bàn giao công việc vào một nền tảng. AI đề xuất, nhân viên duyệt.",
   keywords: [
     "hexta",
     "quản lý đơn hàng",
     "hộp thư đa kênh",
     "bot AI trả lời khách",
-    "lên lịch đăng bài Facebook",
-    "đăng bài hàng loạt",
     "quy trình bán hàng",
     "tư vấn khách hàng",
     "bàn giao công việc",
@@ -52,23 +50,23 @@ export const metadata: Metadata = {
     locale: "vi_VN",
     url: "https://hexta.org",
     siteName: "Hexta Platform",
-    title: "Hexta | Tư vấn, bán hàng và đăng bài trên một nền tảng",
+    title: "Hexta | Tư vấn, bán hàng và bàn giao việc trên một nền tảng",
     description:
-      "Hộp thư đa kênh, bot AI, đơn hàng và lên lịch đăng bài cho doanh nghiệp nhỏ. AI đề xuất, nhân viên duyệt.",
+      "Hộp thư đa kênh, bot AI, đơn hàng và bàn giao công việc cho doanh nghiệp nhỏ. AI đề xuất, nhân viên duyệt.",
     images: [
       {
         url: "/brand/hexta-dark.png",
         width: 1200,
         height: 630,
-        alt: "Hexta - Tư vấn, bán hàng và đăng bài",
+        alt: "Hexta - Tư vấn, bán hàng và bàn giao việc",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Hexta | Tư vấn, bán hàng và đăng bài trên một nền tảng",
+    title: "Hexta | Tư vấn, bán hàng và bàn giao việc trên một nền tảng",
     description:
-      "Hộp thư đa kênh, bot AI, đơn hàng và lên lịch đăng bài cho doanh nghiệp nhỏ.",
+      "Hộp thư đa kênh, bot AI, đơn hàng và bàn giao công việc cho doanh nghiệp nhỏ.",
     images: ["/brand/hexta-dark.png"],
   },
 };

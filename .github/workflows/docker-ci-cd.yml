@@ -12,7 +12,6 @@ on:
       - 'services/api/**'
       - 'services/connector/**'
       - 'services/media/**'
-      - 'services/publishing/**'
       - 'services/bot/**'
       - 'services/conversation/**'
       - 'services/ai/**'
@@ -59,9 +58,6 @@ jobs:
           - name: media
             context: .
             file: services/media/Dockerfile
-          - name: publishing
-            context: .
-            file: services/publishing/Dockerfile
           - name: conversation
             context: .
             file: services/conversation/Dockerfile

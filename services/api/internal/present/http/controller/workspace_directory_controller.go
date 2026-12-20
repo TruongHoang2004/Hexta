@@ -9,7 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// WorkspaceDirectoryController is the read-only core API the publishing service calls (design 2026-12-10, section 1):
+// WorkspaceDirectoryController is the read-only core API other services call (design 2026-12-10, section 1):
 // workspace standing and membership. It answers only a caller holding the shared internal token and never returns
 // personal data beyond the user IDs the caller already supplied.
 type WorkspaceDirectoryController struct {

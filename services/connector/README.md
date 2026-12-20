@@ -125,7 +125,7 @@ A new OAuth token's permissions are read with `debug_token` and stored on the gr
 
 ## Platform plugins
 
-Each platform is one plugin in `internal/plugin/<platform>`, registered in `internal/bootstrap/run.go`. Its `Describe()` declares authorization kind, webhook scope, messaging and publishing; everything else is an optional interface in `internal/plugin`. `NewRegistry` refuses a declaration the plugin does not implement, and HTTP routes, senders and connection validation are derived from it. `GET /internal/platforms` (management token) lists enabled platforms.
+Each platform is one plugin in `internal/plugin/<platform>`, registered in `internal/bootstrap/run.go`. Its `Describe()` declares authorization kind, webhook scope and messaging; everything else is an optional interface in `internal/plugin`. `NewRegistry` refuses a declaration the plugin does not implement, and HTTP routes, senders and connection validation are derived from it. `GET /internal/platforms` (management token) lists enabled platforms.
 
 To add a platform: write the plugin, add `contract_test.go` calling `plugintest.Run`, and register it. The database does not restrict `platform`; the API and `packages/shared/events/platform.go` still list the platforms they accept.
 

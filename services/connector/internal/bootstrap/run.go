@@ -6,7 +6,6 @@ import (
 	"expvar"
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/delivery"
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/messaging"
-	"github.com/TruongHoang2004/Hexta/packages/shared/events/publishing"
 	"github.com/TruongHoang2004/Hexta/packages/shared/kafkatransport"
 	"github.com/TruongHoang2004/Hexta/services/connector/internal/plugin"
 	"github.com/TruongHoang2004/Hexta/services/connector/internal/plugin/facebook"
@@ -25,14 +24,11 @@ import (
 )
 
 // Connector roles (agent conversation migration P10): http serves the webhooks and /internal/*; worker runs the
-// inbound relay, the outbound result relay and the outbound intent consumer; publisher consumes publish intents and
-// runs publish jobs; all (default) runs everything.
+// inbound relay, the outbound result relay and the outbound intent consumer; all (default) runs both.
 const (
 	RoleAll    = "all"
 	RoleHTTP   = "http"
 	RoleWorker = "worker"
-	// RolePublisher results reach Kafka through the worker role's outbound relay.
-	RolePublisher = "publisher"
 )
 
 // RoleFromEnv reads CONNECTOR_ROLE (empty: all).
@@ -40,10 +36,10 @@ func RoleFromEnv() (string, error) {
 	switch role := strings.TrimSpace(os.Getenv("CONNECTOR_ROLE")); role {
 	case "":
 		return RoleAll, nil
-	case RoleAll, RoleHTTP, RoleWorker, RolePublisher:
+	case RoleAll, RoleHTTP, RoleWorker:
 		return role, nil
 	default:
-		return "", errors.New("CONNECTOR_ROLE must be http, worker, publisher or all")
+		return "", errors.New("CONNECTOR_ROLE must be http, worker or all")
 	}
 }
 
@@ -174,16 +170,11 @@ func RunRole(ctx context.Context, role string) error {
 	defer cancel()
 	serveHTTP := role == RoleAll || role == RoleHTTP
 	runWorkers := role == RoleAll || role == RoleWorker
-	runPublisher := role == RoleAll || role == RolePublisher
 	workers := 0
-	done := make(chan struct{}, 3+1+publishWorkers)
+	done := make(chan struct{}, 3)
 	if runWorkers {
 		workers = 3
 		startWorkers(workerCtx, done, store, pub, names, media, publishers, brokers, kafkaSecurity, sender)
-	}
-	if runPublisher {
-		workers += 1 + publishWorkers
-		startPublisher(workerCtx, done, brokers, kafkaSecurity, &service.PublishService{Store: store, Platforms: registry, Sealer: sealer, Media: mediaURLs})
 	}
 	if !serveHTTP {
 		<-ctx.Done()
@@ -251,43 +242,15 @@ func startWorkers(workerCtx context.Context, done chan<- struct{}, store *reposi
 	}()
 }
 
-// publishWorkers publish concurrently, so one slow post does not hold the others.
-const publishWorkers = 4
-
-// startPublisher consumes publish intents into jobs and runs due jobs; each goroutine signals done when it stops.
-func startPublisher(ctx context.Context, done chan<- struct{}, brokers []string, kafkaSecurity kafkatransport.Option, publisher *service.PublishService) {
-	go func() {
-		defer func() { done <- struct{}{} }()
-		consumeIntents(ctx, brokers, "hexta-connector-publisher-v1", publishing.PublishRequestedTopic, kafkaSecurity, publisher.Handle)
-	}()
-	for range publishWorkers {
-		go func() {
-			defer func() { done <- struct{}{} }()
-			ticker := time.NewTicker(time.Second)
-			defer ticker.Stop()
-			for {
-				select {
-				case <-ctx.Done():
-					return
-				case <-ticker.C:
-					// A failed step leaves its job to be claimed again after the lease.
-					for ctx.Err() == nil {
-						if found, err := publisher.RunOne(ctx); !found || err != nil {
-							break
-						}
-					}
-				}
-			}
-		}()
-	}
-}
-
 // resultTopics are the topics of connector.outbound_events rows.
-var resultTopics = []string{delivery.SendCompletedTopic, publishing.PublishCompletedTopic}
+var resultTopics = []string{delivery.SendCompletedTopic}
 
 // retiredHealthTopic rows were written before that topic was removed; the result row written in the same transaction
 // already carries their outcome.
 const retiredHealthTopic = "hexta.connector.health.v1"
+
+// retiredPublishResultTopic rows are results of the removed publishing feature; nothing consumes them any more.
+const retiredPublishResultTopic = "hexta.publishing.result.v1"
 
 type topicPublisher interface {
 	Publish(ctx context.Context, key string, value []byte) error
@@ -296,7 +259,7 @@ type topicPublisher interface {
 // publishOutbound sends one result row. A row whose topic this process does not know stays unsent, so a newer
 // connector's results survive an older relay during a rollout or rollback.
 func publishOutbound(ctx context.Context, publishers map[string]topicPublisher, v repository.LeasedOutbound) error {
-	if v.Topic == retiredHealthTopic {
+	if v.Topic == retiredHealthTopic || v.Topic == retiredPublishResultTopic {
 		return nil
 	}
 	publisher := publishers[v.Topic]

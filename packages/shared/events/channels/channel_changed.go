@@ -4,7 +4,7 @@ package channels
 import "errors"
 
 // ChannelChangedTopic carries ChannelChanged inside events.Envelope. Producer: API channel registry (outbox, not wired
-// yet). Consumer: the publishing service, which keeps publishing_channel_refs from it.
+// yet). Consumer: none yet; it is the channel registry feed for bounded contexts that keep their own channel copy.
 const ChannelChangedTopic = "hexta.channels.events.v1"
 
 // ChannelChangedEventType is the envelope event_type and the API outbox row type.
@@ -26,7 +26,7 @@ type ChannelChanged struct {
 	// Active is false once the channel is disconnected; the consumer keeps the row so history stays resolvable.
 	Active bool `json:"active"`
 	// ConnectionStatus is the status of the channel's current connection (active, paused, auth_expired, ...), empty
-	// when disconnected. Publishing needs it to tell an expired authorization from a healthy channel.
+	// when disconnected, so a consumer can tell an expired authorization from a healthy channel.
 	ConnectionStatus string `json:"connection_status"`
 	Version          int64  `json:"version"`
 }

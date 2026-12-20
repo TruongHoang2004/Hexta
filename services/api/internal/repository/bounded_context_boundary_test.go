@@ -83,19 +83,6 @@ var boundedContextTables = map[string][]string{
 		"tenant_reply_settings",
 		"bot_outbox",
 	},
-	"publishing": {
-		"publishing_groups",
-		"publishing_group_channels",
-		"publishing_group_members",
-		"publishing_posts",
-		"publishing_library_items",
-		"publishing_library_media",
-		"publishing_post_media",
-		"publishing_uploads",
-		"publishing_attempts",
-		"publishing_reviews",
-		"publishing_outbox",
-	},
 }
 
 func contextOfTable() map[string]string {

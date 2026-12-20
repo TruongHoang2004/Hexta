@@ -9,7 +9,6 @@ import (
 	stderrors "errors"
 	"net/http"
 	"net/url"
-	"slices"
 	"strings"
 	"time"
 
@@ -44,9 +43,6 @@ type ChannelSettings struct {
 	AllowedOrigins                 []string
 	// TestPlatformEnabled lists and accepts the test-only "Test platform" type (TEST_PLATFORM_ENABLED).
 	TestPlatformEnabled bool
-	// PublishingEnabled asks for posting permissions and reports posting access (META_PUBLISHING_ENABLED). Off until
-	// the Meta app may request them, because the login dialog fails on permissions the app does not have.
-	PublishingEnabled bool
 }
 
 type ChannelService struct {
@@ -175,12 +171,6 @@ func (s *ChannelService) StartFacebookOAuth(ctx context.Context, tenant, actor, 
 		return nil, err
 	}
 	q := url.Values{"client_id": {s.settings.AppID}, "redirect_uri": {redirectURI}, "state": {state}, "response_type": {"code"}, "scope": {channelFacebookScopes}}
-	if s.settings.PublishingEnabled {
-		// Always the full set, so reconnecting for messaging never drops posting access. rerequest asks again for
-		// permissions declined before.
-		q.Set("scope", channelFacebookScopes+","+strings.Join(types.ChannelPlatforms[types.ChannelPlatformFacebook].PublishingScopes, ","))
-		q.Set("auth_type", "rerequest")
-	}
 	result.AuthURL = s.settings.DialogURL + "/" + s.settings.GraphVersion + "/dialog/oauth?" + q.Encode()
 	return result, nil
 }
@@ -291,7 +281,7 @@ func (s *ChannelService) ListConnections(ctx context.Context, tenant, actor, pla
 			return err
 		}
 		result = list
-		return s.withPublishing(ctx, r, tenant, result)
+		return nil
 	})
 	return result, err
 }
@@ -308,13 +298,7 @@ func (s *ChannelService) UpdateConnection(ctx context.Context, tenant, actor, id
 	if err != nil {
 		return nil, err
 	}
-	list := []types.ChannelConnection{*result}
-	if err := s.store.Within(ctx, func(r repository.ChannelStore) *apperrors.Error {
-		return s.withPublishing(ctx, r, tenant, list)
-	}); err != nil {
-		return nil, err
-	}
-	return &list[0], nil
+	return result, nil
 }
 
 func (s *ChannelService) applyAction(ctx context.Context, tenant, actor, id, action, credential string) (*types.ChannelConnection, *apperrors.Error) {
@@ -364,7 +348,7 @@ func (s *ChannelService) sync(ctx context.Context, c types.ChannelConnection, ex
 	result, err := s.connector.Upsert(call, types.ConnectorConnection{ID: c.ID, TenantID: c.TenantID, Platform: c.Platform, AccountID: c.AccountID, AppID: app, Version: c.Version, Enabled: c.Enabled, OAuthSessionID: extra.OAuthSessionID, UnsubscribeOnDisable: extra.UnsubscribeOnDisable, BotToken: extra.BotToken})
 	cancel()
 	if err == nil {
-		if extra.OAuthSessionID == "" || len(types.ChannelPlatforms[c.Platform].PublishingScopes) == 0 {
+		if extra.OAuthSessionID == "" {
 			return nil
 		}
 		// A new authorization replaces what is known; unreadable permissions count as none.
@@ -376,31 +360,6 @@ func (s *ChannelService) sync(ctx context.Context, c types.ChannelConnection, ex
 		return r.RecordConnectionError(ctx, c.TenantID, c.ID, c.Version, connectorErrorCode(err), "channel sync failed; retry the action")
 	})
 	return connectorError(ctx, c.Platform, err)
-}
-
-// withPublishing fills in posting access from the permissions recorded for each connection's channel.
-func (s *ChannelService) withPublishing(ctx context.Context, r repository.ChannelStore, tenant string, list []types.ChannelConnection) *apperrors.Error {
-	if !s.settings.PublishingEnabled {
-		return nil
-	}
-	granted, err := r.GrantedScopes(ctx, tenant)
-	if err != nil {
-		return err
-	}
-	for i, c := range list {
-		required := types.ChannelPlatforms[c.Platform].PublishingScopes
-		if len(required) == 0 || c.Status == types.ChannelStatusDisconnected {
-			continue
-		}
-		list[i].Publishing = types.PublishingActive
-		have := granted[c.ID]
-		for _, scope := range required {
-			if c.Status == types.ChannelStatusAuthExpired || !slices.Contains(have, scope) {
-				list[i].Publishing = types.PublishingNotGranted
-			}
-		}
-	}
-	return nil
 }
 
 // ConnectFacebookPages binds selected Pages from the owner's own OAuth session. The partial unique index enforces
@@ -469,11 +428,6 @@ func (s *ChannelService) ConnectFacebookPages(ctx context.Context, tenant, actor
 			return nil, err
 		}
 		result[i].LastErrorCode, result[i].LastErrorMessage = "", ""
-	}
-	if err := s.store.Within(ctx, func(r repository.ChannelStore) *apperrors.Error {
-		return s.withPublishing(ctx, r, tenant, result)
-	}); err != nil {
-		return nil, err
 	}
 	return result, nil
 }

@@ -38,29 +38,6 @@ type MessagingSpec struct {
 	MediaKinds         []string `json:"media_kinds,omitempty"`
 }
 
-// FormatSpec is one kind of post a platform accepts.
-type FormatSpec struct {
-	Format     string   `json:"format"`
-	MaxText    int      `json:"max_text"`
-	MinMedia   int      `json:"min_media"`
-	MaxMedia   int      `json:"max_media"`
-	MediaKinds []string `json:"media_kinds,omitempty"`
-}
-
-// OptionField is a platform-specific post setting the composer must ask for.
-type OptionField struct {
-	Name     string   `json:"name"`
-	Required bool     `json:"required"`
-	Values   []string `json:"values,omitempty"`
-}
-
-// PublishingSpec describes a platform's posting.
-type PublishingSpec struct {
-	Scopes  []string      `json:"scopes,omitempty"`
-	Formats []FormatSpec  `json:"formats"`
-	Options []OptionField `json:"options,omitempty"`
-}
-
 // Descriptor declares what a plugin is and can do. NewRegistry refuses a declaration the plugin does not implement.
 type Descriptor struct {
 	Platform     string       `json:"platform"`
@@ -68,9 +45,8 @@ type Descriptor struct {
 	Auth         AuthKind     `json:"auth"`
 	Webhook      WebhookScope `json:"webhook,omitempty"`
 	// Fetch: history can be read through Fetcher.
-	Fetch      bool            `json:"fetch,omitempty"`
-	Messaging  *MessagingSpec  `json:"messaging,omitempty"`
-	Publishing *PublishingSpec `json:"publishing,omitempty"`
+	Fetch     bool           `json:"fetch,omitempty"`
+	Messaging *MessagingSpec `json:"messaging,omitempty"`
 	// Disabled keeps a platform known (existing connections can still be paused or removed) while every provider call,
 	// webhook and send is refused.
 	Disabled bool `json:"-"`

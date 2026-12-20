@@ -2,7 +2,7 @@ package router
 
 import "github.com/TruongHoang2004/Hexta/services/api/internal/present/http/controller"
 
-// RegisterWorkspaceDirectoryRoutes mounts the internal read API of core-platform used by the publishing and bot services. It
+// RegisterWorkspaceDirectoryRoutes mounts the internal read API of core-platform used by the bot service. It
 // registers nothing unless an internal token is configured, so a default deployment exposes no internal surface.
 func RegisterWorkspaceDirectoryRoutes(params Params, workspace *controller.WorkspaceDirectoryController, tools *controller.CatalogToolsController) {
 	if !workspace.Enabled() {

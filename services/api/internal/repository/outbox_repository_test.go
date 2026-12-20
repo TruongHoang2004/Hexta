@@ -101,10 +101,10 @@ func TestOutboxIsPerBoundedContext(t *testing.T) {
 	require.Equal(t, outbox.Core, order.OutboxTable())
 	require.Equal(t, outbox.Conversation, intent.OutboxTable())
 
-	publishingOnly := NewOutboxRepository(db, outbox.Publishing)
-	none, failure := publishingOnly.ClaimEvent(ctx)
+	botOnly := NewOutboxRepository(db, outbox.Bot)
+	none, failure := botOnly.ClaimEvent(ctx)
 	require.Nil(t, failure)
-	require.Nil(t, none, "a publishing relay never leases core or conversation events")
+	require.Nil(t, none, "a bot relay never leases core or conversation events")
 
 	ingress := NewOutboxRepository(db, outbox.Core, outbox.Conversation, outbox.Bot)
 	seen := map[string]string{}

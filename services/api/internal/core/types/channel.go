@@ -71,8 +71,6 @@ type ChannelPlatformSpec struct {
 	RotatesCredential bool
 	// AttachmentLimits caps the size in bytes of a staff attachment by media kind (absent: no channel limit).
 	AttachmentLimits map[string]int64
-	// PublishingScopes are the permissions posting needs; empty means the type cannot publish.
-	PublishingScopes []string
 	// TestOnly types are listed and connectable only when the server enables them (TEST_PLATFORM_ENABLED); existing
 	// connections stay readable and can be paused or disconnected either way.
 	TestOnly bool
@@ -82,8 +80,7 @@ type ChannelPlatformSpec struct {
 var ChannelPlatforms = map[string]ChannelPlatformSpec{
 	ChannelPlatformFacebook: {DisplayName: "Facebook Page", Icon: "messenger", ThreadName: "Facebook Messenger", Connect: ChannelConnectOAuth,
 		AuthExpiredMessage:        "Facebook authorization expired or was revoked; reconnect the Page",
-		CredentialRejectedMessage: "facebook authorization expired; connect again",
-		PublishingScopes:          []string{"pages_manage_posts", "pages_read_engagement"}},
+		CredentialRejectedMessage: "facebook authorization expired; connect again"},
 	ChannelPlatformTelegram: {DisplayName: "Telegram", Icon: "telegram", ThreadName: "Telegram", Connect: ChannelConnectCredential,
 		CredentialLabel: "Bot token (BotFather)", ConnectorApp: ChannelAppTelegram,
 		AuthExpiredMessage:        "Telegram rejected the Bot Token (revoked or invalid); rotate the token",
@@ -163,15 +160,7 @@ type ChannelConnection struct {
 	Enabled                                                                 bool
 	LastErrorCode, LastErrorMessage                                         string
 	UpdatedAt                                                               time.Time
-	// Publishing is PublishingActive or PublishingNotGranted; empty when the type cannot publish or publishing is off.
-	Publishing string
 }
-
-// Posting access of a channel, independent of its messaging status.
-const (
-	PublishingActive     = "active"
-	PublishingNotGranted = "not_granted"
-)
 
 type ChannelPage struct {
 	PageID, PageName, Availability string

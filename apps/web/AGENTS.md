@@ -25,7 +25,6 @@ Owner decision 2026-11-21: business code is grouped into domain modules matching
 | `modules/scripts` | bot reply scripts and their versions, Settings › Script permissions |
 | `modules/quick-replies` | Settings › Quick replies (canned staff texts; owner writes, members read) and the desk reply-box picker |
 | `modules/knowledge` | Settings › Documents (business FAQ/policy texts the bot may answer from; owner writes, members read) |
-| `modules/publishing` | posts (compose, schedule, outcomes), channel groups and publishing roles (shown on Settings › Channels) |
 | `modules/overview` | owner-only read-only overview (order and work counts, waiting/stuck work) |
 | `modules/statistics` | tenant statistics for every member (messages, conversations and customers, AI and bots, from the hourly rollup; Recharts charts) |
 

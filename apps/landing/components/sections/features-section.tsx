@@ -5,12 +5,6 @@ import {
   Zap,
   ShoppingBag,
   Boxes,
-  PenSquare,
-  CalendarClock,
-  ClipboardCheck,
-  Library,
-  Layers,
-  Sparkles,
   LayoutDashboard,
   Building2,
 } from "lucide-react";
@@ -20,7 +14,6 @@ const GROUPS = [
     id: "sales",
     label: "Bán hàng & chăm sóc khách",
     tagline: "Từ tin nhắn đầu tiên đến đơn hàng được bàn giao",
-    tone: "primary" as const,
     items: [
       {
         icon: Inbox,
@@ -60,57 +53,13 @@ const GROUPS = [
       },
     ],
   },
-  {
-    id: "publishing",
-    label: "Đăng bài & nội dung",
-    tagline: "Lên lịch, duyệt và đăng bài đa định dạng lên Facebook Page",
-    tone: "accent" as const,
-    items: [
-      {
-        icon: PenSquare,
-        title: "Soạn bài đa định dạng",
-        description:
-          "Văn bản, liên kết, ảnh đơn, album tới 10 ảnh, video và Reels. Chọn một hoặc nhiều Page để đăng cùng lúc.",
-      },
-      {
-        icon: CalendarClock,
-        title: "Lên lịch & lịch nội dung",
-        description:
-          "Hẹn giờ đăng, xem toàn bộ bài theo lịch tuần/tháng. Bài lỗi tự thử lại theo khoảng giãn cách, không đăng trùng.",
-      },
-      {
-        icon: ClipboardCheck,
-        title: "Quy trình duyệt bài",
-        description:
-          "Biên tập viên soạn, người duyệt xác nhận trước khi đăng. Duyệt hoặc từ chối từng bài hay hàng loạt, kèm ghi chú.",
-      },
-      {
-        icon: Library,
-        title: "Thư viện nội dung",
-        description:
-          "Lưu mẫu bài, hình ảnh và caption dùng lại. Một mục thư viện có thể nhân thành nhiều bài chỉ với một thao tác.",
-      },
-      {
-        icon: Layers,
-        title: "Đăng hàng loạt",
-        description:
-          "Đưa hàng chục mục tới nhiều Page, xem trước kế hoạch rồi đăng. Hệ thống tự xếp khung giờ và tránh dồn bài cùng lúc.",
-      },
-      {
-        icon: Sparkles,
-        title: "AI gợi ý caption",
-        description:
-          "AI đề xuất nội dung bên cạnh bản nháp của bạn. Chỉ thay thế khi bạn đồng ý, không tự lưu hay đăng.",
-      },
-    ],
-  },
 ];
 
 const FOUNDATION = [
   {
     icon: LayoutDashboard,
     title: "Tổng quan vận hành",
-    description: "Nhìn một màn hình để biết hội thoại, đơn hàng và bài đăng đang ở đâu.",
+    description: "Nhìn một màn hình để biết hội thoại, đơn hàng và công việc đang ở đâu.",
   },
   {
     icon: Building2,
@@ -129,26 +78,21 @@ export function FeaturesSection() {
             <span>Tính năng</span>
           </div>
           <h2 className="text-3xl sm:text-4xl md:text-5xl font-extrabold text-foreground tracking-tight">
-            Hai nửa của một cửa hàng online, <br className="hidden sm:inline" />
+            Từ tin nhắn đến đơn hàng, <br className="hidden sm:inline" />
             <span className="text-gradient">trên cùng một nền tảng</span>
           </h2>
           <p className="text-base sm:text-lg text-muted">
-            Kéo khách bằng nội dung, chốt khách bằng tư vấn. Hexta gom cả hai để bạn không phải nhảy giữa nhiều công cụ.
+            Tư vấn, chốt đơn và bàn giao việc ở cùng một nơi, để bạn không phải nhảy giữa nhiều công cụ.
           </p>
         </div>
 
         <div className="space-y-16">
           {GROUPS.map((group) => {
-            const isViolet = group.tone === "accent";
             return (
-              <div key={group.id} id={group.id === "publishing" ? "publishing-features" : undefined}>
+              <div key={group.id}>
                 <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2 mb-6">
                   <div>
-                    <h3
-                      className={`text-xl sm:text-2xl font-bold ${
-                        isViolet ? "text-primary" : "text-primary"
-                      }`}
-                    >
+                    <h3 className="text-xl sm:text-2xl font-bold text-primary">
                       {group.label}
                     </h3>
                     <p className="text-sm text-muted mt-1">{group.tagline}</p>
@@ -160,17 +104,9 @@ export function FeaturesSection() {
                     return (
                       <div
                         key={item.title}
-                        className={`p-6 rounded-2xl border border-border bg-surface space-y-3 shadow-2xs transition-colors card-glow ${
-                          isViolet ? "hover:border-primary/40" : "hover:border-primary/40"
-                        }`}
+                        className="p-6 rounded-2xl border border-border bg-surface space-y-3 shadow-2xs transition-colors card-glow hover:border-primary/40"
                       >
-                        <div
-                          className={`w-11 h-11 rounded-xl flex items-center justify-center ${
-                            isViolet
-                              ? "bg-primary/10 text-primary"
-                              : "bg-primary/10 text-primary"
-                          }`}
-                        >
+                        <div className="w-11 h-11 rounded-xl flex items-center justify-center bg-primary/10 text-primary">
                           <Icon className="w-5 h-5" />
                         </div>
                         <h4 className="text-base font-bold text-foreground">{item.title}</h4>

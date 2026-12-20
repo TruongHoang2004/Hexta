@@ -3,10 +3,11 @@ package plugin
 import (
 	"context"
 	"errors"
-	"github.com/TruongHoang2004/Hexta/packages/shared/events/delivery"
-	"github.com/TruongHoang2004/Hexta/packages/shared/events/messaging"
 	"net/url"
 	"time"
+
+	"github.com/TruongHoang2004/Hexta/packages/shared/events/delivery"
+	"github.com/TruongHoang2004/Hexta/packages/shared/events/messaging"
 )
 
 var ErrUnsupported = errors.New("unsupported capability")

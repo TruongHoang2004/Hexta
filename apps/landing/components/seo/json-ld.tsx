@@ -11,13 +11,13 @@ export function JsonLd({ faqs }: { faqs?: FaqItem[] }) {
     url: "https://hexta.org",
     logo: "https://hexta.org/brand/hexta-light.png",
     description:
-      "Hộp thư đa kênh, bot AI, đơn hàng và lên lịch đăng bài cho doanh nghiệp nhỏ.",
+      "Hộp thư đa kênh, bot AI, đơn hàng và bàn giao công việc cho doanh nghiệp nhỏ.",
   };
 
   const websiteSchema = {
     "@context": "https://schema.org",
     "@type": "WebSite",
-    name: "Hexta - Tư vấn, bán hàng và đăng bài",
+    name: "Hexta - Tư vấn, bán hàng và bàn giao việc",
     url: "https://hexta.org",
   };
 

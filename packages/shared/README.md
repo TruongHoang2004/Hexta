@@ -14,7 +14,7 @@ Go module shared by the API, connector and media services: errors, logging, tele
 | **Validator** | [`pkg/validator`](pkg/validator) | Custom validation rules (e.g., decimals, VAT tax patterns) for `go-playground/validator`. |
 | **Common Utilities** | [`pkg/common`](pkg/common) | Shared casting and utility helpers. |
 | **TLS client** | [`pkg/tlsclient`](pkg/tlsclient) | Verified client TLS configuration (TLS 1.2+, optional private CA file) for Kafka and Redis connections. |
-| **Events** | [`events`](events) | One Go file per Kafka event (messaging, delivery, publishing, agent, catalog, order), with its validation. [`events/catalog`](events/catalog) lists every event with its single topic; the catalog test checks the topics are provisioned in the Compose files. |
+| **Events** | [`events`](events) | One Go file per Kafka event (messaging, delivery, agent, catalog, order), with its validation. [`events/catalog`](events/catalog) lists every event with its single topic; the catalog test checks the topics are provisioned in the Compose files. |
 | **Kafka transport** | [`kafkatransport`](kafkatransport) | Kafka connection and security settings (SASL, TLS) shared by the producers and consumers; transport only. |
 | **Protobuf bindings** | [`proto`](proto) / [`gen/go`](gen/go) | Identity v1 definitions and generated Go code, plus the generated media v1 bindings (the media contract itself is in the root `proto/`). |
 

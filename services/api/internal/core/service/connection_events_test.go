@@ -48,8 +48,8 @@ func TestConnectionChangesEmitConnectionChanged(t *testing.T) {
 
 	// The event travels in core_outbox only, never in another context's outbox.
 	var elsewhere int64
-	require.NoError(t, f.db.Raw(`SELECT (SELECT count(*) FROM conversation_outbox WHERE event_type = ?) + (SELECT count(*) FROM bot_outbox WHERE event_type = ?) + (SELECT count(*) FROM publishing_outbox WHERE event_type = ?)`,
-		connections.ConnectionChangedEventType, connections.ConnectionChangedEventType, connections.ConnectionChangedEventType).Scan(&elsewhere).Error)
+	require.NoError(t, f.db.Raw(`SELECT (SELECT count(*) FROM conversation_outbox WHERE event_type = ?) + (SELECT count(*) FROM bot_outbox WHERE event_type = ?)`,
+		connections.ConnectionChangedEventType, connections.ConnectionChangedEventType).Scan(&elsewhere).Error)
 	require.Zero(t, elsewhere)
 }
 

@@ -20,7 +20,6 @@ const (
 	Core         = "core_outbox"
 	Conversation = "conversation_outbox"
 	Bot          = "bot_outbox"
-	Publishing   = "publishing_outbox"
 )
 
 const (
@@ -33,12 +32,12 @@ const (
 )
 
 // Tables lists every outbox table.
-func Tables() []string { return []string{Core, Conversation, Bot, Publishing} }
+func Tables() []string { return []string{Core, Conversation, Bot} }
 
 // ValidTable reports whether name is one of the outbox tables.
 func ValidTable(name string) bool {
 	switch name {
-	case Core, Conversation, Bot, Publishing:
+	case Core, Conversation, Bot:
 		return true
 	}
 	return false

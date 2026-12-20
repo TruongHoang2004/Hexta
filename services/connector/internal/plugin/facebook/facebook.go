@@ -6,12 +6,13 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"github.com/TruongHoang2004/Hexta/packages/shared/events"
-	"github.com/TruongHoang2004/Hexta/packages/shared/events/messaging"
-	"github.com/TruongHoang2004/Hexta/services/connector/internal/plugin"
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/TruongHoang2004/Hexta/packages/shared/events"
+	"github.com/TruongHoang2004/Hexta/packages/shared/events/messaging"
+	"github.com/TruongHoang2004/Hexta/services/connector/internal/plugin"
 )
 
 // FacebookPlugin is the Facebook Page platform: webhook parsing here, provider calls through the embedded Graph
@@ -23,8 +24,7 @@ type FacebookPlugin struct {
 
 func (FacebookPlugin) Describe() plugin.Descriptor {
 	return plugin.Descriptor{Platform: "facebook", ChannelKinds: []string{"page"}, Auth: plugin.AuthOAuthCode, Webhook: plugin.WebhookPerApp,
-		Messaging:  &plugin.MessagingSpec{Scopes: []string{"pages_show_list", "pages_messaging", "pages_manage_metadata"}, ReplyWindowSeconds: 24 * 60 * 60, MediaKinds: []string{"image", "video", "file"}},
-		Publishing: publishingSpec()}
+		Messaging: &plugin.MessagingSpec{Scopes: []string{"pages_show_list", "pages_messaging", "pages_manage_metadata"}, ReplyWindowSeconds: 24 * 60 * 60, MediaKinds: []string{"image", "video", "file"}}}
 }
 
 func (p FacebookPlugin) Application() plugin.App { return p.App }

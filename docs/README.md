@@ -14,7 +14,6 @@ Engineering and product documentation for Hexta. For how to run the system, star
 | [`architecture/ai-instructions.md`](architecture/ai-instructions.md) | How the instructions for coding agents are organized and validated |
 | [`demo/rq1-ui-demo.md`](demo/rq1-ui-demo.md) | Walkthrough for the tenant isolation demo (RQ1) |
 | [`testing/THESIS-TESTS.md`](testing/THESIS-TESTS.md) | How to rerun the tests behind thesis chapter 4 (K1–K4, RQ1–RQ3) and where the evidence is |
-| [`testing/publishing-acceptance.md`](testing/publishing-acceptance.md) | Release checklist for publishing |
 | [`meta-app-review.md`](meta-app-review.md) | Meta App Review submission kit |
 
 Other places to look: `agentic-memory/` (designs, epics, session history, changelog), `rules/` (contributor rules), and the README of each service and package.

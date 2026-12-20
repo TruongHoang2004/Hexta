@@ -13,7 +13,7 @@ export function Footer() {
           <div className="lg:col-span-2 space-y-4">
             <BrandLogo className="w-32 md:w-36" />
             <p className="text-xs sm:text-sm text-muted leading-relaxed max-w-sm">
-              Hexta là nền tảng kết nối tư vấn khách hàng, bot AI, đơn hàng và đăng bài đa kênh dành cho doanh nghiệp nhỏ.
+              Hexta là nền tảng kết nối tư vấn khách hàng, bot AI, đơn hàng và bàn giao công việc đa kênh dành cho doanh nghiệp nhỏ.
             </p>
 
             {/* Source code / repo link */}
@@ -45,11 +45,6 @@ export function Footer() {
               <li>
                 <Link href="/#values" className="text-muted hover:text-foreground transition-colors">
                   Bán hàng & tư vấn
-                </Link>
-              </li>
-              <li>
-                <Link href="/#publishing" className="text-muted hover:text-foreground transition-colors font-medium text-primary">
-                  Đăng bài & lịch nội dung
                 </Link>
               </li>
               <li>

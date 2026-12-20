@@ -23,7 +23,7 @@ export function HeroSection() {
           <div className="lg:col-span-7 space-y-6 text-left">
             {/* Main Headline */}
             <h1 className="text-3xl sm:text-4xl md:text-5xl lg:text-[54px] font-extrabold tracking-tight text-foreground leading-[1.18]">
-              Tư vấn, bán hàng và đăng bài. <br />
+              Tư vấn, bán hàng và bàn giao việc. <br />
               <span className="text-gradient">
                 Một nền tảng cho cửa hàng online.
               </span>
@@ -31,7 +31,7 @@ export function HeroSection() {
 
             {/* Subhead */}
             <p className="text-base sm:text-lg text-muted leading-relaxed max-w-2xl">
-              Hexta gom hộp thư đa kênh, bot AI, đơn hàng và bàn giao công việc cùng lịch đăng bài, duyệt nội dung và đăng hàng loạt lên Facebook Page. Mỗi bước có người phụ trách rõ ràng; AI đề xuất, con người quyết định.
+              Hexta gom hộp thư đa kênh, bot AI, đơn hàng và bàn giao công việc vào một nơi. Mỗi bước có người phụ trách rõ ràng; AI đề xuất, con người quyết định.
             </p>
 
             {/* CTAs */}
@@ -46,14 +46,6 @@ export function HeroSection() {
               </a>
 
               <a
-                href="#publishing"
-                onClick={scrollTo("publishing")}
-                className="inline-flex items-center justify-center gap-2 px-5 py-3.5 text-sm font-medium text-foreground bg-surface border border-border hover:bg-surface-hover rounded-xl transition-all cursor-pointer"
-              >
-                <span>Xem lịch đăng bài</span>
-              </a>
-
-              <a
                 href={APP_LOGIN_URL}
                 className="inline-flex items-center justify-center gap-2 px-5 py-3.5 text-sm font-medium text-foreground bg-surface border border-border hover:bg-surface-hover rounded-xl transition-all cursor-pointer"
               >
@@ -65,7 +57,7 @@ export function HeroSection() {
             <div className="pt-4 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs text-muted border-t border-border/70">
               <div className="flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-primary shrink-0" />
-                <span>Tin nhắn, đơn hàng, bài đăng một nơi</span>
+                <span>Tin nhắn, đơn hàng, công việc một nơi</span>
               </div>
               <div className="flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-primary shrink-0" />

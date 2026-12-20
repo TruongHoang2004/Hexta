@@ -30,7 +30,9 @@ func TestRelayKeepsRowsItCannotPublish(t *testing.T) {
 	if err := publishOutbound(ctx, publishers, repository.LeasedOutbound{Topic: "hexta.future.result.v1"}); err == nil {
 		t.Fatal("an unknown topic must stay unsent")
 	}
-	if err := publishOutbound(ctx, publishers, repository.LeasedOutbound{Topic: retiredHealthTopic}); err != nil {
-		t.Fatal("the retired topic is finished without publishing", err)
+	for _, topic := range []string{retiredHealthTopic, retiredPublishResultTopic} {
+		if err := publishOutbound(ctx, publishers, repository.LeasedOutbound{Topic: topic}); err != nil {
+			t.Fatal("a retired topic is finished without publishing", topic, err)
+		}
 	}
 }

@@ -66,11 +66,9 @@ facebook:
   app_id: ${META_APP_ID}
   graph_version: v21.0
   dialog_url: ${META_OAUTH_DIALOG_URL}
-  publishing_enabled: ${META_PUBLISHING_ENABLED}
-# Core read API for the publishing service (workspace standing and membership); empty leaves it unregistered.
+# Core internal read API for the bot service (workspace standing, catalog tools); empty leaves it unregistered.
 workspace_directory:
   internal_token: ${WORKSPACE_DIRECTORY_TOKEN}
-  base_url: ${WORKSPACE_DIRECTORY_URL}
 # Media service (compose.media.local.yml). Empty leaves the client unconfigured:
 # attachments show as unavailable and staff uploads are refused.
 media:

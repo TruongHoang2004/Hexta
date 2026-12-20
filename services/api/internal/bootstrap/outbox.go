@@ -17,8 +17,8 @@ import (
 const outboxPollInterval = time.Second
 
 // BuildOutbox runs the outbox relay for the named outbox tables (none names every table). Each bounded context owns
-// its own outbox (DDD plan phase 2.2): the ingress worker relays core, conversation and bot; the publishing worker
-// relays publishing. HTTP processes only write outbox rows.
+// its own outbox (DDD plan phase 2.2): the ingress worker relays core, conversation and bot. HTTP processes only
+// write outbox rows.
 func BuildOutbox(tables ...string) fx.Option {
 	return fx.Options(
 		fx.Provide(func(db *gorm.DB) repository.IOutboxRepository { return repository.NewOutboxRepository(db, tables...) }),

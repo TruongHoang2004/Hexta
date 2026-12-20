@@ -17,7 +17,6 @@ COPY packages/shared/go.mod packages/shared/go.sum* ./packages/shared/
 COPY services/api/go.mod services/api/go.sum* ./services/api/
 COPY services/connector/go.mod services/connector/go.sum* ./services/connector/
 COPY services/media/go.mod services/media/go.sum* ./services/media/
-COPY services/publishing/go.mod services/publishing/go.sum* ./services/publishing/
 COPY services/bot/go.mod services/bot/go.sum* ./services/bot/
 COPY services/conversation/go.mod services/conversation/go.sum* ./services/conversation/
 COPY test/go.mod test/go.sum* ./test/
@@ -60,8 +59,6 @@ COPY --from=binaries /app/bin/bot-events-backfill .
 COPY --from=binaries /app/bin/connection-events-backfill .
 # Bot runtime worker (agent conversation P8): agent event consumer; run with ./bot-worker.
 COPY --from=binaries /app/bin/bot-worker .
-# Publishing scheduler and result consumer; run with ./publishing-worker.
-COPY --from=binaries /app/bin/publishing-worker .
 # Tenant statistics rollup (EPIC-012): reads conversation tables, writes only stats_*; run with ./stats-worker.
 COPY --from=binaries /app/bin/stats-worker .
 COPY services/api/config ./config

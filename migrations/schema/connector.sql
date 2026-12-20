@@ -105,7 +105,7 @@ CREATE TABLE "connector"."outbound_attempts" (
 -- Result/health outbox published to Kafka after the durable outcome commits.
 CREATE TABLE "connector"."outbound_events" (
  id uuid PRIMARY KEY,
- topic text NOT NULL CHECK(topic IN ('hexta.outbound.result.v1','hexta.connector.health.v1','hexta.publishing.result.v1')),
+ topic text NOT NULL CHECK(topic IN ('hexta.outbound.result.v1','hexta.connector.health.v1')),
  event_key text NOT NULL,
  payload bytea NOT NULL,
  state text NOT NULL CHECK(state IN ('pending','leased','published','quarantine')),
@@ -114,22 +114,3 @@ CREATE TABLE "connector"."outbound_events" (
  available_at timestamptz NOT NULL
 );
 CREATE INDEX "connector_outbound_events_ready" ON "connector"."outbound_events"(state,available_at);
--- One publication per attempt_id. A job found in 'committing' after its lease may already be public: it ends unknown.
-CREATE TABLE "connector"."publish_jobs" (
- attempt_id uuid PRIMARY KEY,
- post_id uuid NOT NULL,
- channel_id uuid NOT NULL,
- -- The PublishRequested event; it holds no credential.
- intent bytea NOT NULL,
- stage text NOT NULL CHECK(stage IN ('queued','preparing','committing','processing','done')),
- -- Provider identifiers between publishing steps; never tokens or URLs.
- provider_state jsonb NOT NULL DEFAULT '{}',
- external_post_id text NOT NULL DEFAULT '',
- -- The reported outcome once done.
- status text NULL CHECK(status IN ('published','failed','unknown')),
- fence bigint NOT NULL DEFAULT 0,
- available_at timestamptz NOT NULL,
- committed_at timestamptz NULL,
- created_at timestamptz NOT NULL
-);
-CREATE INDEX "connector_publish_jobs_ready" ON "connector"."publish_jobs"(available_at) WHERE stage<>'done';
