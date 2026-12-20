@@ -7,12 +7,19 @@ import (
 )
 
 func Thread(value types.MessagingThread) dto.MessagingThread {
-	return dto.MessagingThread{ID: value.ID, DisplayName: value.DisplayName, ExternalKey: value.ExternalKey, ConnectionID: value.ConnectionID, AvatarURL: value.AvatarURL, CreatedAt: value.CreatedAt, UpdatedAt: value.UpdatedAt}
+	return dto.MessagingThread{ID: value.ID, DisplayName: value.DisplayName, ExternalKey: value.ExternalKey, ConnectionID: value.ConnectionID, AvatarURL: value.AvatarURL,
+		AgentID: value.AgentID, State: value.State, Version: value.Version, WaitingSince: value.WaitingSince, WaitingReason: value.WaitingReason, LastSeq: value.LastSeq,
+		CreatedAt: value.CreatedAt, UpdatedAt: value.UpdatedAt}
 }
 func Turn(value types.MessagingTurn) dto.MessagingTurn {
-	return dto.MessagingTurn{ID: value.ID, ThreadID: value.ThreadID, Lifecycle: value.Lifecycle, Control: value.Control, HandlingState: value.ReportedHandlingState(), AssigneeID: value.AssigneeID, NeedsHuman: value.NeedsHuman, NeedsHumanReason: value.NeedsHumanReason, CustomerIntent: value.CustomerIntent, ContextRevision: value.ContextRevision, ControlGeneration: value.ControlGeneration, Version: value.Version, LastActivityAt: value.LastActivityAt, ClosedAt: value.ClosedAt, ReviewPending: value.ReviewPending,
-		CloseCause: value.CloseCause, ClosedBy: value.ClosedBy, Outcome: value.Outcome, Note: value.Note, LastHandlerID: value.LastHandlerID,
-		AssigneeAgentID: value.AssigneeAgentID, TeamID: value.TeamID}
+	result := dto.MessagingTurn{ID: value.ID, ThreadID: value.ThreadID, Lifecycle: value.Lifecycle, HandlerKind: value.HandlerKind, CustomerIntent: value.CustomerIntent,
+		ContextRevision: value.ContextRevision, Version: value.Version, LastActivityAt: value.LastActivityAt, ClosedAt: value.ClosedAt, ReviewPending: value.ReviewPending,
+		CloseCause: value.CloseCause, ClosedBy: value.ClosedBy, Outcome: value.Outcome, Note: value.Note, HandoffReason: value.HandoffReason}
+	if value.HandlerMemberID != "" {
+		member := value.HandlerMemberID
+		result.HandlerMemberID = &member
+	}
+	return result
 }
 func Sessions(value types.MessagingSessionPage) dto.MessagingSessionPage {
 	result := dto.MessagingSessionPage{Items: make([]dto.MessagingSession, len(value.Items)), NextCursor: value.NextCursor}
@@ -26,10 +33,10 @@ func Sessions(value types.MessagingSessionPage) dto.MessagingSessionPage {
 	return result
 }
 func Summary(value types.MessagingSummary) dto.MessagingSummary {
-	return dto.MessagingSummary{WaitingStaffCount: value.WaitingStaff}
+	return dto.MessagingSummary{WaitingStaffCount: value.WaitingStaff, ReviewPendingCount: value.ReviewPending}
 }
 func Message(value types.MessagingMessage) dto.MessagingMessage {
-	result := dto.MessagingMessage{ID: value.ID, ThreadID: value.ThreadID, TurnID: value.TurnID, ThreadSeq: value.ThreadSeq, Direction: value.Direction, ActorID: value.ActorID, Body: value.Body, Status: value.Status, CreatedAt: value.CreatedAt, ContentType: value.ContentType, DeliveryStatus: value.DeliveryStatus, DeliveryErrorReason: value.DeliveryErrorReason}
+	result := dto.MessagingMessage{ID: value.ID, ThreadID: value.ThreadID, ThreadSeq: value.ThreadSeq, Direction: value.Direction, ActorID: value.ActorID, Body: value.Body, Status: value.Status, CreatedAt: value.CreatedAt, ContentType: value.ContentType, DeliveryStatus: value.DeliveryStatus, DeliveryErrorReason: value.DeliveryErrorReason}
 	if result.ContentType == "" {
 		result.ContentType = types.ContentText
 	}
@@ -97,14 +104,24 @@ func Detail(value types.MessagingDetail) dto.MessagingDetail {
 	return result
 }
 
-// ConversationAgent maps a conversation's routing rule.
+// ConversationAgent maps a conversation's agent with its current settings.
 func ConversationAgent(value types.AgentRouting) dto.ConversationAgent {
-	result := dto.ConversationAgent{ID: value.AgentID, Type: value.AgentType, TeamID: value.TeamID, IsDefault: value.Default, ReviewRequired: !value.AutoSend()}
+	result := dto.ConversationAgent{ID: value.AgentID, Kind: value.AgentKind, Name: value.AgentName, TeamID: value.TeamID, IsDefault: value.Default, ReviewRequired: !value.AutoSend()}
 	if value.BotAgentID != "" {
 		bot := value.BotAgentID
 		result.BotAgentID = &bot
 	}
 	return result
+}
+
+// DraftApproval maps an approved draft: the sent reply and the conversation after it.
+func DraftApproval(value types.DraftApproval) dto.DraftApproval {
+	turn := value.Turn
+	conversation := types.MessagingConversation{Thread: value.Thread}
+	if turn.ID != "" {
+		conversation.Turn = &turn
+	}
+	return dto.DraftApproval{Message: Message(value.Message), Conversation: Conversation(conversation)}
 }
 
 func AttachmentUpload(value types.MediaUpload) dto.AttachmentUpload {

@@ -63,8 +63,13 @@ func messagingQuery(ctx context.Context, q types.MessagingQuery) *apperrors.Erro
 			return apperrors.ErrBadRequest(ctx).SetDetail("invalid cursor")
 		}
 	}
+	if q.AgentID != "" {
+		if _, err := uuid.Parse(q.AgentID); err != nil {
+			return apperrors.ErrBadRequest(ctx).SetDetail("invalid agent_id")
+		}
+	}
 	switch q.Filter {
-	case "", "all", "mine", "unassigned", "needs_human", "waiting", "bot", "review", "handoff":
+	case "", types.FilterAll, types.FilterMine, types.FilterWaiting, types.FilterBot, types.FilterReview:
 		return nil
 	}
 	return apperrors.ErrBadRequest(ctx).SetDetail("invalid conversation filter")
@@ -113,7 +118,7 @@ func (s *MessagingQueryService) Detail(ctx context.Context, tenant, actor, id st
 		if result.Proposals, err = r.LiveProposals(ctx, tenant, turn.ID); err != nil {
 			return err
 		}
-		// Staleness is derived from current control: a proposal from another control generation cannot be sent.
+		// Staleness is derived from the session: a proposal of a session that has closed cannot be sent.
 		for i := range result.Proposals {
 			result.Proposals[i].Stale = result.Proposals[i].Proposal.Stale(*turn)
 		}
@@ -126,8 +131,8 @@ func (s *MessagingQueryService) Detail(ctx context.Context, tenant, actor, id st
 	return result, err
 }
 
-// Sessions lists a conversation's sessions (turns) newest first with their message count, first message and the
-// orders created from Desk during each one. Every active member may read them, like the conversation itself.
+// Sessions lists a conversation's sessions newest first with their handler, their range of message numbers, message
+// count, first message and the orders created from Desk during each one. Every active member may read them, like the conversation itself.
 func (s *MessagingQueryService) Sessions(ctx context.Context, tenant, actor, thread string, input types.MessagingQuery) (types.MessagingSessionPage, *apperrors.Error) {
 	var result types.MessagingSessionPage
 	input.Filter = ""
@@ -149,13 +154,14 @@ func (s *MessagingQueryService) Sessions(ctx context.Context, tenant, actor, thr
 	return result, err
 }
 
-// Summary returns the tenant-wide Desk notification state: conversations waiting for staff. Every member sees the
-// same queue; the count comes from the conversation read model.
+// Summary returns the tenant-wide Desk notification state: the conversations that need a person (threads waiting for
+// a member, and bot answers waiting for review). Every member sees the same counts, from the conversation read model;
+// who may take a waiting conversation is decided when they act (E8).
 func (s *MessagingQueryService) Summary(ctx context.Context, tenant, actor string) (types.MessagingSummary, *apperrors.Error) {
 	var result types.MessagingSummary
 	err := s.authorized(ctx, tenant, actor, func(r repository.MessagingQueryStore) *apperrors.Error {
 		var err *apperrors.Error
-		result.WaitingStaff, err = r.WaitingStaffCount(ctx, tenant)
+		result, err = r.Summary(ctx, tenant)
 		return err
 	})
 	return result, err

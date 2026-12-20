@@ -12,83 +12,51 @@ import (
 	"github.com/TruongHoang2004/Hexta/services/api/internal/core/types"
 )
 
-// Agent events (agent conversation migration P7). The messaging repository is the only writer of turns
-// (SaveTurn, CloseTurn) and messages (InsertMessage), so it derives hexta.agent.events.v1 here, centrally, for every
-// service path:
-//   - InsertMessage → message.created;
-//   - a turn write that changes assignee_agent_id or team_id → conversation.assigned when the turn had neither
-//     before (a new turn included), conversation.transferred otherwise;
-//   - a turn write that closes the turn (CloseTurn) → conversation.resolved (only that one event, whatever the
-//     close did to the assignment).
+// Agent events (hexta.agent.events.v1; design section 6.2). The messaging repository is the only writer of sessions
+// (OpenSession, CloseTurn) and messages (InsertMessage), so it derives the events here, centrally, for every service
+// path:
+//   - OpenSession → conversation.assigned (a session opened);
+//   - CloseTurn → conversation.resolved (a session closed);
+//   - InsertMessage → message.created, only when the thread has an open session: a message stored while the thread
+//     waits or is idle belongs to no session and has no event.
 //
-// Events are queued during the transaction and written to the conversation outbox (conversation_outbox) by flushEvents just before
-// commit, so they commit or roll back with the change. A message event takes the turn's version and assignment as
-// committed by its transaction (an outbound send inserts the message before bumping the turn); a turn event takes
-// them right after its own write. A write that changes neither assignment nor lifecycle emits nothing.
+// Events are queued during the transaction and written to the conversation outbox (conversation_outbox) by
+// flushEvents just before commit, so they commit or roll back with the change. A session event carries the session's
+// version right after its own write; a message event takes its session's version as committed by its transaction (an
+// outbound send inserts the message before bumping the session). assignee_agent_id is the thread's agent when the
+// session's handler is the bot, and null for a member's session.
 
-// turnAgentState is the part of a stored turn that agent events report.
-type turnAgentState struct {
-	Lifecycle       string
-	Version         int64
-	AssigneeAgentID *string
-	TeamID          *string
-}
-
-func sameID(a, b *string) bool { return (a == nil) == (b == nil) && (a == nil || *a == *b) }
-
-// turnAgentEventType classifies a turn write from the stored state before (nil for a new turn) and after it; ""
-// means no event.
-func turnAgentEventType(before *turnAgentState, after turnAgentState) string {
-	if before == nil {
-		before = &turnAgentState{}
-	}
-	if before.Lifecycle == types.TurnOpen && after.Lifecycle == types.TurnClosed {
-		return agent.EventConversationResolved
-	}
-	if sameID(before.AssigneeAgentID, after.AssigneeAgentID) && sameID(before.TeamID, after.TeamID) {
-		return ""
-	}
-	if before.AssigneeAgentID == nil && before.TeamID == nil {
-		return agent.EventConversationAssigned
-	}
-	return agent.EventConversationTransferred
-}
-
-// turnAgentState reads a turn's stored state inside the repository's transaction; version 0 matches any version.
-// It returns nil when no such turn exists.
-func (r *MessagingRepository) turnAgentState(ctx context.Context, tenant, turn string, version int64) (*turnAgentState, *apperrors.Error) {
-	var rows []turnAgentState
-	if err := r.db.WithContext(ctx).Raw(`SELECT lifecycle, version, assignee_agent_id::text AS assignee_agent_id, team_id::text AS team_id
-		FROM messaging_turns WHERE tenant_id = ? AND id = ? AND (? = 0 OR version = ?)`, tenant, turn, version, version).Scan(&rows).Error; err != nil {
-		return nil, salesDBError(ctx, err)
-	}
-	if len(rows) == 0 {
-		return nil, nil
-	}
-	return &rows[0], nil
-}
-
-// turnWritten queues the agent event of a turn write, given the state before it (nil for a new turn).
-func (r *MessagingRepository) turnWritten(ctx context.Context, before *turnAgentState, turn types.MessagingTurn) *apperrors.Error {
-	after, err := r.turnAgentState(ctx, turn.TenantID, turn.ID, 0)
-	if err != nil {
-		return err
-	}
-	if after == nil {
-		return apperrors.ErrSystemError(ctx, "written turn not found")
-	}
-	eventType := turnAgentEventType(before, *after)
-	if eventType == "" {
+// botAssignee is the agent an event names: the thread's agent for a bot session, nobody for a member's.
+func botAssignee(handlerKind, agentID string) *string {
+	if handlerKind != types.HandlerBot || agentID == "" {
 		return nil
 	}
-	return r.queueAgentEvent(ctx, agent.AgentEvent{Meta: events.NewMeta(turn.TenantID, "", time.Now()), EventType: eventType,
-		TurnID: turn.ID, ThreadID: turn.ThreadID, TurnVersion: after.Version, AssigneeAgentID: after.AssigneeAgentID, TeamID: after.TeamID})
+	return &agentID
 }
 
-// messageWritten queues message.created; its turn version and assignment are filled in at flush.
+// sessionWritten queues the event of a session that just opened or closed; agentID is its thread's agent.
+func (r *MessagingRepository) sessionWritten(ctx context.Context, turn types.MessagingTurn, agentID string) *apperrors.Error {
+	eventType := agent.EventConversationAssigned
+	if !turn.Open() {
+		eventType = agent.EventConversationResolved
+	}
+	return r.queueAgentEvent(ctx, agent.AgentEvent{Meta: events.NewMeta(turn.TenantID, "", time.Now()), EventType: eventType,
+		TurnID: turn.ID, ThreadID: turn.ThreadID, TurnVersion: turn.Version, AssigneeAgentID: botAssignee(turn.HandlerKind, agentID)})
+}
+
+// messageWritten queues message.created for a message stored inside an open session; its session version and
+// assignee are filled in at flush. A message outside a session queues nothing.
 func (r *MessagingRepository) messageWritten(ctx context.Context, message types.MessagingMessage) *apperrors.Error {
+	var sessions []string
+	if err := r.db.WithContext(ctx).Raw(`SELECT id::text FROM messaging_turns WHERE tenant_id = ? AND thread_id = ? AND lifecycle = ?`,
+		message.TenantID, message.ThreadID, types.TurnOpen).Scan(&sessions).Error; err != nil {
+		return salesDBError(ctx, err)
+	}
+	if len(sessions) == 0 {
+		return nil
+	}
 	return r.queueAgentEvent(ctx, agent.AgentEvent{Meta: events.NewMeta(message.TenantID, "", time.Now()), EventType: agent.EventMessageCreated,
-		TurnID: message.TurnID, ThreadID: message.ThreadID, MessageID: message.ID, Direction: message.Direction})
+		TurnID: sessions[0], ThreadID: message.ThreadID, MessageID: message.ID, Direction: message.Direction})
 }
 
 // queueAgentEvent queues the event in a transaction-scoped repository; any other repository writes it at once.
@@ -113,14 +81,19 @@ func (r *MessagingRepository) flushAgentEvents(ctx context.Context) *apperrors.E
 
 func (r *MessagingRepository) writeAgentEvent(ctx context.Context, event agent.AgentEvent) *apperrors.Error {
 	if event.EventType == agent.EventMessageCreated {
-		state, err := r.turnAgentState(ctx, event.TenantID, event.TurnID, 0)
-		if err != nil {
-			return err
+		var rows []struct {
+			Version              int64
+			HandlerKind, AgentID string
 		}
-		if state == nil {
-			return apperrors.ErrSystemError(ctx, "message turn not found")
+		if err := r.db.WithContext(ctx).Raw(`SELECT t.version, t.handler_kind, th.agent_id::text AS agent_id
+			FROM messaging_turns t JOIN messaging_threads th ON th.tenant_id = t.tenant_id AND th.id = t.thread_id
+			WHERE t.tenant_id = ? AND t.id = ?`, event.TenantID, event.TurnID).Scan(&rows).Error; err != nil {
+			return salesDBError(ctx, err)
 		}
-		event.TurnVersion, event.AssigneeAgentID, event.TeamID = state.Version, state.AssigneeAgentID, state.TeamID
+		if len(rows) == 0 {
+			return apperrors.ErrSystemError(ctx, "message session not found")
+		}
+		event.TurnVersion, event.AssigneeAgentID = rows[0].Version, botAssignee(rows[0].HandlerKind, rows[0].AgentID)
 	}
 	// The relay never publishes an invalid payload, so refuse to commit one.
 	if event.Validate() != nil {

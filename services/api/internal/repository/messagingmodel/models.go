@@ -14,38 +14,41 @@ type Thread struct {
 	AvatarMediaID *string
 	// LastSeq is the last per-thread message number given out; written only by InsertMessage.
 	LastSeq int64 `gorm:"->"`
+	// AgentID is set when the thread is created and never changes.
+	AgentID string
+	// State, Version and the waiting fields are read here and written only by the repository's thread state write
+	// (messaging_sessions.go): a new thread starts idle at version 1 by the column defaults.
+	State         string     `gorm:"->"`
+	Version       int64      `gorm:"->"`
+	WaitingSince  *time.Time `gorm:"->"`
+	WaitingReason *string    `gorm:"->"`
 }
 
 func (Thread) TableName() string { return "messaging_threads" }
 
+// Turn is a session row. It is inserted by OpenSession and closed by CloseTurn; SaveTurn updates the fields a session
+// changes while it is open.
 type Turn struct {
-	ID                string
-	TenantID          string
-	ThreadID          string
-	Lifecycle         string
-	Control           string
-	AssigneeID        *string
-	NeedsHuman        bool
-	NeedsHumanReason  *string
-	ContextRevision   int64
-	ControlGeneration int64
-	Version           int64
-	LastActivityAt    time.Time
-	ClosedAt          *time.Time
-	ReviewPending     bool
-	CloseCause        *string
-	ClosedBy          *string
-	Outcome           *string
-	Note              *string
-	LastHandlerID     *string
-	// Read here, written only by turnAssignmentColumns (repository/turn_assignment.go): turns are written from column
-	// maps, never from this struct, and TurnRow leaves both nil.
-	AssigneeAgentID *string
-	TeamID          *string
+	ID              string
+	TenantID        string
+	ThreadID        string
+	Lifecycle       string
+	HandlerKind     string
+	HandlerMemberID *string
+	ContextRevision int64
+	Version         int64
+	LastActivityAt  time.Time
+	ClosedAt        *time.Time
+	ReviewPending   bool
+	CloseCause      *string
+	ClosedBy        *string
+	Outcome         *string
+	Note            *string
+	HandoffReason   *string
 	// Read here, written only by SetTurnCustomerIntent.
 	CustomerIntent *string
-	// Session range and open time (EPIC-013 R1). Read here, written only by SaveTurn on create (FirstSeq, OpenedAt)
-	// and CloseTurn (LastSeq), from the thread's last_seq.
+	// Session range and open time: FirstSeq and OpenedAt are set when the session opens, LastSeq when it closes, both
+	// from the thread's last_seq.
 	FirstSeq int64
 	LastSeq  *int64
 	OpenedAt time.Time
@@ -57,7 +60,6 @@ type Message struct {
 	ID          string
 	TenantID    string
 	ThreadID    string
-	TurnID      string
 	Direction   string
 	ActorID     string
 	Body        string
@@ -70,7 +72,7 @@ type Message struct {
 	PlaceholderMeta     *string `gorm:"type:jsonb"`
 	DeliveryStatus      string
 	DeliveryErrorReason *string
-	// AuthorAgentID is written by the repository from the actor (never from the struct): see messageAuthorSQL.
+	// AuthorAgentID is written by the repository for a bot-written message (never from the struct): see InsertMessage.
 	AuthorAgentID *string `gorm:"->"`
 	DraftState    string
 	// CitedSourceIDs is a JSON string array (jsonb).
@@ -170,31 +172,35 @@ type OutboundAttempt struct {
 
 func (OutboundAttempt) TableName() string { return "outbound_attempts" }
 
-// ConversationView is the read model row for one conversation and its latest turn.
+// ConversationView is the read model row of one thread: the thread with its state, and its latest session (the open
+// one, else the most recently closed). The session fields are nil for a thread that never had one.
 type ConversationView struct {
-	TenantID          string
-	ThreadID          string
-	ExternalKey       string
-	DisplayName       string
-	ThreadCreatedAt   time.Time
-	ThreadUpdatedAt   time.Time
-	ConnectionID      *string
-	RecipientID       *string
-	TurnID            string
-	Lifecycle         string
-	Control           string
-	AssigneeID        *string
-	NeedsHuman        bool
-	ContextRevision   int64
-	ControlGeneration int64
-	TurnVersion       int64
-	LastActivityAt    time.Time
-	NeedsHumanReason  *string
-	ReviewPending     bool
-	ClosedAt          *time.Time
-	CloseCause        *string
-	Outcome           *string
-	AvatarMediaID     *string
+	TenantID        string
+	ThreadID        string
+	ExternalKey     string
+	DisplayName     string
+	ThreadCreatedAt time.Time
+	ThreadUpdatedAt time.Time
+	ConnectionID    *string
+	RecipientID     *string
+	AvatarMediaID   *string
+	AgentID         string
+	State           string
+	ThreadVersion   int64
+	WaitingSince    *time.Time
+	WaitingReason   *string
+	LastSeq         int64
+	TurnID          *string
+	Lifecycle       *string
+	HandlerKind     *string
+	HandlerMemberID *string
+	ContextRevision *int64
+	TurnVersion     *int64
+	LastActivityAt  *time.Time
+	ReviewPending   bool
+	ClosedAt        *time.Time
+	CloseCause      *string
+	Outcome         *string
 }
 
 func (ConversationView) TableName() string { return "messaging_conversation_views" }

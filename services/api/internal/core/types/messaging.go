@@ -17,31 +17,71 @@ type MessagingThread struct {
 	AvatarMediaID, AvatarURL string
 	// LastSeq is the last per-thread message number given out (EPIC-013 R1, design section 4.4).
 	LastSeq int64
+	// AgentID is the thread's agent: a bot agent or a team agent. It never changes (D11); connection, customer and
+	// agent are the thread's key.
+	AgentID string
+	// State says who has the customer now (design section 4.1): ThreadIdle, ThreadBot, ThreadWaiting or ThreadMember.
+	// The repository writes it together with every session open and close; services never set it.
+	State string
+	// Version advances on every state change, never on a message; thread actions are fenced by it.
+	Version int64
+	// WaitingSince and WaitingReason are set exactly while the thread waits for a member of its agent's team.
+	WaitingSince  *time.Time
+	WaitingReason string
 }
+
+// Thread states (design section 4.1). A thread has an open session exactly in ThreadBot and ThreadMember.
+const (
+	// ThreadIdle: nothing in progress.
+	ThreadIdle = "idle"
+	// ThreadBot: the agent's bot handles the customer in the open session.
+	ThreadBot = "bot"
+	// ThreadWaiting: the customer needs a person and no session is open; it never expires.
+	ThreadWaiting = "waiting"
+	// ThreadMember: a member of the agent's team handles the customer in the open session.
+	ThreadMember = "member"
+)
+
+// Engaged reports whether the thread is the customer's engaged thread (not idle); a customer has at most one.
+func (t MessagingThread) Engaged() bool { return t.State != ThreadIdle && t.State != "" }
+
+// Reasons a thread waits (waiting_reason). The handover reasons (handoffReasons, aiHandoffReasons, HandoffReasonBotOff)
+// are also a session's handoff_reason.
+const (
+	// WaitingNewConversation: a customer wrote to a team agent's thread.
+	WaitingNewConversation = "new_conversation"
+	// WaitingStaffHandoff: a member released the conversation to the team without another reason.
+	WaitingStaffHandoff = "staff_handoff"
+)
+
+// Session handlers (handler_kind).
+const (
+	HandlerBot    = "bot"
+	HandlerMember = "member"
+)
+
+// MessagingTurn is a session: a stretch of a thread handled by exactly one handler from open to close (D1, D8). The
+// stored name stays turn (E12).
 type MessagingTurn struct {
-	ID, TenantID, ThreadID, Lifecycle, Control string
-	AssigneeID                                 *string
-	NeedsHuman                                 bool
-	// NeedsHumanReason is the handoff reason that raised NeedsHuman; empty when it was raised without one.
-	NeedsHumanReason                            string
-	ContextRevision, ControlGeneration, Version int64
-	LastActivityAt                              time.Time
-	// ClosedAt is set once the turn closes; a closed turn is never reopened.
+	ID, TenantID, ThreadID, Lifecycle string
+	// HandlerKind is HandlerBot (the thread agent's bot) or HandlerMember; HandlerMemberID is the member's user ID,
+	// set exactly for a member session. A session never changes handler.
+	HandlerKind, HandlerMemberID string
+	ContextRevision, Version     int64
+	LastActivityAt               time.Time
+	// ClosedAt is set once the session closes; a closed session is never reopened.
 	ClosedAt *time.Time
-	// CloseCause is TurnCloseExpired or TurnCloseManual on a closed turn; ClosedBy names the manual closer.
+	// CloseCause is one of the TurnClose causes on a closed session; ClosedBy names the member who closed it (manual
+	// close, takeover, assignment, release, return to the bot), empty when the system or the bot did.
 	CloseCause, ClosedBy string
 	// Outcome (one of SessionOutcomes) and Note describe the session; both are empty until recorded.
 	Outcome, Note string
-	// LastHandlerID is the last staff member assigned to the turn; it survives return-to-bot and unassignment.
-	LastHandlerID *string
-	// ReviewPending marks a BOT_ACTIVE turn whose live bot proposal waits for staff review (owner decision D3,
-	// 2026-11-26): the turn counts as waiting for staff and does not expire. It is cleared when the proposal is sent,
-	// discarded or superseded and on every control change, so it is only ever set on a BOT_ACTIVE open turn.
+	// HandoffReason is why the session was handed over (TurnCloseHandedOff, TurnCloseReleased).
+	HandoffReason string
+	// ReviewPending marks an open bot session whose live bot proposal waits for staff review (owner decision D3,
+	// 2026-11-26): it does not expire (E6). It is cleared when the proposal is sent, discarded or superseded and when
+	// the session closes.
 	ReviewPending bool
-	// AssigneeAgentID and TeamID are the agent-model assignment as stored by the turn assignment dual write (agent
-	// conversation migration P3). They are read-only here: every turn write derives them from the legacy fields above.
-	// Nil when the turn is unassigned (or a reference did not resolve).
-	AssigneeAgentID, TeamID *string
 	// CustomerIntent is the bot's latest reading of what the customer wants (one of CustomerIntents), empty until a
 	// bot run reported one. A label only: written by the bot's send action without changing the turn version.
 	CustomerIntent string
@@ -52,6 +92,17 @@ type MessagingTurn struct {
 	LastSeq  *int64
 	// OpenedAt is when the turn opened.
 	OpenedAt time.Time
+}
+
+// Open reports whether the session is open.
+func (t MessagingTurn) Open() bool { return t.Lifecycle == TurnOpen }
+
+// BotSession reports whether the session is an open session of the thread agent's bot.
+func (t MessagingTurn) BotSession() bool { return t.Open() && t.HandlerKind == HandlerBot }
+
+// HandledBy reports whether the member handles the open session.
+func (t MessagingTurn) HandledBy(member string) bool {
+	return t.Open() && t.HandlerKind == HandlerMember && member != "" && t.HandlerMemberID == member
 }
 
 // MessageCount is the number of conversation messages in the turn's range; an open turn's range ends at the thread's
@@ -87,10 +138,22 @@ func ValidCustomerIntent(value string) string {
 	return ""
 }
 
-// A conversation session is a turn: it ends by the fixed 24-hour inactivity expiry or a manual close.
+// How a session closes (close_cause, design section 4.2).
 const (
+	// TurnCloseExpired and TurnCloseManual end the conversation: the thread goes idle.
 	TurnCloseExpired = "expired"
 	TurnCloseManual  = "closed_manually"
+	// TurnCloseHandedOff (the bot gave up) and TurnCloseReleased (the member gave it back to the team) leave the
+	// thread waiting.
+	TurnCloseHandedOff = "handed_off"
+	TurnCloseReleased  = "released"
+	// TurnCloseTakenOver, TurnCloseReassigned and TurnCloseReturnedToBot are followed at once by the next handler's
+	// session.
+	TurnCloseTakenOver     = "taken_over"
+	TurnCloseReassigned    = "reassigned"
+	TurnCloseReturnedToBot = "returned_to_bot"
+	// TurnCloseRerouted closes a bot session whose connection now points to another agent (design section 4.3).
+	TurnCloseRerouted = "rerouted"
 	// MaxSessionNoteRunes bounds a session note.
 	MaxSessionNoteRunes = 1000
 )
@@ -100,9 +163,17 @@ var SessionOutcomes = map[string]bool{
 	"order_placed": true, "consulted": true, "price_inquiry": true, "complaint": true, "no_response": true, "other": true,
 }
 
-// TurnClosure describes how a turn closes. Expiry and manual close share one closing write (CloseTurn).
+// TurnClosure describes how a session closes. Every close goes through one closing write (CloseTurn), which also
+// moves the thread: waiting (with HandoffReason) after TurnCloseHandedOff and TurnCloseReleased, idle otherwise.
 type TurnClosure struct {
 	Cause, ClosedBy, Outcome, Note string
+	// HandoffReason is the reason of a handover (TurnCloseHandedOff, TurnCloseReleased) and the thread's waiting reason.
+	HandoffReason string
+}
+
+// LeavesWaiting reports whether the close leaves the thread waiting for a member.
+func (c TurnClosure) LeavesWaiting() bool {
+	return c.Cause == TurnCloseHandedOff || c.Cause == TurnCloseReleased
 }
 
 // SessionInput closes a session manually or edits a closed session's outcome and note at the expected version.
@@ -137,60 +208,65 @@ const (
 	TurnInactivityWindow = 24 * time.Hour
 )
 
-// ExpiryDue reports whether an open turn has been inactive for the whole window. needs_human and a bot proposal
-// waiting for review always block expiry.
-func (t MessagingTurn) ExpiryDue(now time.Time) bool {
-	return t.ExpiryDueWithin(now, TurnInactivityWindow)
+// ExpiryDue reports whether an open session has been inactive for the whole window of its thread's agent (E5). A
+// bot session whose draft waits for review never expires, and neither does a member session in which the member has
+// not replied yet (E6): replied says whether the session's range holds a reply.
+func (t MessagingTurn) ExpiryDue(now time.Time, window time.Duration, replied bool) bool {
+	if !t.Open() || t.ReviewPending || (t.HandlerKind == HandlerMember && !replied) {
+		return false
+	}
+	return !t.LastActivityAt.After(now.Add(-window))
 }
 
-// ExpiryDueWithin is ExpiryDue for the turn's inbox window (P7b, owner decision Q7).
-func (t MessagingTurn) ExpiryDueWithin(now time.Time, window time.Duration) bool {
-	return t.Lifecycle == TurnOpen && !t.NeedsHuman && !t.ReviewPending && !t.LastActivityAt.After(now.Add(-window))
-}
-
-// Inbound placements decide where a customer message lands relative to the thread's latest turn.
+// Inbound placements decide what a customer message does to its thread (design section 4.2).
 const (
-	InboundAppend  = "append"  // continue the open turn
-	InboundNewTurn = "new"     // open a new unassigned turn
-	InboundHistory = "history" // record on the closed turn only; neither reopens nor extends it
+	// InboundAppend: the thread has an open session; the message continues it.
+	InboundAppend = "append"
+	// InboundStart: the thread is idle and the message is live; it starts a bot session or leaves the thread waiting.
+	InboundStart = "start"
+	// InboundWaiting: the thread already waits for a member; the message is stored and nothing else changes.
+	InboundWaiting = "waiting"
+	// InboundHistory: a delayed or replayed message on an idle thread; it is stored and changes neither the state
+	// nor any session.
+	InboundHistory = "history"
 )
 
-// InboundPlacement places a customer message by its source event time. A message that is not newer than the
-// closed turn's recorded activity, or that is already older than a whole inactivity window, is delayed or
-// replayed history: it must not manufacture a new turn.
-func InboundPlacement(latest *MessagingTurn, sourceAt, now time.Time) string {
-	return InboundPlacementWithin(latest, sourceAt, now, TurnInactivityWindow)
-}
-
-// InboundPlacementWithin is InboundPlacement for the thread inbox's inactivity window (P7b).
-func InboundPlacementWithin(latest *MessagingTurn, sourceAt, now time.Time, window time.Duration) string {
+// InboundPlacement places a customer message on its thread by the thread's state and, on an idle thread, by the
+// message's source event time against the latest (closed) session: a message that is not newer than that session's
+// recorded activity, or that is already older than a whole inactivity window, is delayed or replayed history and must
+// not start a conversation.
+func InboundPlacement(thread MessagingThread, latest *MessagingTurn, sourceAt, now time.Time, window time.Duration) string {
 	switch {
-	case latest == nil:
-		return InboundNewTurn
-	case latest.Lifecycle == TurnOpen:
+	case thread.State == ThreadBot || thread.State == ThreadMember:
 		return InboundAppend
-	case !sourceAt.After(latest.LastActivityAt) || !sourceAt.After(now.Add(-window)):
+	case thread.State == ThreadWaiting:
+		return InboundWaiting
+	case latest != nil && (!sourceAt.After(latest.LastActivityAt) || !sourceAt.After(now.Add(-window))):
 		return InboundHistory
 	default:
-		return InboundNewTurn
+		return InboundStart
 	}
 }
 
-// MessagingSummary is the tenant-wide Desk notification state.
+// MessagingSummary is the tenant-wide Desk notification state: the conversations that need a person. WaitingStaff
+// counts threads waiting for a member of their agent's team; ReviewPending counts bot sessions whose draft waits for
+// staff review.
 type MessagingSummary struct {
-	WaitingStaff int64
+	WaitingStaff, ReviewPending int64
 }
 
-// TurnRef names one turn for background processing.
+// TurnRef names one session for background processing.
 type TurnRef struct {
 	TenantID, ThreadID, TurnID string
-	// Window is the inactivity window of the turn's inbox (expiry candidates only).
+	// Window is the inactivity window of the thread's agent (expiry candidates only).
 	Window time.Duration
 }
 type MessagingMessage struct {
-	ID, TenantID, ThreadID, TurnID, Direction, ActorID, Body, RequestKey, RequestHash, Status string
-	CreatedAt                                                                                 time.Time
-	ContentType, DeliveryStatus, DeliveryErrorReason                                          string
+	// A message belongs to its thread (D10), not to a session: the session whose range holds ThreadSeq covers it, and
+	// a message stored while the thread waited or was idle belongs to none.
+	ID, TenantID, ThreadID, Direction, ActorID, Body, RequestKey, RequestHash, Status string
+	CreatedAt                                                                         time.Time
+	ContentType, DeliveryStatus, DeliveryErrorReason                                  string
 	// MediaKinds lists every attachment kind the customer sent (unsupported_media and media messages).
 	MediaKinds []string
 	// Attachments are the stored attachments of a media message, in the order sent; possibly fewer than MediaKinds.
@@ -198,7 +274,8 @@ type MessagingMessage struct {
 	// DraftState is DraftNone for every conversation message; a draft (Status MessageStatusDraft) is a reply waiting
 	// for review and is never part of the conversation history (agent conversation migration P6).
 	DraftState string
-	// AuthorAgentID is the agent that wrote an outbound message, as stored (resolved by the repository on insert).
+	// AuthorAgentID is the bot agent that wrote an outbound message (the thread's agent), as stored by the repository
+	// on insert; empty for a customer's and a member's message.
 	AuthorAgentID string
 	// CitedSourceIDs are the knowledge sources of a bot draft.
 	CitedSourceIDs []string
@@ -208,8 +285,8 @@ type MessagingMessage struct {
 
 // Drafts (agent conversation migration P6). A draft is an outbound message row waiting for review. Approving it sends
 // the reply as a new conversation message and marks the draft approved; rejecting (discard, or superseded by a newer
-// customer message or a regenerate) marks it rejected. While the reply router still writes proposals, every bot draft
-// belongs to one proposal (ReplyProposal.DraftMessageID), whose control generation decides staleness.
+// customer message or a regenerate) marks it rejected. Every bot draft belongs to one proposal
+// (ReplyProposal.DraftMessageID), which names its session; a draft of a closed session is stale.
 const (
 	MessageStatusDraft = "draft"
 	DraftNone          = "none"
@@ -231,6 +308,8 @@ func DraftStateFor(proposalStatus string) string {
 	}
 }
 
+// MessagingConversation is a thread with its latest session: the open one, else the most recently closed; nil for a
+// thread that never had a session (it has only waited).
 type MessagingConversation struct {
 	Thread MessagingThread
 	Turn   *MessagingTurn
@@ -251,18 +330,33 @@ type MessagingPage struct {
 }
 type MessagingQuery struct {
 	Cursor, Filter, Sort string
-	Limit                int
+	// AgentID limits the conversation list to one agent's threads; empty lists every agent's.
+	AgentID string
+	Limit   int
 }
 
-// Conversation priority ranks (sort=priority), most urgent first: a bot answer waiting for staff review, a
-// conversation handed to staff and unassigned, the caller's own, the bot's, other open ones, closed ones.
+// Conversation list filters (design section 6.1). Every filter except all lists engaged threads only.
+const (
+	// FilterWaiting: threads waiting for a member.
+	FilterWaiting = "waiting"
+	// FilterReview: bot sessions whose draft waits for staff review.
+	FilterReview = "review"
+	// FilterBot: threads the bot handles.
+	FilterBot = "bot"
+	// FilterMine: threads whose open session the caller handles.
+	FilterMine = "mine"
+	FilterAll  = "all"
+)
+
+// Conversation priority ranks (sort=priority), most urgent first: a bot answer waiting for staff review, a thread
+// waiting for a member, the caller's own, the bot's, another member's, idle ones.
 const (
 	ConversationRankReview = iota
-	ConversationRankHandoff
+	ConversationRankWaiting
 	ConversationRankMine
 	ConversationRankBot
 	ConversationRankOpen
-	ConversationRankClosed
+	ConversationRankIdle
 )
 
 // RankCursor is the sort=priority keyset cursor: the last item's rank and thread ID.
@@ -272,44 +366,16 @@ func RankCursor(rank int, thread string) string { return strconv.Itoa(rank) + "_
 func ParseRankCursor(value string) (int, string, bool) {
 	head, thread, found := strings.Cut(value, "_")
 	rank, err := strconv.Atoi(head)
-	if !found || err != nil || rank < ConversationRankReview || rank > ConversationRankClosed || len(head) != 1 {
+	if !found || err != nil || rank < ConversationRankReview || rank > ConversationRankIdle || len(head) != 1 {
 		return 0, "", false
 	}
 	return rank, thread, true
 }
 
 type MessagingInbound struct{ ExternalKey, DisplayName, Body, RequestKey string }
+
+// MessagingCommand is a simulated staff reply at the session version and context the sender saw.
 type MessagingCommand struct {
 	ExpectedVersion, ContextRevision int64
-	AssigneeID                       *string
-	Body, RequestKey, Reason         string
-}
-
-// HandlingState projects existing durable control fields without a second state store.
-// needs_human is an escalation flag, not a controller: it survives a claim until the assigned sale resolves it,
-// and only ever blocks the bot. Unknown combinations fail closed; consumers must not treat them as bot permission.
-func (t MessagingTurn) HandlingState() string {
-	if t.Control == "system" && t.AssigneeID == nil && !t.NeedsHuman {
-		return "BOT_ACTIVE"
-	}
-	if t.Control == "sales" && t.AssigneeID == nil {
-		return "WAITING_STAFF"
-	}
-	if t.Control == "sales" && t.AssigneeID != nil {
-		return "STAFF_ACTIVE"
-	}
-	return "UNKNOWN"
-}
-
-// HandlingClosed is the handling state reported to clients for a closed turn.
-const HandlingClosed = "CLOSED"
-
-// ReportedHandlingState is the handling state clients see: CLOSED for a closed turn, whose control fields keep the
-// values they had at close and no longer describe who handles the conversation, else HandlingState. Business checks
-// keep using HandlingState together with Lifecycle.
-func (t MessagingTurn) ReportedHandlingState() string {
-	if t.Lifecycle == TurnClosed {
-		return HandlingClosed
-	}
-	return t.HandlingState()
+	Body, RequestKey                 string
 }

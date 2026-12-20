@@ -25,26 +25,31 @@ type placeholderMeta struct {
 }
 
 func Thread(row messagingmodel.Thread) types.MessagingThread {
-	return types.MessagingThread{ID: row.ID, TenantID: row.TenantID, ExternalKey: row.ExternalKey, DisplayName: row.DisplayName, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, ConnectionID: text(row.ConnectionID), RecipientID: text(row.RecipientID), AvatarMediaID: text(row.AvatarMediaID), LastSeq: row.LastSeq}
+	return types.MessagingThread{ID: row.ID, TenantID: row.TenantID, ExternalKey: row.ExternalKey, DisplayName: row.DisplayName, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, ConnectionID: text(row.ConnectionID), RecipientID: text(row.RecipientID), AvatarMediaID: text(row.AvatarMediaID), LastSeq: row.LastSeq,
+		AgentID: row.AgentID, State: row.State, Version: row.Version, WaitingSince: row.WaitingSince, WaitingReason: text(row.WaitingReason)}
 }
+
+// ThreadRow maps a new thread; its state, version and waiting fields are not written from here (a thread starts idle
+// at version 1).
 func ThreadRow(value types.MessagingThread) messagingmodel.Thread {
-	return messagingmodel.Thread{ID: value.ID, TenantID: value.TenantID, ExternalKey: value.ExternalKey, DisplayName: value.DisplayName, CreatedAt: value.CreatedAt, UpdatedAt: value.UpdatedAt, ConnectionID: optional(value.ConnectionID), RecipientID: optional(value.RecipientID), AvatarMediaID: optional(value.AvatarMediaID)}
+	return messagingmodel.Thread{ID: value.ID, TenantID: value.TenantID, ExternalKey: value.ExternalKey, DisplayName: value.DisplayName, CreatedAt: value.CreatedAt, UpdatedAt: value.UpdatedAt, ConnectionID: optional(value.ConnectionID), RecipientID: optional(value.RecipientID), AvatarMediaID: optional(value.AvatarMediaID), AgentID: value.AgentID}
 }
 func Turn(row messagingmodel.Turn) types.MessagingTurn {
-	return types.MessagingTurn{ID: row.ID, TenantID: row.TenantID, ThreadID: row.ThreadID, Lifecycle: row.Lifecycle, Control: row.Control, AssigneeID: row.AssigneeID, NeedsHuman: row.NeedsHuman, NeedsHumanReason: text(row.NeedsHumanReason), ContextRevision: row.ContextRevision, ControlGeneration: row.ControlGeneration, Version: row.Version, LastActivityAt: row.LastActivityAt, ClosedAt: row.ClosedAt, ReviewPending: row.ReviewPending,
-		CloseCause: text(row.CloseCause), ClosedBy: text(row.ClosedBy), Outcome: text(row.Outcome), Note: text(row.Note), LastHandlerID: row.LastHandlerID,
-		AssigneeAgentID: row.AssigneeAgentID, TeamID: row.TeamID, CustomerIntent: text(row.CustomerIntent),
-		FirstSeq: row.FirstSeq, LastSeq: row.LastSeq, OpenedAt: row.OpenedAt}
+	return types.MessagingTurn{ID: row.ID, TenantID: row.TenantID, ThreadID: row.ThreadID, Lifecycle: row.Lifecycle, HandlerKind: row.HandlerKind, HandlerMemberID: text(row.HandlerMemberID),
+		ContextRevision: row.ContextRevision, Version: row.Version, LastActivityAt: row.LastActivityAt, ClosedAt: row.ClosedAt, ReviewPending: row.ReviewPending,
+		CloseCause: text(row.CloseCause), ClosedBy: text(row.ClosedBy), Outcome: text(row.Outcome), Note: text(row.Note), HandoffReason: text(row.HandoffReason),
+		CustomerIntent: text(row.CustomerIntent), FirstSeq: row.FirstSeq, LastSeq: row.LastSeq, OpenedAt: row.OpenedAt}
 }
 func TurnRow(value types.MessagingTurn) messagingmodel.Turn {
-	return messagingmodel.Turn{ID: value.ID, TenantID: value.TenantID, ThreadID: value.ThreadID, Lifecycle: value.Lifecycle, Control: value.Control, AssigneeID: value.AssigneeID, NeedsHuman: value.NeedsHuman, NeedsHumanReason: optional(value.NeedsHumanReason), ContextRevision: value.ContextRevision, ControlGeneration: value.ControlGeneration, Version: value.Version, LastActivityAt: value.LastActivityAt, ClosedAt: value.ClosedAt, ReviewPending: value.ReviewPending,
-		CloseCause: optional(value.CloseCause), ClosedBy: optional(value.ClosedBy), Outcome: optional(value.Outcome), Note: optional(value.Note), LastHandlerID: value.LastHandlerID,
+	return messagingmodel.Turn{ID: value.ID, TenantID: value.TenantID, ThreadID: value.ThreadID, Lifecycle: value.Lifecycle, HandlerKind: value.HandlerKind, HandlerMemberID: optional(value.HandlerMemberID),
+		ContextRevision: value.ContextRevision, Version: value.Version, LastActivityAt: value.LastActivityAt, ClosedAt: value.ClosedAt, ReviewPending: value.ReviewPending,
+		CloseCause: optional(value.CloseCause), ClosedBy: optional(value.ClosedBy), Outcome: optional(value.Outcome), Note: optional(value.Note), HandoffReason: optional(value.HandoffReason),
 		FirstSeq: value.FirstSeq, LastSeq: value.LastSeq, OpenedAt: value.OpenedAt}
 }
 
 // Message tolerates malformed placeholder metadata by dropping kinds; the content type still renders a placeholder.
 func Message(row messagingmodel.Message) types.MessagingMessage {
-	value := types.MessagingMessage{ID: row.ID, TenantID: row.TenantID, ThreadID: row.ThreadID, TurnID: row.TurnID, Direction: row.Direction, ActorID: row.ActorID, Body: row.Body, RequestKey: row.RequestKey, RequestHash: row.RequestHash, Status: row.Status, CreatedAt: row.CreatedAt, ContentType: row.ContentType, DeliveryStatus: row.DeliveryStatus, DeliveryErrorReason: text(row.DeliveryErrorReason), DraftState: row.DraftState, AuthorAgentID: text(row.AuthorAgentID)}
+	value := types.MessagingMessage{ID: row.ID, TenantID: row.TenantID, ThreadID: row.ThreadID, Direction: row.Direction, ActorID: row.ActorID, Body: row.Body, RequestKey: row.RequestKey, RequestHash: row.RequestHash, Status: row.Status, CreatedAt: row.CreatedAt, ContentType: row.ContentType, DeliveryStatus: row.DeliveryStatus, DeliveryErrorReason: text(row.DeliveryErrorReason), DraftState: row.DraftState, AuthorAgentID: text(row.AuthorAgentID)}
 	if row.ThreadSeq != nil {
 		value.ThreadSeq = *row.ThreadSeq
 	}
@@ -63,7 +68,7 @@ func Message(row messagingmodel.Message) types.MessagingMessage {
 	return value
 }
 func MessageRow(value types.MessagingMessage) messagingmodel.Message {
-	row := messagingmodel.Message{ID: value.ID, TenantID: value.TenantID, ThreadID: value.ThreadID, TurnID: value.TurnID, Direction: value.Direction, ActorID: value.ActorID, Body: value.Body, RequestKey: value.RequestKey, RequestHash: value.RequestHash, Status: value.Status, CreatedAt: value.CreatedAt, ContentType: value.ContentType, DeliveryStatus: value.DeliveryStatus, DeliveryErrorReason: optional(value.DeliveryErrorReason), DraftState: value.DraftState, CitedSourceIDs: "[]"}
+	row := messagingmodel.Message{ID: value.ID, TenantID: value.TenantID, ThreadID: value.ThreadID, Direction: value.Direction, ActorID: value.ActorID, Body: value.Body, RequestKey: value.RequestKey, RequestHash: value.RequestHash, Status: value.Status, CreatedAt: value.CreatedAt, ContentType: value.ContentType, DeliveryStatus: value.DeliveryStatus, DeliveryErrorReason: optional(value.DeliveryErrorReason), DraftState: value.DraftState, CitedSourceIDs: "[]"}
 	if row.DraftState == "" {
 		row.DraftState = types.DraftNone
 	}
@@ -115,12 +120,26 @@ func UploadRow(value types.MessagingUpload) messagingmodel.Upload {
 	return messagingmodel.Upload{TenantID: value.TenantID, MediaID: value.MediaID, TurnID: value.TurnID, ActorID: value.ActorID, Kind: value.Kind, CreatedAt: value.CreatedAt}
 }
 
-// ConversationView maps a read model row back to the thread and latest turn the API returns.
-func ConversationView(row messagingmodel.ConversationView) (types.MessagingThread, types.MessagingTurn) {
-	thread := types.MessagingThread{ID: row.ThreadID, TenantID: row.TenantID, ExternalKey: row.ExternalKey, DisplayName: row.DisplayName, CreatedAt: row.ThreadCreatedAt, UpdatedAt: row.ThreadUpdatedAt, ConnectionID: text(row.ConnectionID), RecipientID: text(row.RecipientID), AvatarMediaID: text(row.AvatarMediaID)}
-	turn := types.MessagingTurn{ID: row.TurnID, TenantID: row.TenantID, ThreadID: row.ThreadID, Lifecycle: row.Lifecycle, Control: row.Control, AssigneeID: row.AssigneeID, NeedsHuman: row.NeedsHuman, NeedsHumanReason: text(row.NeedsHumanReason), ContextRevision: row.ContextRevision, ControlGeneration: row.ControlGeneration, Version: row.TurnVersion, LastActivityAt: row.LastActivityAt, ReviewPending: row.ReviewPending,
-		ClosedAt: row.ClosedAt, CloseCause: text(row.CloseCause), Outcome: text(row.Outcome)}
-	return thread, turn
+// ConversationView maps a read model row back to the thread and its latest session (nil when the thread never had
+// one).
+func ConversationView(row messagingmodel.ConversationView) (types.MessagingThread, *types.MessagingTurn) {
+	thread := types.MessagingThread{ID: row.ThreadID, TenantID: row.TenantID, ExternalKey: row.ExternalKey, DisplayName: row.DisplayName, CreatedAt: row.ThreadCreatedAt, UpdatedAt: row.ThreadUpdatedAt, ConnectionID: text(row.ConnectionID), RecipientID: text(row.RecipientID), AvatarMediaID: text(row.AvatarMediaID),
+		LastSeq: row.LastSeq, AgentID: row.AgentID, State: row.State, Version: row.ThreadVersion, WaitingSince: row.WaitingSince, WaitingReason: text(row.WaitingReason)}
+	if row.TurnID == nil {
+		return thread, nil
+	}
+	turn := types.MessagingTurn{ID: *row.TurnID, TenantID: row.TenantID, ThreadID: row.ThreadID, Lifecycle: text(row.Lifecycle), HandlerKind: text(row.HandlerKind), HandlerMemberID: text(row.HandlerMemberID),
+		ReviewPending: row.ReviewPending, ClosedAt: row.ClosedAt, CloseCause: text(row.CloseCause), Outcome: text(row.Outcome)}
+	if row.ContextRevision != nil {
+		turn.ContextRevision = *row.ContextRevision
+	}
+	if row.TurnVersion != nil {
+		turn.Version = *row.TurnVersion
+	}
+	if row.LastActivityAt != nil {
+		turn.LastActivityAt = *row.LastActivityAt
+	}
+	return thread, &turn
 }
 
 // Session joins a turn with its first message and linked orders; the message count comes from the turn's range, read

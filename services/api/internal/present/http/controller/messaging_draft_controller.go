@@ -11,8 +11,8 @@ import (
 	"github.com/google/uuid"
 )
 
-// Draft endpoints (agent conversation migration P6). A bot draft is the pending proposal's candidate; the legacy
-// proposal send, discard and regenerate routes stay as wrappers over the same transitions.
+// Draft endpoints (agent conversation migration P6; EPIC-013 R4). A bot draft is the candidate of a pending proposal,
+// which names its session; approve, reject and ask-bot are session actions.
 
 func (ctrl *MessagingCommandController) draftID(c *gin.Context) bool {
 	if _, err := uuid.Parse(c.Param("draftID")); err != nil {
@@ -23,8 +23,8 @@ func (ctrl *MessagingCommandController) draftID(c *gin.Context) bool {
 }
 
 // ApproveDraft
-// @Summary Approve a pending draft: send it as-is or edited (agent action)
-// @Description Omit text to send the draft unchanged. The caller acts as their active human agent. Only the assigned sale may approve on a staff-handled conversation; on a bot-handled conversation the approver claims it atomically with the send. The reply is sent as a new conversation message and the draft becomes approved. Retrying the same client_message_id returns the sent message (also across the legacy proposal send). 409 TURN_VERSION_CONFLICT when expected_turn_version is not current (data: the current turn); 409 CONFLICT when the draft is stale (conversation control changed after the bot wrote it), no longer pending, or the channel is not active.
+// @Summary Approve a pending draft: send it as-is or edited (session action)
+// @Description Omit text to send the draft unchanged. On a session the bot handles (the bot's own answer waits for review) a member of the conversation agent's team, or the tenant owner, may approve: approving takes the conversation over, so the bot's session closes (taken_over), a session opens for the approver and the reply is its first message. On a member's session (the member asked the bot for a draft) only that member approves. The response carries the sent message and the conversation after it; conversation.turn is the session the reply was sent in. Retrying the same client_message_id returns the sent message. 409 TURN_VERSION_CONFLICT when expected_turn_version is not the current version of the draft's session (data: the current session); 409 CONFLICT when the draft is stale (its session has closed), no longer pending, or the channel is not active.
 // @Tags Messaging
 // @Accept json
 // @Produce json
@@ -32,7 +32,7 @@ func (ctrl *MessagingCommandController) draftID(c *gin.Context) bool {
 // @Param tenantID path string true "Tenant ID"
 // @Param draftID path string true "Draft message ID"
 // @Param request body dto.ApproveDraftRequest true "Approve"
-// @Success 200 {object} response.Response[dto.MessagingMessage]
+// @Success 200 {object} response.Response[dto.DraftApproval]
 // @Failure 400,401,403,404 {object} apperrors.ErrorResponse
 // @Failure 409 {object} dto.TurnVersionConflict
 // @Router /api/v1/tenants/{tenantID}/drafts/{draftID}/approve [post]
@@ -47,12 +47,12 @@ func (ctrl *MessagingCommandController) ApproveDraft(c *gin.Context) {
 		ctrl.actionError(c, err)
 		return
 	}
-	ctrl.Success(c, httpmap.Message(*result))
+	ctrl.Success(c, httpmap.DraftApproval(*result))
 }
 
 // RejectDraft
-// @Summary Reject a pending draft (agent action)
-// @Description Nothing is sent. The caller acts as their active human agent: the assignee, the tenant owner, or any member while the conversation is unassigned. Stale drafts can be rejected. Returns the turn. 409 TURN_VERSION_CONFLICT when expected_turn_version is not current (data: the current turn); 409 CONFLICT when the draft is no longer pending.
+// @Summary Reject a pending draft (session action)
+// @Description Nothing is sent. On a session the bot handles a member of the conversation agent's team, or the tenant owner, may reject; on a member's session that member or the owner. Returns the draft's session. 409 TURN_VERSION_CONFLICT when expected_turn_version is not the current version of the draft's session (data: the current session); 409 CONFLICT when the draft is no longer pending.
 // @Tags Messaging
 // @Accept json
 // @Produce json
@@ -79,15 +79,15 @@ func (ctrl *MessagingCommandController) RejectDraft(c *gin.Context) {
 }
 
 // ActionAskBot
-// @Summary Ask the bot for a new draft at the current conversation control (agent action ask_bot)
-// @Description Answers the turn's newest customer message and replaces its live draft. The caller acts as their active human agent: any member on a bot-handled conversation, the assignee on a staff-handled one. A requested draft is never sent automatically and never changes control. Returns the routing job; poll the conversation for the draft. 409 TURN_VERSION_CONFLICT when expected_turn_version is not current (data: the current turn); 409 CONFLICT when the turn is closed, waits for staff, has no customer message, or the bot is off.
+// @Summary Ask the bot for a new draft (session action ask-bot)
+// @Description Answers the conversation's newest customer message and replaces the session's live draft. On a session the bot handles a member of the conversation agent's team, or the tenant owner, may ask; on a member's session that member. A requested draft is never sent automatically and never changes who handles the conversation. Returns the routing job; poll the conversation for the draft. 409 TURN_VERSION_CONFLICT when expected_turn_version is not current (data: the current session); 409 CONFLICT when the session is closed, the conversation has no customer message, its agent is a team agent, or the bot is off.
 // @Tags Messaging
 // @Accept json
 // @Produce json
 // @Security BearerAuth
 // @Param tenantID path string true "Tenant ID"
-// @Param id path string true "Turn ID"
-// @Param request body dto.TurnActionRequest true "Turn version"
+// @Param id path string true "Session (turn) ID"
+// @Param request body dto.TurnActionRequest true "Session version"
 // @Success 200 {object} response.Response[dto.ReplyProposal]
 // @Failure 400,401,403,404 {object} apperrors.ErrorResponse
 // @Failure 409 {object} dto.TurnVersionConflict
