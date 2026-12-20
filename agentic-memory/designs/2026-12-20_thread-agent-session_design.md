@@ -1,10 +1,10 @@
 # Thread, agent and session redesign (conversation entities)
 
-Status: DECIDED, not implemented (2026-12-20). Owner decisions D1–D14 (section 2) are DECIDED (owner, 2026-12-20,
+Status: DECIDED, partly implemented (2026-12-20). Owner decisions D1–D14 (section 2) are DECIDED (owner, 2026-12-20,
 design session on the whiteboard https://claude.ai/artifact/JSofkR57NNxP8Dm78ap4Sz, private). The engineer proposals
 E1–E12 (section 10), which fill the gaps those decisions leave, are DECIDED too: the owner approved them as written
 on 2026-12-20. The model, data model and contracts below are TARGET until the phase that implements them; the open
-questions of section 11 stay OPEN. Nothing here is IMPLEMENTED. Phased plan:
+questions of section 11 stay OPEN. Plan phases R1–R3 implemented parts of it (2026-12-20); the rest ships as one refactor, R4. Phased plan:
 [thread, agent and session migration](../plans/2026-12-20_thread-agent-session-migration_plan.md). Epic:
 [EPIC-013](../epics/EPIC-013-thread-agent-session/README.md).
 
@@ -202,7 +202,7 @@ split databases and are changed in step (their histories are applied nowhere yet
 | `inboxes`, `inbox_connections`, `team_agents`, `tenant_reply_settings` | — | Dropped. |
 | `stats_hourly` | conversation | Dimensions unchanged (connection, bot agent). First response time is per session by sequence range; "closed conversations" counts sessions closed by `expired` or `closed_manually` only. |
 
-Existing data is converted, not discarded; the mapping is in the plan (section 5).
+Settings data (agents, teams, connections, bots) was converted in plan phase R3. Conversation data is not converted: plan phase R4 deletes it and creates the shapes above directly (owner, 2026-12-20: Hexta has no production data and the database may be reset).
 
 Locks. Every conversation write already locks the thread row; message numbering and session changes rely on it.
 Ingress share-locks the connection row, so changing a connection's agent takes that row exclusively. Agent and team
@@ -220,7 +220,7 @@ used today.
 | `POST /turns/:id/actions/transfer` | Target becomes `to: "team"` (with `reason`) or `to: "bot"`; `to_agent_id` and `to_team_id` are removed. |
 | `POST /turns/:id/actions/resolve` | Removed (no needs-human flag; closing or replying replaces it, E6). |
 | `POST /turns/:id/actions/send`, `/close`, `PUT /turns/:id/outcome`, `/actions/ask-bot`, `/drafts/:id/approve`, `/reject` | Kept. Authorization by session handler. Approving a draft on a bot session answers with the new member session. |
-| `GET /conversations`, `/conversations/:id/messages`, `/conversations/:id/sessions`, `/conversations/summary` | Kept. Items gain `agent_id`, `state`, `thread_version`, waiting fields; a message gains `thread_seq`; a session gains `handler_kind`, `handler_member_id`, `first_seq`, `last_seq`, `handoff_reason`. `handling_state` is derived from `state` during the transition, then removed. |
+| `GET /conversations`, `/conversations/:id/messages`, `/conversations/:id/sessions`, `/conversations/summary` | Kept. Items gain `agent_id`, `state`, `thread_version`, waiting fields; a message gains `thread_seq`; a session gains `handler_kind`, `handler_member_id`, `first_seq`, `last_seq`, `handoff_reason`. `handling_state`, `control` and the message `turn_id` are removed. |
 | `GET/POST /agents`, `PUT /agents/:id` | Owner writes. Create with `kind`, `name`, `team_id`; kind bot also creates the AI bot. Update: name, team, enabled, review policy, inactivity window. |
 | `GET/POST /teams`, `PUT /teams/:id` | Members are `member_ids`. |
 | `PUT /connections/:id/agent` | New. Owner; `agent_id`. |
@@ -238,14 +238,14 @@ All conversation writes stay in `messaging-command`.
 | `hexta.bot.events.v1` (`bot.changed`) | `brain` and `team_id` are removed; the conversation projection (`services/conversation`) updates name, enabled and review policy of the bot's agent and never its team. |
 | `hexta.ingress.received.v1`, `hexta.outbound.intent.v1`, `hexta.outbound.result.v1`, `hexta.connections.events.v1` | Unchanged. |
 
-Consumers are deployed before producers for every payload change (plan, section 6).
+Every payload change ships in the same release as its producers and consumers (plan R4); a consumer drops an event whose thread or session no longer exists.
 
 ### 6.3 gRPC and AI
 
 - `MessagingWriteService.RealignTurns` is removed: sessions are never re-pointed.
 - AI protos are unchanged: `turn_id` remains the session id and the key of the AI session summary. The history sent
   with a run becomes the thread's recent messages by sequence, across sessions (E9), so a bot that gets a
-  conversation back still sees what the person wrote. `control_generation` is sent as `1` until the field is retired.
+  conversation back still sees what the person wrote. `control_generation` is retired (field reserved) in the same release.
 
 ## 7. Settings and desk (web)
 

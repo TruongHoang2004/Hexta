@@ -16,6 +16,6 @@ Updated 2026-12-20. Navigation/status only: read the relevant epic and latest re
 | [EPIC-010](EPIC-010-publishing/README.md) | Publishing (from PostPilot) and platform plugin framework — removed 2026-12-20 | removed | false |
 | [EPIC-011](EPIC-011-ddd-separation/README.md) | DDD bounded-context, service and database separation | in-progress | false |
 | [EPIC-012](EPIC-012-tenant-statistics/README.md) | Tenant statistics: hourly rollup, AI token use, statistics API and page | in-progress | false |
-| [EPIC-013](EPIC-013-thread-agent-session/README.md) | Thread, agent and session redesign: connection → agent (bot or team), single-handler sessions, per-thread message sequence; replaces inbox routing (design decided 2026-12-20; R0–R2 merged, R3 in review, R4–R8 not started) | in-progress | false |
+| [EPIC-013](EPIC-013-thread-agent-session/README.md) | Thread, agent and session redesign: connection → agent (bot or team), single-handler sessions, per-thread message sequence; replaces inbox routing (R0–R3 merged; R4 one refactor with data reset, then R5 docs) | in-progress | false |
 
 Dated delivery/PR status and active slices: [status log](STATUS.md) — read only when continuing that work. State/completion semantics and session protocol live in [project memory](../README.md); new sessions use [the template](_SESSION_TEMPLATE.md). Removed-file lookup: [archive ledger](../ARCHIVE_INDEX.md).

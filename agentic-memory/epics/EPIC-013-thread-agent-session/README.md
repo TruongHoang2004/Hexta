@@ -15,8 +15,8 @@ bot, one turn that changes hands in place, messages bound to a turn) with: conne
 team; a thread is keyed by connection, customer and agent; a session has exactly one handler (the bot or one team
 member); messages are numbered per thread. Inboxes, script, team and person bots and human agent rows are removed.
 
-- Target design: [thread, agent and session redesign](../../designs/2026-12-20_thread-agent-session_design.md) — DECIDED, not implemented.
-- Phased plan: [migration plan R0–R8](../../plans/2026-12-20_thread-agent-session-migration_plan.md) — PROPOSAL for the phase order; R0–R2 merged, R3 in review, R4–R8 not started.
+- Target design: [thread, agent and session redesign](../../designs/2026-12-20_thread-agent-session_design.md) — DECIDED, partly implemented (R1–R3).
+- Phased plan: [migration plan](../../plans/2026-12-20_thread-agent-session-migration_plan.md) — R0–R3 merged; the rest re-planned as R4 (one refactor, data reset) and R5 (documentation and thesis), both not started.
 - Whiteboard of the design session (private claude.ai artifact): https://claude.ai/artifact/JSofkR57NNxP8Dm78ap4Sz
 - Related epics: [EPIC-009](../EPIC-009-agent-conversation/README.md) (the model being replaced),
   [EPIC-011](../EPIC-011-ddd-separation/README.md) (three schema files must change together),
@@ -37,6 +37,10 @@ member); messages are numbered per thread. Inboxes, script, team and person bots
 - DECIDED (owner, 2026-12-20, during R1): the test environment's Hexta data may be reset, so a phase does not have to
   keep the previous image working during rollout or rollback. R1 ships its constraints without a compatibility shim;
   the plan's R1 rollback line is amended.
+- DECIDED (owner, 2026-12-20, after R3): the rest of the epic may be one large refactor that ignores existing data,
+  because there is no production yet and the database may be reset ("bạn có thể thay đổi plan thành một refactor lớn
+  và không cần quan tâm đến dữ liệu cũng được … Chúng ta có thể reset db"). The plan's former R4–R7 became one phase,
+  R4, which deletes the conversation data instead of converting it; the former R8 became R5.
 - Safety invariants that must never regress: design section 8.
 
 ## Acceptance checklist
@@ -50,12 +54,10 @@ A phase is checked once its PR is merged into `main`.
   released to the test cluster as `sha-72c6932`)
 - [x] R2 — Teams of members (merged in [PR #231](https://github.com/TruongHoang2004/Hexta/pull/231), released as
   `sha-322c173`)
-- [ ] R3 — Agents and connection routing (in review)
-- [ ] R4 — Thread keyed by agent
-- [ ] R5 — Single-handler sessions (R5a additive, R5b cutover)
-- [ ] R6 — Messages leave the session
-- [ ] R7 — Contraction
-- [ ] R8 — Documentation and thesis
+- [x] R3 — Agents and connection routing (merged in [PR #232](https://github.com/TruongHoang2004/Hexta/pull/232))
+- [ ] R4 — Target model in one refactor: thread keyed by agent, single-handler sessions, messages without a session,
+  contraction; conversation data reset (replaces the former R4–R7)
+- [ ] R5 — Documentation and thesis (the former R8)
 
 ## Evidence and verification boundary
 
@@ -97,8 +99,10 @@ the checks run.
   form ([PR #231](https://github.com/TruongHoang2004/Hexta/pull/231), merged and released).
 - [2026-12-20 R3 agents and connection routing](sessions/2026-12-20_r3-agents-routing.md) — in-review: bot and team
   agents, `connection_agents`, the inbox conversion, agent routing, Settings › Agents and Teams, the channel agent
-  field; inboxes and the reply mode are gone from the API and web ([PR #232](https://github.com/TruongHoang2004/Hexta/pull/232), open).
+  field; inboxes and the reply mode are gone from the API and web ([PR #232](https://github.com/TruongHoang2004/Hexta/pull/232), merged).
 
 ## Next work
 
-Review and merge the R3 PR (it changes the settings screens). R4 (thread keyed by agent) follows R3; R5 needs R1 and R4.
+R4 (plan section 4): one branch and pull request for the target model, with the conversation data reset; then R5.
+Before R4: the owner's timing against the thesis defense, and merge or drop the local branches
+`claude/remove-auto-send-gates` and `feat/tenant-model-choice`.
