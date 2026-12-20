@@ -838,7 +838,6 @@ func (l *agentEventLog) expect(t *testing.T, step string, want ...string) {
 	}
 }
 
-
 // botSend calls the bot agent's send action as agent on the session, at the session's version unless the input names
 // one, with a fresh request ID unless the input names one.
 func botSend(b botFixture, agent string, turn types.MessagingTurn, input types.BotSendInput) (*types.BotSendResult, *apperrors.Error) {

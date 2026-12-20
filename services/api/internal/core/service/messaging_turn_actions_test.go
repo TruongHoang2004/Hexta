@@ -298,7 +298,9 @@ func TestTurnTransferAuthorityAndConflicts(t *testing.T) {
 		input.ExpectedVersion = turn.Version
 		return b.messaging.TransferTurn(ctx, b.tenant, actor, turn.ID, input)
 	}
-	toTeam := func(reason string) types.TurnTransferInput { return types.TurnTransferInput{To: types.TransferToTeam, Reason: reason} }
+	toTeam := func(reason string) types.TurnTransferInput {
+		return types.TurnTransferInput{To: types.TransferToTeam, Reason: reason}
+	}
 	toBot := types.TurnTransferInput{To: types.TransferToBot}
 
 	// Input bounds are checked before anything is read.
