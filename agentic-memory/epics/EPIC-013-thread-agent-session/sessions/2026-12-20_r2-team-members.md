@@ -1,8 +1,8 @@
 ---
 epic: EPIC-013
 session: 2026-12-20_r2-team-members
-status: in-review
-completed: false
+status: done
+completed: true
 date: 2026-12-20
 ---
 
@@ -19,7 +19,7 @@ inboxes and routing are untouched and still read. No user-visible change. Parent
 
 - Branch `feat/epic-013-r2-team-members` in worktree `Hexta-epic013-r2`, cut from `origin/main` `72c6932d` (merge of
   PR #230, R1). R1 merged first, so this branch carries no Atlas checksum conflict with it. Delivered as
-  [PR #231](https://github.com/TruongHoang2004/Hexta/pull/231) (open).
+  [PR #231](https://github.com/TruongHoang2004/Hexta/pull/231) (merged; see the follow-up below).
 - No R2 worktree, branch or PR existed when this session started. PR #229 (another session: "R0 merged" docs) is open
   and edits the epic README, plan and CHANGELOG too; whichever merges second resolves the text conflict.
 - Plan checked against the code: `agentSync.memberJoined`, team create and update (`ReplySettingsService.CreateTeam`,
@@ -112,3 +112,12 @@ fixture was removed after the runs. `hexta-test` was not touched.
 - When member removal is added, it must call `agentSync.memberLeft` in the same transaction.
 - R3 creates team agents and reads teams; R5 authorizes claims by `team_members` (E8). R7 drops `team_agents` and
   `agent_ids`.
+
+## Follow-up: merged and released (2026-12-20)
+
+- The owner asked to merge once CI was green. PR #231 was merged into `main` as `322c1736` (merge commit) at head
+  `6a137d18` with every check green; `Backend CI` and `Docker CI/CD` on `main` passed and the release moved
+  `Hexta-infra` to `sha-322c173`.
+- Read-only `kubectl` (context `hexta-k3s`): all eleven deployments of namespace `hexta` run `sha-322c173` and are
+  ready; 13 pods Running; the first 10 minutes of logs of `messaging-command`, `ingress`, `api` and `bot-worker` hold no
+  error line. NOT_RUN: the R2 checker on the cluster database (needs the data host).

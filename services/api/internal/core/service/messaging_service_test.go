@@ -30,13 +30,11 @@ func messagingFixture(t *testing.T) (salesFixture, *messagingFacade, *types.Mess
 	return f, s, message, detail.Conversation.Turn
 }
 
-// enableBot saves a bot reply mode so conversations may be returned to the bot; turns that already exist keep their
-// control.
+// enableBot makes the enabled default bot agent (with review) the default agent, the former reply mode suggest, so
+// conversations may be returned to the bot; turns that already exist keep their control.
 func enableBot(t *testing.T, f salesFixture) {
 	t.Helper()
-	if _, err := NewReplySettingsService(repository.NewMessagingRepository(f.db)).Update(context.Background(), f.tenant, f.owner, types.ReplySettingsUpdate{Mode: types.ReplyModeSuggest}); err != nil {
-		t.Fatal(err)
-	}
+	botFixture{salesFixture: f, settings: NewAgentSettingsService(repository.NewMessagingRepository(f.db))}.setMode(t, types.ReplyModeSuggest)
 }
 func TestMessagingClaimReplyAuthorityAndStaleContext(t *testing.T) {
 	f, s, message, turn := messagingFixture(t)

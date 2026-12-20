@@ -32,7 +32,7 @@ func BuildService() fx.Option {
 		newChannelService,
 		newChannelSettings,
 		service.NewScriptService,
-		newReplySettingsService,
+		newAgentSettingsService,
 		service.NewKnowledgeService,
 		service.NewQuickReplyService,
 		service.NewAIInstructionsService,
@@ -103,9 +103,9 @@ func newChannelService(store repository.ChannelStore, connector service.IChannel
 	return service.NewChannelService(store, connector, settings).WithMaintenance(writer)
 }
 
-// newReplySettingsService realigns turns in the command process after a bot, inbox or reply mode change commits.
-func newReplySettingsService(store repository.ReplySettingsStore, writer *messagingwrite.Client) *service.ReplySettingsService {
-	return service.NewReplySettingsService(store).WithMaintenance(writer)
+// newAgentSettingsService realigns turns in the command process after a connection's agent change commits.
+func newAgentSettingsService(store repository.AgentSettingsStore, writer *messagingwrite.Client) *service.AgentSettingsService {
+	return service.NewAgentSettingsService(store).WithMaintenance(writer)
 }
 
 // newChannelSettings allows OAuth redirects only to the configured frontend origin (plus localhost outside production).

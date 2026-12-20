@@ -18,23 +18,30 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-// ReplySettingsStore persists the tenant's bot reply settings and the default inbox routing rule they are a facade
-// over (agent conversation P4). Authorization stays in the service.
-type ReplySettingsStore interface {
-	WithinReplySettings(context.Context, func(ReplySettingsStore) *apperrors.Error) *apperrors.Error
+// AgentSettingsStore persists the owner's routing settings (EPIC-013 R3): routing agents, teams, the connections'
+// agents and the AI bot settings. Every change runs under the default agent's row lock (LockDefaultAgent), which
+// serializes routing rule changes with each other. Authorization stays in the service.
+type AgentSettingsStore interface {
+	WithinAgentSettings(context.Context, func(AgentSettingsStore) *apperrors.Error) *apperrors.Error
 	Scope(context.Context, string, string) (types.MessagingScope, *apperrors.Error)
-	// ReplySettings reads the settings row (lock=true takes its row lock, which serializes every routing rule change).
-	ReplySettings(context.Context, string, bool) (types.ReplySettings, *apperrors.Error)
-	// DefaultInboxRouting is the routing rule of the tenant's default inbox; the reply mode is derived from it.
-	DefaultInboxRouting(ctx context.Context, tenant string) (types.InboxRouting, *apperrors.Error)
-	Inbox(ctx context.Context, tenant, id string) (*types.Inbox, *apperrors.Error)
+	// LockDefaultAgent makes sure the tenant has its agent defaults (E10) and locks the default agent's row: the lock
+	// every routing settings change takes first. It returns the default agent.
+	LockDefaultAgent(ctx context.Context, tenant string) (*types.Agent, *apperrors.Error)
+	// Agent reads one agent of the tenant (any kind); nil when there is none.
+	Agent(ctx context.Context, tenant, id string) (*types.Agent, *apperrors.Error)
+	RoutingAgentCount(ctx context.Context, tenant string) (int64, *apperrors.Error)
+	InsertTeamAgent(ctx context.Context, tenant string, input types.AgentInput, now time.Time) (string, *apperrors.Error)
+	// InsertBotAgent creates an AI bot together with its bot agent and returns the agent ID.
+	InsertBotAgent(ctx context.Context, tenant string, input types.AgentInput, now time.Time) (string, *apperrors.Error)
+	SaveAgent(ctx context.Context, tenant, id string, input types.AgentInput, now time.Time) *apperrors.Error
+	// SetDefaultAgent moves the default flag to the agent (the previous default loses it).
+	SetDefaultAgent(ctx context.Context, tenant, id string, now time.Time) *apperrors.Error
+	// LockConnection locks a connection row of the tenant (ingress share-locks it, so a change of its agent waits for
+	// in-flight customer messages) and returns its current agent; ok is false when there is no such connection.
+	LockConnection(ctx context.Context, tenant, connection string) (agent string, ok bool, err *apperrors.Error)
+	SetConnectionAgent(ctx context.Context, tenant, connection, agent string, now time.Time) *apperrors.Error
+	RealignTurns(ctx context.Context, tenant, connection string) (int, *apperrors.Error)
 	TeamExists(ctx context.Context, tenant, id string) (bool, *apperrors.Error)
-	// Bots and inbox settings (P7b). See bot_inbox_repository.go.
-	Bot(ctx context.Context, tenant, id string) (*types.Bot, *apperrors.Error)
-	// PlaybookTestsGate reports, for a bot with a published playbook, whether that content passed the bot's test cases
-	// (owner decision B7); gated is false for a bot without a published playbook.
-	PlaybookTestsGate(ctx context.Context, tenant, botAgent string) (gated, passing bool, err *apperrors.Error)
-	// Teams (owner decision 2026-12-06): a team bot's team of one or more members.
 	Team(ctx context.Context, tenant, id string) (*types.Team, *apperrors.Error)
 	TeamCount(ctx context.Context, tenant string) (int64, *apperrors.Error)
 	InsertTeam(ctx context.Context, tenant string, input types.TeamInput, now time.Time) (string, *apperrors.Error)
@@ -42,26 +49,15 @@ type ReplySettingsStore interface {
 	// ActiveTeamMembers returns the tenant's current members with an active human agent named by user ID (members) or
 	// by agent ID (agents): the people a team may hold.
 	ActiveTeamMembers(ctx context.Context, tenant string, members, agents []string) ([]types.TeamMemberRef, *apperrors.Error)
-	// Agent reads one agent of the tenant (any kind); nil when there is none.
-	Agent(ctx context.Context, tenant, id string) (*types.Agent, *apperrors.Error)
-	BotCount(ctx context.Context, tenant string) (int64, *apperrors.Error)
-	InsertBot(ctx context.Context, tenant string, input types.BotInput, now time.Time) (string, *apperrors.Error)
+	// Bot settings of an AI bot (PUT /bots/:id). See agent_settings_repository.go.
+	Bot(ctx context.Context, tenant, id string) (*types.Bot, *apperrors.Error)
 	SaveBot(ctx context.Context, tenant, id string, input types.BotInput, now time.Time) *apperrors.Error
-	InsertInbox(ctx context.Context, tenant string, input types.InboxInput, firstAgent *string, now time.Time) (string, *apperrors.Error)
-	SaveInbox(ctx context.Context, tenant, id string, input types.InboxInput, firstAgent *string, now time.Time) *apperrors.Error
-	ConnectionInbox(ctx context.Context, tenant, connection string) (string, bool, *apperrors.Error)
-	MoveConnection(ctx context.Context, tenant, connection, inbox string) *apperrors.Error
-	RealignTurns(ctx context.Context, tenant, inbox, connection string) (int, *apperrors.Error)
-	// SaveReplySettings inserts the first row (create) or updates the row whose version is value.Version-1.
-	SaveReplySettings(context.Context, types.ReplySettings, bool) *apperrors.Error
-	// SyncBotAgent applies the reply mode to the tenant's default bot agent and default inbox (the routing source of
-	// truth since P4).
-	SyncBotAgent(ctx context.Context, tenant string, state types.BotAgentState) *apperrors.Error
+	// PlaybookTestsGate reports, for a bot with a published playbook, whether that content passed the bot's test cases
+	// (owner decision B7); gated is false for a bot without a published playbook.
+	PlaybookTestsGate(ctx context.Context, tenant, botAgent string) (gated, passing bool, err *apperrors.Error)
 	// AIAnswerStats counts the tenant's staff-reviewed AI answers since the first time and bot-sent ones since the
 	// second.
 	AIAnswerStats(context.Context, string, string, time.Time, time.Time) (types.AIAnswerStats, *apperrors.Error)
-	SaveBotAutoAnswers(context.Context, string, string, bool, bool) *apperrors.Error
-	DefaultBotAgentID(context.Context, string) (string, *apperrors.Error)
 	Audit(context.Context, string, string, string, string, string, any) *apperrors.Error
 }
 
@@ -73,59 +69,8 @@ type ReplyRouterStore interface {
 	WakeBotDecision(ctx context.Context, tenant, runID string, now time.Time) (bool, *apperrors.Error)
 }
 
-func (r *MessagingRepository) WithinReplySettings(ctx context.Context, fn func(ReplySettingsStore) *apperrors.Error) *apperrors.Error {
+func (r *MessagingRepository) WithinAgentSettings(ctx context.Context, fn func(AgentSettingsStore) *apperrors.Error) *apperrors.Error {
 	return r.Within(ctx, func(tx MessagingStore) *apperrors.Error { return fn(tx.(*MessagingRepository)) })
-}
-
-// ReplySettings reads the tenant's reply mode; a missing row is the unconfigured off default.
-func (r *MessagingRepository) ReplySettings(ctx context.Context, tenant string, lock bool) (types.ReplySettings, *apperrors.Error) {
-	var row replymodel.Settings
-	q := r.db.WithContext(ctx).Where("tenant_id = ?", tenant)
-	if lock {
-		q = q.Clauses(clause.Locking{Strength: "UPDATE"})
-	}
-	err := q.First(&row).Error
-	if stderrors.Is(err, gorm.ErrRecordNotFound) {
-		return types.ReplySettings{TenantID: tenant, Mode: types.ReplyModeOff}, nil
-	}
-	if err != nil {
-		return types.ReplySettings{}, salesDBError(ctx, err)
-	}
-	value, mapErr := replymap.Settings(row)
-	if mapErr != nil {
-		return types.ReplySettings{}, apperrors.ErrSystemError(ctx, "stored reply settings are invalid")
-	}
-	return value, nil
-}
-
-func (r *MessagingRepository) SaveReplySettings(ctx context.Context, value types.ReplySettings, create bool) *apperrors.Error {
-	row := replymap.SettingsRow(value)
-	if create {
-		result := r.db.WithContext(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create(&row)
-		if result.Error != nil {
-			return salesDBError(ctx, result.Error)
-		}
-		if result.RowsAffected != 1 {
-			return apperrors.ErrConflict(ctx, "reply settings", "changed; refresh before retrying")
-		}
-		return nil
-	}
-	result := r.db.WithContext(ctx).Model(&replymodel.Settings{}).Where("tenant_id = ? AND version = ?", value.TenantID, value.Version-1).
-		Select("auto_send_answers", "auto_send_written_answers", "version", "updated_by", "updated_at").Updates(&row)
-	if result.Error != nil {
-		return salesDBError(ctx, result.Error)
-	}
-	if result.RowsAffected != 1 {
-		return apperrors.ErrConflict(ctx, "reply settings", "changed; refresh before retrying")
-	}
-	return nil
-}
-
-func (r *MessagingRepository) SyncBotAgent(ctx context.Context, tenant string, state types.BotAgentState) *apperrors.Error {
-	if err := newAgentSync(ctx, r.db).applyBotState(tenant, state); err != nil {
-		return salesDBError(ctx, err)
-	}
-	return nil
 }
 
 // SupersedeLiveProposals supersedes the turn's live (routing or pending) proposals and rejects their pending drafts.
@@ -443,7 +388,7 @@ func citationTarget(cited string) (kind, id string, ok bool) {
 }
 
 var (
-	_ ReplySettingsStore = (*MessagingRepository)(nil)
+	_ AgentSettingsStore = (*MessagingRepository)(nil)
 	_ ReplyRouterStore   = (*MessagingRepository)(nil)
 )
 

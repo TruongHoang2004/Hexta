@@ -248,7 +248,7 @@ func (s *BotPlaygroundService) simulate(ctx context.Context, tenant string, play
 		history = append(history, types.AIHistoryItem{Role: role, Text: turn.Text})
 	}
 	job := types.ReplyProposal{TenantID: tenant}
-	plan, err := planReply(&playbook, facts, message, versions, types.BotKindAI, func(style replyStyle) (*types.ReplyCandidate, bool, *apperrors.Error) {
+	plan, err := planReply(&playbook, facts, message, versions, func(style replyStyle) (*types.ReplyCandidate, bool, *apperrors.Error) {
 		if !s.allow(tenant) {
 			return nil, false, apperrors.ErrTooManyRequests(ctx).SetDetail("the playground limit was reached; try again in a few minutes")
 		}

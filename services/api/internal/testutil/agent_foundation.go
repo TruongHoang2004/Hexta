@@ -6,13 +6,11 @@ import (
 	"gorm.io/gorm"
 )
 
-// RequireAgentFoundation fails the test unless every tenant has a consistent agent model foundation: exactly one
-// default bot (brain ai), bot agent, team and inbox; every bot has one bot agent; the reply-mode mirror is the mode the
-// default inbox's bot gives (types.InboxRouting.ReplyMode; P7b: many bots, any of them may serve the default inbox);
-// an inbox's first agent is a bot of any kind, and a person first agent is a member (channel routing A2); every member has an active human agent in the default team and every active
-// human agent is a member; every member is in the default team's team_members and team_members names exactly the
-// people team_agents names (TeamMembersCheckSQL, EPIC-013 R2); and the non-disconnected connections are each in an
-// inbox.
+// RequireAgentFoundation fails the test unless every tenant has a consistent agent model (EPIC-013 R3): exactly one
+// default team, default AI bot and default agent; the default bot has one bot agent (every AI bot has one); the default
+// agent and every connection's agent are routing agents (a bot agent of an AI bot or a team agent); every member has
+// an active human agent in the default team and is in its team_members, team_members names exactly the people
+// team_agents names (TeamMembersCheckSQL, EPIC-013 R2), and every active human agent is a member.
 func RequireAgentFoundation(t *testing.T, db *gorm.DB) {
 	t.Helper()
 	violations, err := AgentFoundationViolations(db)
@@ -50,16 +48,18 @@ func AgentFoundationViolations(db *gorm.DB) ([]string, error) {
 		return nil
 	}
 	checks := []struct{ reason, query string }{
-		{"not exactly one default bot, team and inbox", `SELECT t.id FROM tenants t WHERE
+		{"not exactly one default bot, team and agent", `SELECT t.id FROM tenants t WHERE
 			(SELECT count(*) FROM bots b WHERE b.tenant_id = t.id AND b.is_default) <> 1 OR
 			(SELECT count(*) FROM teams tm WHERE tm.tenant_id = t.id AND tm.is_default) <> 1 OR
-			(SELECT count(*) FROM inboxes i WHERE i.tenant_id = t.id AND i.is_default) <> 1`},
+			(SELECT count(*) FROM agents a WHERE a.tenant_id = t.id AND a.is_default) <> 1`},
 		{"default bot is not an ai bot with one bot agent", `SELECT b.tenant_id FROM bots b
 			LEFT JOIN agents a ON a.tenant_id = b.tenant_id AND a.bot_id = b.id AND a.type = 'bot'
 			WHERE b.is_default AND (b.brain <> 'ai' OR a.id IS NULL)`},
-		{"default inbox does not fall back to the default team", `SELECT i.tenant_id FROM inboxes i
-			LEFT JOIN teams tm ON tm.tenant_id = i.tenant_id AND tm.id = i.fallback_team_id AND tm.is_default
-			WHERE i.is_default AND tm.id IS NULL`},
+		{"default agent is not a bot or team agent", `SELECT a.tenant_id FROM agents a
+			WHERE a.is_default AND NOT ((a.type = 'bot' AND a.kind = 'ai') OR a.type = 'team')`},
+		{"connection routed to an agent that is not a bot or team agent", `SELECT ca.tenant_id FROM connection_agents ca
+			JOIN agents a ON a.tenant_id = ca.tenant_id AND a.id = ca.agent_id
+			WHERE NOT ((a.type = 'bot' AND a.kind = 'ai') OR a.type = 'team')`},
 		{"member without an active human agent in the default team", `SELECT m.tenant_id FROM tenant_members m
 			LEFT JOIN agents a ON a.tenant_id = m.tenant_id AND a.member_id = m.user_id AND a.type = 'human' AND a.status = 'active'
 			LEFT JOIN teams tm ON tm.tenant_id = m.tenant_id AND tm.is_default
@@ -73,16 +73,8 @@ func AgentFoundationViolations(db *gorm.DB) ([]string, error) {
 		{"active human agent without a membership", `SELECT a.tenant_id FROM agents a
 			WHERE a.type = 'human' AND a.status = 'active' AND NOT EXISTS (
 				SELECT 1 FROM tenant_members m WHERE m.tenant_id = a.tenant_id AND m.user_id = a.member_id)`},
-		{"connection outside every inbox", `SELECT c.tenant_id FROM messaging_connections c
-			LEFT JOIN inbox_connections ic ON ic.tenant_id = c.tenant_id AND ic.connection_id = c.id
-			WHERE c.status <> 'disconnected' AND ic.connection_id IS NULL`},
-		{"bot without exactly one bot agent", `SELECT b.tenant_id FROM bots b
-			WHERE (SELECT count(*) FROM agents a WHERE a.tenant_id = b.tenant_id AND a.bot_id = b.id AND a.type = 'bot') <> 1`},
-		{"inbox whose first agent is a person who is not a member", `SELECT i.tenant_id FROM inboxes i
-			JOIN agents a ON a.tenant_id = i.tenant_id AND a.id = i.first_agent_id
-			WHERE a.kind = 'person' AND NOT EXISTS (SELECT 1 FROM tenant_members m WHERE m.tenant_id = a.tenant_id AND m.user_id = a.member_id)`},
-		{"disconnected connection still in an inbox", `SELECT c.tenant_id FROM inbox_connections ic
-			JOIN messaging_connections c ON c.id = ic.connection_id WHERE c.status = 'disconnected'`},
+		{"ai bot without exactly one bot agent", `SELECT b.tenant_id FROM bots b
+			WHERE b.brain = 'ai' AND (SELECT count(*) FROM agents a WHERE a.tenant_id = b.tenant_id AND a.bot_id = b.id AND a.type = 'bot') <> 1`},
 	}
 	for _, check := range checks {
 		if err := collect(check.reason, check.query); err != nil {

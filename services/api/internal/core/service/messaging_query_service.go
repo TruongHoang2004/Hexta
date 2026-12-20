@@ -103,6 +103,9 @@ func (s *MessagingQueryService) Detail(ctx context.Context, tenant, actor, id st
 			return err
 		}
 		result.Conversation = types.MessagingConversation{Thread: *thread, Turn: turn}
+		if result.Routing, err = r.ThreadRouting(ctx, tenant, id); err != nil {
+			return err
+		}
 		result.Messages, result.NextCursor, err = r.Messages(ctx, tenant, id, input)
 		if err != nil || turn == nil {
 			return err

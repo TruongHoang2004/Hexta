@@ -2,19 +2,58 @@ package dto
 
 import "time"
 
-// Agent is a tenant-scoped actor that can be assigned conversations. member_id (the member's user ID) is set for a
-// human agent, bot_id for a bot agent. review_policy required means its replies wait for staff review.
+// Agent is a tenant-scoped actor that can be assigned conversations. A routing agent is a bot agent (type bot, kind
+// ai: bot_id names its AI bot) or a team agent (type team, kind team); connections route new conversations to one
+// (connection_ids). A human agent (type human, kind person, member_id set) is a member's row, kept until the agent
+// rows are contracted. review_policy required means a bot agent's replies wait for staff review. team_id is a team
+// agent's team or a bot agent's fallback team; session_inactivity_minutes closes its inactive sessions; is_default
+// marks the agent of new connections and simulator conversations.
 type Agent struct {
 	ID   string `json:"id"`
-	Type string `json:"type" enums:"human,bot"`
-	// Kind is how the agent produces replies: person (a member), ai, script.
-	Kind         string    `json:"kind" enums:"person,ai,script,team"`
-	MemberID     *string   `json:"member_id"`
-	BotID        *string   `json:"bot_id"`
-	Status       string    `json:"status" enums:"active,disabled"`
-	ReviewPolicy string    `json:"review_policy" enums:"none,required"`
-	CreatedAt    time.Time `json:"created_at"`
-	UpdatedAt    time.Time `json:"updated_at"`
+	Type string `json:"type" enums:"human,bot,team"`
+	// Kind is ai (bot agent), team (team agent) or person (human agent); legacy script bot agents read script.
+	Kind                     string    `json:"kind" enums:"person,ai,script,team"`
+	Name                     string    `json:"name"`
+	MemberID                 *string   `json:"member_id"`
+	BotID                    *string   `json:"bot_id"`
+	TeamID                   string    `json:"team_id"`
+	Status                   string    `json:"status" enums:"active,disabled"`
+	ReviewPolicy             string    `json:"review_policy" enums:"none,required"`
+	SessionInactivityMinutes int       `json:"session_inactivity_minutes"`
+	IsDefault                bool      `json:"is_default"`
+	ConnectionIDs            []string  `json:"connection_ids"`
+	CreatedAt                time.Time `json:"created_at"`
+	UpdatedAt                time.Time `json:"updated_at"`
+}
+
+// CreateAgentRequest adds a routing agent: kind ai creates a bot agent with its AI bot, kind team a team agent of
+// team_id. enabled and review_required apply to a bot agent (a new bot agent starts as given). is_default true makes it
+// the default agent. session_inactivity_minutes is 60–10080 (default 1440 when 0 or omitted).
+type CreateAgentRequest struct {
+	Kind                     string `json:"kind" validate:"required,oneof=ai team" enums:"ai,team"`
+	Name                     string `json:"name" validate:"required,max=320"`
+	TeamID                   string `json:"team_id" validate:"required,uuid"`
+	Enabled                  bool   `json:"enabled"`
+	ReviewRequired           bool   `json:"review_required"`
+	SessionInactivityMinutes int    `json:"session_inactivity_minutes" validate:"omitempty,min=60,max=10080"`
+	IsDefault                bool   `json:"is_default"`
+}
+
+// UpdateAgentRequest replaces a routing agent's settings (its kind is fixed). enabled and review_required apply to a
+// bot agent. is_default true makes it the default agent; the current default cannot be set false (make another agent
+// the default instead).
+type UpdateAgentRequest struct {
+	Name                     string `json:"name" validate:"required,max=320"`
+	TeamID                   string `json:"team_id" validate:"required,uuid"`
+	Enabled                  bool   `json:"enabled"`
+	ReviewRequired           bool   `json:"review_required"`
+	SessionInactivityMinutes int    `json:"session_inactivity_minutes" validate:"omitempty,min=60,max=10080"`
+	IsDefault                bool   `json:"is_default"`
+}
+
+// ConnectionAgentRequest points a channel connection at a routing agent (a bot or team agent of the tenant).
+type ConnectionAgentRequest struct {
+	AgentID string `json:"agent_id" validate:"required,uuid"`
 }
 
 // AgentsResponse lists the tenant's agents: bot agents first, then by creation time and id (at most 500).
@@ -47,49 +86,14 @@ type TeamsResponse struct {
 	Items []Team `json:"items"`
 }
 
-// Inbox groups channel connections under one routing rule: first_agent_id (null when none) takes new
-// conversations, otherwise they go to fallback_team_id's queue. connection_ids are ordered by id. is_default marks
-// the inbox new connections join.
-type Inbox struct {
-	ID             string  `json:"id"`
-	Name           string  `json:"name"`
-	IsDefault      bool    `json:"is_default"`
-	FirstAgentID   *string `json:"first_agent_id"`
-	FallbackTeamID string  `json:"fallback_team_id"`
-	// TurnInactivityMinutes is how long an open conversation of this inbox may stay inactive before it closes.
-	TurnInactivityMinutes int       `json:"turn_inactivity_minutes"`
-	ConnectionIDs         []string  `json:"connection_ids"`
-	CreatedAt             time.Time `json:"created_at"`
-	UpdatedAt             time.Time `json:"updated_at"`
-}
-
-// InboxesResponse lists the tenant's inboxes: the default first, then by name and id (at most 100).
-type InboxesResponse struct {
-	Items []Inbox `json:"items"`
-}
-
-// InboxRequest creates or replaces an inbox's settings (agent conversation P7b). first_agent_id names the bot of any
-// kind (an agent ID: person, ai, script) that takes the inbox's new conversations; bot_id is the older way to name a
-// non-person bot by its bot ID (at most one of the two). Both empty: no bot, conversations go straight to
-// fallback_team_id's queue.
-// turn_inactivity_minutes (60–10080, default 1440 when 0 or omitted) closes an inactive open conversation.
-type InboxRequest struct {
-	Name                  string `json:"name" validate:"required,max=320"`
-	BotID                 string `json:"bot_id" validate:"omitempty,uuid"`
-	FirstAgentID          string `json:"first_agent_id" validate:"omitempty,uuid"`
-	FallbackTeamID        string `json:"fallback_team_id" validate:"required,uuid"`
-	TurnInactivityMinutes int    `json:"turn_inactivity_minutes" validate:"omitempty,min=60,max=10080"`
-}
-
-// Bot is one bot of the tenant: enabled and review_required are its agent's state, shared by every inbox in
-// inbox_ids (the inboxes whose bot it is).
+// Bot is one AI bot of the tenant: enabled and review_required are its bot agent's state.
 type Bot struct {
 	ID    string `json:"id"`
 	Name  string `json:"name"`
-	Brain string `json:"brain" enums:"ai,script,team"`
-	// Kind is the bot's kind (person, ai, script, team); a bot that is not a person has kind = brain.
-	Kind string `json:"kind" enums:"person,ai,script,team"`
-	// TeamID is the team of a team bot.
+	Brain string `json:"brain" enums:"ai"`
+	// Kind is the bot agent's kind (ai).
+	Kind string `json:"kind" enums:"ai"`
+	// TeamID is always null for an AI bot (the field goes with the legacy team bots).
 	TeamID         *string `json:"team_id"`
 	IsDefault      bool    `json:"is_default"`
 	AgentID        string  `json:"agent_id"`
@@ -102,7 +106,6 @@ type Bot struct {
 	// AIAnswers is this bot's readiness: staff review of its own AI answers against the bar an opt-in requires
 	// (auto_sent_24h counts the tenant's automatic answers: the daily limit is per tenant).
 	AIAnswers AIAnswerReadiness `json:"ai_answers"`
-	InboxIDs  []string          `json:"inbox_ids"`
 	CreatedAt time.Time         `json:"created_at"`
 	UpdatedAt time.Time         `json:"updated_at"`
 }
@@ -112,35 +115,13 @@ type BotsResponse struct {
 	Items []Bot `json:"items"`
 }
 
-// CreateBotRequest adds a bot; it replies nowhere until an inbox names it.
-type CreateBotRequest struct {
-	Name  string `json:"name" validate:"required,max=320"`
-	Brain string `json:"brain" validate:"required,oneof=ai script team" enums:"ai,script,team"`
-	// TeamID is the team of a team bot (required for brain team, refused otherwise).
-	TeamID         string `json:"team_id" validate:"omitempty,uuid"`
-	Enabled        *bool  `json:"enabled" validate:"required"`
-	ReviewRequired *bool  `json:"review_required" validate:"required"`
-}
-
-// UpdateBotRequest replaces a bot's name and state (all fields required except team_id: a team bot may name another
-// team; omitted keeps its team).
+// UpdateBotRequest replaces an AI bot's name and state (the bot agent's settings change the same fields).
 type UpdateBotRequest struct {
 	Name           string `json:"name" validate:"required,max=320"`
-	TeamID         string `json:"team_id" validate:"omitempty,uuid"`
 	Enabled        *bool  `json:"enabled" validate:"required"`
 	ReviewRequired *bool  `json:"review_required" validate:"required"`
-	// AutoSendAnswers and AutoSendWrittenAnswers change an AI bot's opt-ins (omit to keep them). true needs an AI bot
-	// enabled without review (400) whose own reviewed answers meet the bar (409); disabling the bot or requiring
-	// review clears both.
+	// AutoSendAnswers and AutoSendWrittenAnswers change the bot's opt-ins (omit to keep them). true needs the bot
+	// enabled without review (400); disabling the bot or requiring review clears both.
 	AutoSendAnswers        *bool `json:"auto_send_answers,omitempty"`
 	AutoSendWrittenAnswers *bool `json:"auto_send_written_answers,omitempty"`
-}
-
-// InboxSettingsResponse is an inbox with its routing rule: bot_enabled reports that its first agent is an active bot
-// agent, review_required that the bot's replies wait for staff review (always true while the bot is off). Both are
-// derived for the default inbox only (the reply mode); read a non-default inbox's bot from the bot list.
-type InboxSettingsResponse struct {
-	Inbox          Inbox `json:"inbox"`
-	BotEnabled     bool  `json:"bot_enabled"`
-	ReviewRequired bool  `json:"review_required"`
 }

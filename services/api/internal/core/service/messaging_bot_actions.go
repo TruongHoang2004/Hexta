@@ -22,7 +22,7 @@ import (
 
 // authorizeBotAction lets a bot agent act only on an open turn it holds: the turn is under bot handling, its stored
 // assignee is the caller's agent, and the caller is still the active bot of the conversation's inbox.
-func authorizeBotAction(ctx context.Context, agent string, turn *types.MessagingTurn, routing types.InboxRouting) *apperrors.Error {
+func authorizeBotAction(ctx context.Context, agent string, turn *types.MessagingTurn, routing types.AgentRouting) *apperrors.Error {
 	if turn.HandlingState() != "BOT_ACTIVE" || turn.AssigneeAgentID == nil || *turn.AssigneeAgentID != agent || routing.BotAgentID != agent {
 		return apperrors.ErrForbidden(ctx).SetDetail("the bot does not hold this conversation")
 	}
@@ -35,7 +35,7 @@ func authorizeBotAction(ctx context.Context, agent string, turn *types.Messaging
 // authorizeBotRequest lets the bot answer a member's ask-bot request (P9b): the request was recorded for this turn by
 // that member, the caller is still the inbox's active bot, and the turn is still bot-handled or held by that member.
 // The answer is drafted for review (decideJob's person rules) and never sent automatically.
-func authorizeBotRequest(ctx context.Context, r repository.MessagingStore, agent string, turn *types.MessagingTurn, routing types.InboxRouting, input types.BotSendInput) *apperrors.Error {
+func authorizeBotRequest(ctx context.Context, r repository.MessagingStore, agent string, turn *types.MessagingTurn, routing types.AgentRouting, input types.BotSendInput) *apperrors.Error {
 	request, err := r.BotDecision(ctx, turn.TenantID, input.RequestID)
 	if err != nil {
 		return err

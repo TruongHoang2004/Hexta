@@ -46,23 +46,72 @@ func (f fixture) replyDetail(t *testing.T, threadID string) replyDetail {
 	return d
 }
 
-type replySettings struct {
-	ReplyMode       string `json:"reply_mode"`
-	AutoSendAnswers bool   `json:"auto_send_answers"`
-	Version         int64  `json:"version"`
-	AIAnswers       struct {
-		Ready       bool  `json:"ready"`
-		Reviewed    int64 `json:"reviewed"`
-		MinReviewed int64 `json:"min_reviewed"`
-	} `json:"ai_answers"`
+type routingAgent struct {
+	ID                       string   `json:"id"`
+	ConnectionIDs            []string `json:"connection_ids"`
+	Type                     string   `json:"type"`
+	Name                     string   `json:"name"`
+	BotID                    *string  `json:"bot_id"`
+	TeamID                   string   `json:"team_id"`
+	Status                   string   `json:"status"`
+	ReviewPolicy             string   `json:"review_policy"`
+	SessionInactivityMinutes int      `json:"session_inactivity_minutes"`
+	IsDefault                bool     `json:"is_default"`
 }
 
-func (f fixture) setReplyMode(t *testing.T, mode string) replySettings {
+type defaultBot struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	AgentID   string `json:"agent_id"`
+	IsDefault bool   `json:"is_default"`
+}
+
+// botAgent returns the tenant's default AI bot and its bot agent (EPIC-013 R3: GET /bots and GET /agents).
+func (f fixture) botAgent(t *testing.T) (defaultBot, routingAgent) {
 	t.Helper()
-	var cur replySettings
-	f.owner.call("GET", f.path("/settings/reply-mode"), nil, &cur, 200)
-	var out replySettings
-	f.owner.call("PUT", f.path("/settings/reply-mode"), map[string]any{"reply_mode": mode, "expected_version": cur.Version}, &out, 200)
+	var bots struct {
+		Items []defaultBot `json:"items"`
+	}
+	f.owner.call("GET", f.path("/bots"), nil, &bots, 200)
+	var agents struct {
+		Items []routingAgent `json:"items"`
+	}
+	f.owner.call("GET", f.path("/agents"), nil, &agents, 200)
+	for _, bot := range bots.Items {
+		if !bot.IsDefault {
+			continue
+		}
+		for _, agent := range agents.Items {
+			if agent.ID == bot.AgentID {
+				return bot, agent
+			}
+		}
+	}
+	t.Fatalf("no default bot agent: %+v %+v", bots.Items, agents.Items)
+	return defaultBot{}, routingAgent{}
+}
+
+// setBotMode expresses the former reply mode auto_send (or suggest) with agent settings (EPIC-013 R3): the default bot
+// agent is enabled, without review for auto_send, and becomes the default agent (simulator conversations and new
+// channels), and every channel already connected is pointed at it, since a connection keeps the agent it was given.
+func (f fixture) setBotMode(t *testing.T, mode string) routingAgent {
+	t.Helper()
+	_, agent := f.botAgent(t)
+	var out routingAgent
+	f.owner.call("PUT", f.path("/agents/"+agent.ID), map[string]any{"name": agent.Name, "team_id": agent.TeamID, "enabled": true,
+		"review_required": mode != "auto_send", "session_inactivity_minutes": agent.SessionInactivityMinutes, "is_default": true}, &out, 200)
+	var agents struct {
+		Items []routingAgent `json:"items"`
+	}
+	f.owner.call("GET", f.path("/agents"), nil, &agents, 200)
+	for _, other := range agents.Items {
+		if other.ID == agent.ID {
+			continue
+		}
+		for _, connection := range other.ConnectionIDs {
+			f.owner.call("PUT", f.path("/connections/"+connection+"/agent"), map[string]string{"agent_id": agent.ID}, nil, 200)
+		}
+	}
 	return out
 }
 
@@ -73,9 +122,9 @@ func (f fixture) setReplyMode(t *testing.T, mode string) replySettings {
 func TestBotRepliesThroughTheReplyRouter(t *testing.T) {
 	requireStack(t)
 	f := newTenant(t)
-	settings := f.setReplyMode(t, "auto_send")
-	if settings.ReplyMode != "auto_send" {
-		t.Fatalf("reply mode: %+v", settings)
+	settings := f.setBotMode(t, "auto_send")
+	if settings.Status != "active" || settings.ReviewPolicy != "none" || !settings.IsDefault {
+		t.Fatalf("bot agent: %+v", settings)
 	}
 
 	var script struct {
@@ -218,13 +267,12 @@ func TestBotRepliesThroughTheReplyRouter(t *testing.T) {
 	// mode the bot sends every real candidate, so opting in is accepted immediately.
 	t.Run("auto-send opt-in is accepted without a review bar", func(t *testing.T) {
 		f.owner.t = t
-		var cur replySettings
-		f.owner.call("GET", f.path("/settings/reply-mode"), nil, &cur, 200)
-		status, raw := f.owner.do("PUT", f.path("/settings/reply-mode"), map[string]any{"reply_mode": "auto_send", "expected_version": cur.Version, "auto_send_answers": true})
+		bot, _ := f.botAgent(t)
+		status, raw := f.owner.do("PUT", f.path("/bots/"+bot.ID), map[string]any{"name": bot.Name, "enabled": true, "review_required": false, "auto_send_answers": true})
 		if status != 200 {
 			t.Fatalf("opt-in without a review bar: %d %s", status, raw)
 		}
-		evidence["auto_answer_opt_in"] = map[string]any{"status": status, "reviewed": cur.AIAnswers.Reviewed, "min_reviewed": cur.AIAnswers.MinReviewed, "ready": cur.AIAnswers.Ready}
+		evidence["auto_answer_opt_in"] = map[string]any{"status": status}
 	})
 	record("bot_replies", evidence)
 }

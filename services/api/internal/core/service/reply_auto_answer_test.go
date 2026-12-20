@@ -8,6 +8,7 @@ import (
 
 	apperrors "github.com/TruongHoang2004/Hexta/packages/shared/pkg/errors"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/core/types"
+	"github.com/TruongHoang2004/Hexta/services/api/internal/repository"
 	"github.com/google/uuid"
 )
 
@@ -73,14 +74,17 @@ func (b botFixture) reviewAnswers(t *testing.T, n, edited int) {
 	}
 }
 
-func (b botFixture) optIn(t *testing.T, on bool) (types.ReplySettingsView, *apperrors.Error) {
+// optIn sets the default bot's AI answer opt-in through PUT /bots/:id, keeping its enabled and review state (the
+// reply-mode facade that did this is gone since EPIC-013 R3).
+func (b botFixture) optIn(t *testing.T, on bool) (types.Bot, *apperrors.Error) {
 	t.Helper()
 	ctx := context.Background()
-	current, err := b.settings.Get(ctx, b.tenant, b.owner)
+	id := scanID(t, b, `SELECT id FROM bots WHERE tenant_id = ? AND is_default`, b.tenant)
+	current, err := repository.NewMessagingRepository(b.db).Bot(ctx, b.tenant, id)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return b.settings.Update(ctx, b.tenant, b.owner, types.ReplySettingsUpdate{Mode: current.Mode, ExpectedVersion: current.Version, AutoSendAnswers: &on})
+	return b.settings.UpdateBot(ctx, b.tenant, b.owner, id, types.BotInput{Name: current.Name, Enabled: current.Enabled, ReviewRequired: current.ReviewRequired, AutoSendAnswers: &on})
 }
 
 func TestAutoSendModeSendsEveryRealCandidate(t *testing.T) {
@@ -100,14 +104,12 @@ func TestAutoSendModeSendsEveryRealCandidate(t *testing.T) {
 			t.Fatalf("%s: the turn stays under bot handling: %+v", name, turn)
 		}
 	}
-	// The retained opt-in field is accepted without readiness but still requires auto_send mode.
-	if view, err := b.optIn(t, true); err != nil || !view.AutoSendAnswers {
-		t.Fatalf("the opt-in needs no readiness: %+v %v", view, err)
+	// The retained opt-in field is accepted without readiness but still requires the bot enabled without review.
+	if bot, err := b.optIn(t, true); err != nil || !bot.AutoSendAnswers {
+		t.Fatalf("the opt-in needs no readiness: %+v %v", bot, err)
 	}
 	b.setMode(t, types.ReplyModeSuggest)
-	on := true
-	view, _ := b.settings.Get(context.Background(), b.tenant, b.owner)
-	if _, err := b.settings.Update(context.Background(), b.tenant, b.owner, types.ReplySettingsUpdate{Mode: types.ReplyModeSuggest, ExpectedVersion: view.Version, AutoSendAnswers: &on}); err == nil || err.HTTPStatus != http.StatusBadRequest {
-		t.Fatalf("the opt-in requires auto_send: %v", err)
+	if _, err := b.optIn(t, true); err == nil || err.HTTPStatus != http.StatusBadRequest {
+		t.Fatalf("the opt-in requires the bot without review: %v", err)
 	}
 }

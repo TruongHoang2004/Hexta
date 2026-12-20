@@ -4,7 +4,7 @@ import {
   agentDirectory,
   type AgentDirectory,
   type AgentRow,
-  type TeamRow,
+  type ConversationAgent,
   type TransferTarget,
 } from "./turn-actions";
 
@@ -138,6 +138,8 @@ export interface MessagingDetail {
   next_cursor: string;
   /** Live bot proposals of the latest turn (at most one). */
   proposals?: ReplyProposal[];
+  /** The conversation's agent (EPIC-013 R3); older API builds omit it. */
+  agent?: ConversationAgent;
 }
 /** One conversation session (a consultation turn) with its message count and orders created from Desk. */
 export interface MessagingSession {
@@ -283,11 +285,8 @@ export const messaging = {
   },
   /** The tenant's agents and default team, to address transfers (agent actions). */
   async agentDirectory(tenant: string, signal?: AbortSignal): Promise<AgentDirectory> {
-    const [agents, teams] = await Promise.all([
-      sdk.client.get<{ data: { items: AgentRow[] } }>(`${base(tenant)}/agents`, { signal }),
-      sdk.client.get<{ data: { items: TeamRow[] } }>(`${base(tenant)}/teams`, { signal }),
-    ]);
-    return agentDirectory(agents.data.data.items, teams.data.data.items);
+    const agents = await sdk.client.get<{ data: { items: AgentRow[] } }>(`${base(tenant)}/agents`, { signal });
+    return agentDirectory(agents.data.data.items);
   },
   /**
    * Agent action transfer. A stale turn version fails with 409 TURN_VERSION_CONFLICT (see isTurnVersionConflict).

@@ -9,9 +9,8 @@ import { QuickReplyPicker } from "@/modules/quick-replies";
 import { platformLabel, type ChannelConnection } from "@/modules/settings";
 import { useAuthStore } from "@/store/useAuthStore";
 import type { StreamListener } from "../../hooks/use-conversation-stream";
-import type { AgentDirectory } from "../../services/turn-actions";
+import { botMode, type AgentDirectory } from "../../services/turn-actions";
 import { useAttachmentUploads } from "../../hooks/use-attachment-uploads";
-import { useReplyMode } from "../../hooks/use-reply-mode";
 import { useReplySender } from "../../hooks/use-reply-sender";
 import { useSessionJump } from "../../hooks/use-session-jump";
 import { useSessions } from "../../hooks/use-sessions";
@@ -92,8 +91,9 @@ export function ThreadPanel({
     },
   });
   const resentInHistory = useMemo(() => resentReplies(detail?.messages ?? []), [detail?.messages]);
-  const replyMode = useReplyMode(tenantID);
-  const botOff = replyMode.settings?.reply_mode === "off";
+  // The conversation's own agent decides whether a bot answers it (EPIC-013 R3; before, the tenant reply mode).
+  const mode = botMode(detail?.agent);
+  const botOff = mode === "off";
   const [handoffOpen, setHandoffOpen] = useState(false);
   // Small screens hide the customer panel until the header's info button opens it.
   const [infoOpen, setInfoOpen] = useState(false);
@@ -195,7 +195,7 @@ export function ThreadPanel({
                 tenantID={tenantID}
                 turn={turn}
                 proposal={proposal}
-                mode={replyMode.settings?.reply_mode ?? null}
+                mode={detail?.agent ? mode : null}
                 userID={userID}
                 owner={owner}
                 assigneeName={turn.assignee_id ? memberName(turn.assignee_id) : ""}

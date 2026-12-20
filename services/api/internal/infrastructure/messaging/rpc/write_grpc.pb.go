@@ -45,7 +45,8 @@ type MessagingWriteServiceClient interface {
 	// API holds no write access to conversation tables) and are idempotent: both recompute from current state.
 	// CancelPendingIntents fails the undelivered sends of a connection that was paused or disconnected.
 	CancelPendingIntents(ctx context.Context, in *CancelPendingIntentsRequest, opts ...grpc.CallOption) (*CancelPendingIntentsResponse, error)
-	// RealignTurns recomputes the inbox and bot of the turns of one inbox or of one connection's threads.
+	// RealignTurns recomputes the bot and team of the open turns of one connection's threads, after the connection's
+	// agent changed (EPIC-013 R3; removed in R4).
 	RealignTurns(ctx context.Context, in *RealignTurnsRequest, opts ...grpc.CallOption) (*RealignTurnsResponse, error)
 }
 
@@ -117,7 +118,8 @@ type MessagingWriteServiceServer interface {
 	// API holds no write access to conversation tables) and are idempotent: both recompute from current state.
 	// CancelPendingIntents fails the undelivered sends of a connection that was paused or disconnected.
 	CancelPendingIntents(context.Context, *CancelPendingIntentsRequest) (*CancelPendingIntentsResponse, error)
-	// RealignTurns recomputes the inbox and bot of the turns of one inbox or of one connection's threads.
+	// RealignTurns recomputes the bot and team of the open turns of one connection's threads, after the connection's
+	// agent changed (EPIC-013 R3; removed in R4).
 	RealignTurns(context.Context, *RealignTurnsRequest) (*RealignTurnsResponse, error)
 	mustEmbedUnimplementedMessagingWriteServiceServer()
 }

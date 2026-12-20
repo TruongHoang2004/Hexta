@@ -20,7 +20,7 @@ import (
 func botFixtureFrom(t *testing.T, f salesFixture) botFixture {
 	t.Helper()
 	repo := repository.NewMessagingRepository(f.db)
-	b := botFixture{salesFixture: f, messaging: NewMessagingService(repo), settings: NewReplySettingsService(repo),
+	b := botFixture{salesFixture: f, messaging: NewMessagingService(repo), settings: NewAgentSettingsService(repo),
 		scripts:      NewScriptService(repository.NewScriptRepository(f.db), repository.NewTenantDBRepository(f.db)),
 		instructions: NewAIInstructionsService(repository.NewAIInstructionsRepository(f.db)), ai: &fakeAI{}}
 	b.router = NewReplyRouterService(repo, b.scripts, b.instructions, b.ai)
@@ -32,18 +32,6 @@ func receiveChannelText(t *testing.T, f salesFixture, conn types.ChannelConnecti
 	t.Helper()
 	e := messaging.MessageReceived{Meta: events.Meta{EventID: uuid.NewString(), CorrelationID: uuid.NewString(), TenantID: f.tenant, OccurredAt: time.Now()}, Platform: "facebook", ConnectionID: conn.ID, ConnectionVersion: conn.Version, AccountID: conn.AccountID, ConversationKey: psid, MessageID: id, SourceIdentity: "message:" + id, Sender: psid, Recipient: conn.AccountID, Direction: "inbound", Text: text, SourceAt: time.Now(), Acquisition: "webhook", Purpose: "live"}
 	if err := NewIngressService(repository.NewIngressRepository(f.db)).Consume(context.Background(), e); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func (b botFixture) setMode(t *testing.T, mode string) {
-	t.Helper()
-	ctx := context.Background()
-	current, err := b.settings.Get(ctx, b.tenant, b.owner)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := b.settings.Update(ctx, b.tenant, b.owner, types.ReplySettingsUpdate{Mode: mode, ExpectedVersion: current.Version}); err != nil {
 		t.Fatal(err)
 	}
 }

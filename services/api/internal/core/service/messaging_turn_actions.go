@@ -7,6 +7,7 @@ import (
 	apperrors "github.com/TruongHoang2004/Hexta/packages/shared/pkg/errors"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/core/types"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/repository"
+	"github.com/google/uuid"
 )
 
 // Agent actions (agent conversation migration P5, human agents first). One contract (send, transfer, resolve)
@@ -59,7 +60,7 @@ type transferTarget struct {
 	kind   transferKind
 	member *string
 	reason string
-	// toAgentID and toTeamID are the agent action's requested target, checked against the inbox and audited.
+	// toAgentID and toTeamID are the agent action's requested target, checked against the thread's agent and audited.
 	toAgentID, toTeamID string
 }
 
@@ -188,13 +189,23 @@ func applyTurnAction(ctx context.Context, r repository.MessagingStore, caller tu
 			if turn.HandlingState() == "WAITING_STAFF" {
 				return apperrors.ErrConflict(ctx, "turn", "already waiting for staff")
 			}
+			// A team transfer goes to the team of the conversation's agent (EPIC-013 R3; before, always the default
+			// team). The legacy handoff names no team.
+			if target.toTeamID != "" {
+				routing, err := r.ThreadRouting(ctx, tenant, turn.ThreadID)
+				if err != nil {
+					return err
+				}
+				if routing.TeamID == "" || routing.TeamID != target.toTeamID {
+					return apperrors.ErrBadRequest(ctx).SetDetail("to_team_id must be the team of this conversation's agent")
+				}
+			}
 			applyHandoff(turn, target.reason)
 		case transferBot:
 			if turn.HandlingState() != "STAFF_ACTIVE" && turn.HandlingState() != "WAITING_STAFF" {
 				return apperrors.ErrConflict(ctx, "turn", "not under staff control")
 			}
-			// Without an active bot on the conversation's inbox (reply mode off) returning it to the bot would leave
-			// nobody answering.
+			// Without an active bot agent on the conversation returning it to the bot would leave nobody answering.
 			routing, err := r.ThreadRouting(ctx, tenant, turn.ThreadID)
 			if err != nil {
 				return err
@@ -203,7 +214,7 @@ func applyTurnAction(ctx context.Context, r repository.MessagingStore, caller tu
 				return errBotOff(ctx, "returning the conversation to the bot")
 			}
 			if target.toAgentID != "" && target.toAgentID != routing.BotAgentID {
-				return apperrors.ErrBadRequest(ctx).SetDetail("to_agent_id is not the bot agent of this conversation's inbox")
+				return apperrors.ErrBadRequest(ctx).SetDetail("to_agent_id is not the bot agent of this conversation")
 			}
 			// Explicit, authorized return is the only path back to automation; it clears the escalation.
 			turn.AssigneeID = nil
@@ -292,18 +303,15 @@ type transferRequest struct {
 // membership lock before the thread lock, as the legacy assign does.
 func resolveTransfer(ctx context.Context, r repository.MessagingStore, tenant string, input types.TurnTransferInput) (transferRequest, *apperrors.Error) {
 	if input.ToTeamID != "" {
-		team, err := r.DefaultTeamID(ctx, tenant)
-		if err != nil {
-			return transferRequest{}, err
-		}
-		if team == "" || team != input.ToTeamID {
-			return transferRequest{}, apperrors.ErrBadRequest(ctx).SetDetail("to_team_id must be the tenant's default team")
+		// Whether it is the team of the conversation's agent is decided on the locked turn.
+		if _, err := uuid.Parse(input.ToTeamID); err != nil {
+			return transferRequest{}, apperrors.ErrBadRequest(ctx).SetDetail("to_team_id must be a team ID")
 		}
 		reason := input.Reason
 		if reason == "" {
 			reason = "staff_handoff"
 		}
-		return transferRequest{target: transferTarget{kind: transferTeam, reason: reason, toTeamID: team}}, nil
+		return transferRequest{target: transferTarget{kind: transferTeam, reason: reason, toTeamID: input.ToTeamID}}, nil
 	}
 	agent, err := r.Agent(ctx, tenant, input.ToAgentID)
 	if err != nil {
@@ -312,8 +320,11 @@ func resolveTransfer(ctx context.Context, r repository.MessagingStore, tenant st
 	if agent == nil {
 		return transferRequest{}, apperrors.ErrBadRequest(ctx).SetDetail("to_agent_id must be an agent of this tenant")
 	}
+	if agent.Type == types.AgentTypeTeam {
+		return transferRequest{}, apperrors.ErrBadRequest(ctx).SetDetail("to transfer to a team, use to_team_id")
+	}
 	if agent.Type == types.AgentTypeBot {
-		// Whether the bot is on and is this inbox's bot is decided on the locked turn (errBotOff, as return-to-bot).
+		// Whether the bot is on and is this conversation's bot is decided on the locked turn (errBotOff, as return-to-bot).
 		return transferRequest{target: transferTarget{kind: transferBot, toAgentID: agent.ID}}, nil
 	}
 	if agent.Status != types.AgentStatusActive || agent.MemberID == "" {

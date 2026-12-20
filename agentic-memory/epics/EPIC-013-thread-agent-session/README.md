@@ -16,7 +16,7 @@ team; a thread is keyed by connection, customer and agent; a session has exactly
 member); messages are numbered per thread. Inboxes, script, team and person bots and human agent rows are removed.
 
 - Target design: [thread, agent and session redesign](../../designs/2026-12-20_thread-agent-session_design.md) — DECIDED, not implemented.
-- Phased plan: [migration plan R0–R8](../../plans/2026-12-20_thread-agent-session-migration_plan.md) — PROPOSAL for the phase order; R0 and R1 merged, R2 in review, R3–R8 not started.
+- Phased plan: [migration plan R0–R8](../../plans/2026-12-20_thread-agent-session-migration_plan.md) — PROPOSAL for the phase order; R0–R2 merged, R3 in review, R4–R8 not started.
 - Whiteboard of the design session (private claude.ai artifact): https://claude.ai/artifact/JSofkR57NNxP8Dm78ap4Sz
 - Related epics: [EPIC-009](../EPIC-009-agent-conversation/README.md) (the model being replaced),
   [EPIC-011](../EPIC-011-ddd-separation/README.md) (three schema files must change together),
@@ -48,8 +48,9 @@ A phase is checked once its PR is merged into `main`.
   [PR #228](https://github.com/TruongHoang2004/Hexta/pull/228))
 - [x] R1 — Per-thread message sequence (merged in [PR #230](https://github.com/TruongHoang2004/Hexta/pull/230),
   released to the test cluster as `sha-72c6932`)
-- [ ] R2 — Teams of members (in review)
-- [ ] R3 — Agents and connection routing
+- [x] R2 — Teams of members (merged in [PR #231](https://github.com/TruongHoang2004/Hexta/pull/231), released as
+  `sha-322c173`)
+- [ ] R3 — Agents and connection routing (in review)
 - [ ] R4 — Thread keyed by agent
 - [ ] R5 — Single-handler sessions (R5a additive, R5b cutover)
 - [ ] R6 — Messages leave the session
@@ -74,8 +75,10 @@ temporary stack built from the branch pass; the R1 checker finds nothing on the 
 secured-broker live tests, a browser pass, the checker on the cluster database. Merged and running on the test
 cluster. Details: [R1 session](sessions/2026-12-20_r1-thread-seq.md).
 
-R2 (2026-12-20, branch `feat/epic-013-r2-team-members`): see the [R2 session](sessions/2026-12-20_r2-team-members.md)
-for the checks run.
+R2 (2026-12-20): merged and released; checks in the [R2 session](sessions/2026-12-20_r2-team-members.md).
+
+R3 (2026-12-20, branch `feat/epic-013-r3-agents`): see the [R3 session](sessions/2026-12-20_r3-agents-routing.md) for
+the checks run.
 
 ## Sessions
 
@@ -89,10 +92,13 @@ for the checks run.
   thread `last_seq`, session ranges and `opened_at` with backfill and constraints; history pages by number; plan R1
   rollback corrected (owner: data may be reset) ([PR #230](https://github.com/TruongHoang2004/Hexta/pull/230), merged
   and released).
-- [2026-12-20 R2 teams of members](sessions/2026-12-20_r2-team-members.md) — in-review: `team_members` with backfill
+- [2026-12-20 R2 teams of members](sessions/2026-12-20_r2-team-members.md) — done: `team_members` with backfill
   from `team_agents`, both written by team create and update and by member join; `member_ids` on the team API and web
-  form ([PR #231](https://github.com/TruongHoang2004/Hexta/pull/231), open).
+  form ([PR #231](https://github.com/TruongHoang2004/Hexta/pull/231), merged and released).
+- [2026-12-20 R3 agents and connection routing](sessions/2026-12-20_r3-agents-routing.md) — in-review: bot and team
+  agents, `connection_agents`, the inbox conversion, agent routing, Settings › Agents and Teams, the channel agent
+  field; inboxes and the reply mode are gone from the API and web.
 
 ## Next work
 
-Review and merge the R2 PR. R3 (agents and connection routing) follows R2; R5 needs R1 and R4.
+Review and merge the R3 PR (it changes the settings screens). R4 (thread keyed by agent) follows R3; R5 needs R1 and R4.

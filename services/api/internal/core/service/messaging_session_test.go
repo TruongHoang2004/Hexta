@@ -403,9 +403,7 @@ func TestSessionOutcomeEditAuthorization(t *testing.T) {
 	}
 	// Return to the bot (allowed once a bot reply mode is chosen) clears the assignee, but the sale stays the
 	// session's last handler.
-	if _, err := NewReplySettingsService(repository.NewMessagingRepository(f.db)).Update(ctx, f.tenant, f.owner, types.ReplySettingsUpdate{Mode: types.ReplyModeSuggest}); err != nil {
-		t.Fatal(err)
-	}
+	enableBot(t, f)
 	returned, err := s.Command(ctx, f.tenant, f.sale, turn.ID, "return-to-bot", types.MessagingCommand{ExpectedVersion: claimed.Version})
 	if err != nil || returned.AssigneeID != nil {
 		t.Fatal(err)

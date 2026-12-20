@@ -11,7 +11,8 @@ import (
 
 // Turn assignment dual write (agent conversation migration P3). turnAssignmentColumns is the only place that writes
 // a turn's assignment: the legacy fields (control, assignee_id, needs_human, needs_human_reason) together with the
-// agent-model fields derived from them by types.TurnAssignmentFor (assignee_agent_id, team_id, inbox_id). Every turn
+// agent-model fields derived from them by types.TurnAssignmentFor (assignee_agent_id, team_id). Since EPIC-013 R3 the
+// team is the thread agent's team and inbox_id is no longer written (NULL). Every turn
 // write (SaveTurn create and update, CloseTurn) merges these columns into its single INSERT or UPDATE, so both sets
 // commit together. The agent-model IDs are resolved by subqueries inside the tenant in that same statement; a
 // reference that does not resolve is written as NULL rather than failing the write, so behavior is unchanged and the
@@ -21,15 +22,13 @@ const (
 	defaultBotAgentSQL = `(SELECT a.id FROM agents a JOIN bots b ON b.tenant_id = a.tenant_id AND b.id = a.bot_id
 		WHERE a.tenant_id = ? AND b.is_default)`
 	memberAgentSQL = `(SELECT a.id FROM agents a WHERE a.tenant_id = ? AND a.member_id = ?)`
-	defaultTeamSQL = `(SELECT tm.id FROM teams tm WHERE tm.tenant_id = ? AND tm.is_default)`
-	threadInboxSQL = `COALESCE((SELECT ic.inbox_id FROM messaging_threads th
-		JOIN inbox_connections ic ON ic.tenant_id = th.tenant_id AND ic.connection_id = th.connection_id
-		WHERE th.tenant_id = ? AND th.id = ?), (SELECT i.id FROM inboxes i WHERE i.tenant_id = ? AND i.is_default))`
-	// threadBotAgentSQL is the bot agent of a bot-handled turn (P7b, owner decision Q4): the bot named by the thread
-	// inbox (its first agent, when that is a bot agent, enabled or not), else the tenant's default bot agent.
-	// Parameters: tenant, then threadInboxSQL's (tenant, thread, tenant), then defaultBotAgentSQL's (tenant).
-	threadBotAgentSQL = `COALESCE((SELECT a.id FROM inboxes i JOIN agents a ON a.tenant_id = i.tenant_id AND a.id = i.first_agent_id AND a.type = 'bot'
-		WHERE i.tenant_id = ? AND i.id = ` + threadInboxSQL + `), ` + defaultBotAgentSQL + `)`
+	// threadTeamSQL is the team of the thread's agent (EPIC-013 R3). Parameters: tenant, then threadAgentIDSQL's
+	// (tenant, thread, tenant).
+	threadTeamSQL = `(SELECT a.team_id FROM agents a WHERE a.tenant_id = ? AND a.id = ` + threadAgentIDSQL + `)`
+	// threadBotAgentSQL is the bot agent of a bot-handled turn: the thread's agent when it is a bot agent (enabled or
+	// not), else the tenant's default bot agent. Parameters: tenant, then threadAgentIDSQL's (tenant, thread, tenant),
+	// then defaultBotAgentSQL's (tenant).
+	threadBotAgentSQL = `COALESCE((SELECT a.id FROM agents a WHERE a.tenant_id = ? AND a.type = 'bot' AND a.id = ` + threadAgentIDSQL + `), ` + defaultBotAgentSQL + `)`
 )
 
 // turnAssignmentColumns returns the assignment columns of a turn as it will be stored: value is the turn after the
@@ -41,8 +40,7 @@ func turnAssignmentColumns(value types.MessagingTurn) map[string]any {
 	}
 	columns := map[string]any{
 		"control": value.Control, "assignee_id": value.AssigneeID, "needs_human": value.NeedsHuman, "needs_human_reason": reason,
-		"assignee_agent_id": nil, "team_id": nil,
-		"inbox_id": gorm.Expr(threadInboxSQL, value.TenantID, value.ThreadID, value.TenantID),
+		"assignee_agent_id": nil, "team_id": nil, "inbox_id": nil,
 	}
 	target := types.TurnAssignmentFor(value)
 	switch {
@@ -52,7 +50,7 @@ func turnAssignmentColumns(value types.MessagingTurn) map[string]any {
 		columns["assignee_agent_id"] = gorm.Expr(memberAgentSQL, value.TenantID, *target.MemberID)
 	}
 	if target.SalesTeam {
-		columns["team_id"] = gorm.Expr(defaultTeamSQL, value.TenantID)
+		columns["team_id"] = gorm.Expr(threadTeamSQL, value.TenantID, value.TenantID, value.ThreadID, value.TenantID)
 	}
 	return columns
 }
@@ -66,9 +64,10 @@ func NewTurnAssignmentRepository(db *gorm.DB) *TurnAssignmentRepository {
 }
 
 // turnAssignmentExpected derives every turn's expected agent-model assignment from its legacy fields, in SQL, with
-// the same mapping as types.TurnAssignmentFor and turnAssignmentColumns (a bot-handled turn belongs to its inbox's
-// bot, else the default bot: P7b). It also flags turns whose state needs an
-// agent, team or inbox that does not exist (unresolved). Parameters: tenant, tenant (” = every tenant).
+// the same mapping as types.TurnAssignmentFor and turnAssignmentColumns (a bot-handled turn belongs to its thread
+// agent's bot, else the default bot; a turn in a queue belongs to the thread agent's team; inbox_id is no longer
+// written or compared). It also flags turns whose state needs an
+// agent or team that does not exist (unresolved). Parameters: tenant, tenant (” = every tenant).
 const turnAssignmentExpected = `WITH expected AS (
 	SELECT t.tenant_id, t.id AS turn_id, t.lifecycle,
 		CASE
@@ -85,21 +84,19 @@ const turnAssignmentExpected = `WITH expected AS (
 			WHEN t.control = 'sales' AND t.assignee_id IS NOT NULL THEN ma.id
 		END AS want_agent,
 		CASE
-			WHEN t.lifecycle = 'open' AND NOT (t.control = 'system' AND t.assignee_id IS NULL AND NOT t.needs_human) THEN tm.id
+			WHEN t.lifecycle = 'open' AND NOT (t.control = 'system' AND t.assignee_id IS NULL AND NOT t.needs_human) THEN ra.team_id
 		END AS want_team,
-		COALESCE(ic.inbox_id, di.id) AS want_inbox,
+		t.inbox_id AS want_inbox,
 		(t.lifecycle = 'closed' AND t.last_handler_id IS NOT NULL AND ha.id IS NULL)
 			OR (t.lifecycle = 'open' AND t.control = 'system' AND t.assignee_id IS NULL AND NOT t.needs_human AND COALESCE(ia.id, ba.id) IS NULL)
 			OR (t.lifecycle = 'open' AND t.control = 'sales' AND t.assignee_id IS NOT NULL AND ma.id IS NULL)
-			OR (t.lifecycle = 'open' AND NOT (t.control = 'system' AND t.assignee_id IS NULL AND NOT t.needs_human) AND tm.id IS NULL)
-			OR COALESCE(ic.inbox_id, di.id) IS NULL AS unresolved
+			OR (t.lifecycle = 'open' AND NOT (t.control = 'system' AND t.assignee_id IS NULL AND NOT t.needs_human) AND ra.team_id IS NULL) AS unresolved
 	FROM messaging_turns t
 	JOIN messaging_threads th ON th.tenant_id = t.tenant_id AND th.id = t.thread_id
-	LEFT JOIN inbox_connections ic ON ic.tenant_id = th.tenant_id AND ic.connection_id = th.connection_id
-	LEFT JOIN inboxes di ON di.tenant_id = t.tenant_id AND di.is_default
-	LEFT JOIN inboxes wi ON wi.tenant_id = t.tenant_id AND wi.id = COALESCE(ic.inbox_id, di.id)
-	LEFT JOIN agents ia ON ia.tenant_id = t.tenant_id AND ia.id = wi.first_agent_id AND ia.type = 'bot'
-	LEFT JOIN teams tm ON tm.tenant_id = t.tenant_id AND tm.is_default
+	LEFT JOIN connection_agents ca ON ca.tenant_id = th.tenant_id AND ca.connection_id = th.connection_id
+	LEFT JOIN agents da ON da.tenant_id = t.tenant_id AND da.is_default
+	LEFT JOIN agents ra ON ra.tenant_id = t.tenant_id AND ra.id = COALESCE(ca.agent_id, da.id)
+	LEFT JOIN agents ia ON ia.tenant_id = t.tenant_id AND ia.id = ra.id AND ia.type = 'bot'
 	LEFT JOIN bots b ON b.tenant_id = t.tenant_id AND b.is_default
 	LEFT JOIN agents ba ON ba.tenant_id = t.tenant_id AND ba.bot_id = b.id
 	LEFT JOIN agents ma ON ma.tenant_id = t.tenant_id AND ma.member_id = t.assignee_id

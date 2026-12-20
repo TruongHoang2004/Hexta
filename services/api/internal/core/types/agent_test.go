@@ -2,17 +2,21 @@ package types
 
 import "testing"
 
-func TestBotAgentStateFor(t *testing.T) {
-	cases := map[string]BotAgentState{
-		ReplyModeOff:      {Status: AgentStatusDisabled, ReviewPolicy: ReviewPolicyRequired},
-		"":                {Status: AgentStatusDisabled, ReviewPolicy: ReviewPolicyRequired},
-		"unknown":         {Status: AgentStatusDisabled, ReviewPolicy: ReviewPolicyRequired},
-		ReplyModeSuggest:  {Status: AgentStatusActive, ReviewPolicy: ReviewPolicyRequired, FirstOnInbox: true},
-		ReplyModeAutoSend: {Status: AgentStatusActive, ReviewPolicy: ReviewPolicyNone, FirstOnInbox: true},
-	}
-	for mode, want := range cases {
-		if got := BotAgentStateFor(mode); got != want {
-			t.Errorf("BotAgentStateFor(%q) = %+v, want %+v", mode, got, want)
+// Only a bot agent of an AI bot and a team agent can be a connection's agent (EPIC-013 R3); a member's row and a legacy
+// script bot agent cannot.
+func TestRoutingAgent(t *testing.T) {
+	for _, tc := range []struct {
+		agent Agent
+		ok    bool
+	}{
+		{Agent{Type: AgentTypeBot, Kind: BotKindAI}, true},
+		{Agent{Type: AgentTypeTeam, Kind: AgentKindTeam}, true},
+		{Agent{Type: AgentTypeBot, Kind: "script"}, false},
+		{Agent{Type: AgentTypeHuman, Kind: BotKindPerson}, false},
+		{Agent{}, false},
+	} {
+		if tc.agent.RoutingAgent() != tc.ok {
+			t.Errorf("%+v: routing agent %v", tc.agent, !tc.ok)
 		}
 	}
 }
@@ -47,14 +51,6 @@ func TestTurnAssignmentFor(t *testing.T) {
 		got := TurnAssignmentFor(tc.turn)
 		if got.BotAgent != tc.bot || got.SalesTeam != tc.team || (got.MemberID == nil) != (tc.agent == nil) || (got.MemberID != nil && *got.MemberID != *tc.agent) {
 			t.Errorf("%s: got %+v", tc.name, got)
-		}
-	}
-}
-
-func TestBotKinds(t *testing.T) {
-	for kind, worker := range map[string]bool{BotKindAI: true, BotKindScript: true, BotKindPerson: false, "webhook": false, "": false} {
-		if WorkerBotKind(kind) != worker {
-			t.Errorf("%q: worker %v", kind, !worker)
 		}
 	}
 }

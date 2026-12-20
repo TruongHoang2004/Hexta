@@ -88,7 +88,7 @@ func TestRestrictedRoleCannotWriteConversationTables(t *testing.T) {
 // BuildRunCallback and BuildTurnExpiry). A new file that writes a conversation table must be added here on purpose,
 // and its caller must run in the messaging command process or be reached from it over the write boundary gRPC.
 var conversationWriters = []string{
-	"bot_inbox_repository.go", "delivery_repository.go", "ingress_repository.go", "messaging_maintenance.go",
+	"agent_settings_repository.go", "delivery_repository.go", "ingress_repository.go", "messaging_maintenance.go",
 	"messaging_repository.go", "messaging_session_repository.go", "messaging_turn_expiry.go", "reply_repository.go",
 }
 

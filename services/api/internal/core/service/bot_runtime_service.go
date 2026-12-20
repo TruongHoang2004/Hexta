@@ -146,7 +146,7 @@ func (s *BotRuntimeService) advance(ctx context.Context, d types.BotDecision, me
 		d.Status, d.Outcome, d.UpdatedAt = types.BotDecisionDone, "stale", s.clock()
 		return s.store.SaveBotDecision(ctx, d)
 	}
-	candidate, wait, err := s.router.decide(ctx, decisionJob(d), message, routing.BotKind)
+	candidate, wait, err := s.router.decide(ctx, decisionJob(d), message)
 	if err != nil {
 		return err
 	}

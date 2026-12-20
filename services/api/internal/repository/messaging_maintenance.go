@@ -8,11 +8,11 @@ import (
 	"github.com/TruongHoang2004/Hexta/services/api/internal/core/types"
 )
 
-// MaintenanceTx is the conversation-table cascade of a settings change (a channel pause or disconnect, a bot or inbox
-// change). The public API never runs it: it asks the messaging command process, the only writer of conversation
+// MaintenanceTx is the conversation-table cascade of a settings change (a channel pause or disconnect, a change of a
+// connection's agent). The public API never runs it: it asks the messaging command process, the only writer of conversation
 // tables, after its own settings transaction commits.
 type MaintenanceTx interface {
-	RealignTurns(ctx context.Context, tenant, inbox, connection string) (int, *apperrors.Error)
+	RealignTurns(ctx context.Context, tenant, connection string) (int, *apperrors.Error)
 	CancelPendingIntents(ctx context.Context, tenant, connection, reason string, now time.Time) *apperrors.Error
 }
 

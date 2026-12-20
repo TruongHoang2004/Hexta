@@ -110,14 +110,14 @@ func (c *Client) CancelPendingIntents(ctx context.Context, tenant, connection, r
 	return nil
 }
 
-// RealignTurns asks the command process to recompute the inbox and bot of one inbox's or one connection's turns.
-func (c *Client) RealignTurns(ctx context.Context, tenant, inbox, connection string) (int, *apperrors.Error) {
+// RealignTurns asks the command process to recompute the bot and team of one connection's open turns.
+func (c *Client) RealignTurns(ctx context.Context, tenant, connection string) (int, *apperrors.Error) {
 	if c.client == nil {
 		return 0, apperrors.ErrSystemError(ctx, ErrNotConfigured.Error())
 	}
 	ctx, cancel := c.call(ctx)
 	defer cancel()
-	response, err := c.client.RealignTurns(ctx, &rpc.RealignTurnsRequest{TenantId: tenant, InboxId: inbox, ConnectionId: connection})
+	response, err := c.client.RealignTurns(ctx, &rpc.RealignTurnsRequest{TenantId: tenant, ConnectionId: connection})
 	if err != nil {
 		return 0, apperrors.ErrSystemError(ctx, "messaging write unavailable")
 	}

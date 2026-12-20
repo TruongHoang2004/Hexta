@@ -123,7 +123,15 @@ export function useThread(args: {
   function request(turn: MessagingTurn, action: ThreadCommand, assignee: string | null, reason: HandoffReason) {
     if (action === "resolve") return () => messaging.resolve(tenantID, turn);
     const target = agents
-      ? transferTarget({ command: action, directory: agents, userID: userID ?? "", assignee, reason, currentReason: turn.needs_human_reason })
+      ? transferTarget({
+          command: action,
+          directory: agents,
+          conversation: detail?.agent,
+          userID: userID ?? "",
+          assignee,
+          reason,
+          currentReason: turn.needs_human_reason,
+        })
       : null;
     return target ? () => messaging.transfer(tenantID, turn, target) : null;
   }

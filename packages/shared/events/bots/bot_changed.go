@@ -10,12 +10,8 @@ const BotChangedTopic = "hexta.bot.events.v1"
 // BotChangedEventType is the envelope event_type and the outbox row type.
 const BotChangedEventType = "bot.changed"
 
-// Bot brain kinds.
-const (
-	BrainScript = "script"
-	BrainAI     = "ai"
-	BrainTeam   = "team"
-)
+// BrainAI is the only bot brain since EPIC-013 R3 (script and team bots are removed; R7 drops Brain and TeamID).
+const BrainAI = "ai"
 
 // BotChanged is the full current state of one bot, emitted when it is created or changed. It is a snapshot, so a
 // consumer applies it by upsert and a lost event heals with the next one; Version only grows per bot and a consumer
@@ -27,9 +23,9 @@ type BotChanged struct {
 	// reuses it so bot and agent ids stay paired.
 	AgentID string `json:"agent_id,omitempty"`
 	Name    string `json:"name"`
-	// Brain is script, ai or team.
+	// Brain is always ai.
 	Brain string `json:"brain"`
-	// TeamID is the team of a team bot (brain team) and empty for every other bot.
+	// TeamID is always empty (team bots are removed; the field goes in R7).
 	TeamID string `json:"team_id,omitempty"`
 	// Enabled is whether the bot's agent takes conversations; ReviewRequired is whether its answers wait for staff.
 	Enabled        bool  `json:"enabled"`
@@ -44,17 +40,11 @@ func (e BotChanged) Validate() error {
 	if e.TenantID == "" || e.BotID == "" || e.Name == "" || e.Version < 1 {
 		return errors.New("invalid bot change")
 	}
-	switch e.Brain {
-	case BrainScript, BrainAI:
-		if e.TeamID != "" {
-			return errors.New("only a team bot has a team")
-		}
-	case BrainTeam:
-		if e.TeamID == "" {
-			return errors.New("a team bot needs a team")
-		}
-	default:
+	if e.Brain != BrainAI {
 		return errors.New("unknown bot brain")
+	}
+	if e.TeamID != "" {
+		return errors.New("a bot has no team")
 	}
 	return nil
 }

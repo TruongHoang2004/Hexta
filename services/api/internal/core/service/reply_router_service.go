@@ -128,14 +128,12 @@ func (s *ReplyRouterService) pollDelay(attempts int) time.Duration {
 	return aiPollDelay(attempts)
 }
 
-// decide chooses the router branch. wait=true means an accepted AI run is still in progress.
-// decide produces the candidate of the bot holding the turn, by its kind (channel routing plan A3): an ai bot answers
-// with a script match, else the AI; a script bot answers only with a script match and hands anything else to staff
-// without ever starting an AI run.
-func (s *ReplyRouterService) decide(ctx context.Context, job types.ReplyProposal, message types.MessagingMessage, kind string) (*types.ReplyCandidate, bool, *apperrors.Error) {
-	// An AI bot's published playbook adds its rules and style (tenant bot customization P1/P2).
+// decide produces the candidate of the AI bot holding the turn (the only bot kind since EPIC-013 R3): a script match,
+// else the AI. wait=true means an accepted AI run is still in progress.
+func (s *ReplyRouterService) decide(ctx context.Context, job types.ReplyProposal, message types.MessagingMessage) (*types.ReplyCandidate, bool, *apperrors.Error) {
+	// The bot's published playbook adds its rules and style (tenant bot customization P1/P2).
 	var playbook *types.PlaybookContent
-	if kind == types.BotKindAI && s.playbooks != nil && job.BotAgentID != "" {
+	if s.playbooks != nil && job.BotAgentID != "" {
 		value, err := s.playbooks.BotPlaybook(ctx, job.TenantID, job.BotAgentID)
 		if err != nil {
 			return nil, false, err
@@ -148,7 +146,7 @@ func (s *ReplyRouterService) decide(ctx context.Context, job types.ReplyProposal
 		return nil, false, err
 	}
 	facts := ruleFacts{text: message.Body, media: media, now: s.now(), first: s.firstCustomerMessage(ctx, job, message)}
-	plan, err := planReply(playbook, facts, message, versions, kind, func(style replyStyle) (*types.ReplyCandidate, bool, *apperrors.Error) {
+	plan, err := planReply(playbook, facts, message, versions, func(style replyStyle) (*types.ReplyCandidate, bool, *apperrors.Error) {
 		return s.askAI(ctx, job, message, versions, style)
 	})
 	return plan.candidate, plan.wait, err
@@ -307,9 +305,6 @@ func safeCitations(values []string) []string {
 var toolCitationKinds = map[string]bool{types.KnowledgeSourceProduct: true, types.CitationKindOrder: true}
 
 var citationKinds = map[string]bool{types.KnowledgeSourceProduct: true, types.KnowledgeSourceDocument: true, types.KnowledgeSourceScript: true, "fact": true}
-
-// ReasonBotNoScript is the decision reason when a script bot has no script for the customer's message.
-const ReasonBotNoScript = "bot_no_script"
 
 func handoffCandidate(handoffReason, reason string) *types.ReplyCandidate {
 	return &types.ReplyCandidate{Route: types.RouteHandoff, HandoffReason: handoffReason, Reason: reason}
@@ -527,7 +522,7 @@ func insertBotDraft(ctx context.Context, r repository.MessagingStore, turn types
 // a handoff moves the turn to WAITING_STAFF, and a candidate becomes a pending proposal with its draft or, in auto_send
 // and only when every gate passes, an automatic send. It saves the proposal and reports whether a decision was made
 // (false only when a bot-off pre-check raced with the bot being turned on again and the job was requeued).
-func decideJob(ctx context.Context, r repository.MessagingStore, thread types.MessagingThread, turn *types.MessagingTurn, routing types.InboxRouting, p *types.ReplyProposal, candidate *types.ReplyCandidate, now time.Time) (bool, *apperrors.Error) {
+func decideJob(ctx context.Context, r repository.MessagingStore, thread types.MessagingThread, turn *types.MessagingTurn, routing types.AgentRouting, p *types.ReplyProposal, candidate *types.ReplyCandidate, now time.Time) (bool, *apperrors.Error) {
 	p.Version++
 	p.UpdatedAt = now
 	person := p.RequestedBy != ""

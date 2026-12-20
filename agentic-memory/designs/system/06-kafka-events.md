@@ -155,3 +155,7 @@ References: [Kafka delivery semantics](https://kafka.apache.org/41/design/design
 
 AI run completion is not a topic: Python calls Go back over gRPC (`AIRunCallbackService.NotifyRunCompleted`, P8b), served
 by messaging-command, which marks the bot worker's run due.
+
+`hexta.bot.events.v1` (`bots.BotChanged`, bot_outbox → `services/conversation`, not deployed) since EPIC-013 R3: only AI
+bots are announced; `Validate` refuses another brain or a team (both fields go in R7). The conversation projection
+creates a new bot agent in the tenant's default team and retries the event while that team does not exist there.

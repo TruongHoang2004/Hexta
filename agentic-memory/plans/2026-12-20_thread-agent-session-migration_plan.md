@@ -179,6 +179,13 @@ Tests: delete `script_bot_test.go`, `team_bot_test.go`, `person_bot_test.go`; re
 `characterization_agent_migration_test.go` against agents; `testutil/agent_foundation.go`;
 `bot-inbox-forms.test.mjs`; `test/e2e/ai_test.go` switches from the reply-mode endpoints to agent settings.
 
+Amended 2026-12-20 during R3 ([R3 session](../epics/EPIC-013-thread-agent-session/sessions/2026-12-20_r3-agents-routing.md),
+"Gaps filled"): the owner can move the default flag (`PUT /agents/:id` `is_default`); `PUT /bots/:id` stays for the AI
+answer opt-ins; the conversation detail reports its agent (the desk needs its bot and team); a connection keeps the
+agent it got at connect time (changing the default moves only connections without a row); a team agent's team change
+(D14) is not realigned until threads carry their agent (R4); the previous image cannot create members or bots during
+the rollout (new NOT NULL columns).
+
 Exit: every connection resolves to exactly one agent; new-turn handling for a bot agent with review, a bot agent
 without review, a disabled bot agent and a team agent equals the former `suggest`, `auto_send`, `off` and "no bot";
 no code reads `inboxes` or `inbox_connections`. Rollback: previous image; inbox tables are untouched after the

@@ -22,8 +22,8 @@ export interface NavGroup {
 export const settingsNav: NavItem[] = [
   { path: "settings/members", label: "nav.members" },
   { path: "settings/channels", label: "nav.channels" },
-  { path: "settings/reply-mode", label: "nav.replyMode" },
-  { path: "settings/inboxes", label: "nav.botsInboxes" },
+  { path: "settings/agents", label: "nav.agents" },
+  { path: "settings/teams", label: "nav.teams" },
   { path: "settings/knowledge", label: "nav.knowledge" },
   { path: "settings/quick-replies", label: "nav.quickReplies" },
   { path: "settings/script-permissions", label: "nav.scriptPermissions" },

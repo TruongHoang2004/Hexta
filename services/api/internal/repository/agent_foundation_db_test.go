@@ -60,6 +60,27 @@ func count(t *testing.T, db *gorm.DB, query string, args ...any) int64 {
 	return n
 }
 
+// defaultAgent reads a tenant's default agent.
+func defaultAgent(t *testing.T, db *gorm.DB, tenant string) types.Agent {
+	t.Helper()
+	var id string
+	require.NoError(t, db.Raw(`SELECT id FROM agents WHERE tenant_id = ? AND is_default`, tenant).Scan(&id).Error)
+	agent, err := NewMessagingRepository(db).Agent(context.Background(), tenant, id)
+	require.Nil(t, err)
+	require.NotNil(t, agent)
+	return *agent
+}
+
+func connectionAgent(t *testing.T, db *gorm.DB, connection string) string {
+	t.Helper()
+	var id string
+	require.NoError(t, db.Raw(`SELECT COALESCE((SELECT agent_id::text FROM connection_agents WHERE connection_id = ?), '')`, connection).Scan(&id).Error)
+	return id
+}
+
+// The P2 backfill and the R3 conversion together cover every tenant: a tenant whose reply mode was off (or never
+// saved) gets a team agent of the default team as its default agent; one in suggest or auto_send gets its default
+// bot agent (with or without review); every non-disconnected connection routes to the default agent.
 func TestAgentFoundationBackfillCoversEveryTenant(t *testing.T) {
 	db, applyRest := testutil.DatabaseBefore(t, agentFoundationMigration)
 	unset := seedTenant(t, db, model.TenantStatusActive, "owner-a", "sale-a")
@@ -79,24 +100,25 @@ func TestAgentFoundationBackfillCoversEveryTenant(t *testing.T) {
 	require.EqualValues(t, 6, count(t, db, `SELECT count(*) FROM agents WHERE type = 'human'`), "one per membership")
 	require.EqualValues(t, 2, count(t, db, `SELECT count(*) FROM agents WHERE type = 'human' AND member_id = 'sale-a'`), "one agent per tenant membership")
 	require.EqualValues(t, 2, count(t, db, `SELECT count(*) FROM team_agents ta JOIN teams tm ON tm.id = ta.team_id WHERE tm.tenant_id = ? AND tm.name = 'Sales'`, unset))
-	require.EqualValues(t, 1, count(t, db, `SELECT count(*) FROM inbox_connections WHERE connection_id = ?`, active))
-	require.EqualValues(t, 1, count(t, db, `SELECT count(*) FROM inbox_connections WHERE connection_id = ?`, paused))
-	require.Zero(t, count(t, db, `SELECT count(*) FROM inbox_connections WHERE connection_id = ?`, gone))
-
-	agents := NewAgentRepository(db)
-	for tenant, want := range map[string]types.BotAgentState{unset: types.BotAgentStateFor(""), off: types.BotAgentStateFor(types.ReplyModeOff),
-		suggest:  {Status: types.AgentStatusActive, ReviewPolicy: types.ReviewPolicyRequired, FirstOnInbox: true},
-		autoSend: {Status: types.AgentStatusActive, ReviewPolicy: types.ReviewPolicyNone, FirstOnInbox: true}} {
-		list, err := agents.Agents(context.Background(), tenant)
-		require.Nil(t, err)
-		require.Equal(t, types.AgentTypeBot, list[0].Type, "bot agents come first")
-		require.Equal(t, want.Status, list[0].Status)
-		require.Equal(t, want.ReviewPolicy, list[0].ReviewPolicy)
-		inboxes, err := agents.Inboxes(context.Background(), tenant)
-		require.Nil(t, err)
-		require.Len(t, inboxes, 1)
-		require.Equal(t, want.FirstOnInbox, inboxes[0].FirstAgentID == list[0].ID)
+	for tenant, want := range map[string]struct{ kind, status, policy string }{
+		unset:    {types.AgentKindTeam, types.AgentStatusActive, types.ReviewPolicyNone},
+		off:      {types.AgentKindTeam, types.AgentStatusActive, types.ReviewPolicyNone},
+		suggest:  {types.BotKindAI, types.AgentStatusActive, types.ReviewPolicyRequired},
+		autoSend: {types.BotKindAI, types.AgentStatusActive, types.ReviewPolicyNone},
+	} {
+		agent := defaultAgent(t, db, tenant)
+		require.Equal(t, want.kind, agent.Kind, tenant)
+		require.Equal(t, want.status, agent.Status, tenant)
+		require.Equal(t, want.policy, agent.ReviewPolicy, tenant)
+		require.NotEmpty(t, agent.Name)
+		require.Equal(t, types.InactivityDefault, agent.InactivityMinutes)
+		var team string
+		require.NoError(t, db.Raw(`SELECT id FROM teams WHERE tenant_id = ? AND is_default`, tenant).Scan(&team).Error)
+		require.Equal(t, team, agent.TeamID)
 	}
+	require.Equal(t, defaultAgent(t, db, unset).ID, connectionAgent(t, db, active))
+	require.Equal(t, defaultAgent(t, db, suggest).ID, connectionAgent(t, db, paused))
+	require.Empty(t, connectionAgent(t, db, gone), "a disconnected connection had no inbox and gets no row")
 }
 
 func TestAgentFoundationFollowsTenantAndMemberWrites(t *testing.T) {
@@ -110,12 +132,12 @@ func TestAgentFoundationFollowsTenantAndMemberWrites(t *testing.T) {
 	_, err = tenants.AddTenantMember(ctx, &model.TenantMember{TenantID: created.ID, UserID: "sale", Role: model.RoleMember})
 	require.Nil(t, err)
 	testutil.RequireAgentFoundation(t, db)
-	require.EqualValues(t, 3, count(t, db, `SELECT count(*) FROM agents WHERE tenant_id = ?`, created.ID))
+	require.EqualValues(t, 4, count(t, db, `SELECT count(*) FROM agents WHERE tenant_id = ?`, created.ID), "bot agent, default team agent, two members")
 
 	// A duplicate member fails and leaves no extra agent behind.
 	_, err = tenants.AddTenantMember(ctx, &model.TenantMember{TenantID: created.ID, UserID: "sale", Role: model.RoleMember})
 	require.NotNil(t, err)
-	require.EqualValues(t, 3, count(t, db, `SELECT count(*) FROM agents WHERE tenant_id = ?`, created.ID))
+	require.EqualValues(t, 4, count(t, db, `SELECT count(*) FROM agents WHERE tenant_id = ?`, created.ID), "bot agent, default team agent, two members")
 
 	// A member who rejoins after a removal (no removal path exists yet; simulated here) gets the same agent back.
 	var agentID string
@@ -138,7 +160,7 @@ func TestAgentFoundationFollowsTenantAndMemberWrites(t *testing.T) {
 		return r.AddMember(ctx, provisioned.ID, "invited")
 	}))
 	testutil.RequireAgentFoundation(t, db)
-	require.EqualValues(t, 3, count(t, db, `SELECT count(*) FROM agents WHERE tenant_id = ?`, provisioned.ID))
+	require.EqualValues(t, 4, count(t, db, `SELECT count(*) FROM agents WHERE tenant_id = ?`, provisioned.ID), "bot agent, default team agent, two members")
 
 	// A failed onboarding transaction leaves neither the tenant nor its foundation.
 	failed := &model.Tenant{ID: uuid.NewString(), Name: "Failed", Slug: "failed-" + uuid.NewString(), Plan: model.PlanFree, Status: model.TenantStatusActive, OwnerID: "owner-3"}
@@ -160,10 +182,10 @@ func TestAgentFoundationRepairsATenantWithoutOne(t *testing.T) {
 	seedReplyMode(t, db, tenant, types.ReplyModeSuggest)
 	_, err := NewTenantDBRepository(db).AddTenantMember(context.Background(), &model.TenantMember{TenantID: tenant, UserID: "sale", Role: model.RoleMember})
 	require.Nil(t, err)
-	// The owner predates the sync, so only the new member has an agent; the defaults now exist. No mode is stored
-	// since P9c, so a repaired bot starts off and the default inbox has no bot until the owner turns it on.
+	// The owner predates the sync, so only the new member has an agent; the defaults now exist (E10): a disabled
+	// default bot agent and a team agent of the default team as the default agent.
 	require.EqualValues(t, 1, count(t, db, `SELECT count(*) FROM agents WHERE tenant_id = ? AND type = 'bot' AND status = 'disabled'`, tenant))
-	require.EqualValues(t, 0, count(t, db, `SELECT count(*) FROM inboxes i JOIN agents a ON a.id = i.first_agent_id WHERE i.tenant_id = ? AND a.type = 'bot'`, tenant))
+	require.Equal(t, types.AgentTypeTeam, defaultAgent(t, db, tenant).Type)
 	require.EqualValues(t, 1, count(t, db, `SELECT count(*) FROM agents WHERE tenant_id = ? AND member_id = 'sale'`, tenant))
 }
 
@@ -177,21 +199,22 @@ func TestAgentFoundationFollowsConnectionWrites(t *testing.T) {
 	connection := types.ChannelConnection{ID: uuid.NewString(), TenantID: created.ID, Platform: types.ChannelPlatformFacebook, AccountID: "page-1", AccountName: "Page", Status: types.ChannelStatusActive, Version: 1, Enabled: true, UpdatedAt: now}
 	require.Nil(t, channels.Within(ctx, func(r ChannelStore) *apperrors.Error { return r.InsertConnection(ctx, connection) }))
 	testutil.RequireAgentFoundation(t, db)
-	require.EqualValues(t, 1, count(t, db, `SELECT count(*) FROM inbox_connections ic JOIN inboxes i ON i.id = ic.inbox_id WHERE ic.connection_id = ? AND i.is_default`, connection.ID))
+	agent := defaultAgent(t, db, created.ID)
+	require.Equal(t, agent.ID, connectionAgent(t, db, connection.ID), "a new connection routes to the default agent")
 
-	// Pausing keeps it in the inbox; disconnecting takes it out.
+	// Pausing and disconnecting keep its agent (a reconnect creates a new connection; the old row is inert).
 	paused := connection
 	paused.Version, paused.Status = 2, types.ChannelStatusPaused
 	require.Nil(t, channels.Within(ctx, func(r ChannelStore) *apperrors.Error { return r.SaveConnection(ctx, paused, 1) }))
 	testutil.RequireAgentFoundation(t, db)
-	require.EqualValues(t, 1, count(t, db, `SELECT count(*) FROM inbox_connections WHERE connection_id = ?`, connection.ID))
+	require.Equal(t, agent.ID, connectionAgent(t, db, connection.ID))
 	gone := paused
 	gone.Version, gone.Status = 3, types.ChannelStatusDisconnected
 	require.Nil(t, channels.Within(ctx, func(r ChannelStore) *apperrors.Error { return r.SaveConnection(ctx, gone, 2) }))
 	testutil.RequireAgentFoundation(t, db)
-	require.Zero(t, count(t, db, `SELECT count(*) FROM inbox_connections WHERE connection_id = ?`, connection.ID))
+	require.Equal(t, agent.ID, connectionAgent(t, db, connection.ID))
 
-	// A connect that fails later in its transaction leaves neither the connection nor its inbox row.
+	// A connect that fails later in its transaction leaves neither the connection nor its agent row.
 	rolledBack := types.ChannelConnection{ID: uuid.NewString(), TenantID: created.ID, Platform: types.ChannelPlatformFacebook, AccountID: "page-2", AccountName: "Page 2", Status: types.ChannelStatusActive, Version: 1, Enabled: true, UpdatedAt: now}
 	require.NotNil(t, channels.Within(ctx, func(r ChannelStore) *apperrors.Error {
 		if err := r.InsertConnection(ctx, rolledBack); err != nil {
@@ -199,17 +222,16 @@ func TestAgentFoundationFollowsConnectionWrites(t *testing.T) {
 		}
 		return apperrors.ErrConflict(ctx, "test", "forced rollback")
 	}))
-	require.Zero(t, count(t, db, `SELECT count(*) FROM inbox_connections WHERE connection_id = ?`, rolledBack.ID))
+	require.Empty(t, connectionAgent(t, db, rolledBack.ID))
 	testutil.RequireAgentFoundation(t, db)
 
-	// The checker itself reports a connection that left its inbox and an inbox whose first agent is a person who is no
-	// longer a member (a member as first agent is valid since channel routing A2).
+	// The checker itself reports a connection routed to a member's agent row and a default agent that is not a routing
+	// agent.
 	live := types.ChannelConnection{ID: uuid.NewString(), TenantID: created.ID, Platform: types.ChannelPlatformFacebook, AccountID: "page-3", AccountName: "Page 3", Status: types.ChannelStatusActive, Version: 1, Enabled: true, UpdatedAt: now}
 	require.Nil(t, channels.Within(ctx, func(r ChannelStore) *apperrors.Error { return r.InsertConnection(ctx, live) }))
-	require.NoError(t, db.Exec(`DELETE FROM inbox_connections WHERE connection_id = ?`, live.ID).Error)
-	require.NoError(t, db.Exec(`UPDATE inboxes SET first_agent_id = (SELECT id FROM agents WHERE tenant_id = ? AND type = 'human' LIMIT 1) WHERE tenant_id = ? AND is_default`, created.ID, created.ID).Error)
-	require.NoError(t, db.Exec(`UPDATE agents SET status = 'disabled' WHERE id = (SELECT first_agent_id FROM inboxes WHERE tenant_id = ? AND is_default)`, created.ID).Error)
-	require.NoError(t, db.Exec(`DELETE FROM tenant_members WHERE tenant_id = ? AND user_id = (SELECT a.member_id FROM agents a JOIN inboxes i ON i.first_agent_id = a.id WHERE i.tenant_id = ? AND i.is_default)`, created.ID, created.ID).Error)
+	require.NoError(t, db.Exec(`UPDATE connection_agents SET agent_id = (SELECT id FROM agents WHERE tenant_id = ? AND type = 'human' LIMIT 1) WHERE connection_id = ?`, created.ID, live.ID).Error)
+	require.NoError(t, db.Exec(`UPDATE agents SET is_default = false WHERE tenant_id = ?`, created.ID).Error)
+	require.NoError(t, db.Exec(`UPDATE agents SET is_default = true WHERE id = (SELECT id FROM agents WHERE tenant_id = ? AND type = 'human' LIMIT 1)`, created.ID).Error)
 	violations, checkErr := testutil.AgentFoundationViolations(db)
 	require.NoError(t, checkErr)
 	require.Len(t, violations, 2, "%v", violations)

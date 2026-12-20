@@ -1,4 +1,4 @@
-// Package persistencemap converts agent foundation rows to core values.
+// Package persistencemap converts agent model rows to core values.
 package persistencemap
 
 import (
@@ -17,7 +17,8 @@ func text(value *string) string {
 
 func Agent(row agentmodel.Agent) types.Agent {
 	return types.Agent{ID: row.ID, TenantID: row.TenantID, Type: row.Type, MemberID: text(row.MemberID), BotID: text(row.BotID), Kind: row.Kind,
-		Status: row.Status, ReviewPolicy: row.ReviewPolicy, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt}
+		Status: row.Status, ReviewPolicy: row.ReviewPolicy, Name: row.Name, TeamID: row.TeamID, InactivityMinutes: row.SessionInactivityMinutes,
+		Default: row.IsDefault, ConnectionIDs: []string{}, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt}
 }
 
 // Team maps a team with its members' agent IDs and user IDs; a team without members has empty, non-nil lists.
@@ -32,15 +33,6 @@ func Team(row agentmodel.Team, agentIDs, memberIDs []string) types.Team {
 		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt}
 }
 
-// Inbox maps an inbox with its connection IDs; an inbox without connections has an empty, non-nil list.
-func Inbox(row agentmodel.Inbox, connectionIDs []string) types.Inbox {
-	if connectionIDs == nil {
-		connectionIDs = []string{}
-	}
-	return types.Inbox{ID: row.ID, TenantID: row.TenantID, Name: row.Name, Default: row.IsDefault, FirstAgentID: text(row.FirstAgentID),
-		FallbackTeamID: row.FallbackTeamID, InactivityMinutes: row.TurnInactivityMinutes, ConnectionIDs: connectionIDs, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt}
-}
-
 // BotRow is a bot with its agent's state, as the bot list query reads it.
 type BotRow struct {
 	ID, TenantID, Name, Brain, Kind string
@@ -53,13 +45,10 @@ type BotRow struct {
 	CreatedAt, UpdatedAt            time.Time
 }
 
-// Bot maps a bot row with the inboxes whose first agent is its agent; a bot serving none has an empty, non-nil list.
-func Bot(row BotRow, inboxIDs []string, stats types.AIAnswerStats) types.Bot {
-	if inboxIDs == nil {
-		inboxIDs = []string{}
-	}
+// Bot maps a bot row with its agent's state and answer statistics.
+func Bot(row BotRow, stats types.AIAnswerStats) types.Bot {
 	return types.Bot{ID: row.ID, TenantID: row.TenantID, Name: row.Name, Brain: row.Brain, Kind: row.Kind, TeamID: text(row.TeamID), Default: row.IsDefault, AgentID: row.AgentID,
-		Enabled: row.Status == types.AgentStatusActive, ReviewRequired: row.ReviewPolicy != types.ReviewPolicyNone, InboxIDs: inboxIDs,
+		Enabled: row.Status == types.AgentStatusActive, ReviewRequired: row.ReviewPolicy != types.ReviewPolicyNone,
 		AutoSendAnswers: row.AutoSendAnswers, AutoSendWrittenAnswers: row.AutoSendWrittenAnswers, Stats: stats,
 		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt}
 }

@@ -39,13 +39,17 @@ func TestBotActionHTTPContract(t *testing.T) {
 	if _, err := tenants.CreateTenant(ctx, &model.Tenant{ID: tenant, Name: "Bot", Slug: tenant, OwnerID: "owner", Status: model.TenantStatusActive}, "owner"); err != nil {
 		t.Fatal(err)
 	}
-	settings := service.NewReplySettingsService(repository.NewMessagingRepository(db))
-	if _, err := settings.Update(ctx, tenant, "owner", types.ReplySettingsUpdate{Mode: types.ReplyModeSuggest}); err != nil {
-		t.Fatal(err)
-	}
-	var bot string
+	var bot, team string
 	if err := db.Raw(`SELECT a.id FROM agents a JOIN bots b ON b.id = a.bot_id AND b.is_default WHERE a.tenant_id = ?`, tenant).Scan(&bot).Error; err != nil || bot == "" {
 		t.Fatalf("bot agent %q %v", bot, err)
+	}
+	if err := db.Raw(`SELECT id FROM teams WHERE tenant_id = ? AND is_default`, tenant).Scan(&team).Error; err != nil {
+		t.Fatal(err)
+	}
+	// The former reply mode suggest: the default bot agent enabled with review is the default agent (EPIC-013 R3).
+	settings := service.NewAgentSettingsService(repository.NewMessagingRepository(db))
+	if _, err := settings.UpdateAgent(ctx, tenant, "owner", bot, types.AgentInput{Name: types.DefaultBotName, TeamID: team, Enabled: true, ReviewRequired: true, Default: true}); err != nil {
+		t.Fatal(err)
 	}
 	commands := service.NewMessagingCommandService(repository.NewMessagingRepository(db))
 	message, err := commands.Inbound(ctx, tenant, "owner", types.MessagingInbound{ExternalKey: "c1", DisplayName: "Customer", Body: "alo", RequestKey: uuid.NewString()})

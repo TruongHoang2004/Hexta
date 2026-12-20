@@ -4,7 +4,7 @@
 /** Longest instructions the API accepts, in Unicode code points after trimming. */
 export const aiInstructionsMaxLength = 2000;
 
-/** Why a draft cannot be saved; each value has a localized message under replyMode.instructions.problems. */
+/** Why a draft cannot be saved; each value has a localized message under agents.instructions.problems. */
 export type AIInstructionsProblem = "tooLong" | "control" | "braces";
 
 // Control characters (Go unicode.IsControl: C0, DEL and C1) other than tab and newline.

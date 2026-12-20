@@ -28,6 +28,8 @@ type MessagingQueryStore interface {
 	Sessions(context.Context, string, string, types.MessagingQuery) (types.MessagingSessionPage, *apperrors.Error)
 	// Uploads returns the tenant's staff upload records for the given media ids (absent ids are omitted).
 	Uploads(context.Context, string, []string) (map[string]types.MessagingUpload, *apperrors.Error)
+	// ThreadRouting is the routing rule of the thread's agent (EPIC-013 R3). See agent_routing.go.
+	ThreadRouting(ctx context.Context, tenant, thread string) (types.AgentRouting, *apperrors.Error)
 }
 
 // ReadWithin runs fn in one read-only transaction so multi-query reads share a snapshot.

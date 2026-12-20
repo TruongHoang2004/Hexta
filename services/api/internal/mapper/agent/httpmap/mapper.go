@@ -1,4 +1,4 @@
-// Package httpmap converts agents, teams and inboxes to HTTP DTOs.
+// Package httpmap converts agents, teams and bots to HTTP DTOs.
 package httpmap
 
 import (
@@ -19,8 +19,9 @@ func ids(values []string) []string {
 }
 
 func Agent(value types.Agent) dto.Agent {
-	return dto.Agent{ID: value.ID, Type: value.Type, Kind: value.Kind, MemberID: optional(value.MemberID), BotID: optional(value.BotID), Status: value.Status,
-		ReviewPolicy: value.ReviewPolicy, CreatedAt: value.CreatedAt, UpdatedAt: value.UpdatedAt}
+	return dto.Agent{ID: value.ID, Type: value.Type, Kind: value.Kind, Name: value.Name, MemberID: optional(value.MemberID), BotID: optional(value.BotID),
+		TeamID: value.TeamID, Status: value.Status, ReviewPolicy: value.ReviewPolicy, SessionInactivityMinutes: value.InactivityMinutes,
+		IsDefault: value.Default, ConnectionIDs: ids(value.ConnectionIDs), CreatedAt: value.CreatedAt, UpdatedAt: value.UpdatedAt}
 }
 
 // Agents maps the list; an empty list is an empty JSON array, never null.
@@ -44,28 +45,10 @@ func Teams(values []types.Team) dto.TeamsResponse {
 	return result
 }
 
-func Inbox(value types.Inbox) dto.Inbox {
-	return dto.Inbox{ID: value.ID, Name: value.Name, IsDefault: value.Default, FirstAgentID: optional(value.FirstAgentID), FallbackTeamID: value.FallbackTeamID,
-		TurnInactivityMinutes: value.InactivityMinutes, ConnectionIDs: ids(value.ConnectionIDs), CreatedAt: value.CreatedAt, UpdatedAt: value.UpdatedAt}
-}
-
-func Inboxes(values []types.Inbox) dto.InboxesResponse {
-	result := dto.InboxesResponse{Items: make([]dto.Inbox, len(values))}
-	for i, value := range values {
-		result.Items[i] = Inbox(value)
-	}
-	return result
-}
-
-// InboxSettings maps an inbox with its routing rule.
-func InboxSettings(value types.InboxSettings) dto.InboxSettingsResponse {
-	return dto.InboxSettingsResponse{Inbox: Inbox(value.Inbox), BotEnabled: value.Routing.BotOn(), ReviewRequired: !value.Routing.AutoSend()}
-}
-
 func Bot(value types.Bot) dto.Bot {
 	return dto.Bot{ID: value.ID, Name: value.Name, Brain: value.Brain, Kind: value.Kind, TeamID: optional(value.TeamID), IsDefault: value.Default, AgentID: value.AgentID, Enabled: value.Enabled,
 		ReviewRequired: value.ReviewRequired, AutoSendAnswers: value.AutoSendAnswers, AutoSendWrittenAnswers: value.AutoSendWrittenAnswers,
-		AIAnswers: replyhttp.AIAnswerReadiness(value.Stats), InboxIDs: ids(value.InboxIDs), CreatedAt: value.CreatedAt, UpdatedAt: value.UpdatedAt}
+		AIAnswers: replyhttp.AIAnswerReadiness(value.Stats), CreatedAt: value.CreatedAt, UpdatedAt: value.UpdatedAt}
 }
 
 func Bots(values []types.Bot) dto.BotsResponse {

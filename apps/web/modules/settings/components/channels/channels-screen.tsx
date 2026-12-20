@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Notice, SegmentedFilter, buttonClass, secondaryClass } from "@/components/primitives";
 import { useWorkspace } from "@/components/layout/workspace-context";
 import { useT } from "@/lib/i18n/provider";
+import { ConnectionAgentField, useConnectionAgents } from "@/modules/conversations";
 import { useConnections } from "../../hooks/use-connections";
 import type { ChannelPlatform } from "../../types";
 import { isChannelPlatform, knownPlatforms, platformLabel } from "../../utils";
@@ -18,6 +19,8 @@ export function ChannelsScreen() {
   const t = useT();
   const list = useConnections(tenant?.id ?? "");
   const channelTypes = useChannelTypes();
+  // Each connection answers with one agent (EPIC-013 R3); the owner changes it here.
+  const routing = useConnectionAgents(tenant?.id ?? "");
   const [adding, setAdding] = useState(false);
   const [filter, setFilter] = useState<ChannelPlatform | "all">("all");
   // The row whose rotate-token form is open; closing it unmounts the form and drops any typed token.
@@ -34,7 +37,7 @@ export function ChannelsScreen() {
     <div className="space-y-6">
       <p className="text-sm text-muted">{t("settingsPages.channelsIntro")}</p>
       <ExpiredConnectionBanner tenant={tenant.id} connections={rows} owner={isOwner} />
-      <Notice error={list.error} success={list.success} />
+      <Notice error={list.error || routing.error} success={list.success} />
       <div className="flex flex-wrap items-center gap-2">
         {isOwner && (
           <button className={buttonClass} disabled={!!busy} onClick={() => setAdding(true)}>
@@ -85,6 +88,17 @@ export function ChannelsScreen() {
                 }}
                 onReconnect={() => void list.connectFacebook()}
                 onAct={(action) => void list.act(row, action)}
+                agent={
+                  row.status === "disconnected" ? undefined : (
+                    <ConnectionAgentField
+                      agents={routing.agents}
+                      value={routing.agentOf(row.id)}
+                      canManage={isOwner}
+                      busy={!!routing.busy}
+                      onChange={(agentID) => void routing.set(row.id, agentID)}
+                    />
+                  )
+                }
               />
             ))}
           </ul>

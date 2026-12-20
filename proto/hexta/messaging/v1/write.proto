@@ -19,7 +19,8 @@ service MessagingWriteService {
   // API holds no write access to conversation tables) and are idempotent: both recompute from current state.
   // CancelPendingIntents fails the undelivered sends of a connection that was paused or disconnected.
   rpc CancelPendingIntents(CancelPendingIntentsRequest) returns (CancelPendingIntentsResponse);
-  // RealignTurns recomputes the inbox and bot of the turns of one inbox or of one connection's threads.
+  // RealignTurns recomputes the bot and team of the open turns of one connection's threads, after the connection's
+  // agent changed (EPIC-013 R3; removed in R4).
   rpc RealignTurns(RealignTurnsRequest) returns (RealignTurnsResponse);
 }
 
@@ -47,9 +48,10 @@ message CancelPendingIntentsRequest {
 message CancelPendingIntentsResponse {}
 
 message RealignTurnsRequest {
+  // inbox_id (2) was removed with inboxes (EPIC-013 R3).
+  reserved 2;
+  reserved "inbox_id";
   string tenant_id = 1;
-  // Exactly one of inbox_id and connection_id is set.
-  string inbox_id = 2;
   string connection_id = 3;
 }
 

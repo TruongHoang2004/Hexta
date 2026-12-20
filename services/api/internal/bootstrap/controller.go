@@ -23,7 +23,6 @@ func BuildController() fx.Option {
 		fx.Provide(controller.NewConversationStreamController),
 		fx.Provide(controller.NewChannelController),
 		fx.Provide(controller.NewScriptController),
-		fx.Provide(controller.NewReplySettingsController),
 		fx.Provide(controller.NewKnowledgeController),
 		fx.Provide(controller.NewQuickReplyController),
 		fx.Provide(controller.NewAIInstructionsController),

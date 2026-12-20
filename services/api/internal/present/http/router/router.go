@@ -24,7 +24,6 @@ func RegisterRoutes(
 	messagingCommands *MessagingCommandGateway,
 	channels *controller.ChannelController,
 	scripts *controller.ScriptController,
-	replySettings *controller.ReplySettingsController,
 	knowledge *controller.KnowledgeController,
 	onboarding *controller.TenantOnboardingController,
 	consultant *controller.AIController,
@@ -134,10 +133,6 @@ func RegisterRoutes(
 	resources.GET("/script-permissions/me", scripts.MyScriptPermissions)
 	resources.POST("/script-permissions/:userID/grant", scripts.GrantScriptPermission)
 	resources.POST("/script-permissions/:userID/revoke", scripts.RevokeScriptPermission)
-
-	// Bot reply mode (MVP 5 FR-5.1); every member reads it, only the owner changes it.
-	resources.GET("/settings/reply-mode", replySettings.GetReplyMode)
-	resources.PUT("/settings/reply-mode", replySettings.UpdateReplyMode)
 
 	// Knowledge documents the bot may answer from; every member reads, only the owner changes them.
 	resources.GET("/knowledge-documents", knowledge.ListKnowledgeDocuments)

@@ -18,7 +18,7 @@ Owner decision 2026-11-21: business code is grouped into domain modules matching
 
 | Module | Owns |
 | --- | --- |
-| `modules/conversations` | inbox (desk) and its bot drafts, Settings › Reply mode, Settings › Bots & inboxes |
+| `modules/conversations` | inbox (desk) and its bot drafts, Settings › Agents (routing agents, reply styles, AI instructions), Settings › Teams; the channel agent field used by Settings › Channels |
 | `modules/sales` | orders, customers, products/catalog |
 | `modules/operations` | work items, workflows |
 | `modules/settings` | members, channels, service plan |

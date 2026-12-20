@@ -241,6 +241,9 @@ type MessagingDetail struct {
 	NextCursor   string
 	// Proposals are the latest turn's live bot reply proposals (routing or pending) with derived staleness.
 	Proposals []ProposalView
+	// Routing is the rule of the conversation's agent (EPIC-013 R3): who returning to the bot reaches, whether the bot
+	// is on, and which team's queue a team transfer targets.
+	Routing AgentRouting
 }
 type MessagingPage struct {
 	Items      []MessagingConversation
