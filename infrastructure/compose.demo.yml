@@ -68,7 +68,6 @@ services:
       - >-
         for t in hexta.ingress.received.v1 hexta.outbound.intent.v1 hexta.outbound.result.v1
         hexta.orders.events.v1 hexta.messaging.conversations.v1 hexta.agent.events.v1
-        hexta.publishing.intent.v1 hexta.publishing.result.v1
         hexta.channels.events.v1 hexta.bot.events.v1 hexta.connections.events.v1;
         do kafka-topics --bootstrap-server kafka:9092 --create --if-not-exists --topic "$$t"
         --partitions 3 --replication-factor 1 || exit 1; done
@@ -121,9 +120,6 @@ services:
       AI_DEV_URL: postgres://hexta_demo:local-demo-only@postgres:5432/hexta_atlas_dev_ai?sslmode=disable
       CONNECTOR_DATABASE_URL: postgres://hexta_connector:local-connector-only@postgres:5432/hexta_connector?sslmode=disable
       CONNECTOR_DEV_URL: postgres://hexta_demo:local-demo-only@postgres:5432/hexta_atlas_dev_connector?sslmode=disable
-      # Publishing database (DDD plan phase 3); no service uses it yet, the tables still live in the API database.
-      PUBLISHING_DATABASE_URL: postgres://hexta_publishing:local-publishing-only@postgres:5432/hexta_publishing?sslmode=disable
-      PUBLISHING_DEV_URL: postgres://hexta_demo:local-demo-only@postgres:5432/hexta_atlas_dev_publishing?sslmode=disable
       # Bot runtime database (DDD plan phase 4); no service uses it yet, the tables still live in the API database.
       BOT_DATABASE_URL: postgres://hexta_bot:local-bot-only@postgres:5432/hexta_bot?sslmode=disable
       BOT_DEV_URL: postgres://hexta_demo:local-demo-only@postgres:5432/hexta_atlas_dev_bot?sslmode=disable
@@ -250,25 +246,6 @@ services:
       MESSAGING_WRITE_TOKEN: ${DEMO_AI_INTERNAL_TOKEN:?Set DEMO_AI_INTERNAL_TOKEN to a random local service token}
     volumes:
       - ./local/api.yaml:/app/config/config.yaml:ro
-  # Publishing worker: sends due posts to the connector and applies publish results. Posting stays off unless
-  # META_PUBLISHING_ENABLED=true.
-  publishing-worker:
-    build:
-      context: ..
-      dockerfile: services/api/Dockerfile
-    command: ["./publishing-worker"]
-    depends_on:
-      migrate:
-        condition: service_completed_successfully
-      kafka-topics:
-        condition: service_completed_successfully
-    environment:
-      API_DB_USER: ${DEMO_APP_DB_USER:-hexta_demo}
-      API_DB_PASSWORD: ${DEMO_APP_DB_PASSWORD:-local-demo-only}
-      KAFKA_BROKERS: kafka:9092
-      META_PUBLISHING_ENABLED: ${META_PUBLISHING_ENABLED:-}
-    volumes:
-      - ./local/api.yaml:/app/config/config.yaml:ro
   # Statistics worker (EPIC-012): rolls the conversation tables up into hourly figures for the tenant statistics page. It
   # reads the conversation tables and writes only the stats_* tables, so it needs no Kafka and no write boundary access.
   stats-worker:
@@ -336,7 +313,6 @@ services:
       # Overridden by compose.mock.yml; the placeholder keeps Facebook connect inert.
       META_APP_ID: facebook-disabled
       META_OAUTH_DIALOG_URL: ""
-      META_PUBLISHING_ENABLED: ${META_PUBLISHING_ENABLED:-}
       JWT_ACCESS_TOKEN_SECRET: ${LOCAL_JWT_ACCESS_SECRET:?Set LOCAL_JWT_ACCESS_SECRET}
       JWT_REFRESH_TOKEN_SECRET: ${LOCAL_JWT_REFRESH_SECRET:?Set LOCAL_JWT_REFRESH_SECRET}
       CONNECTOR_MANAGEMENT_TOKEN: ${LOCAL_CONNECTOR_MANAGEMENT_TOKEN:?Set LOCAL_CONNECTOR_MANAGEMENT_TOKEN}

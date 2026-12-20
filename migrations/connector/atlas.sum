@@ -1,4 +1,4 @@
-h1:d1/EcH0ntf8/c9p6O4EaBRH59r9G/qoiLVgJXO/e6uw=
+h1:MnOUKQEMLr7wmvdT7FnDVLOuR45t0bEt8Fmbuk2i7OA=
 20261103044130_connector_ingress.sql h1:ijieXDocD+t9ZzR/DdxumjttFZXNyiYaPp9gx2c9xPw=
 20261103044329_sync_jobs.sql h1:aJi3s6BhXrZjR5I7H8xPtu9XvudUr0sJfGhaZO/Pudo=
 20261114164319_facebook_platform_connection.sql h1:+iiNKY6geyV4qzBKGD1MvRt3+SSmohqTd8TDc0EuBTg=
@@ -7,3 +7,4 @@ h1:d1/EcH0ntf8/c9p6O4EaBRH59r9G/qoiLVgJXO/e6uw=
 20261208021719_grants_and_channels.sql h1:6dpWFTKF8dfus24eJ+Wlq9sUWIFyJlYfEpTPvjdbBHE=
 20261208033755_publishing_result_topic.sql h1:rAVPwXvbJip00b/sOA3f66k1jAg3bjGHVQvtP2gKiFM=
 20261208045328_publish_jobs.sql h1:UBcezn3ci1sd1SQDdLxR1CEu8tMuM36r7EWKop8aATI=
+20261220090923_remove_publishing.sql h1:WF43GbEhjf2wJQizAryhrOTj6j49iZPrHf7IFYLDwAI=

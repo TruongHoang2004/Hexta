@@ -1,7 +1,6 @@
 import { HeroSection } from "@/components/sections/hero-section";
 import { ProblemsSection } from "@/components/sections/problems-section";
 import { FeaturesSection } from "@/components/sections/features-section";
-import { PublishingSection } from "@/components/sections/publishing-section";
 import { ValuesSection } from "@/components/sections/values-section";
 import { DemoMockupSection } from "@/components/sections/demo-mockup-section";
 import { ControlledAiSection } from "@/components/sections/controlled-ai-section";
@@ -22,7 +21,6 @@ export default function HomePage() {
         <FeaturesSection />
         <ValuesSection />
         <DemoMockupSection />
-        <PublishingSection />
         <ProblemsSection />
         <ControlledAiSection />
         <RolesValueSection />

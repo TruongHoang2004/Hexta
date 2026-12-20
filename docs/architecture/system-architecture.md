@@ -120,7 +120,8 @@ flowchart TD
 ### 2.2a. Service and database separation (EPIC-011, in progress)
 
 The container diagram above predates the split of the backend into bounded contexts. This section records the state of
-the separation as of 2026-12-10. The plan and its evidence are in
+the separation as of 2026-12-10. The publishing context (EPIC-010) was removed from Hexta on 2026-12-20: PostPilot is
+the publishing product. The plan and its evidence are in
 [`agentic-memory/plans/2026-12-09_ddd-service-db-separation_plan.md`](../../agentic-memory/plans/2026-12-09_ddd-service-db-separation_plan.md)
 and [`agentic-memory/epics/EPIC-011-ddd-separation`](../../agentic-memory/epics/EPIC-011-ddd-separation/README.md). Production
 still runs the monolith layout: nothing below has been cut over there, and the new topics and databases must exist in
@@ -129,7 +130,6 @@ every environment before a build that produces to them is deployed.
 | Bounded context | Process (module) | Database | State |
 | --- | --- | --- | --- |
 | Core platform: IAM, tenants, channel registry, catalog, orders, work | `api` (`services/api`) | `hexta` (shared today) | IMPLEMENTED: no foreign key crosses a context; its own `core_outbox`; internal read API (workspace directory, catalog tools) |
-| Publishing | `publishing-http`, `publishing-worker` (`services/publishing`) | `hexta_publishing` | IMPLEMENTED and verified on the local split stack; production cutover NOT done |
 | Bot runtime | `services/bot` | `hexta_bot` | PARTIAL: tool service, decision and playbook-policy store, core tools client; HTTP and worker processes NOT moved |
 | Conversation | `messaging-command`, `ingress` (still `services/api`) | `hexta` (shared today); `hexta_conversation` schema ready | database layer only |
 | AI runtime | `services/ai` | `hexta_ai` (local/demo) | IMPLEMENTED locally; production provisioning NOT done |
@@ -138,14 +138,10 @@ every environment before a build that produces to them is deployed.
 ```mermaid
 flowchart LR
     Web["web / SDK"] --> GW["Traefik gateway (split stack)"]
-    GW -->|"/tenants/:id/publishing/*"| PUB["publishing-http"]
     GW -->|"everything else; /api/v1/internal/* denied"| API["api (core)"]
-    PUB -->|"workspace directory (internal token, cached)"| API
     API -->|"channel.changed"| K[("Kafka")]
     API -->|"bot.changed"| K
-    K -->|"hexta.channels.events.v1"| PUB
     BOT["services/bot"] -->|"catalog tools (internal token)"| API
-    PUB --- PDB[("hexta_publishing")]
     BOT --- BDB[("hexta_bot")]
     API --- CDB[("hexta (shared today)")]
 ```
@@ -158,7 +154,7 @@ Rules that hold across contexts:
   contexts it hosts.
 - Conversation still owns sending: bots and AI return untrusted candidates and act only through the Agent Action API
   with `expected_turn_version`.
-- Service modules do not import each other (depguard): `services/api`, `services/publishing` and `services/bot` talk
+- Service modules do not import each other (depguard): `services/api`, `services/bot` and `services/conversation` talk
   through HTTP, gRPC and Kafka contracts under `packages/shared`.
 
 ---

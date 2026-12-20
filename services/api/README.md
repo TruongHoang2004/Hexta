@@ -1,6 +1,6 @@
 # API service
 
-The Go backend of Hexta (`services/api`): the public HTTP API plus the background processes that handle conversations, bots and publishing. Built with Gin, Gorm, Uber Fx and PostgreSQL; schema changes are Atlas migrations in `migrations/api`.
+The Go backend of Hexta (`services/api`): the public HTTP API plus the background processes that handle conversations and bots. Built with Gin, Gorm, Uber Fx and PostgreSQL; schema changes are Atlas migrations in `migrations/api`.
 
 ## Processes
 
@@ -12,7 +12,6 @@ Each directory under `cmd/` is its own binary. They share one code base and one 
 | `cmd/messaging-command` | The only process that writes the conversation tables: the write side of the inbox, an internal gRPC endpoint for inbound messages and delivery results, and the turn expiry job |
 | `cmd/ingress` | Worker with no HTTP: Kafka consumers, the domain event outbox relay, the conversation view projector and AI knowledge sync. It forwards conversation writes to `messaging-command` |
 | `cmd/bot-worker` | Bot runtime: decides replies for bot-held conversations and sends them through the `messaging-command` HTTP API |
-| `cmd/publishing-worker` | Sends due posts to the connector and applies the results |
 | `cmd/knowledge-resync` | One-off: queues all knowledge for re-embedding after an embedding model change (`make knowledge-resync`) |
 | `cmd/platform-operator` | One-off: provisions a platform operator through trusted database access |
 | `cmd/reply-baseline`, `cmd/turn-assignment-check` | Read-only reports; see the README in each directory |

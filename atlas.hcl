@@ -22,16 +22,6 @@ env "ai" {
   }
 }
 
-env "publishing" {
- url = getenv("PUBLISHING_DATABASE_URL")
- dev = getenv("PUBLISHING_DEV_URL") != "" ? getenv("PUBLISHING_DEV_URL") : "docker://postgres/17.7-alpine3.23/dev"
- src = "file://migrations/schema/publishing.sql"
- migration {
-  dir = "file://migrations/publishing"
-  revisions_schema = "atlas_publishing_revisions"
- }
-}
-
 env "bot" {
  url = getenv("BOT_DATABASE_URL")
  dev = getenv("BOT_DEV_URL") != "" ? getenv("BOT_DEV_URL") : "docker://postgres/17.7-alpine3.23/dev"

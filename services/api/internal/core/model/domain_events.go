@@ -10,7 +10,6 @@ import (
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/delivery"
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/messaging"
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/order"
-	"github.com/TruongHoang2004/Hexta/packages/shared/events/publishing"
 	"github.com/TruongHoang2004/Hexta/packages/shared/pkg/outbox"
 )
 
@@ -52,8 +51,7 @@ func (DomainEvent) TableName() string {
 }
 
 // OutboxTable names the outbox of the bounded context that owns the event type (DDD plan phase 2.2): order events
-// belong to core-platform, delivery intents, conversation snapshots and agent events to the conversation context, and
-// publish requests to publishing. An unmapped type falls back to the core outbox, which the ingress relay drains, so
+// belong to core-platform, delivery intents, conversation snapshots and agent events to the conversation context. An unmapped type falls back to the core outbox, which the ingress relay drains, so
 // an event is never stranded in a table no relay reads.
 func OutboxTable(eventType string) string {
 	switch eventType {
@@ -65,8 +63,6 @@ func OutboxTable(eventType string) string {
 		return outbox.Bot
 	case channels.ChannelChangedEventType:
 		return outbox.Core
-	case publishing.PublishRequestedEventType:
-		return outbox.Publishing
 	default:
 		return outbox.Core
 	}

@@ -1,12 +1,10 @@
-import { BarChart3, ClipboardList, LayoutDashboard, Megaphone, MessagesSquare, ScrollText, Settings, ShoppingBag, type LucideIcon } from "lucide-react";
+import { BarChart3, ClipboardList, LayoutDashboard, MessagesSquare, ScrollText, Settings, ShoppingBag, type LucideIcon } from "lucide-react";
 import type { MessageKey } from "@/lib/i18n/translate";
 
 export interface NavItem {
   /** Path below `/tenants/:tenantId/`. */
   path: string;
   label: MessageKey;
-  /** Shown only to people who may approve on some channel. */
-  approver?: boolean;
 }
 
 /** A sidebar group; one per frontend domain module. */
@@ -17,8 +15,6 @@ export interface NavGroup {
   items: NavItem[];
   /** Hidden for members. Navigation only; the API still authorizes every request. */
   ownerOnly?: boolean;
-  /** Shown only to people with a channel they can see, which is none while publishing is off. */
-  publishing?: boolean;
 }
 
 export const settingsNav: NavItem[] = [
@@ -53,19 +49,6 @@ export const navGroups: NavGroup[] = [
     items: [
       { path: "inbox", label: "nav.inbox" },
       { path: "storefront", label: "nav.consultant" },
-    ],
-  },
-  {
-    id: "publishing",
-    label: "nav.groups.publishing",
-    icon: Megaphone,
-    publishing: true,
-    items: [
-      { path: "publishing/calendar", label: "nav.calendar" },
-      { path: "publishing/posts", label: "nav.posts" },
-      { path: "publishing/library", label: "nav.library" },
-      { path: "publishing/bulk", label: "nav.bulk" },
-      { path: "publishing/approvals", label: "nav.approvals", approver: true },
     ],
   },
   {

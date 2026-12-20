@@ -58,7 +58,7 @@ func (r *ChannelRepository) emitChannelChanged(ctx context.Context, tenant, chan
 }
 
 // EmitAllChannelEvents queues one channel.changed event per existing channel (or per channel of one tenant when
-// tenant is set): the backfill that seeds the publishing service's channel read model before it goes live. Events are
+// tenant is set): the backfill that seeds a consumer's channel read model before it goes live. Events are
 // snapshots keyed by an unchanged version, so running it again is harmless. It returns the number of events queued.
 func (r *ChannelRepository) EmitAllChannelEvents(ctx context.Context, tenant string) (int, *apperrors.Error) {
 	query, args := channelSnapshotSQL+` ORDER BY c.tenant_id, c.id`, []any{}

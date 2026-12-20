@@ -37,21 +37,18 @@ for pair in connector_management_token:LOCAL_CONNECTOR_MANAGEMENT_TOKEN connecto
     key=${pair#*:}
     (umask 022; grep "^$key=" "$env_file" | head -n 1 | cut -d= -f2- | tr -d '\n' > "$secrets_dir/$name")
 done
-# --split-publishing adds the standalone publishing service on its own database behind a Traefik gateway
-# (infrastructure/compose.publishing.yml, DDD plan phase 3). --split-conversation adds conversation-worker, which keeps
+# --split-conversation adds conversation-worker, which keeps
 # the conversation projections on hexta_conversation (infrastructure/compose.conversation.yml, phase 5).
 # --mock adds the simulated Meta/Telegram providers (infrastructure/compose.mock.yml); --media adds the media
 # service on a local S3 gateway (infrastructure/compose.media.local.yml) and implies --mock.
 files="-f infrastructure/compose.demo.yml"
 mock=false
 media=false
-split_publishing=false
 split_conversation=false
 while [ "$#" -gt 0 ]; do
     case "$1" in
         --mock) mock=true; shift ;;
         --media) mock=true; media=true; shift ;;
-        --split-publishing) split_publishing=true; shift ;;
         --split-conversation) split_conversation=true; shift ;;
         *) break ;;
     esac
@@ -61,9 +58,6 @@ if [ "$mock" = true ]; then
 fi
 if [ "$media" = true ]; then
     files="$files -f infrastructure/compose.media.local.yml"
-fi
-if [ "$split_publishing" = true ]; then
-    files="$files -f infrastructure/compose.publishing.yml"
 fi
 if [ "$split_conversation" = true ]; then
     files="$files -f infrastructure/compose.conversation.yml"

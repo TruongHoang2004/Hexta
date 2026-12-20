@@ -24,12 +24,12 @@ export function CtaSection() {
 
           {/* Heading */}
           <h2 className="text-3xl sm:text-4xl font-extrabold text-foreground tracking-tight">
-            Tư vấn, bán hàng và đăng bài trên một nền tảng
+            Tư vấn, bán hàng và bàn giao việc trên một nền tảng
           </h2>
 
           {/* Description */}
           <p className="text-sm sm:text-base text-muted max-w-2xl mx-auto leading-relaxed">
-            Hexta giúp chủ doanh nghiệp nhỏ không bỏ sót khách, không trễ lịch đăng bài và luôn biết ai chịu trách nhiệm cho từng việc.
+            Hexta giúp chủ doanh nghiệp nhỏ không bỏ sót khách, không sót đơn và luôn biết ai chịu trách nhiệm cho từng việc.
           </p>
 
           {/* Buttons: Smooth scroll, no fake signups */}

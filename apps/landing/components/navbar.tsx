@@ -10,7 +10,6 @@ import { APP_LOGIN_URL } from "@/lib/app-url";
 const NAV_LINKS = [
   { name: "Tính năng", href: "/#features" },
   { name: "Bán hàng", href: "/#values" },
-  { name: "Đăng bài", href: "/#publishing" },
   { name: "AI có kiểm soát", href: "/#controlled-ai" },
   { name: "Theo vai trò", href: "/#roles" },
   { name: "Hỏi đáp", href: "/#faq" },

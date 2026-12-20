@@ -106,14 +106,10 @@ type Config struct {
 		GRPCAddr      string `yaml:"grpc_addr" mapstructure:"grpc_addr"`
 		InternalToken string `yaml:"internal_token" mapstructure:"internal_token"`
 	} `yaml:"media" mapstructure:"media"`
-	// WorkspaceDirectory is the core-platform read API the publishing service calls for workspace standing and
-	// membership (DDD plan phase 3). An empty or unresolved token leaves the endpoints unregistered (fail closed).
+	// WorkspaceDirectory is the core-platform internal read API other services (the bot runtime) call for workspace
+	// standing and catalog facts. An empty or unresolved token leaves the endpoints unregistered (fail closed).
 	WorkspaceDirectory struct {
 		InternalToken string `yaml:"internal_token" mapstructure:"internal_token"`
-		// BaseURL is the core API the standalone publishing service asks for workspace standing and membership
-		// (WORKSPACE_DIRECTORY_URL). Set, the publishing processes run on their own database (hexta_publishing);
-		// empty, they run inside the monolith against the shared database.
-		BaseURL string `yaml:"base_url" mapstructure:"base_url"`
 	} `yaml:"workspace_directory" mapstructure:"workspace_directory"`
 	// Channels holds channel type switches.
 	Channels struct {
@@ -127,8 +123,6 @@ type Config struct {
 		GraphVersion string `yaml:"graph_version" mapstructure:"graph_version"`
 		// DialogURL overrides the Meta OAuth dialog host, for isolated tests only.
 		DialogURL string `yaml:"dialog_url" mapstructure:"dialog_url"`
-		// PublishingEnabled (META_PUBLISHING_ENABLED, default off) requests posting permissions from Meta.
-		PublishingEnabled bool `yaml:"publishing_enabled" mapstructure:"publishing_enabled"`
 	} `yaml:"facebook" mapstructure:"facebook"`
 }
 
@@ -169,7 +163,6 @@ func load() (*Config, error) {
 	viper.AutomaticEnv()
 	// A mounted config.yaml that omits the channels block (the cluster ConfigMap) still honours the environment flag.
 	viper.SetDefault("channels.test_platform_enabled", "${TEST_PLATFORM_ENABLED}")
-	viper.SetDefault("facebook.publishing_enabled", "${META_PUBLISHING_ENABLED}")
 
 	if err := viper.ReadInConfig(); err != nil {
 		fmt.Println("Error reading config:", err)

@@ -24,7 +24,7 @@ export function ProblemsSection() {
       icon: RefreshCw,
       title: "Nhiều phần mềm rời rạc",
       description:
-        "Một công cụ để nhắn tin, một phần mềm để lên đơn, một ứng dụng để giao việc, một công cụ khác để hẹn giờ đăng bài. Muốn biết tình hình, chủ doanh nghiệp phải hỏi từng người.",
+        "Một công cụ để nhắn tin, một phần mềm để lên đơn, một ứng dụng khác để giao việc. Muốn biết tình hình, chủ doanh nghiệp phải hỏi từng người.",
     },
   ];
 

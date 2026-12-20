@@ -22,7 +22,7 @@ func channelEvents(t *testing.T, f salesFixture) []channels.ChannelChanged {
 	return events
 }
 
-// The channel registry is core-platform's; publishing keeps a read model from channel.changed events written in the same
+// The channel registry is core-platform's; consumers keep a read model from channel.changed events written in the same
 // transaction as the registry change, with a version that only grows per channel.
 func TestChannelRegistryChangesEmitChannelChanged(t *testing.T) {
 	f, s, _ := channelServiceFixture(t)
@@ -48,7 +48,7 @@ func TestChannelRegistryChangesEmitChannelChanged(t *testing.T) {
 
 	// The event travels in core_outbox, never in another context's outbox.
 	var elsewhere int64
-	require.NoError(t, f.db.Raw(`SELECT (SELECT count(*) FROM conversation_outbox WHERE event_type = ?) + (SELECT count(*) FROM publishing_outbox WHERE event_type = ?)`,
+	require.NoError(t, f.db.Raw(`SELECT (SELECT count(*) FROM conversation_outbox WHERE event_type = ?) + (SELECT count(*) FROM bot_outbox WHERE event_type = ?)`,
 		channels.ChannelChangedEventType, channels.ChannelChangedEventType).Scan(&elsewhere).Error)
 	require.Zero(t, elsewhere)
 }

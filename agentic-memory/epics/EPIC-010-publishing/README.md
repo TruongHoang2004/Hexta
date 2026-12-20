@@ -1,12 +1,17 @@
 ---
 epic: EPIC-010
 title: Publishing and platform plugin framework
-status: in-progress
+status: removed
 completed: false
-updated: 2026-12-08
+updated: 2026-12-20
 ---
 
 # Publishing and platform plugin framework
+
+> **Removed 2026-12-20 (owner decision).** Publishing is taken out of Hexta; PostPilot stays the publishing product. The
+> code, the `publishing_*` tables (API database), `connector.publish_jobs`, the `hexta_publishing` database env, the
+> Kafka topics `hexta.publishing.{intent,result}.v1` and the Facebook posting permissions are gone. The rest of this
+> file is history. See [the removal session](sessions/2026-12-20_removal.md).
 
 ## Scope
 
@@ -46,10 +51,11 @@ A phase is checked once its PR is merged into `main`.
 - [2026-12-08 phase 15](sessions/2026-12-08_phase-15.md)
 - [2026-12-08 phase 16](sessions/2026-12-08_phase-16.md)
 - [2026-12-08 phase 17](sessions/2026-12-08_phase-17.md)
+- [2026-12-20 removal](sessions/2026-12-20_removal.md)
 
 ## Next work
 
-Owner: start Meta App Review for `pages_manage_posts` and `pages_read_engagement`; provide a test Page for video/reel
+None: the epic is closed by removal. Historical note, superseded: Owner: start Meta App Review for `pages_manage_posts` and `pages_read_engagement`; provide a test Page for video/reel
 checks (owner will set up the Meta app later). P0–P2 are in #195 (the repository bot squash-merged #196 into it),
 P3–P9 in #201, #198, #199, #200, #202, #203, #204. Every PR of this epic belongs to GitHub stack #205 (owner
 2026-12-08). P10 is #206 (compose) and #207 (calendar). P11 is #208, P12 is #209, P13 is #210, P14 is #211, P15 is #212, P16 is #213, P17 is the last PR of the stack. Next: merge, deploy and the live Page checks.

@@ -4,12 +4,13 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
-	"github.com/TruongHoang2004/Hexta/packages/shared/events/messaging"
-	"github.com/TruongHoang2004/Hexta/services/connector/internal/plugin"
 	"net/url"
 	"reflect"
 	"testing"
 	"time"
+
+	"github.com/TruongHoang2004/Hexta/packages/shared/events/messaging"
+	"github.com/TruongHoang2004/Hexta/services/connector/internal/plugin"
 )
 
 func TestBatchAndAuthentication(t *testing.T) {

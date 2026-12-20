@@ -62,8 +62,8 @@ func TestBotRegistryChangesEmitBotChanged(t *testing.T) {
 
 	// The event travels in bot_outbox only, never in another context's outbox.
 	var elsewhere int64
-	require.NoError(t, b.db.Raw(`SELECT (SELECT count(*) FROM core_outbox WHERE event_type = ?) + (SELECT count(*) FROM conversation_outbox WHERE event_type = ?) + (SELECT count(*) FROM publishing_outbox WHERE event_type = ?)`,
-		bots.BotChangedEventType, bots.BotChangedEventType, bots.BotChangedEventType).Scan(&elsewhere).Error)
+	require.NoError(t, b.db.Raw(`SELECT (SELECT count(*) FROM core_outbox WHERE event_type = ?) + (SELECT count(*) FROM conversation_outbox WHERE event_type = ?)`,
+		bots.BotChangedEventType, bots.BotChangedEventType).Scan(&elsewhere).Error)
 	require.Zero(t, elsewhere)
 }
 

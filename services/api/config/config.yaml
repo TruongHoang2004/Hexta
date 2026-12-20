@@ -72,4 +72,3 @@ facebook:
   app_id: ${META_APP_ID}
   graph_version: ${META_GRAPH_VERSION}
   dialog_url: ${META_OAUTH_DIALOG_URL}
-  publishing_enabled: ${META_PUBLISHING_ENABLED}

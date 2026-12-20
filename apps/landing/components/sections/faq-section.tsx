@@ -22,17 +22,12 @@ export const FAQS = [
   {
     question: "Hexta kết nối với những kênh nào?",
     answer:
-      "Hiện tại Hexta hỗ trợ Facebook (Messenger và đăng bài lên Page) và Telegram (nhắn tin). Các nền tảng khác như Instagram, TikTok, Zalo OA nằm trong kế hoạch và sẽ được công bố khi sẵn sàng.",
-  },
-  {
-    question: "Hexta có đăng bài và lên lịch nội dung không?",
-    answer:
-      "Có. Bạn có thể soạn bài chữ, liên kết, ảnh, album, video hoặc Reels, chọn một hoặc nhiều Facebook Page, hẹn giờ đăng, xem lịch nội dung, gửi duyệt, lưu thư viện mẫu và đăng hàng loạt. AI chỉ gợi ý caption, không tự đăng.",
+      "Hiện tại Hexta hỗ trợ Facebook Messenger và Telegram. Các nền tảng khác như Instagram, TikTok, Zalo OA nằm trong kế hoạch và sẽ được công bố khi sẵn sàng.",
   },
   {
     question: "Hexta có quản lý kho, kế toán hay tính lương không?",
     answer:
-      "Không. Hexta tập trung vào hai việc: tư vấn - bán hàng (đến khi đơn được bàn giao) và đăng bài - nội dung, luôn rõ việc và rõ người phụ trách. Kế toán chuyên sâu, chấm công, tính lương hay thanh toán phức tạp nằm ngoài phạm vi, để sản phẩm gọn nhẹ và dễ dùng với doanh nghiệp nhỏ.",
+      "Không. Hexta tập trung vào tư vấn - bán hàng đến khi đơn được bàn giao, luôn rõ việc và rõ người phụ trách. Kế toán chuyên sâu, chấm công, tính lương hay thanh toán phức tạp nằm ngoài phạm vi, để sản phẩm gọn nhẹ và dễ dùng với doanh nghiệp nhỏ.",
   },
   {
     question: "Làm thế nào để liên hệ với Hexta?",

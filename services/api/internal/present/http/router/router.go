@@ -158,8 +158,7 @@ func CreatePublicRouterGroup(r *gin.Engine) *gin.RouterGroup {
 	return r.Group("/api/v1")
 }
 
-// Authenticator is the authentication middleware of a process: the monolith checks the session in the core database, the
-// standalone publishing service validates the JWT statelessly.
+// Authenticator is the authentication middleware of a process: the monolith checks the session in the core database.
 type Authenticator interface {
 	Authenticate() gin.HandlerFunc
 	RequireAuth() gin.HandlerFunc

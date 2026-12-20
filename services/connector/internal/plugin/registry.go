@@ -38,7 +38,6 @@ func implements(p Plugin, d Descriptor) error {
 	require(d.Fetch, has[Fetcher](p))
 	require(d.Messaging != nil, has[TextSender](p) && has[ConnectionValidator](p))
 	require(d.Messaging != nil && len(d.Messaging.MediaKinds) > 0, has[MediaSender](p))
-	require(d.Publishing != nil, has[Publisher](p))
 	require(d.Auth == AuthOAuthCode, has[Provisioner](p) && has[AppOwner](p))
 	require(d.Auth == AuthOAuthRefresh, has[Refresher](p))
 	require(d.Auth == AuthStaticToken, has[BotProvisioner](p) && has[TokenFormat](p))
@@ -91,10 +90,6 @@ func (r *Registry) Webhook(platform string) (Webhook, error) {
 
 func (r *Registry) Fetcher(platform string) (Fetcher, error) {
 	return enabled[Fetcher](r, platform, func(d Descriptor) bool { return d.Fetch })
-}
-
-func (r *Registry) Publisher(platform string) (Publisher, error) {
-	return enabled[Publisher](r, platform, func(d Descriptor) bool { return d.Publishing != nil })
 }
 
 func (r *Registry) Provisioner(platform string) (Provisioner, error) {

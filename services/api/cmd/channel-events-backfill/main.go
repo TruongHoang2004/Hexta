@@ -1,6 +1,6 @@
 // Command channel-events-backfill queues one channel.changed event per existing channel (or one tenant's channels) in
-// core_outbox. Run it after the publishing service's topic exists and before that service goes live, so its
-// publishing_channel_refs read model starts complete. It is safe to run again: the events are snapshots with an
+// core_outbox. Run it before a new channel.changed consumer goes live, so its channel read model starts complete. It
+// is safe to run again: the events are snapshots with an
 // unchanged version. The database URL comes from API_DATABASE_URL; nothing is printed except the count.
 package main
 
