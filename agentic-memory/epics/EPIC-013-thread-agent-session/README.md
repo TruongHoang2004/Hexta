@@ -16,7 +16,7 @@ team; a thread is keyed by connection, customer and agent; a session has exactly
 member); messages are numbered per thread. Inboxes, script, team and person bots and human agent rows are removed.
 
 - Target design: [thread, agent and session redesign](../../designs/2026-12-20_thread-agent-session_design.md) — DECIDED, not implemented.
-- Phased plan: [migration plan R0–R8](../../plans/2026-12-20_thread-agent-session-migration_plan.md) — PROPOSAL for the phase order; R0 in review, R1–R8 not started.
+- Phased plan: [migration plan R0–R8](../../plans/2026-12-20_thread-agent-session-migration_plan.md) — PROPOSAL for the phase order; R0 done, R1–R8 not started.
 - Whiteboard of the design session (private claude.ai artifact): https://claude.ai/artifact/JSofkR57NNxP8Dm78ap4Sz
 - Related epics: [EPIC-009](../EPIC-009-agent-conversation/README.md) (the model being replaced),
   [EPIC-011](../EPIC-011-ddd-separation/README.md) (three schema files must change together),
@@ -40,8 +40,8 @@ member); messages are numbered per thread. Inboxes, script, team and person bots
 
 A phase is checked once its PR is merged into `main`.
 
-- [ ] R0 — Approvals (E1–E12 approved 2026-12-20) and safety net (E2E helpers, test fate table, dump procedure,
-  race tests and E2E green on a stack built from `main`: in review)
+- [x] R0 — Approvals (E1–E12 approved 2026-12-20) and safety net (E2E helpers, test fate table, dump procedure,
+  race tests and E2E green on a stack built from `main`): merged as [PR #228](https://github.com/TruongHoang2004/Hexta/pull/228) (`481db5cd`, 2026-12-20)
 - [ ] R1 — Per-thread message sequence
 - [ ] R2 — Teams of members
 - [ ] R3 — Agents and connection routing
@@ -68,11 +68,11 @@ helpers. The dump procedure has been rehearsed only on a disposable database. De
 - [2026-12-20 design and plan](sessions/2026-12-20_design-and-plan.md) — in-review: owner decisions recorded,
   design and plan written ([PR #224](https://github.com/TruongHoang2004/Hexta/pull/224), merged); E1–E12 approved
   by the owner the same day (follow-up in the session record).
-- [2026-12-20 R0 safety net](sessions/2026-12-20_r0-safety-net.md) — in-review: E2E helpers moved off removed
+- [2026-12-20 R0 safety net](sessions/2026-12-20_r0-safety-net.md) — done: E2E helpers moved off removed
   routes, test fate table, dump and restore procedure (plan section 6.1), checks recorded
-  ([PR #228](https://github.com/TruongHoang2004/Hexta/pull/228), open).
+  ([PR #228](https://github.com/TruongHoang2004/Hexta/pull/228), merged as `481db5cd`).
 
 ## Next work
 
-Close R0: merge its PR and tick the checklist line. R1 and R2 can run in parallel; both start from the fate table
-of the R0 session.
+R1 (per-thread message sequence) and R2 (teams of members) can run in parallel; both start from the fate table of
+the R0 session and must add their new tables to `bounded_context_boundary_test.go`.

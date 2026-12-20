@@ -1,8 +1,8 @@
 ---
 epic: EPIC-013
 session: 2026-12-20_r0-safety-net
-status: in-review
-completed: false
+status: done
+completed: true
 date: 2026-12-20
 ---
 
@@ -240,3 +240,18 @@ are the workspace modules of `go.work`.
   one risk row, and it reshaped desk components that the plan's R5 web list names; the plan text still says
   otherwise.
 - R1 and R2 can start from the fate table; both must add their tables to `bounded_context_boundary_test.go`.
+
+### Follow-up: merged (2026-12-20)
+
+- [PR #228](https://github.com/TruongHoang2004/Hexta/pull/228) was merged into `main` as `481db5cd` on the owner's
+  instruction after its checks passed (backend tests and lint, Go and schema checks, Python AI tests, issue
+  reconciliation, Vercel). The merge commit carries `[skip ci]` and no workflow ran for it, so no image was built or
+  released. Verified with `git merge-base --is-ancestor` on `origin/main` and the PR state.
+- R0 is complete: the helper repair, the fate table and plan section 6.1 are on `main`, and the exit check was met
+  by the recorded runs. The epic's R0 line is ticked; the epic itself stays in progress.
+- After the E2E run the owner asked to leave the local `hexta-test` stack off until it is needed again. It is
+  stopped with its containers and volumes kept (`docker compose -p hexta-test start` brings it back), so its fixed
+  host ports are free for the E2E runs of R1 and R2. Its Telegram connection still needs a pause and resume once
+  the stack runs again.
+- Still open from this session, for whoever owns them: the dump on the data host (part of the R5b window), the two
+  secured Kafka and Redis live tests, and the plan text about `feat/inbox-compact-layout` (merged as PR #226).

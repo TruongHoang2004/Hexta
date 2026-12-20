@@ -1,7 +1,7 @@
 # Migration plan: thread, agent and session redesign
 
-Status: PROPOSAL for the phase order below (2026-12-20); R0 is in review, no other phase has started and nothing is
-IMPLEMENTED. The target design is DECIDED:
+Status: PROPOSAL for the phase order below (2026-12-20); R0 is done (PR #228, merged 2026-12-20), no other phase
+has started and nothing of the target model is IMPLEMENTED. The target design is DECIDED:
 [thread, agent and session redesign](../designs/2026-12-20_thread-agent-session_design.md) (owner decisions D1–D14
 and the engineer proposals E1–E12, approved by the owner as written on 2026-12-20). Epic:
 [EPIC-013](../epics/EPIC-013-thread-agent-session/README.md).
@@ -71,6 +71,7 @@ Every phase lists schema, code, tests, an exit check and a rollback. "Schema" al
   a single pre-cutover dump of the `hexta` database): section 6.1.
 
 Exit: `go test ./... -race` and the E2E suite are green on `main` on the local stack; the fate table is recorded.
+DONE (2026-12-20): met and merged as PR #228 (`481db5cd`); commands and results are in the R0 session.
 
 ### R1 — Per-thread message sequence
 
