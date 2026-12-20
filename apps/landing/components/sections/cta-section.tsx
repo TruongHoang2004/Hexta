@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { ArrowDown, Mail } from "lucide-react";
+import { APP_LOGIN_URL } from "@/lib/app-url";
 
 export function CtaSection() {
   const scrollTo = (id: string) => (e: React.MouseEvent<HTMLAnchorElement>) => {
@@ -40,6 +41,13 @@ export function CtaSection() {
             >
               <span>Khám phá tính năng</span>
               <ArrowDown className="w-4 h-4" />
+            </a>
+
+            <a
+              href={APP_LOGIN_URL}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 text-sm font-medium text-foreground bg-surface border border-border hover:bg-surface-hover rounded-xl transition-all cursor-pointer"
+            >
+              <span>Vào ứng dụng</span>
             </a>
 
             <a

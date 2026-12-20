@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { ArrowDown, CheckCircle2, MessageSquare, ShoppingBag, GitFork, UserCheck } from "lucide-react";
+import { APP_LOGIN_URL } from "@/lib/app-url";
 
 export function HeroSection() {
   const scrollTo = (id: string) => (e: React.MouseEvent<HTMLAnchorElement>) => {
@@ -50,6 +51,13 @@ export function HeroSection() {
                 className="inline-flex items-center justify-center gap-2 px-5 py-3.5 text-sm font-medium text-foreground bg-surface border border-border hover:bg-surface-hover rounded-xl transition-all cursor-pointer"
               >
                 <span>Xem lịch đăng bài</span>
+              </a>
+
+              <a
+                href={APP_LOGIN_URL}
+                className="inline-flex items-center justify-center gap-2 px-5 py-3.5 text-sm font-medium text-foreground bg-surface border border-border hover:bg-surface-hover rounded-xl transition-all cursor-pointer"
+              >
+                <span>Vào ứng dụng</span>
               </a>
             </div>
 
