@@ -62,6 +62,8 @@ COPY --from=binaries /app/bin/connection-events-backfill .
 COPY --from=binaries /app/bin/bot-worker .
 # Publishing scheduler and result consumer; run with ./publishing-worker.
 COPY --from=binaries /app/bin/publishing-worker .
+# Tenant statistics rollup (EPIC-012): reads conversation tables, writes only stats_*; run with ./stats-worker.
+COPY --from=binaries /app/bin/stats-worker .
 COPY services/api/config ./config
 
 EXPOSE 8080

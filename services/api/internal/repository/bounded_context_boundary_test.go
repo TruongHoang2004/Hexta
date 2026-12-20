@@ -60,6 +60,10 @@ var boundedContextTables = map[string][]string{
 		"teams",
 		"team_agents",
 		"conversation_outbox",
+		// Tenant statistics rollup (EPIC-012): derived from the tables above and rebuilt by the stats worker.
+		"stats_hourly",
+		"stats_active_customers",
+		"stats_rollup_state",
 	},
 	"bot": {
 		"bots",

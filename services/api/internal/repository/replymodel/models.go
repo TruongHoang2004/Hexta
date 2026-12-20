@@ -37,9 +37,13 @@ type Proposal struct {
 	CitedSourceIDs string `gorm:"column:cited_source_ids"`
 	DraftMessageID *string
 	BotAgentID     *string
-	Version        int64
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	// Token use of the AI run behind the proposal (tenant statistics); 0 for scripts and older rows.
+	AIInputTokens       int64 `gorm:"column:ai_input_tokens"`
+	AIOutputTokens      int64 `gorm:"column:ai_output_tokens"`
+	AICachedInputTokens int64 `gorm:"column:ai_cached_input_tokens"`
+	Version             int64
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
 }
 
 func (Proposal) TableName() string { return "messaging_reply_proposals" }

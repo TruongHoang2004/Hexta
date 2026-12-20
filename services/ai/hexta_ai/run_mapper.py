@@ -33,6 +33,7 @@ def completed_run(run: pb.Run, result) -> pb.Run:
     candidate.confidence = result.confidence
     candidate.input_tokens = result.usage.input_tokens
     candidate.output_tokens = result.usage.output_tokens
+    candidate.cached_input_tokens = result.usage.cached_input_tokens
     candidate.usage_estimated = result.usage.estimated
     candidate.candidate_kind = result.candidate_kind
     del candidate.cited_source_ids[:]

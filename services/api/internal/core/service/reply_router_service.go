@@ -213,6 +213,8 @@ func (s *ReplyRouterService) askAI(ctx context.Context, job types.ReplyProposal,
 	candidate := aiCandidate(job, run, versions)
 	// The router's reading of the customer's intent only labels the conversation (owner decision B1).
 	candidate.CustomerIntent = types.ValidCustomerIntent(run.CustomerIntent)
+	// The run's token use is kept on the proposal for tenant statistics; it never influences a decision.
+	candidate.Usage = run.Usage.Bounded()
 	return candidate, false, nil
 }
 
@@ -542,6 +544,7 @@ func decideJob(ctx context.Context, r repository.MessagingStore, thread types.Me
 	if candidate != nil {
 		p.Route, p.Source, p.ScriptVersionID, p.AIRunID, p.Text, p.Reason = candidate.Route, candidate.Source, candidate.ScriptVersionID, candidate.AIRunID, candidate.Text, candidate.Reason
 		p.CitedSourceIDs = candidate.CitedSourceIDs
+		p.Usage = candidate.Usage
 	}
 	switch {
 	case fenced:

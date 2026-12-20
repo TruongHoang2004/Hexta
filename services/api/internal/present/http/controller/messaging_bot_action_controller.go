@@ -41,6 +41,7 @@ func (ctrl *MessagingCommandController) BotSend(c *gin.Context) {
 		CitedSourceIDs: input.CitedSourceIDs, RequiresReview: input.RequiresReview, Simulated: input.Simulated, Router: input.Router,
 		RouterFallbackReason: input.RouterFallbackReason, RouteProbability: input.RouteProbability, Confidence: input.Confidence,
 		CustomerIntent: input.CustomerIntent, PlaybookHash: input.PlaybookHash, RuleIDs: input.RuleIDs,
+		Usage: types.TokenUsage{InputTokens: input.InputTokens, OutputTokens: input.OutputTokens, CachedInputTokens: input.CachedInputTokens},
 	})
 	if err != nil {
 		ctrl.actionError(c, err)

@@ -11,6 +11,7 @@ func BuildRepository() fx.Option {
 		repository.NewTenantOnboardingRepository,
 		repository.NewWorkflowRepository,
 		fx.Annotate(repository.NewOverviewRepository, fx.As(new(repository.OverviewStore))),
+		fx.Annotate(repository.NewStatsRepository, fx.As(new(repository.StatsStore), new(repository.StatsRollupStore))),
 		repository.NewMessagingRepository,
 		func(r *repository.MessagingRepository) repository.MessagingStore { return r },
 		func(r *repository.MessagingRepository) repository.MessagingQueryStore { return r },

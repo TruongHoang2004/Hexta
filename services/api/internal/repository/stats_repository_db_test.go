@@ -1,0 +1,286 @@
+package repository
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/TruongHoang2004/Hexta/services/api/internal/core/model"
+	"github.com/TruongHoang2004/Hexta/services/api/internal/core/types"
+	"github.com/TruongHoang2004/Hexta/services/api/internal/testutil"
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
+)
+
+var statsHour = time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+
+type statsFixture struct {
+	db                *gorm.DB
+	tenant, other     string
+	connection        string
+	botAgent, bot     string
+	proposalWithUsage string
+}
+
+func (f *statsFixture) at(minutes int) time.Time {
+	return statsHour.Add(time.Duration(minutes) * time.Minute)
+}
+
+func (f *statsFixture) newThread(t *testing.T, tenant, connection string, created time.Time) (string, string) {
+	t.Helper()
+	thread, turn := uuid.NewString(), uuid.NewString()
+	var conn, recipient any
+	if connection != "" {
+		conn, recipient = connection, "psid-"+thread
+	}
+	require.NoError(t, f.db.Exec(`INSERT INTO messaging_threads (id, tenant_id, external_key, display_name, created_at, updated_at, connection_id, recipient_id)
+		VALUES (?, ?, ?, 'Customer', ?, ?, ?, ?)`, thread, tenant, "key-"+thread, created, created, conn, recipient).Error)
+	require.NoError(t, f.db.Exec(`INSERT INTO messaging_turns (id, tenant_id, thread_id, lifecycle, control, context_revision, control_generation, version, last_activity_at)
+		VALUES (?, ?, ?, 'open', 'system', 1, 1, 1, ?)`, turn, tenant, thread, created).Error)
+	return thread, turn
+}
+
+func (f *statsFixture) message(t *testing.T, tenant, turn, direction, status, delivery string, author any, created time.Time) string {
+	t.Helper()
+	id := uuid.NewString()
+	draft := "none"
+	if status == "draft" {
+		draft = "pending"
+	}
+	require.NoError(t, f.db.Exec(`INSERT INTO messaging_messages (id, tenant_id, thread_id, turn_id, direction, actor_id, body, request_key, request_hash, status, created_at, delivery_status, author_agent_id, draft_state)
+		SELECT ?, tenant_id, thread_id, id, ?, 'actor', 'text', ?, 'h', ?, ?, ?, ?, ? FROM messaging_turns WHERE id = ?`,
+		id, direction, uuid.NewString(), status, created, delivery, author, draft, turn).Error)
+	return id
+}
+
+func (f *statsFixture) proposal(t *testing.T, tenant, turn, trigger, status, source, reason string, bot any, sent any, tokens [3]int64, created time.Time) string {
+	t.Helper()
+	id := uuid.NewString()
+	var text, src any
+	if source != "" {
+		text, src = "reply", source
+	}
+	require.NoError(t, f.db.Exec(`INSERT INTO messaging_reply_proposals (id, tenant_id, thread_id, turn_id, trigger_message_id, control_generation, context_revision, status, route, source, text,
+		reason, sent_message_id, bot_agent_id, ai_input_tokens, ai_output_tokens, ai_cached_input_tokens, version, created_at, updated_at)
+		SELECT ?, tenant_id, thread_id, id, ?, 1, 1, ?, 'answer', ?, ?, ?, ?, ?, ?, ?, ?, 2, ?, ? FROM messaging_turns WHERE id = ?`,
+		id, trigger, status, src, text, nullIfEmpty(reason), sent, bot, tokens[0], tokens[1], tokens[2], created, created, turn).Error)
+	return id
+}
+
+func nullIfEmpty(value string) any {
+	if value == "" {
+		return nil
+	}
+	return value
+}
+
+// newStatsFixture stores two tenants. Tenant A has a connection (bound to a channel), a bot agent, and in the hour
+// 10:00-11:00 UTC: a conversation with a customer message, a bot reply 2 minutes later, a failed reply, a draft that must
+// not count, three proposals, a closed session and a simulator conversation. Tenant B has one customer message.
+func newStatsFixture(t *testing.T) *statsFixture {
+	t.Helper()
+	db := testutil.Database(t)
+	f := &statsFixture{db: db, bot: uuid.NewString(), botAgent: uuid.NewString()}
+	f.tenant = seedTenant(t, db, model.TenantStatusActive, "owner-a")
+	f.other = seedTenant(t, db, model.TenantStatusActive, "owner-b")
+	f.connection = seedConnection(t, db, f.tenant, types.ChannelStatusActive)
+	require.NoError(t, db.Exec(`INSERT INTO agents (id, tenant_id, type, bot_id, status, review_policy, created_at, updated_at, kind) VALUES (?, ?, 'bot', ?, 'active', 'none', now(), now(), 'ai')`,
+		f.botAgent, f.tenant, f.bot).Error)
+
+	_, turn := f.newThread(t, f.tenant, f.connection, f.at(5))
+	inbound := f.message(t, f.tenant, turn, "inbound", "received", "received", nil, f.at(10))
+	reply := f.message(t, f.tenant, turn, "outbound", "channel", "sent", f.botAgent, f.at(12))
+	f.message(t, f.tenant, turn, "outbound", "channel", "failed", nil, f.at(20))
+	f.message(t, f.tenant, turn, "outbound", "draft", "received", nil, f.at(15))
+	f.message(t, f.tenant, turn, "inbound", "received", "received", nil, f.at(70)) // the next hour
+	f.proposalWithUsage = f.proposal(t, f.tenant, turn, inbound, "auto_sent", "ai", "ai_decision", f.botAgent, reply, [3]int64{100, 20, 40}, f.at(11))
+	f.proposal(t, f.tenant, turn, inbound, "handed_off", "", "business_review", nil, nil, [3]int64{}, f.at(30))
+	f.proposal(t, f.tenant, turn, inbound, "discarded", "ai", "ai_decision", nil, nil, [3]int64{10, 5, 0}, f.at(40))
+	f.proposal(t, f.tenant, turn, inbound, "pending", "ai", "internal_id_in_text", nil, nil, [3]int64{}, f.at(45))
+	f.proposal(t, f.tenant, turn, inbound, "no_candidate", "", "ai_timeout", nil, nil, [3]int64{}, f.at(46))
+	require.NoError(t, db.Exec(`UPDATE messaging_turns SET lifecycle = 'closed', closed_at = ?, close_cause = 'expired' WHERE id = ?`, f.at(50), turn).Error)
+
+	_, simulatorTurn := f.newThread(t, f.tenant, "", f.at(30))
+	f.message(t, f.tenant, simulatorTurn, "inbound", "simulated", "received", nil, f.at(31))
+
+	_, foreignTurn := f.newThread(t, f.other, "", f.at(32))
+	f.message(t, f.other, foreignTurn, "inbound", "simulated", "received", nil, f.at(33))
+	return f
+}
+
+func (f *statsFixture) rollup(t *testing.T, repo *StatsRepository) {
+	t.Helper()
+	ran, err := repo.Rollup(context.Background(), statsHour.Add(-time.Hour), statsHour.Add(3*time.Hour), statsHour.Add(2*time.Hour))
+	require.Nil(t, err)
+	require.True(t, ran)
+}
+
+func TestStatsRollupCountsEveryMeasure(t *testing.T) {
+	f := newStatsFixture(t)
+	repo := NewStatsRepository(f.db)
+	f.rollup(t, repo)
+	ctx := context.Background()
+
+	totals, err := repo.Totals(ctx, f.tenant, types.StatsScope{}, statsHour, statsHour.Add(2*time.Hour))
+	require.Nil(t, err)
+	require.Equal(t, types.StatsTotals{
+		// Customer messages: the conversation's at 10:10 and 11:10, the simulator's at 10:31; the draft is no message.
+		InboundMessages: 3, OutboundMessages: 2, FailedMessages: 1,
+		NewConversations: 2, ClosedConversations: 1, ActiveCustomers: 2,
+		Handoffs: 1, AISent: 1, AIAutoSent: 1, AIDiscarded: 1, AIErrors: 1, AIHeld: 1,
+		// The bot answered the 10:10 message at 10:12: 2 minutes.
+		FirstResponseMsSum: 120000, FirstResponseCount: 1,
+		AIInputTokens: 110, AIOutputTokens: 25, AICachedInputTokens: 40,
+	}, totals)
+}
+
+func TestStatsScopeNarrowsToChannelAndBot(t *testing.T) {
+	f := newStatsFixture(t)
+	repo := NewStatsRepository(f.db)
+	f.rollup(t, repo)
+	ctx := context.Background()
+	from, to := statsHour, statsHour.Add(2*time.Hour)
+
+	channel, err := repo.ResolveScope(ctx, f.tenant, types.StatsFilter{ConnectionID: f.connection})
+	require.Nil(t, err)
+	require.Equal(t, []string{f.connection}, channel.ConnectionIDs)
+	byChannel, err := repo.Totals(ctx, f.tenant, channel, from, to)
+	require.Nil(t, err)
+	// The simulator conversation has no connection, so the channel figures leave it out.
+	require.Equal(t, int64(2), byChannel.InboundMessages)
+	require.Equal(t, int64(1), byChannel.NewConversations)
+	require.Equal(t, int64(1), byChannel.ActiveCustomers)
+
+	bot, err := repo.ResolveScope(ctx, f.tenant, types.StatsFilter{BotID: f.bot})
+	require.Nil(t, err)
+	require.True(t, bot.BotScoped)
+	require.Equal(t, f.botAgent, bot.BotAgentID)
+	byBot, err := repo.Totals(ctx, f.tenant, bot, from, to)
+	require.Nil(t, err)
+	// What the bot made: its reply, its decision, its tokens and the wait it answered; no customer message is its own.
+	require.Equal(t, types.StatsTotals{OutboundMessages: 1, AISent: 1, AIAutoSent: 1, FirstResponseMsSum: 120000, FirstResponseCount: 1,
+		AIInputTokens: 100, AIOutputTokens: 20, AICachedInputTokens: 40}, byBot)
+
+	// Another tenant's channel or bot resolves to nothing: zero figures, no error that tells tenants apart.
+	foreign, err := repo.ResolveScope(ctx, f.other, types.StatsFilter{ConnectionID: f.connection})
+	require.Nil(t, err)
+	require.True(t, foreign.NoMatch)
+	none, err := repo.Totals(ctx, f.other, foreign, from, to)
+	require.Nil(t, err)
+	require.Equal(t, types.StatsTotals{}, none)
+}
+
+func TestStatsTenantIsolation(t *testing.T) {
+	f := newStatsFixture(t)
+	repo := NewStatsRepository(f.db)
+	f.rollup(t, repo)
+	ctx := context.Background()
+
+	other, err := repo.Totals(ctx, f.other, types.StatsScope{}, statsHour, statsHour.Add(2*time.Hour))
+	require.Nil(t, err)
+	require.Equal(t, types.StatsTotals{InboundMessages: 1, NewConversations: 1, ActiveCustomers: 1}, other, "tenant B sees only its own conversation")
+	mine, err := repo.Totals(ctx, f.tenant, types.StatsScope{}, statsHour, statsHour.Add(2*time.Hour))
+	require.Nil(t, err)
+	require.Equal(t, int64(3), mine.InboundMessages, "tenant B's message is not in tenant A's figures")
+	series, err := repo.Series(ctx, f.other, types.StatsScope{}, statsHour, statsHour.Add(2*time.Hour), types.StatsGranularityHour, "UTC")
+	require.Nil(t, err)
+	require.Len(t, series, 1, "the store returns only buckets with data; the service fills the gaps")
+	for _, point := range series {
+		require.Equal(t, int64(0), point.AISent+point.Handoffs+point.OutboundMessages, "none of tenant A's replies or decisions reach tenant B")
+	}
+}
+
+func TestStatsRollupIsIdempotentAndReplacesTheWindow(t *testing.T) {
+	f := newStatsFixture(t)
+	repo := NewStatsRepository(f.db)
+	ctx := context.Background()
+	through, err := repo.RolledThrough(ctx)
+	require.Nil(t, err)
+	require.Nil(t, through)
+
+	f.rollup(t, repo)
+	first, err := repo.Totals(ctx, f.tenant, types.StatsScope{}, statsHour, statsHour.Add(2*time.Hour))
+	require.Nil(t, err)
+	// A row inside the window that no source supports is derived data gone stale; the next run removes it.
+	require.NoError(t, f.db.Exec(`INSERT INTO stats_hourly (tenant_id, bucket_hour, inbound_messages) VALUES (?, ?, 99)`, f.tenant, statsHour.Add(90*time.Minute).Truncate(time.Hour).Add(time.Hour)).Error)
+	// A row outside the window stays.
+	require.NoError(t, f.db.Exec(`INSERT INTO stats_hourly (tenant_id, bucket_hour, inbound_messages) VALUES (?, ?, 7)`, f.tenant, statsHour.Add(-48*time.Hour)).Error)
+	f.rollup(t, repo)
+	second, err := repo.Totals(ctx, f.tenant, types.StatsScope{}, statsHour, statsHour.Add(3*time.Hour))
+	require.Nil(t, err)
+	require.Equal(t, first, second)
+	old, err := repo.Totals(ctx, f.tenant, types.StatsScope{}, statsHour.Add(-49*time.Hour), statsHour.Add(-47*time.Hour))
+	require.Nil(t, err)
+	require.Equal(t, int64(7), old.InboundMessages)
+
+	through, err = repo.RolledThrough(ctx)
+	require.Nil(t, err)
+	require.True(t, through.Equal(statsHour.Add(2*time.Hour)))
+	earliest, err := repo.EarliestActivity(ctx)
+	require.Nil(t, err)
+	require.True(t, earliest.Equal(f.at(5)))
+}
+
+func TestStatsSeriesBucketsByHourAndLocalDay(t *testing.T) {
+	f := newStatsFixture(t)
+	repo := NewStatsRepository(f.db)
+	f.rollup(t, repo)
+	ctx := context.Background()
+
+	hours, err := repo.Series(ctx, f.tenant, types.StatsScope{}, statsHour, statsHour.Add(2*time.Hour), types.StatsGranularityHour, "UTC")
+	require.Nil(t, err)
+	require.Len(t, hours, 2)
+	require.True(t, hours[0].Bucket.Equal(statsHour))
+	require.Equal(t, int64(2), hours[0].InboundMessages)
+	require.Equal(t, int64(2), hours[0].ActiveCustomers)
+	require.True(t, hours[1].Bucket.Equal(statsHour.Add(time.Hour)))
+	require.Equal(t, int64(1), hours[1].InboundMessages)
+	require.Equal(t, int64(1), hours[1].ActiveCustomers)
+
+	// 10:00Z is 17:00 on 2026-12-01 in Ho Chi Minh City: one local day, starting 2026-11-30T17:00Z.
+	days, err := repo.Series(ctx, f.tenant, types.StatsScope{}, statsHour, statsHour.Add(2*time.Hour), types.StatsGranularityDay, "Asia/Ho_Chi_Minh")
+	require.Nil(t, err)
+	require.Len(t, days, 1)
+	require.True(t, days[0].Bucket.Equal(time.Date(2026, 11, 30, 17, 0, 0, 0, time.UTC)), days[0].Bucket.String())
+	require.Equal(t, int64(3), days[0].InboundMessages)
+	require.Equal(t, int64(2), days[0].ActiveCustomers, "a customer who wrote in two hours of the day counts once")
+
+	open, err := repo.OpenConversations(ctx, f.tenant, types.StatsScope{})
+	require.Nil(t, err)
+	require.Equal(t, int64(0), open, "the read model is empty in this fixture; open counts come from messaging_conversation_views")
+}
+
+func TestStatsRollupYieldsToAnotherInstance(t *testing.T) {
+	f := newStatsFixture(t)
+	repo := NewStatsRepository(f.db)
+	tx := f.db.Begin()
+	t.Cleanup(func() { tx.Rollback() })
+	require.NoError(t, tx.Exec(`SELECT pg_advisory_xact_lock(?)`, statsRollupLockKey).Error)
+
+	ran, err := repo.Rollup(context.Background(), statsHour, statsHour.Add(time.Hour), statsHour)
+	require.Nil(t, err)
+	require.False(t, ran, "a second instance must skip, not wait or write")
+	var rows int64
+	require.NoError(t, f.db.Raw(`SELECT count(*) FROM stats_hourly`).Scan(&rows).Error)
+	require.Zero(t, rows)
+}
+
+func TestProposalUsageRoundTripsThroughTheRepository(t *testing.T) {
+	f := newStatsFixture(t)
+	repo := NewMessagingRepository(f.db)
+	ctx := context.Background()
+	got, err := repo.Proposal(ctx, f.tenant, f.proposalWithUsage, false)
+	require.Nil(t, err)
+	require.Equal(t, types.TokenUsage{InputTokens: 100, OutputTokens: 20, CachedInputTokens: 40}, got.Usage)
+
+	got.Version++
+	got.Usage = types.TokenUsage{InputTokens: 300, OutputTokens: 50, CachedInputTokens: 120}
+	require.Nil(t, repo.SaveProposal(ctx, *got))
+	again, err := repo.Proposal(ctx, f.tenant, f.proposalWithUsage, false)
+	require.Nil(t, err)
+	require.Equal(t, got.Usage, again.Usage)
+
+	// The table refuses a cached count above the input count.
+	require.Error(t, f.db.Exec(`UPDATE messaging_reply_proposals SET ai_cached_input_tokens = ai_input_tokens + 1 WHERE id = ?`, f.proposalWithUsage).Error)
+}

@@ -173,3 +173,15 @@ func TestStartRunRequestCarriesKnowledgeTags(t *testing.T) {
 		t.Fatal("all knowledge by default")
 	}
 }
+
+// Tenant statistics (EPIC-012): the token use the AI service reports comes through, cached tokens included, and a run from
+// an older service that never sets them reads zero.
+func TestRunResultCarriesTokenUsage(t *testing.T) {
+	run := runResult(&aiv1.Run{Status: aiv1.RunStatus_RUN_STATUS_SUCCEEDED, InputTokens: 1200, OutputTokens: 80, CachedInputTokens: 900})
+	if run.Usage != (types.TokenUsage{InputTokens: 1200, OutputTokens: 80, CachedInputTokens: 900}) {
+		t.Fatalf("usage not mapped: %+v", run.Usage)
+	}
+	if old := runResult(&aiv1.Run{InputTokens: 7, OutputTokens: 3}); old.Usage.CachedInputTokens != 0 || old.Usage.InputTokens != 7 {
+		t.Fatalf("an older service reports no cached tokens: %+v", old.Usage)
+	}
+}

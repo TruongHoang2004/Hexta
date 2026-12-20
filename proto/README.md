@@ -58,6 +58,11 @@ router's reading of what the customer wants (`purchase`, `after_sales`, `informa
 validates it and only uses it to label the conversation (`messaging_turns.customer_intent`) and for playbook rules.
 Older AI services leave it empty. Regenerated `service.proto` bindings with the pins above.
 
+2026-12-20 additive change (tenant statistics, EPIC-012): `Run.cached_input_tokens` (30) carries the part of
+`input_tokens` the provider served from its prompt cache (0 when none or unknown). Go stores `input_tokens`,
+`output_tokens` and this field on the reply proposal for the statistics page; no decision reads them. Older AI services
+leave it 0. Regenerated `service.proto` bindings with the pins above.
+
 ## Media service contract (`hexta/media/v1`)
 
 `proto/hexta/media/v1/service.proto` is the internal media gRPC contract (design:

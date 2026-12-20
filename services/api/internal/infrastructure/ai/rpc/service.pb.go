@@ -511,8 +511,11 @@ type Run struct {
 	// after_sales (an order or product already bought) or information; empty when the router is unsure or not used.
 	// Untrusted: Go validates the value and decides what to store.
 	CustomerIntent string `protobuf:"bytes,29,opt,name=customer_intent,json=customerIntent,proto3" json:"customer_intent,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Input tokens the provider served from its prompt cache (a subset of input_tokens); 0 when none or unknown.
+	// Added for tenant statistics: Go stores the usage on the reply proposal. Older AI services leave it 0.
+	CachedInputTokens int64 `protobuf:"varint,30,opt,name=cached_input_tokens,json=cachedInputTokens,proto3" json:"cached_input_tokens,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *Run) Reset() {
@@ -746,6 +749,13 @@ func (x *Run) GetCustomerIntent() string {
 		return x.CustomerIntent
 	}
 	return ""
+}
+
+func (x *Run) GetCachedInputTokens() int64 {
+	if x != nil {
+		return x.CachedInputTokens
+	}
+	return 0
 }
 
 type KnowledgeDocument struct {
@@ -1161,7 +1171,7 @@ const file_hexta_ai_v1_service_proto_rawDesc = "" +
 	"\n" +
 	"RunRequest\x12\x1b\n" +
 	"\ttenant_id\x18\x01 \x01(\tR\btenantId\x12\x15\n" +
-	"\x06run_id\x18\x02 \x01(\tR\x05runId\"\xda\a\n" +
+	"\x06run_id\x18\x02 \x01(\tR\x05runId\"\x8a\b\n" +
 	"\x03Run\x12\x1b\n" +
 	"\ttenant_id\x18\x01 \x01(\tR\btenantId\x12\x15\n" +
 	"\x06run_id\x18\x02 \x01(\tR\x05runId\x12\x17\n" +
@@ -1196,7 +1206,8 @@ const file_hexta_ai_v1_service_proto_rawDesc = "" +
 	"\frouter_model\x18\x1a \x01(\tR\vrouterModel\x12+\n" +
 	"\x11route_probability\x18\x1b \x01(\x01R\x10routeProbability\x124\n" +
 	"\x16router_fallback_reason\x18\x1c \x01(\tR\x14routerFallbackReason\x12'\n" +
-	"\x0fcustomer_intent\x18\x1d \x01(\tR\x0ecustomerIntent\"\xc7\x02\n" +
+	"\x0fcustomer_intent\x18\x1d \x01(\tR\x0ecustomerIntent\x12.\n" +
+	"\x13cached_input_tokens\x18\x1e \x01(\x03R\x11cachedInputTokens\"\xc7\x02\n" +
 	"\x11KnowledgeDocument\x12\x1f\n" +
 	"\vsource_type\x18\x01 \x01(\tR\n" +
 	"sourceType\x12\x1b\n" +

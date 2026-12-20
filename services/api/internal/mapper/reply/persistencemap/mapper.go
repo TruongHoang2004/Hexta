@@ -60,6 +60,7 @@ func Proposal(row replymodel.Proposal) types.ReplyProposal {
 		Route: text(row.Route), Source: text(row.Source), ScriptVersionID: text(row.ScriptVersionID), AIRunID: text(row.AIRunID),
 		Text: text(row.Text), Reason: text(row.Reason), RequestedBy: text(row.RequestedBy), DecidedBy: text(row.DecidedBy),
 		SentMessageID: text(row.SentMessageID), Edited: row.Edited, CitedSourceIDs: citations(row.CitedSourceIDs), DraftMessageID: text(row.DraftMessageID), BotAgentID: text(row.BotAgentID), Version: row.Version,
+		Usage:     types.TokenUsage{InputTokens: row.AIInputTokens, OutputTokens: row.AIOutputTokens, CachedInputTokens: row.AICachedInputTokens},
 		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 	}
 }
@@ -71,6 +72,7 @@ func ProposalRow(value types.ReplyProposal) replymodel.Proposal {
 		Route: optional(value.Route), Source: optional(value.Source), ScriptVersionID: optional(value.ScriptVersionID), AIRunID: optional(value.AIRunID),
 		Text: optional(value.Text), Reason: optional(value.Reason), RequestedBy: optional(value.RequestedBy), DecidedBy: optional(value.DecidedBy),
 		SentMessageID: optional(value.SentMessageID), Edited: value.Edited, CitedSourceIDs: citationsColumn(value.CitedSourceIDs), DraftMessageID: optional(value.DraftMessageID), BotAgentID: optional(value.BotAgentID), Version: value.Version,
+		AIInputTokens: value.Usage.InputTokens, AIOutputTokens: value.Usage.OutputTokens, AICachedInputTokens: value.Usage.CachedInputTokens,
 		CreatedAt: value.CreatedAt, UpdatedAt: value.UpdatedAt,
 	}
 }
