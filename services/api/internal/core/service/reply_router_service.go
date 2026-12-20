@@ -152,16 +152,20 @@ func (s *ReplyRouterService) decide(ctx context.Context, job types.ReplyProposal
 	return plan.candidate, plan.wait, err
 }
 
-// firstCustomerMessage lazily reports whether the message is the turn's first customer message (a read failure
-// counts as not first: the rule simply does not fire).
+// firstCustomerMessage lazily reports whether the message is the first customer message of its session (a read
+// failure counts as not first: the rule simply does not fire).
 func (s *ReplyRouterService) firstCustomerMessage(ctx context.Context, job types.ReplyProposal, message types.MessagingMessage) func() bool {
 	return func() bool {
-		previous, err := s.store.RecentMessages(ctx, job.TenantID, job.TurnID, message.ID, replySessionLimit)
+		turn, err := s.store.Turn(ctx, job.TenantID, job.TurnID)
+		if err != nil {
+			return false
+		}
+		previous, err := s.store.RecentMessages(ctx, job.TenantID, job.ThreadID, message.ThreadSeq, replySessionLimit)
 		if err != nil {
 			return false
 		}
 		for _, item := range previous {
-			if item.Direction == "inbound" {
+			if item.Direction == "inbound" && item.ThreadSeq >= turn.FirstSeq {
 				return false
 			}
 		}
@@ -219,7 +223,7 @@ func (s *ReplyRouterService) askAI(ctx context.Context, job types.ReplyProposal,
 // aiCandidate turns an untrusted AI run into a router decision. Script choices must name a currently active
 // version and always use Go's stored content; free text must be within the channel limit.
 func aiCandidate(job types.ReplyProposal, run types.AIRun, versions []types.ActiveScriptVersion) *types.ReplyCandidate {
-	if run.ContextRevision != job.ContextRevision || run.ControlGeneration != job.ControlGeneration {
+	if run.ContextRevision != job.ContextRevision {
 		return handoffCandidate("ai_error", "ai_basis_mismatch")
 	}
 	text := strings.TrimSpace(run.Text)
@@ -262,8 +266,8 @@ func aiCandidate(job types.ReplyProposal, run types.AIRun, versions []types.Acti
 	return candidate
 }
 
-// aiHandoffReasons are the handoff categories the AI service may propose (a subset of the turn's
-// needs_human_reason check: staff_handoff and bot_off are Go-owned).
+// aiHandoffReasons are the handover categories the AI service may propose (a subset of the handoff_reason check:
+// staff_handoff and bot_off are Go-owned).
 var aiHandoffReasons = map[string]bool{"customer_requested_staff": true, "insufficient_information": true, "ai_error": true, "business_review": true}
 
 // replyCitationLimit is the AI contract's cited source cap.
@@ -330,7 +334,9 @@ func (s *ReplyRouterService) aiRequest(ctx context.Context, job types.ReplyPropo
 	if err != nil {
 		return types.AIRunRequest{}, err
 	}
-	previous, err := s.store.RecentMessages(ctx, job.TenantID, job.TurnID, message.ID, replySessionLimit)
+	// The history is the thread's recent messages across sessions (E9): a bot that gets a conversation back still sees
+	// what the person wrote, and a bot asked by a member sees what the customer wrote while the thread waited.
+	previous, err := s.store.RecentMessages(ctx, job.TenantID, job.ThreadID, message.ThreadSeq, replySessionLimit)
 	if err != nil {
 		return types.AIRunRequest{}, err
 	}
@@ -366,7 +372,7 @@ func buildAIRequest(job types.ReplyProposal, message types.MessagingMessage, his
 	// (products, active scripts, knowledge documents) and every such answer comes back requiring review: it is a
 	// pending proposal that auto_send mode sends at once (autoSendEligible).
 	return types.AIRunRequest{TenantID: job.TenantID, RunID: job.ID, TurnID: job.TurnID, ContextRevision: job.ContextRevision,
-		ControlGeneration: job.ControlGeneration, Message: string(body), Scripts: scripts, History: history, AllowGeneration: true,
+		Message: string(body), Scripts: scripts, History: history, AllowGeneration: true,
 		AllowKnowledgeAnswer: true, Constraints: instructionConstraints(instructions)}
 }
 
@@ -448,8 +454,8 @@ func visibleText(text string) bool {
 	return false
 }
 
-// sessionHistory turns the session's earlier messages (oldest first) into AI history: the whole session within
-// replySessionChars, keeping the newest messages when it does not fit. Empty bodies (media placeholders) and
+// sessionHistory turns the thread's earlier messages (oldest first, across sessions) into AI history, within
+// replySessionChars, keeping the newest messages when they do not fit. Empty bodies (media placeholders) and
 // outbound messages that failed to reach the customer are left out; each item keeps its message id, which the AI
 // service uses to key its session summary cache.
 func sessionHistory(previous []types.MessagingMessage) []types.AIHistoryItem {
@@ -501,12 +507,13 @@ func autoSendEligible(candidate types.ReplyCandidate) bool {
 	return !(candidate.Source == types.SourceScript && candidate.RequiresReview)
 }
 
-// insertBotDraft records a pending proposal's candidate as the turn's pending draft, authored by the bot, and links it
-// to the proposal (the caller saves the proposal). The draft is not history and sends nothing.
+// insertBotDraft records a pending proposal's candidate as its session's pending draft, authored by the bot, and links
+// it to the proposal (the caller saves the proposal). The draft is not history and sends nothing; it carries no
+// session: its proposal names it.
 func insertBotDraft(ctx context.Context, r repository.MessagingStore, turn types.MessagingTurn, p *types.ReplyProposal, now time.Time) *apperrors.Error {
 	id := messagingID()
 	draft := types.MessagingMessage{
-		ID: id, TenantID: turn.TenantID, ThreadID: turn.ThreadID, TurnID: turn.ID, Direction: "outbound", ActorID: types.BotActorID,
+		ID: id, TenantID: turn.TenantID, ThreadID: turn.ThreadID, Direction: "outbound", ActorID: types.BotActorID,
 		Body: p.Text, RequestKey: id, RequestHash: messagingHash(struct{ Draft, Proposal string }{id, p.ID}), Status: types.MessageStatusDraft,
 		CreatedAt: now, ContentType: types.ContentText, DraftState: types.DraftPending, CitedSourceIDs: p.CitedSourceIDs,
 	}
@@ -517,16 +524,22 @@ func insertBotDraft(ctx context.Context, r repository.MessagingStore, turn types
 	return nil
 }
 
-// decideJob records the decision for one routing job (status routing, read under the thread lock) on its turn, for the
-// reply router and for a bot agent's send action (P8a): a fenced or bot-off job is superseded (or handed to staff),
-// a handoff moves the turn to WAITING_STAFF, and a candidate becomes a pending proposal with its draft or, in auto_send
-// and only when every gate passes, an automatic send. It saves the proposal and reports whether a decision was made
-// (false only when a bot-off pre-check raced with the bot being turned on again and the job was requeued).
-func decideJob(ctx context.Context, r repository.MessagingStore, thread types.MessagingThread, turn *types.MessagingTurn, routing types.AgentRouting, p *types.ReplyProposal, candidate *types.ReplyCandidate, now time.Time) (bool, *apperrors.Error) {
+// decideJob records the decision for one routing job (status routing, read under the thread lock) on its session, for
+// a bot agent's send action (P8a): a fenced or bot-off job is superseded (or handed to the team), a handover closes
+// the bot's session and leaves the thread waiting, and a candidate becomes a pending proposal with its draft or, with
+// automatic sending and only when every gate passes, an automatic send. It saves the proposal and reports whether a
+// decision was made (false only when a bot-off pre-check raced with the bot being turned on again and the job was
+// requeued).
+//
+// The bot's own decision is made on its open bot session; a member's request (p.RequestedBy) is answered with a draft
+// on the bot's session or on that member's own session, and never sends or hands anything over.
+func decideJob(ctx context.Context, r repository.MessagingStore, thread *types.MessagingThread, turn *types.MessagingTurn, routing types.AgentRouting, p *types.ReplyProposal, candidate *types.ReplyCandidate, now time.Time) (bool, *apperrors.Error) {
 	p.Version++
 	p.UpdatedAt = now
 	person := p.RequestedBy != ""
-	state := turn.HandlingState()
+	botSession := turn.BotSession()
+	memberSession := turn.Open() && turn.HandlerKind == types.HandlerMember
+	// A session that closed, or a newer customer message in it, fences the job (design section 4.5).
 	fenced := p.Stale(*turn) || turn.ContextRevision != p.ContextRevision
 	botOff := !routing.BotOn()
 	if candidate == nil && !fenced && !botOff {
@@ -541,33 +554,37 @@ func decideJob(ctx context.Context, r repository.MessagingStore, thread types.Me
 		p.CitedSourceIDs = candidate.CitedSourceIDs
 		p.Usage = candidate.Usage
 	}
+	// A handover closes the bot's session; this proposal is the session's live one and is saved below, so it is kept.
+	handoff := func(reason, routerReason string) *apperrors.Error {
+		return botHandoff(ctx, r, thread, turn, reason, map[string]any{"router_reason": routerReason, "proposal_id": p.ID}, true, now)
+	}
 	switch {
 	case fenced:
-		// Control or context changed while the job waited: the output belongs to an old basis.
+		// The session ended or its context changed while the job waited: the output belongs to an old basis.
 		supersede(p, "")
-	case botOff && state == "BOT_ACTIVE" && !person:
-		// The owner turned the bot off after this customer message was queued: drop the job and hand the
-		// unanswered message to staff, as the next customer message would.
+	case botOff && botSession && !person:
+		// The owner disabled the bot after this customer message was queued: drop the job and hand the unanswered
+		// message to the team, as the next customer message would.
 		supersede(p, types.HandoffReasonBotOff)
 		p.Status, p.Route = types.ProposalHandedOff, types.RouteHandoff
-		if err := botHandoff(ctx, r, turn, types.HandoffReasonBotOff, map[string]any{"router_reason": types.HandoffReasonBotOff, "proposal_id": p.ID}, now); err != nil {
+		if err := handoff(types.HandoffReasonBotOff, types.HandoffReasonBotOff); err != nil {
 			return false, err
 		}
 	case botOff:
-		// A person's request (or a turn no longer under the bot) while the bot is off: nothing is proposed.
+		// A person's request while the bot is off: nothing is proposed.
 		supersede(p, types.HandoffReasonBotOff)
-	case candidate.Route == types.RouteHandoff && state == "BOT_ACTIVE" && !person:
+	case candidate.Route == types.RouteHandoff && botSession && !person:
 		p.Status = types.ProposalHandedOff
-		if err := botHandoff(ctx, r, turn, candidate.HandoffReason, map[string]any{"router_reason": candidate.Reason, "proposal_id": p.ID}, now); err != nil {
+		if err := handoff(candidate.HandoffReason, candidate.Reason); err != nil {
 			return false, err
 		}
 	case candidate.Route == types.RouteHandoff:
-		// A person asked for a proposal (staff already involved): nothing to propose, control unchanged.
+		// A person asked for a proposal (staff already involved): nothing to propose, the session is unchanged.
 		p.Status = types.ProposalNoCandidate
-	case state == "BOT_ACTIVE" || (state == "STAFF_ACTIVE" && person):
+	case botSession || (memberSession && person):
 		p.Status = types.ProposalPending
 		eligible := autoSendEligible(*candidate)
-		if state == "BOT_ACTIVE" && !person && routing.AutoSend() && eligible {
+		if botSession && !person && routing.AutoSend() && eligible {
 			active := true
 			var err *apperrors.Error
 			if p.Source == types.SourceScript {
@@ -579,11 +596,11 @@ func decideJob(ctx context.Context, r repository.MessagingStore, thread types.Me
 			}
 			if !active {
 				// The source answer is no longer authorized: the proposal is never sendable, and the customer's
-				// message would otherwise sit unanswered on a bot-handled turn nobody watches, so hand it to
-				// staff (the same reason as an AI-selected script that no longer exists).
+				// message would otherwise sit unanswered on a bot session nobody watches, so hand it to the team
+				// (the same reason as an AI-selected script that no longer exists).
 				supersede(p, "script_inactive")
 				p.Status, p.Route = types.ProposalHandedOff, types.RouteHandoff
-				if err := botHandoff(ctx, r, turn, "insufficient_information", map[string]any{"router_reason": "script_inactive", "proposal_id": p.ID}, now); err != nil {
+				if err := handoff("insufficient_information", "script_inactive"); err != nil {
 					return false, err
 				}
 			} else {
@@ -598,12 +615,12 @@ func decideJob(ctx context.Context, r repository.MessagingStore, thread types.Me
 				}
 			}
 		}
-		// A proposal left pending under bot handling waits for staff review (suggest safety): the turn joins
-		// the waiting queue and does not expire until the proposal is sent, discarded or superseded.
-		if p.Status == types.ProposalPending && state == "BOT_ACTIVE" && !turn.ReviewPending {
+		// A proposal left pending on the bot's session waits for staff review: the session does not expire until
+		// the proposal is sent, discarded or superseded (E6).
+		if p.Status == types.ProposalPending && botSession && !turn.ReviewPending {
 			turn.ReviewPending = true
 			turn.Version++
-			if err := r.SaveTurn(ctx, *turn, false); err != nil {
+			if err := r.SaveTurn(ctx, *turn); err != nil {
 				return false, err
 			}
 		}
@@ -629,10 +646,10 @@ func supersede(p *types.ReplyProposal, reason string) {
 	}
 }
 
-// autoSend sends a proposal as the bot. The caller holds the thread lock and has verified BOT_ACTIVE at the
-// proposal's generation and revision. A real-channel conversation whose connection is not active is left as a
-// pending proposal (reason returned) instead of failing.
-func autoSend(ctx context.Context, r repository.MessagingStore, thread types.MessagingThread, turn *types.MessagingTurn, p types.ReplyProposal, now time.Time) (*types.MessagingMessage, string, *apperrors.Error) {
+// autoSend sends a proposal as the bot. The caller holds the thread lock and has verified the bot's open session at
+// the proposal's revision. A real-channel conversation whose connection is not active is left as a pending proposal
+// (reason returned) instead of failing.
+func autoSend(ctx context.Context, r repository.MessagingStore, thread *types.MessagingThread, turn *types.MessagingTurn, p types.ReplyProposal, now time.Time) (*types.MessagingMessage, string, *apperrors.Error) {
 	hash := messagingHash(struct{ Actor, Turn, Proposal, Text string }{types.BotActorID, turn.ID, p.ID, p.Text})
 	message, intentID, reason, err := recordProposalReply(ctx, r, thread, turn, types.BotActorID, p.Text, p.ID, hash, now)
 	if err != nil || message == nil {
@@ -640,19 +657,18 @@ func autoSend(ctx context.Context, r repository.MessagingStore, thread types.Mes
 	}
 	if err := r.Audit(ctx, turn.TenantID, types.BotActorID, "messaging.bot_auto_send", "messaging_turn", turn.ID, map[string]any{
 		"proposal_id": p.ID, "message_id": message.ID, "intent_id": intentID, "route": p.Route, "source": p.Source,
-		"script_version_id": p.ScriptVersionID, "ai_run_id": p.AIRunID, "control_generation": turn.ControlGeneration,
-		"cited_source_ids": p.CitedSourceIDs,
+		"script_version_id": p.ScriptVersionID, "ai_run_id": p.AIRunID, "cited_source_ids": p.CitedSourceIDs,
 	}); err != nil {
 		return nil, "", err
 	}
 	return message, "", nil
 }
 
-// recordProposalReply writes a proposal's reply on the turn: a real channel thread gets a pending delivery intent
-// (activity counts only once the connector confirms it), a simulator thread a simulated message (a confirmed send).
-// It advances the turn's version and context revision and saves the turn and thread. message is nil with a reason
-// when the channel connection cannot send.
-func recordProposalReply(ctx context.Context, r repository.MessagingStore, thread types.MessagingThread, turn *types.MessagingTurn, actor, text, key, hash string, now time.Time) (message *types.MessagingMessage, intentID, reason string, failure *apperrors.Error) {
+// recordProposalReply writes a proposal's reply into the open session given: a real channel thread gets a pending
+// delivery intent (activity counts only once the connector confirms it), a simulator thread a simulated message (a
+// confirmed send). It advances the session's version and context revision and saves the session and thread. message
+// is nil with a reason when the channel connection cannot send.
+func recordProposalReply(ctx context.Context, r repository.MessagingStore, thread *types.MessagingThread, turn *types.MessagingTurn, actor, text, key, hash string, now time.Time) (message *types.MessagingMessage, intentID, reason string, failure *apperrors.Error) {
 	if thread.ConnectionID != "" {
 		conn, err := r.SendConnection(ctx, thread.TenantID, thread.ConnectionID)
 		if err != nil {
@@ -661,12 +677,12 @@ func recordProposalReply(ctx context.Context, r repository.MessagingStore, threa
 		if conn.Status != types.ChannelStatusActive || !conn.Enabled {
 			return nil, "", "channel_unavailable", nil
 		}
-		message, intentID, failure = enqueueChannelReply(ctx, r, *conn, thread, turn.ID, actor, text, key, hash, now)
+		message, intentID, failure = enqueueChannelReply(ctx, r, *conn, *thread, actor, text, key, hash, now)
 		if failure != nil {
 			return nil, "", "", failure
 		}
 	} else {
-		message = &types.MessagingMessage{ID: messagingID(), TenantID: thread.TenantID, ThreadID: thread.ID, TurnID: turn.ID, Direction: "outbound", ActorID: actor, Body: text, RequestKey: key, RequestHash: hash, Status: "simulated", CreatedAt: now}
+		message = &types.MessagingMessage{ID: messagingID(), TenantID: thread.TenantID, ThreadID: thread.ID, Direction: "outbound", ActorID: actor, Body: text, RequestKey: key, RequestHash: hash, Status: "simulated", CreatedAt: now}
 		if err := r.InsertMessage(ctx, message); err != nil {
 			return nil, "", "", err
 		}
@@ -674,11 +690,11 @@ func recordProposalReply(ctx context.Context, r repository.MessagingStore, threa
 	}
 	turn.Version++
 	turn.ContextRevision++
-	if err := r.SaveTurn(ctx, *turn, false); err != nil {
+	if err := r.SaveTurn(ctx, *turn); err != nil {
 		return nil, "", "", err
 	}
 	thread.UpdatedAt = now
-	if err := r.SaveThread(ctx, thread); err != nil {
+	if err := r.SaveThread(ctx, *thread); err != nil {
 		return nil, "", "", err
 	}
 	return message, intentID, "", nil

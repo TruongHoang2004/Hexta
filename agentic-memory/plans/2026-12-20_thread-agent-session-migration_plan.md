@@ -2,7 +2,7 @@
 
 Status: R0–R3 IMPLEMENTED and merged (2026-12-20). The rest was re-planned the same day as one refactor, R4, with
 no data conversion (owner, 2026-12-20: "không cần quan tâm đến dữ liệu … chưa có production. Chúng ta có thể reset
-db"); R4 and R5 are PROPOSAL and not started. The former phases R4–R7 (thread keyed by agent, single-handler sessions
+db"); R4 is IMPLEMENTED in a pull request (not merged, 2026-12-21); R5 is PROPOSAL and not started. The former phases R4–R7 (thread keyed by agent, single-handler sessions
 in two steps, messages leaving the session, contraction) and their conversion and cutover sections are superseded by
 R4 and kept below only as the list of what R4 must cover. The target design is DECIDED:
 [thread, agent and session redesign](../designs/2026-12-20_thread-agent-session_design.md) (owner decisions D1–D14

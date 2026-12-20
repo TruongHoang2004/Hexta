@@ -23,7 +23,7 @@ func botOptIns(t *testing.T, b botFixture, id string) types.Bot {
 
 func TestAIAnswerOptInsArePerBot(t *testing.T) {
 	ctx := context.Background()
-	b := newBotFixture(t, types.ReplyModeAutoSend)
+	b := newBotFixture(t, setupBotAuto)
 	defaultBot := scanID(t, b, `SELECT id FROM bots WHERE tenant_id = ? AND is_default`, b.tenant)
 
 	if bot, err := b.optIn(t, true); err != nil || !bot.AutoSendAnswers {
@@ -37,8 +37,8 @@ func TestAIAnswerOptInsArePerBot(t *testing.T) {
 	// A new bot agent's bot starts without opt-ins; a later update may set one, with no readiness bar.
 	on := true
 	team := scanID(t, b, `SELECT id FROM teams WHERE tenant_id = ? AND is_default`, b.tenant)
-	agent, err := b.settings.CreateAgent(ctx, b.tenant, b.owner, types.AgentInput{Kind: types.BotKindAI, Name: "Telegram AI", TeamID: team, Enabled: true})
-	if err != nil || agent.Type != types.AgentTypeBot || agent.BotID == "" || agent.Status != types.AgentStatusActive || agent.ReviewPolicy != types.ReviewPolicyNone {
+	agent, err := b.settings.CreateAgent(ctx, b.tenant, b.owner, types.AgentInput{Kind: types.AgentKindBot, Name: "Telegram AI", TeamID: team, Enabled: true})
+	if err != nil || agent.Kind != types.AgentKindBot || agent.BotID == "" || agent.Status != types.AgentStatusActive || agent.ReviewPolicy != types.ReviewPolicyNone {
 		t.Fatalf("create bot agent: %+v %v", agent, err)
 	}
 	second := botOptIns(t, b, agent.BotID)
@@ -47,6 +47,10 @@ func TestAIAnswerOptInsArePerBot(t *testing.T) {
 	}
 	if updated, err := b.settings.UpdateBot(ctx, b.tenant, b.owner, second.ID, types.BotInput{Name: second.Name, Enabled: true, AutoSendWrittenAnswers: &on}); err != nil || !updated.AutoSendWrittenAnswers {
 		t.Fatalf("an opt-in needs no readiness: %+v %v", updated, err)
+	}
+	// Only the tenant owner changes a bot.
+	if _, err := b.settings.UpdateBot(ctx, b.tenant, b.sale, second.ID, types.BotInput{Name: second.Name, Enabled: true, AutoSendAnswers: &on}); err == nil || err.GetHttpStatus() != 403 {
+		t.Fatalf("a member changed a bot's opt-in: %v", err)
 	}
 	// Opt-ins need the bot enabled without review.
 	if _, err := b.settings.UpdateBot(ctx, b.tenant, b.owner, defaultBot, types.BotInput{Name: first.Name, Enabled: true, ReviewRequired: true, AutoSendAnswers: &on}); err == nil || err.GetHttpStatus() != 400 {

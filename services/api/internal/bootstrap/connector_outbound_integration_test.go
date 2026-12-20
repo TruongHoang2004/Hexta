@@ -27,7 +27,6 @@ import (
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/messaging"
 	"github.com/TruongHoang2004/Hexta/packages/shared/kafkatransport"
 	"github.com/TruongHoang2004/Hexta/services/api/config"
-	"github.com/TruongHoang2004/Hexta/services/api/internal/core/model"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/core/service"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/core/types"
 	connectorclient "github.com/TruongHoang2004/Hexta/services/api/internal/infrastructure/connector"
@@ -110,14 +109,7 @@ func TestConnectorFacebookOAuthSendAndDeliveryResults(t *testing.T) {
 	db := testutil.Database(t)
 	tenant, owner, sale := uuid.NewString(), "fixture-owner", "fixture-sale"
 	page := "page-" + uuid.NewString()[:8]
-	if err := db.Create(&model.Tenant{ID: tenant, Name: "Fixture", Slug: tenant, OwnerID: owner, Status: model.TenantStatusActive}).Error; err != nil {
-		t.Fatal(err)
-	}
-	for _, user := range []string{owner, sale} {
-		if err := db.Create(&model.TenantMember{TenantID: tenant, UserID: user}).Error; err != nil {
-			t.Fatal(err)
-		}
-	}
+	fixtureTenant(t, db, tenant, owner, sale)
 	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Second)
 	defer cancel()
 	createTopics(t, ctx, broker, messaging.MessageReceivedTopic, delivery.SendRequestedTopic, delivery.SendCompletedTopic)
@@ -227,17 +219,9 @@ func TestConnectorFacebookOAuthSendAndDeliveryResults(t *testing.T) {
 		if *thread.ConnectionID != connected[0].ID {
 			t.Fatal("thread bound to the wrong connection")
 		}
-		turn, appErr := repository.NewMessagingRepository(db).CurrentTurn(ctx, tenant, thread.ID)
+		message, appErr := inbox.claimAndSend(ctx, tenant, sale, thread.ID, thread.Version, "Cảm ơn bạn!")
 		if appErr != nil {
-			t.Fatal(appErr)
-		}
-		turn, appErr = inbox.Command(ctx, tenant, sale, turn.ID, "claim", types.MessagingCommand{ExpectedVersion: turn.Version})
-		if appErr != nil {
-			t.Fatal(appErr)
-		}
-		message, appErr := inbox.SendChannel(ctx, tenant, sale, turn.ID, types.ChannelSendInput{ClientMessageID: uuid.NewString(), Text: "Cảm ơn bạn!", ExpectedVersion: turn.Version, ContextRevision: turn.ContextRevision})
-		if appErr != nil {
-			t.Fatal("send", appErr)
+			t.Fatal("claim and send", appErr)
 		}
 		want[message.ID] = map[string]string{"psid-ok": types.DeliverySent, "psid-window": types.DeliveryFailed}[*thread.RecipientID]
 	}

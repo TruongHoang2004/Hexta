@@ -6,7 +6,7 @@ import { toast } from "@hexta/ui";
 import { useErrorText } from "@/lib/errors";
 import { useT } from "@/lib/i18n/provider";
 import { messaging, type MessagingMessage, type MessagingTurn } from "../services/messaging";
-import { isTurnVersionConflict } from "../services/turn-actions";
+import { isTurnVersionConflict } from "../services/desk-actions";
 import { attachmentsOf } from "../utils";
 
 /**

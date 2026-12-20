@@ -7,8 +7,6 @@ import (
 	"time"
 
 	apperrors "github.com/TruongHoang2004/Hexta/packages/shared/pkg/errors"
-	"github.com/TruongHoang2004/Hexta/packages/shared/pkg/outbox"
-	"github.com/TruongHoang2004/Hexta/services/api/internal/core/model"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/core/types"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/mapper/messaging/persistencemap"
 	replymap "github.com/TruongHoang2004/Hexta/services/api/internal/mapper/reply/persistencemap"
@@ -18,8 +16,8 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-// AgentSettingsStore persists the owner's routing settings (EPIC-013 R3): routing agents, teams, the connections'
-// agents and the AI bot settings. Every change runs under the default agent's row lock (LockDefaultAgent), which
+// AgentSettingsStore persists the owner's routing settings (EPIC-013): agents, teams, the connections' agents and the
+// AI bot settings. Every change runs under the default agent's row lock (LockDefaultAgent), which
 // serializes routing rule changes with each other. Authorization stays in the service.
 type AgentSettingsStore interface {
 	WithinAgentSettings(context.Context, func(AgentSettingsStore) *apperrors.Error) *apperrors.Error
@@ -29,7 +27,7 @@ type AgentSettingsStore interface {
 	LockDefaultAgent(ctx context.Context, tenant string) (*types.Agent, *apperrors.Error)
 	// Agent reads one agent of the tenant (any kind); nil when there is none.
 	Agent(ctx context.Context, tenant, id string) (*types.Agent, *apperrors.Error)
-	RoutingAgentCount(ctx context.Context, tenant string) (int64, *apperrors.Error)
+	AgentCount(ctx context.Context, tenant string) (int64, *apperrors.Error)
 	InsertTeamAgent(ctx context.Context, tenant string, input types.AgentInput, now time.Time) (string, *apperrors.Error)
 	// InsertBotAgent creates an AI bot together with its bot agent and returns the agent ID.
 	InsertBotAgent(ctx context.Context, tenant string, input types.AgentInput, now time.Time) (string, *apperrors.Error)
@@ -39,16 +37,15 @@ type AgentSettingsStore interface {
 	// LockConnection locks a connection row of the tenant (ingress share-locks it, so a change of its agent waits for
 	// in-flight customer messages) and returns its current agent; ok is false when there is no such connection.
 	LockConnection(ctx context.Context, tenant, connection string) (agent string, ok bool, err *apperrors.Error)
+	// SetConnectionAgent changes only connection_agents: existing threads keep their agent (D11, D13).
 	SetConnectionAgent(ctx context.Context, tenant, connection, agent string, now time.Time) *apperrors.Error
-	RealignTurns(ctx context.Context, tenant, connection string) (int, *apperrors.Error)
 	TeamExists(ctx context.Context, tenant, id string) (bool, *apperrors.Error)
 	Team(ctx context.Context, tenant, id string) (*types.Team, *apperrors.Error)
 	TeamCount(ctx context.Context, tenant string) (int64, *apperrors.Error)
 	InsertTeam(ctx context.Context, tenant string, input types.TeamInput, now time.Time) (string, *apperrors.Error)
 	SaveTeam(ctx context.Context, tenant, id string, input types.TeamInput, now time.Time) *apperrors.Error
-	// ActiveTeamMembers returns the tenant's current members with an active human agent named by user ID (members) or
-	// by agent ID (agents): the people a team may hold.
-	ActiveTeamMembers(ctx context.Context, tenant string, members, agents []string) ([]types.TeamMemberRef, *apperrors.Error)
+	// CurrentMembers returns which of the user IDs are current members of the tenant: the people a team may hold.
+	CurrentMembers(ctx context.Context, tenant string, members []string) ([]string, *apperrors.Error)
 	// Bot settings of an AI bot (PUT /bots/:id). See agent_settings_repository.go.
 	Bot(ctx context.Context, tenant, id string) (*types.Bot, *apperrors.Error)
 	SaveBot(ctx context.Context, tenant, id string, input types.BotInput, now time.Time) *apperrors.Error
@@ -169,88 +166,6 @@ func (r *MessagingRepository) Message(ctx context.Context, tenant, id string) (*
 	return &value, nil
 }
 
-// LatestInbound returns the newest customer message of a turn; nil when it has none.
-func (r *MessagingRepository) LatestInbound(ctx context.Context, tenant, turn string) (*types.MessagingMessage, *apperrors.Error) {
-	var row messagingmodel.Message
-	err := r.db.WithContext(ctx).Where("tenant_id = ? AND turn_id = ? AND direction = ? AND draft_state = ?", tenant, turn, "inbound", types.DraftNone).Order("id DESC").First(&row).Error
-	if stderrors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, salesDBError(ctx, err)
-	}
-	value := persistencemap.Message(row)
-	return &value, nil
-}
-
-// RecentMessages returns up to limit messages of a turn created before the given message, oldest first.
-func (r *MessagingRepository) RecentMessages(ctx context.Context, tenant, turn, before string, limit int) ([]types.MessagingMessage, *apperrors.Error) {
-	rows := []messagingmodel.Message{}
-	if err := r.db.WithContext(ctx).Where("tenant_id = ? AND turn_id = ? AND id < ? AND draft_state = ?", tenant, turn, before, types.DraftNone).Order("id DESC").Limit(limit).Find(&rows).Error; err != nil {
-		return nil, salesDBError(ctx, err)
-	}
-	result := make([]types.MessagingMessage, len(rows))
-	for i, row := range rows {
-		result[len(rows)-1-i] = persistencemap.Message(row)
-	}
-	return result, nil
-}
-
-// CancelPendingBotSends cancels the turn's automatic (bot-authored) sends that have not been dispatched: the intent
-// is still pending and its outbox event was never handed to the relay. Such a send provably never reached the
-// connector: its outbox event becomes cancelled (distinct from a relay give-up, which is failed) and its message
-// failed/cancelled. A send whose event is already leased or published is dispatched and is left to be reconciled
-// from the connector's outcome. Lock order: thread (held by the caller), outbound intents, outbox events; the
-// caller saves the turn afterwards.
-func (r *MessagingRepository) CancelPendingBotSends(ctx context.Context, tenant, turn string, now time.Time) (int, *apperrors.Error) {
-	return r.cancelUndispatched(ctx, tenant, turn, true, now)
-}
-
-// CancelUndispatchedSends is CancelPendingBotSends for every author: a manual session close cancels staff and bot
-// sends that never reached the connector. Dispatched sends are reconciled from the connector's outcome.
-func (r *MessagingRepository) CancelUndispatchedSends(ctx context.Context, tenant, turn string, now time.Time) (int, *apperrors.Error) {
-	return r.cancelUndispatched(ctx, tenant, turn, false, now)
-}
-
-func (r *MessagingRepository) cancelUndispatched(ctx context.Context, tenant, turn string, botOnly bool, now time.Time) (int, *apperrors.Error) {
-	db := r.db.WithContext(ctx)
-	var ids []string
-	actor := ""
-	if botOnly {
-		actor = types.BotActorID
-	}
-	if err := db.Raw(`SELECT i.id FROM outbound_intents i JOIN messaging_messages m ON m.tenant_id = i.tenant_id AND m.id = i.message_id
-WHERE i.tenant_id = ? AND m.turn_id = ? AND (CAST(? AS text) = '' OR m.actor_id = ?) AND i.status = ? ORDER BY i.id FOR UPDATE OF i`, tenant, turn, actor, actor, types.IntentPending).Scan(&ids).Error; err != nil {
-		return 0, salesDBError(ctx, err)
-	}
-	if len(ids) == 0 {
-		return 0, nil
-	}
-	var undispatched []string
-	if err := db.Raw(`UPDATE `+outbox.Conversation+` SET state = ? WHERE event_type = ? AND aggregate_id IN ? AND state = ? RETURNING aggregate_id`,
-		model.DomainEventStateCancelled, model.DomainEventOutboundIntent, ids, model.DomainEventStatePending).Scan(&undispatched).Error; err != nil {
-		return 0, salesDBError(ctx, err)
-	}
-	if len(undispatched) == 0 {
-		return 0, nil
-	}
-	if err := db.Model(&messagingmodel.OutboundAttempt{}).Where("tenant_id = ? AND intent_id IN ? AND status = ?", tenant, undispatched, types.IntentPending).
-		Updates(map[string]any{"status": types.IntentCancelled, "completed_at": now}).Error; err != nil {
-		return 0, salesDBError(ctx, err)
-	}
-	if err := db.Model(&messagingmodel.OutboundIntent{}).Where("tenant_id = ? AND id IN ? AND status = ?", tenant, undispatched, types.IntentPending).
-		Updates(map[string]any{"status": types.IntentCancelled, "error_category": types.DeliveryCancelledReason, "updated_at": now}).Error; err != nil {
-		return 0, salesDBError(ctx, err)
-	}
-	if err := db.Model(&messagingmodel.Message{}).
-		Where("tenant_id = ? AND delivery_status = ? AND id IN (?)", tenant, types.DeliverySending,
-			db.Model(&messagingmodel.OutboundIntent{}).Select("message_id").Where("tenant_id = ? AND id IN ?", tenant, undispatched)).
-		Updates(map[string]any{"delivery_status": types.DeliveryFailed, "delivery_error_reason": types.DeliveryCancelledReason}).Error; err != nil {
-		return 0, salesDBError(ctx, err)
-	}
-	return len(undispatched), nil
-}
-
 // ScriptVersionActive reports whether the version is still its script's active version, share-locking the script
 // row so a concurrent deactivate/archive (which locks it for update) waits until this transaction ends.
 func (r *MessagingRepository) ScriptVersionActive(ctx context.Context, tenant, version string) (bool, *apperrors.Error) {
@@ -327,7 +242,7 @@ func (r *MessagingRepository) LiveProposals(ctx context.Context, tenant, turn st
 		}
 		if waiting != nil {
 			routing := types.ProposalView{Proposal: types.ReplyProposal{ID: waiting.ID, TenantID: tenant, ThreadID: waiting.ThreadID, TurnID: turn,
-				TriggerMessageID: waiting.TriggerMessageID, ControlGeneration: waiting.ControlGeneration, ContextRevision: waiting.ContextRevision,
+				TriggerMessageID: waiting.TriggerMessageID, ContextRevision: waiting.ContextRevision,
 				Status: types.ProposalRouting, RequestedBy: waiting.RequestedBy, Version: 1, CreatedAt: waiting.CreatedAt, UpdatedAt: waiting.UpdatedAt}}
 			result = append([]types.ProposalView{routing}, result...)
 		}

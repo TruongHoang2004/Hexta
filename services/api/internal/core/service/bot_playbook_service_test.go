@@ -17,7 +17,7 @@ import (
 // fakePlaybookStore is an in-memory BotPlaybookStore for one tenant; writes honor the repository's predicates.
 type fakePlaybookStore struct {
 	scopes    map[string]types.MessagingScope // actor
-	brains    map[string]string               // bot -> brain
+	bots      map[string]bool                 // the tenant's bots
 	playbooks map[string]types.Playbook       // bot -> pointer row (Active/Draft ignored)
 	versions  map[string]types.PlaybookVersion
 	active    map[string]string // bot -> published version (the pointer row's active_version_id)
@@ -26,7 +26,7 @@ type fakePlaybookStore struct {
 }
 
 func newFakePlaybookStore() *fakePlaybookStore {
-	return &fakePlaybookStore{scopes: map[string]types.MessagingScope{}, brains: map[string]string{},
+	return &fakePlaybookStore{scopes: map[string]types.MessagingScope{}, bots: map[string]bool{},
 		playbooks: map[string]types.Playbook{}, versions: map[string]types.PlaybookVersion{}, active: map[string]string{}, grants: map[string]bool{}}
 }
 
@@ -39,12 +39,11 @@ func (f *fakePlaybookStore) Scope(_ context.Context, _, actor string) (types.Mes
 func (f *fakePlaybookStore) MissingScripts(context.Context, string, []string) ([]string, *apperrors.Error) {
 	return nil, nil
 }
-func (f *fakePlaybookStore) BotBrain(ctx context.Context, _, bot string) (string, *apperrors.Error) {
-	brain, ok := f.brains[bot]
-	if !ok {
-		return "", apperrors.ErrNotFound(ctx, "bot", "not found")
+func (f *fakePlaybookStore) BotExists(ctx context.Context, _, bot string) *apperrors.Error {
+	if !f.bots[bot] {
+		return apperrors.ErrNotFound(ctx, "bot", "not found")
 	}
-	return brain, nil
+	return nil
 }
 func (f *fakePlaybookStore) Playbook(_ context.Context, tenant, bot string, _ bool) (types.Playbook, *apperrors.Error) {
 	row, ok := f.playbooks[bot]
@@ -155,16 +154,16 @@ func playbookDraft(selfPronoun string) types.PlaybookContent {
 
 func TestBotPlaybookRulesWithoutDatabase(t *testing.T) {
 	ctx := context.Background()
-	tenant, bot, scriptBot := uuid.NewString(), uuid.NewString(), uuid.NewString()
+	tenant, bot := uuid.NewString(), uuid.NewString()
 	store := newFakePlaybookStore()
 	store.scopes["owner"] = types.MessagingScope{Active: true, Member: true, Owner: true}
 	store.scopes["sale"] = types.MessagingScope{Active: true, Member: true}
-	store.brains[bot], store.brains[scriptBot] = types.BotKindAI, "script"
+	store.bots[bot] = true
 	svc := NewBotPlaybookService(store)
 	at := time.Date(2026, 12, 6, 8, 0, 0, 0, time.UTC)
 	svc.now = func() time.Time { return at }
 
-	t.Run("authorization and bot kind", func(t *testing.T) {
+	t.Run("authorization and bot", func(t *testing.T) {
 		_, err := svc.Get(ctx, tenant, "", bot)
 		requireSalesStatus(t, err, http.StatusUnauthorized)
 		_, err = svc.Get(ctx, tenant, "stranger", bot)
@@ -173,8 +172,6 @@ func TestBotPlaybookRulesWithoutDatabase(t *testing.T) {
 		requireSalesStatus(t, err, http.StatusBadRequest)
 		_, err = svc.Get(ctx, tenant, "owner", uuid.NewString())
 		requireSalesStatus(t, err, http.StatusNotFound)
-		_, err = svc.Get(ctx, tenant, "owner", scriptBot)
-		requireSalesStatus(t, err, http.StatusBadRequest)
 		_, err = svc.SaveDraft(ctx, tenant, "sale", bot, types.PlaybookDraftInput{Content: playbookDraft("em")})
 		requireSalesStatus(t, err, http.StatusForbidden)
 		if value, err := svc.Get(ctx, tenant, "sale", bot); err != nil || value.Version != 0 || value.Active != nil || value.Draft != nil {
@@ -293,7 +290,7 @@ func TestAIRequestUsesTheBotPlaybook(t *testing.T) {
 
 // End to end with the database: the owner publishes the default bot's playbook and the bot's next AI run carries it.
 func TestPublishedPlaybookReachesTheBotsAIRun(t *testing.T) {
-	b := newBotFixture(t, types.ReplyModeSuggest)
+	b := newBotFixture(t, setupBotReview)
 	ctx := context.Background()
 	playbooks := NewBotPlaybookService(repository.NewBotPlaybookRepository(b.db))
 	b.router.UsePlaybooks(playbooks)

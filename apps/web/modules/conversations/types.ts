@@ -1,6 +1,6 @@
 import type { InboxFilter } from "./services/messaging";
 
-/** Reasons staff can give when handing a conversation to the waiting queue. */
+/** Reasons a member gives when releasing a conversation to the agent's team. */
 export const handoffReasons = [
   "customer_requested_staff",
   "insufficient_information",
@@ -10,8 +10,25 @@ export const handoffReasons = [
 ] as const;
 export type HandoffReason = (typeof handoffReasons)[number];
 
-/** Every needs-human reason with a localized label: staff reasons plus bot_off (a customer wrote while the bot was off). */
-export const needsHumanReasons = [...handoffReasons, "bot_off"] as const;
+/**
+ * Why a conversation waits for staff (and why a session was handed over), each with a localized label: a new
+ * conversation of a team agent, the bot was off, the bot's and the members' handover reasons.
+ */
+export const waitingReasons = ["new_conversation", "bot_off", ...handoffReasons] as const;
+export type WaitingReason = (typeof waitingReasons)[number];
+
+/** How a session closed (design 4.2); expired and closed_manually ended the conversation. */
+export const closeCauses = [
+  "expired",
+  "closed_manually",
+  "handed_off",
+  "taken_over",
+  "reassigned",
+  "released",
+  "returned_to_bot",
+  "rerouted",
+] as const;
+export type CloseCause = (typeof closeCauses)[number];
 
 /** Session outcomes (proposed set; owner decision pending). */
 export const sessionOutcomes = ["order_placed", "consulted", "price_inquiry", "complaint", "no_response", "other"] as const;
@@ -49,7 +66,5 @@ export const mediaKinds = ["image", "video", "audio", "file", "sticker"] as cons
 export type MediaKind = (typeof mediaKinds)[number];
 
 /** Inbox list filters shown on the desk. */
-export type DeskFilter = Extract<InboxFilter, "bot" | "review" | "handoff" | "waiting" | "mine" | "all">;
-
-export type ThreadCommand = "claim" | "assign" | "handoff" | "return-to-bot" | "resolve";
+export type DeskFilter = InboxFilter;
 

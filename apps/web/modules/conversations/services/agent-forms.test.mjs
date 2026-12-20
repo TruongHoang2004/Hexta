@@ -21,13 +21,11 @@ test("the inactivity window is whole hours within the API range", () => {
   assert.equal(minutesToHours(0), 1);
 });
 
-test("a team holds current members with an active human agent, by member id", () => {
-  const agents = [
-    { id: "a-bot", type: "bot", member_id: null, status: "active" },
-    { id: "a-team", type: "team", member_id: null, status: "active" },
-    { id: "a-sale", type: "human", member_id: "sale", status: "active" },
-    { id: "a-gone", type: "human", member_id: "gone", status: "active" },
-    { id: "a-off", type: "human", member_id: "off", status: "disabled" },
-  ];
-  assert.deepEqual(people(agents, [{ user_id: "sale", email: "sale@example.com" }, { user_id: "off" }]), [{ member_id: "sale", name: "sale@example.com" }]);
+test("a team holds current members of the tenant, by member id and name", () => {
+  const members = [{ user_id: "zed", email: "zed@example.com" }, { user_id: "sale", email: "sale@example.com" }, { user_id: "plain" }];
+  assert.deepEqual(people(members), [
+    { member_id: "plain", name: "plain" },
+    { member_id: "sale", name: "sale@example.com" },
+    { member_id: "zed", name: "zed@example.com" },
+  ]);
 });

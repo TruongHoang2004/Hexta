@@ -14,6 +14,8 @@ export function useSessions(args: { tenantID: string; threadID: string; refresh:
   const [items, setItems] = useState<MessagingSession[]>([]);
   const [nextCursor, setNextCursor] = useState("");
   const [loading, setLoading] = useState(true);
+  // The list was read at least once; before that (or after a failed first read) nothing is known about sessions.
+  const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   // Loading the list and running commands report separately, so a background reload never hides a command error.
@@ -29,6 +31,7 @@ export function useSessions(args: { tenantID: string; threadID: string; refresh:
         setLoadError("");
         setItems(page.items);
         setNextCursor(page.next_cursor);
+        setLoaded(true);
       })
       .catch((err: unknown) => {
         if (!controller.signal.aborted) setLoadError(errorText(err));
@@ -75,5 +78,17 @@ export function useSessions(args: { tenantID: string; threadID: string; refresh:
   const updateOutcome = (turn: MessagingTurn, input: SessionInput) =>
     run(() => messaging.updateOutcome(tenantID, turn, input));
 
-  return { items, nextCursor, loading, busy, error: error || loadError, commandError: error, loadMore, close, updateOutcome };
+  return {
+    items,
+    nextCursor,
+    loading,
+    /** Every session is loaded: the history can place every divider. */
+    complete: loaded && !nextCursor,
+    busy,
+    error: error || loadError,
+    commandError: error,
+    loadMore,
+    close,
+    updateOutcome,
+  };
 }

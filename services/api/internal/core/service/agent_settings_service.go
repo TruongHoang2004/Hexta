@@ -12,29 +12,24 @@ import (
 	"github.com/google/uuid"
 )
 
-// AgentSettingsService owns the owner's routing settings (EPIC-013 R3, replacing inboxes and the reply-mode facade): a
-// connection routes new threads to one agent, a bot agent (an AI bot with its fallback team) or a team agent (one
-// team); teams hold members; the default agent takes simulator threads and connections without their own agent.
+// AgentSettingsService owns the owner's routing settings (EPIC-013, replacing inboxes and the reply-mode facade): a
+// connection routes its conversations to one agent, a bot agent (an AI bot with its fallback team) or a team agent
+// (one team); teams hold members; the default agent takes simulator threads and connections without their own agent.
 // Every member may read them (AgentService); only the tenant owner changes them. Every change runs under the default
-// agent's row lock, so routing rule changes are serialized with each other. A change never moves control of an
-// existing conversation: ingress, the router and the bot worker read the rule when they act, and after a connection's
-// agent changes its bot-handled open turns only get their dual-written bot and team realigned (RealignTurns).
+// agent's row lock, so routing rule changes are serialized with each other.
+//
+// A change never touches a conversation table and never moves an existing conversation by itself. A thread reads its
+// rule through its own agent, so a change of an agent's team applies to its threads at once (D14) and a disabled bot
+// agent hands its bot sessions over at their next customer message. A thread never changes agent (D11): after a
+// connection's agent changes, a conversation in which a person is involved finishes on the old agent's thread (E2) and
+// the customer's next conversation starts a thread with the new agent (D13).
 type AgentSettingsService struct {
 	store repository.AgentSettingsStore
 	now   func() time.Time
-	// maintenance, when set, runs the turn realignment of a connection's agent change after the settings transaction
-	// commits (the public API never writes turns). Unset, the realignment runs inside the transaction.
-	maintenance TurnMaintenance
 }
 
 func NewAgentSettingsService(store repository.AgentSettingsStore) *AgentSettingsService {
 	return &AgentSettingsService{store: store, now: func() time.Time { return time.Now().UTC() }}
-}
-
-// WithMaintenance defers turn realignment to the messaging command process, after the settings commit.
-func (s *AgentSettingsService) WithMaintenance(m TurnMaintenance) *AgentSettingsService {
-	s.maintenance = m
-	return s
 }
 
 func validName(ctx context.Context, name string) (string, *apperrors.Error) {
@@ -45,8 +40,7 @@ func validName(ctx context.Context, name string) (string, *apperrors.Error) {
 	return name, nil
 }
 
-// ownerChange runs fn as the tenant owner under the default agent's row lock. Realignments requested inside run
-// after the transaction commits when a maintenance client is set.
+// ownerChange runs fn as the tenant owner under the default agent's row lock.
 func (s *AgentSettingsService) ownerChange(ctx context.Context, tenant, actor string, fn func(repository.AgentSettingsStore) *apperrors.Error) *apperrors.Error {
 	if actor == "" {
 		return apperrors.ErrUnauthorized(ctx)
@@ -54,10 +48,7 @@ func (s *AgentSettingsService) ownerChange(ctx context.Context, tenant, actor st
 	if _, err := uuid.Parse(tenant); err != nil {
 		return apperrors.ErrBadRequest(ctx).SetDetail("valid tenant ID required")
 	}
-	var deferred []realignRequest
-	err := s.store.WithinAgentSettings(ctx, func(r repository.AgentSettingsStore) *apperrors.Error {
-		// A retried transaction starts over, so its recorded requests do too.
-		deferred = nil
+	return s.store.WithinAgentSettings(ctx, func(r repository.AgentSettingsStore) *apperrors.Error {
 		scope, err := r.Scope(ctx, tenant, actor)
 		if err != nil {
 			return err
@@ -71,22 +62,8 @@ func (s *AgentSettingsService) ownerChange(ctx context.Context, tenant, actor st
 		if _, err := r.LockDefaultAgent(ctx, tenant); err != nil {
 			return err
 		}
-		if s.maintenance != nil {
-			r = &deferredRealign{AgentSettingsStore: r, out: &deferred}
-		}
 		return fn(r)
 	})
-	if err != nil {
-		return err
-	}
-	// The settings are committed; the cascade recomputes from them. If it fails the caller sees the error and the
-	// turns keep their previous derived bot and team until the next realignment (see cmd/turn-assignment-check).
-	for _, request := range deferred {
-		if _, err := s.maintenance.RealignTurns(ctx, tenant, request.connection); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 // validAgent normalizes an agent input inside the transaction: a name, a team of the tenant and an inactivity window
@@ -116,9 +93,8 @@ func validAgent(ctx context.Context, r repository.AgentSettingsStore, tenant str
 	return nil
 }
 
-// routingAgent reads a bot or team agent of the tenant; any other ID (a human agent row, a legacy script bot agent,
-// another tenant's agent) is not found.
-func routingAgent(ctx context.Context, r repository.AgentSettingsStore, tenant, id string) (*types.Agent, *apperrors.Error) {
+// tenantAgent reads an agent of the tenant; another tenant's agent is not found.
+func tenantAgent(ctx context.Context, r repository.AgentSettingsStore, tenant, id string) (*types.Agent, *apperrors.Error) {
 	if _, err := uuid.Parse(id); err != nil {
 		return nil, apperrors.ErrBadRequest(ctx).SetDetail("valid agent ID required")
 	}
@@ -126,24 +102,24 @@ func routingAgent(ctx context.Context, r repository.AgentSettingsStore, tenant, 
 	if err != nil {
 		return nil, err
 	}
-	if agent == nil || !agent.RoutingAgent() {
+	if agent == nil {
 		return nil, apperrors.ErrNotFound(ctx, "agent", "not found")
 	}
 	return agent, nil
 }
 
-// CreateAgent adds a bot agent (kind ai, created with its AI bot) or a team agent (kind team). It routes nothing until
-// a connection names it or it becomes the default agent.
+// CreateAgent adds a bot agent (kind bot, created with its AI bot) or a team agent (kind team). It routes nothing
+// until a connection names it or it becomes the default agent.
 func (s *AgentSettingsService) CreateAgent(ctx context.Context, tenant, actor string, input types.AgentInput) (types.Agent, *apperrors.Error) {
-	if input.Kind != types.BotKindAI && input.Kind != types.AgentKindTeam {
-		return types.Agent{}, apperrors.ErrBadRequest(ctx).SetDetail("kind must be ai or team")
+	if input.Kind != types.AgentKindBot && input.Kind != types.AgentKindTeam {
+		return types.Agent{}, apperrors.ErrBadRequest(ctx).SetDetail("kind must be bot or team")
 	}
 	var result types.Agent
 	err := s.ownerChange(ctx, tenant, actor, func(r repository.AgentSettingsStore) *apperrors.Error {
 		if err := validAgent(ctx, r, tenant, &input); err != nil {
 			return err
 		}
-		count, err := r.RoutingAgentCount(ctx, tenant)
+		count, err := r.AgentCount(ctx, tenant)
 		if err != nil {
 			return err
 		}
@@ -151,7 +127,7 @@ func (s *AgentSettingsService) CreateAgent(ctx context.Context, tenant, actor st
 			return apperrors.ErrConflict(ctx, "agents", "limit reached")
 		}
 		var id string
-		if input.Kind == types.BotKindAI {
+		if input.Kind == types.AgentKindBot {
 			id, err = r.InsertBotAgent(ctx, tenant, input, s.now())
 		} else {
 			id, err = r.InsertTeamAgent(ctx, tenant, input, s.now())
@@ -177,14 +153,15 @@ func (s *AgentSettingsService) CreateAgent(ctx context.Context, tenant, actor st
 	return result, err
 }
 
-// UpdateAgent replaces a routing agent's name, team and inactivity window; a bot agent also takes enabled and review
-// (its bot follows the name). Default true makes it the default agent; the default flag cannot be cleared directly.
-// A disabled bot agent takes no new conversations (they wait for its team) and a bot-handled conversation is handed
-// to staff (reason bot_off) by its next customer message.
+// UpdateAgent replaces an agent's name, team and inactivity window; a bot agent also takes enabled and review (its bot
+// follows the name). Default true makes it the default agent; the default flag cannot be cleared directly. A disabled
+// bot agent takes no new conversations (they wait for its team) and a conversation its bot handles is handed to the
+// team (reason bot_off) by its next customer message. A new team applies to the agent's threads at once (D14): its
+// waiting conversations are then for the new team's members.
 func (s *AgentSettingsService) UpdateAgent(ctx context.Context, tenant, actor, id string, input types.AgentInput) (types.Agent, *apperrors.Error) {
 	var result types.Agent
 	err := s.ownerChange(ctx, tenant, actor, func(r repository.AgentSettingsStore) *apperrors.Error {
-		before, err := routingAgent(ctx, r, tenant, id)
+		before, err := tenantAgent(ctx, r, tenant, id)
 		if err != nil {
 			return err
 		}
@@ -220,19 +197,22 @@ func (s *AgentSettingsService) UpdateAgent(ctx context.Context, tenant, actor, i
 	return result, err
 }
 
-// SetConnectionAgent points a channel connection of the tenant at a routing agent. The connection row is locked, so
-// the change waits for customer messages being stored on it. Until R4 the connection's existing threads follow the
-// new agent from their next customer message, and their open turns' dual-written bot and team are realigned.
+// SetConnectionAgent points a channel connection of the tenant at an agent. The connection row is locked, so the
+// change waits for customer messages being stored on it, and only connection_agents changes: no thread, session or
+// message is touched. Existing threads keep their agent (D11). A customer whose conversation a person is involved in
+// (waiting for the team, or handled by a member) finishes it on the old agent's thread (E2); a bot session of the old
+// agent is closed by the customer's next message; and from then on the customer's messages go to a new thread with
+// the new agent, while the old thread keeps its history (D13).
 func (s *AgentSettingsService) SetConnectionAgent(ctx context.Context, tenant, actor, connection string, input types.ConnectionAgentInput) (types.Agent, *apperrors.Error) {
 	if _, err := uuid.Parse(connection); err != nil {
 		return types.Agent{}, apperrors.ErrBadRequest(ctx).SetDetail("valid connection ID required")
 	}
 	var result types.Agent
 	err := s.ownerChange(ctx, tenant, actor, func(r repository.AgentSettingsStore) *apperrors.Error {
-		agent, err := routingAgent(ctx, r, tenant, input.AgentID)
+		agent, err := tenantAgent(ctx, r, tenant, input.AgentID)
 		if err != nil {
 			if err.GetHttpStatus() == 404 {
-				return apperrors.ErrBadRequest(ctx).SetDetail("agent_id must be a bot or team agent of this tenant")
+				return apperrors.ErrBadRequest(ctx).SetDetail("agent_id must be an agent of this tenant")
 			}
 			return err
 		}
@@ -245,9 +225,6 @@ func (s *AgentSettingsService) SetConnectionAgent(ctx context.Context, tenant, a
 		}
 		if from != agent.ID {
 			if err := r.SetConnectionAgent(ctx, tenant, connection, agent.ID, s.now()); err != nil {
-				return err
-			}
-			if _, err := r.RealignTurns(ctx, tenant, connection); err != nil {
 				return err
 			}
 			if err := r.Audit(ctx, tenant, actor, "messaging.connection_agent_changed", "connection", connection, map[string]any{
@@ -345,7 +322,7 @@ func (s *AgentSettingsService) CreateTeam(ctx context.Context, tenant, actor str
 			return err
 		}
 		result = *team
-		return r.Audit(ctx, tenant, actor, "messaging.team_created", "team", id, map[string]any{"name": team.Name, "agent_ids": team.AgentIDs, "member_ids": team.MemberIDs})
+		return r.Audit(ctx, tenant, actor, "messaging.team_created", "team", id, map[string]any{"name": team.Name, "member_ids": team.MemberIDs})
 	})
 	return result, err
 }
@@ -376,81 +353,42 @@ func (s *AgentSettingsService) UpdateTeam(ctx context.Context, tenant, actor, id
 		}
 		result = *after
 		return r.Audit(ctx, tenant, actor, "messaging.team_updated", "team", id, map[string]any{
-			"before_name": before.Name, "after_name": after.Name, "before_agent_ids": before.AgentIDs, "after_agent_ids": after.AgentIDs,
+			"before_name": before.Name, "after_name": after.Name,
 			"before_member_ids": before.MemberIDs, "after_member_ids": after.MemberIDs,
 		})
 	})
 	return result, err
 }
 
-// validTeam normalizes a team input: a name and 1–TeamMemberLimit distinct current members of the tenant with an
-// active human agent, named by user ID (member_ids, EPIC-013 R2) or by the older agent ID (agent_ids); when both are
-// given they must name the same people. It fills both lists, ordered by user ID, so the team is written to
-// team_members and team_agents alike.
+// validTeam normalizes a team input: a name and 1–TeamMemberLimit distinct current members of the tenant, by user ID.
+// A team needs at least one member: with none, only the owner could take its agent's waiting conversations (E8).
 func validTeam(ctx context.Context, r repository.AgentSettingsStore, tenant string, input *types.TeamInput) *apperrors.Error {
 	name, err := validName(ctx, input.Name)
 	if err != nil {
 		return err
 	}
 	input.Name = name
-	members, agents := []string{}, []string{}
+	members := []string{}
 	seen := map[string]bool{}
 	for _, id := range input.MemberIDs {
 		if id == "" || len(id) > 255 {
 			return apperrors.ErrBadRequest(ctx).SetDetail("member_ids must be member IDs")
 		}
-		if !seen["m:"+id] {
-			seen["m:"+id] = true
+		if !seen[id] {
+			seen[id] = true
 			members = append(members, id)
 		}
 	}
-	for _, id := range input.AgentIDs {
-		if _, err := uuid.Parse(id); err != nil {
-			return apperrors.ErrBadRequest(ctx).SetDetail("agent_ids must be agent IDs")
-		}
-		if !seen["a:"+id] {
-			seen["a:"+id] = true
-			agents = append(agents, id)
-		}
-	}
-	size := max(len(members), len(agents))
-	if size == 0 || size > types.TeamMemberLimit {
+	if len(members) == 0 || len(members) > types.TeamMemberLimit {
 		return apperrors.ErrBadRequest(ctx).SetDetail("a team needs 1–500 members")
 	}
-	refs, err := r.ActiveTeamMembers(ctx, tenant, members, agents)
+	current, err := r.CurrentMembers(ctx, tenant, members)
 	if err != nil {
 		return err
 	}
-	byMember, byAgent := map[string]string{}, map[string]string{}
-	for _, ref := range refs {
-		byMember[ref.MemberID], byAgent[ref.AgentID] = ref.AgentID, ref.MemberID
+	if len(current) != len(members) {
+		return apperrors.ErrBadRequest(ctx).SetDetail("member_ids must be current members of this tenant")
 	}
-	for _, id := range members {
-		if byMember[id] == "" {
-			return apperrors.ErrBadRequest(ctx).SetDetail("member_ids must be active members of this tenant")
-		}
-	}
-	for _, id := range agents {
-		if byAgent[id] == "" {
-			return apperrors.ErrBadRequest(ctx).SetDetail("agent_ids must be active members of this tenant")
-		}
-	}
-	if len(members) > 0 && len(agents) > 0 {
-		same := len(members) == len(agents)
-		for _, id := range agents {
-			same = same && seen["m:"+byAgent[id]]
-		}
-		if !same {
-			return apperrors.ErrBadRequest(ctx).SetDetail("member_ids and agent_ids must name the same members")
-		}
-	}
-	input.MemberIDs, input.AgentIDs = []string{}, []string{}
-	for _, ref := range refs {
-		// refs may hold a person named by one list only when the other list was empty.
-		if (len(members) == 0 || seen["m:"+ref.MemberID]) && (len(agents) == 0 || seen["a:"+ref.AgentID]) {
-			input.MemberIDs = append(input.MemberIDs, ref.MemberID)
-			input.AgentIDs = append(input.AgentIDs, ref.AgentID)
-		}
-	}
+	input.MemberIDs = current
 	return nil
 }

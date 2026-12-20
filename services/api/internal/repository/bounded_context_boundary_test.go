@@ -54,12 +54,10 @@ var boundedContextTables = map[string][]string{
 		"messaging_connections",
 		"outbound_intents",
 		"outbound_attempts",
-		"inboxes",
-		"inbox_connections",
 		"agents",
 		"teams",
-		"team_agents",
 		// Teams of members (EPIC-013 R2): member_id is a tenant member's user ID, validated by services, no foreign key.
+		// EPIC-013 R4 dropped inboxes, inbox_connections, team_agents and tenant_reply_settings.
 		"team_members",
 		// The agent of each channel connection (EPIC-013 R3), a settings table like agents.
 		"connection_agents",
@@ -84,7 +82,6 @@ var boundedContextTables = map[string][]string{
 		"reply_review_examples",
 		"quick_replies",
 		"tenant_ai_instructions",
-		"tenant_reply_settings",
 		"bot_outbox",
 	},
 }

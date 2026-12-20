@@ -18,19 +18,18 @@ export interface AIAnswerReadiness {
   min_route_probability: number;
 }
 
-/** Agent types: a bot agent (an AI bot), a team agent (one team), or a member's row (human). */
-export type AgentType = "bot" | "team" | "human";
+/** Agent kinds: a bot agent (one AI bot, with a team behind it) or a team agent (one team). */
+export type AgentKind = "bot" | "team";
 
 /**
- * An agent of the tenant (EPIC-013 R3). A routing agent (bot or team) is what a channel connection answers with;
- * connection_ids are the connections routed to it (a connection without its own agent counts for the default agent).
+ * An agent of the tenant: what a channel connection answers with. connection_ids are the connections routed to it
+ * (a connection without its own agent counts for the default agent).
  */
 export interface Agent {
   id: string;
-  type: AgentType;
-  kind: string;
+  kind: AgentKind;
   name: string;
-  member_id: string | null;
+  /** A bot agent's AI bot; null for a team agent. */
   bot_id: string | null;
   /** A team agent's team, a bot agent's fallback team. */
   team_id: string;
@@ -45,8 +44,6 @@ export interface Agent {
 export interface Bot {
   id: string;
   name: string;
-  brain: "ai";
-  kind: string;
   is_default: boolean;
   agent_id: string;
   enabled: boolean;
@@ -69,8 +66,6 @@ export interface Team {
   is_default: boolean;
   /** User ids of the members. */
   member_ids: string[];
-  /** Agent ids of the members (the older form, kept by the API until the agent rows go). */
-  agent_ids: string[];
 }
 
 export interface TeamInput {
@@ -79,9 +74,9 @@ export interface TeamInput {
   member_ids: string[];
 }
 
-/** Creates (kind fixed at creation) or changes a routing agent; enabled and review apply to a bot agent. */
+/** Creates (kind fixed at creation) or changes an agent; enabled and review apply to a bot agent. */
 export interface AgentInput {
-  kind?: "ai" | "team";
+  kind?: AgentKind;
   name: string;
   team_id: string;
   enabled: boolean;
@@ -89,9 +84,6 @@ export interface AgentInput {
   session_inactivity_minutes: number;
   is_default: boolean;
 }
-
-/** A bot or team agent: what a channel connection can answer with. */
-export const routingAgent = (agent: Agent) => agent.type === "bot" || agent.type === "team";
 
 const base = (tenant: string) => `/api/v1/tenants/${tenant}`;
 
@@ -117,7 +109,10 @@ export const agentsApi = {
     const res = await sdk.client.put<{ data: Agent }>(`${base(tenant)}/agents/${id}`, input);
     return res.data.data;
   },
-  /** Points a channel connection at a bot or team agent. */
+  /**
+   * Points a channel connection at an agent. Conversations a person is involved in finish on the old agent; the
+   * customer's next conversation starts with the new one.
+   */
   async setConnectionAgent(tenant: string, connection: string, agentID: string): Promise<Agent> {
     const res = await sdk.client.put<{ data: Agent }>(`${base(tenant)}/connections/${connection}/agent`, { agent_id: agentID });
     return res.data.data;

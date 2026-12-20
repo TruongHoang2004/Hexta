@@ -23,7 +23,7 @@ type DeliveryStore interface {
 	SetMessageDelivery(context.Context, string, string, string, string) *apperrors.Error
 	ThreadOfMessage(context.Context, string, string) (string, *apperrors.Error)
 	MarkAuthExpired(context.Context, string, string, int64, string, time.Time) *apperrors.Error
-	// RecordSendActivity advances the open turn of a message to at, never backwards and never on a closed turn.
+	// RecordSendActivity advances the open session that covers a message to at, never backwards.
 	RecordSendActivity(context.Context, string, string, time.Time) *apperrors.Error
 	Quarantine(context.Context, string, string) error
 }
@@ -131,16 +131,12 @@ func (r *DeliveryRepository) MarkAuthExpired(ctx context.Context, tenant, id str
 	return nil
 }
 
-// RecordSendActivity moves only last_activity_at (no turn version), so a confirmation never invalidates the sale's
-// next reply. The conversation event is written in the same transaction.
+// RecordSendActivity moves only last_activity_at of the open session that covers the message (no session version), so
+// a confirmation never invalidates the member's next reply; a message of a closed session, or one outside any session,
+// changes nothing. The conversation event is written in the same transaction.
 func (r *DeliveryRepository) RecordSendActivity(ctx context.Context, tenant, message string, at time.Time) *apperrors.Error {
 	var threads []string
-	if err := r.db.WithContext(ctx).Raw(`
-UPDATE messaging_turns t SET last_activity_at = ?
-FROM messaging_messages m
-WHERE m.tenant_id = ? AND m.id = ? AND t.tenant_id = m.tenant_id AND t.id = m.turn_id
-  AND t.lifecycle = ? AND t.last_activity_at < ?
-RETURNING t.thread_id`, at, tenant, message, types.TurnOpen, at).Scan(&threads).Error; err != nil {
+	if err := r.db.WithContext(ctx).Raw(sendActivitySQL, at, tenant, message, at).Scan(&threads).Error; err != nil {
 		return salesDBError(ctx, err)
 	}
 	if len(threads) == 0 {

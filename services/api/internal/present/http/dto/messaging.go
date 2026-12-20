@@ -8,7 +8,11 @@ import (
 type MessagingQuery struct {
 	// Cursor is the next_cursor of the previous page (a UUID, or rank_UUID when sort=priority).
 	Cursor string `form:"cursor" validate:"omitempty,max=40"`
-	Filter string `form:"filter" validate:"omitempty,oneof=all mine unassigned needs_human waiting bot review handoff"`
+	// Filter lists engaged conversations only, except all: waiting (waiting for a member of the agent's team), review
+	// (a bot answer waits for staff review), bot (the bot handles it), mine (the caller handles it).
+	Filter string `form:"filter" validate:"omitempty,oneof=all mine waiting bot review"`
+	// AgentID limits the list to one agent's conversations.
+	AgentID string `form:"agent_id" validate:"omitempty,uuid"`
 	// Sort orders conversations newest first (default) or by priority (conversation list only).
 	Sort  string `form:"sort" validate:"omitempty,oneof=newest priority"`
 	Limit int    `form:"limit" validate:"min=1,max=100"`
@@ -19,20 +23,15 @@ type MessagingInboundRequest struct {
 	Body        string `json:"body" validate:"required,max=4000"`
 	RequestKey  string `json:"request_key" validate:"required,uuid"`
 }
-type MessagingCommandRequest struct {
-	ExpectedVersion int64   `json:"expected_version" validate:"min=1"`
-	AssigneeID      *string `json:"assignee_id" validate:"omitempty,min=1,max=255"`
-}
-type MessagingHandoffRequest struct {
-	ExpectedVersion int64  `json:"expected_version" validate:"min=1"`
-	Reason          string `json:"reason" validate:"required,oneof=customer_requested_staff insufficient_information ai_error business_review staff_handoff"`
-}
 type MessagingSendRequest struct {
 	ExpectedVersion int64  `json:"expected_version" validate:"min=1"`
 	ContextRevision int64  `json:"context_revision" validate:"min=1"`
 	Body            string `json:"body" validate:"required,max=4000"`
 	RequestKey      string `json:"request_key" validate:"required,uuid"`
 }
+
+// MessagingThread is a conversation: one customer on one connection with one agent. The agent never changes; a
+// customer whose connection changed agent has one conversation per agent.
 type MessagingThread struct {
 	ID          string `json:"id"`
 	DisplayName string `json:"display_name"`
@@ -40,52 +39,70 @@ type MessagingThread struct {
 	// ConnectionID names the bound channel connection of a real conversation; empty for simulator threads.
 	ConnectionID string `json:"connection_id,omitempty"`
 	// AvatarURL is a presigned URL (about 10 minutes) of the customer's avatar; omitted when there is none.
-	AvatarURL string    `json:"avatar_url,omitempty"`
+	AvatarURL string `json:"avatar_url,omitempty"`
+	// AgentID is the conversation's agent (a bot agent or a team agent).
+	AgentID string `json:"agent_id"`
+	// State says who has the customer now: idle (nothing in progress), bot (the agent's bot handles the open session),
+	// waiting (no open session: a member of the agent's team has to take the conversation), member (a team member
+	// handles the open session).
+	State string `json:"state" enums:"idle,bot,waiting,member"`
+	// Version advances on every state change, never on a message; send it as expected_thread_version with the thread
+	// actions (claim, assign, return-to-bot).
+	Version int64 `json:"version"`
+	// WaitingSince and WaitingReason are set exactly while state is waiting.
+	WaitingSince  *time.Time `json:"waiting_since,omitempty"`
+	WaitingReason string     `json:"waiting_reason,omitempty" enums:"new_conversation,bot_off,customer_requested_staff,insufficient_information,ai_error,business_review,staff_handoff"`
+	// LastSeq is the number of the conversation's last message.
+	LastSeq   int64     `json:"last_seq"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 }
+
+// MessagingTurn is a session: a stretch of a conversation handled by exactly one handler, the agent's bot or one team
+// member. It never changes handler and is never reopened; a handover closes it and the next handler opens a new one.
 type MessagingTurn struct {
 	ID        string `json:"id"`
 	ThreadID  string `json:"thread_id"`
-	Lifecycle string `json:"lifecycle"`
-	Control   string `json:"control"`
-	// HandlingState is who handles an open turn; CLOSED once the turn (session) is closed.
-	HandlingState string  `json:"handling_state" enums:"BOT_ACTIVE,WAITING_STAFF,STAFF_ACTIVE,UNKNOWN,CLOSED"`
-	AssigneeID    *string `json:"assignee_id"`
-	NeedsHuman    bool    `json:"needs_human"`
-	// NeedsHumanReason is the handoff reason code behind needs_human; omitted when none was given.
-	NeedsHumanReason string `json:"needs_human_reason,omitempty"`
+	Lifecycle string `json:"lifecycle" enums:"open,closed"`
+	// HandlerKind is bot or member; HandlerMemberID is the member's user ID of a member session, null for the bot's.
+	HandlerKind     string  `json:"handler_kind" enums:"bot,member"`
+	HandlerMemberID *string `json:"handler_member_id"`
 	// CustomerIntent is the bot's latest reading of what the customer wants; omitted until a bot run reported one.
-	CustomerIntent    string    `json:"customer_intent,omitempty" enums:"purchase,after_sales,information"`
-	ContextRevision   int64     `json:"context_revision"`
-	ControlGeneration int64     `json:"control_generation"`
-	Version           int64     `json:"version"`
-	LastActivityAt    time.Time `json:"last_activity_at"`
-	// ClosedAt is set on a closed turn (24-hour inactivity expiry or manual close); a new customer message opens a new turn.
+	CustomerIntent  string `json:"customer_intent,omitempty" enums:"purchase,after_sales,information"`
+	ContextRevision int64  `json:"context_revision"`
+	// Version advances with every change of the session; send it as expected_turn_version with the session actions.
+	Version int64 `json:"version"`
+	// OpenedAt is when the session opened. FirstSeq and LastSeq are its range of the conversation's message numbers
+	// (thread_seq); last_seq is null while the session is open, and an empty closed session has last_seq =
+	// first_seq - 1. The conversation carries them so a client can place the latest session without the session list.
+	OpenedAt       time.Time `json:"opened_at"`
+	FirstSeq       int64     `json:"first_seq"`
+	LastSeq        *int64    `json:"last_seq"`
+	LastActivityAt time.Time `json:"last_activity_at"`
+	// ClosedAt is set on a closed session.
 	ClosedAt *time.Time `json:"closed_at,omitempty"`
-	// CloseCause is expired or closed_manually on a closed turn.
-	CloseCause string `json:"close_cause,omitempty" enums:"expired,closed_manually"`
-	// ClosedBy is the member who closed the session manually.
+	// CloseCause says how the session closed. expired and closed_manually ended the conversation; handed_off (the bot
+	// gave up) and released (the member gave it back to the team) left it waiting; taken_over, reassigned and
+	// returned_to_bot were followed by the next handler's session; rerouted closed a bot session whose channel now
+	// points to another agent.
+	CloseCause string `json:"close_cause,omitempty" enums:"expired,closed_manually,handed_off,taken_over,reassigned,released,returned_to_bot,rerouted"`
+	// ClosedBy is the member who closed the session (manual close, takeover, assignment, release, return to the bot).
 	ClosedBy string `json:"closed_by,omitempty"`
-	// Outcome and Note describe the session; expired sessions have no outcome until one is recorded.
+	// Outcome and Note describe the session; a session that was not closed by a person has no outcome until one is
+	// recorded.
 	Outcome string `json:"outcome,omitempty" enums:"order_placed,consulted,price_inquiry,complaint,no_response,other"`
 	Note    string `json:"note,omitempty"`
-	// LastHandlerID is the last staff member assigned to the session (kept after return to the bot).
-	LastHandlerID *string `json:"last_handler_id,omitempty"`
-	// ReviewPending is true while the bot handles the turn and its proposal waits for staff review: the
-	// conversation counts as waiting for staff and does not expire until the proposal is sent, discarded or
-	// superseded.
+	// HandoffReason is why the session was handed over (close_cause handed_off or released).
+	HandoffReason string `json:"handoff_reason,omitempty" enums:"customer_requested_staff,insufficient_information,ai_error,business_review,staff_handoff,bot_off"`
+	// ReviewPending is true while the bot's session has a proposal waiting for staff review: the session does not
+	// expire until the proposal is sent, discarded or superseded.
 	ReviewPending bool `json:"review_pending"`
-	// AssigneeAgentID is the agent (human or bot) that holds the turn; omitted when it waits in a team queue.
-	AssigneeAgentID *string `json:"assignee_agent_id,omitempty"`
-	// TeamID is the team whose queue the turn is in; omitted while the bot handles it and on closed turns.
-	TeamID *string `json:"team_id,omitempty"`
 }
 
-// TurnSendActionRequest sends a real channel reply as the turn's assignee (agent action send).
+// TurnSendActionRequest sends a real channel reply as the session's handler (session action send).
 type TurnSendActionRequest struct {
-	// ExpectedTurnVersion is the turn version the caller last saw; a different current version is a 409
-	// TURN_VERSION_CONFLICT whose data is the current turn.
+	// ExpectedTurnVersion is the session version the caller last saw; a different current version is a 409
+	// TURN_VERSION_CONFLICT whose data is the current session.
 	ExpectedTurnVersion int64 `json:"expected_turn_version" validate:"min=1"`
 	// ClientMessageID makes the send idempotent: a retry with the same ID and input returns the original message.
 	ClientMessageID string   `json:"client_message_id" validate:"required,uuid"`
@@ -93,23 +110,35 @@ type TurnSendActionRequest struct {
 	Attachments     []string `json:"attachments" validate:"omitempty,max=10,dive,uuid"`
 }
 
-// TurnTransferActionRequest moves a turn to one agent (human or the bot) or to a team queue.
+// TurnTransferActionRequest ends a member's session by handing the conversation on (session action transfer).
 type TurnTransferActionRequest struct {
 	ExpectedTurnVersion int64 `json:"expected_turn_version" validate:"min=1"`
-	// ToAgentID is a human agent (claim when it is the caller's own, else reassign) or the inbox's bot agent.
-	ToAgentID string `json:"to_agent_id" validate:"required_without=ToTeamID,excluded_with=ToTeamID,omitempty,uuid"`
-	// ToTeamID is the tenant's default team: the turn waits in its queue with Reason.
-	ToTeamID string `json:"to_team_id" validate:"omitempty,uuid"`
-	// Reason is the handoff reason of a team transfer (default staff_handoff); not allowed with to_agent_id.
-	Reason string `json:"reason" validate:"excluded_with=ToAgentID,omitempty,oneof=customer_requested_staff insufficient_information ai_error business_review staff_handoff" enums:"customer_requested_staff,insufficient_information,ai_error,business_review,staff_handoff"`
+	// To is team (release the conversation to the agent's team: it waits for a member) or bot (return it to the
+	// agent's bot).
+	To string `json:"to" validate:"required,oneof=team bot" enums:"team,bot"`
+	// Reason is the handover reason of a release to the team (default staff_handoff); not allowed with to bot.
+	Reason string `json:"reason" validate:"omitempty,oneof=customer_requested_staff insufficient_information ai_error business_review staff_handoff" enums:"customer_requested_staff,insufficient_information,ai_error,business_review,staff_handoff"`
 }
 
-// TurnActionRequest carries only the turn version (agent action resolve).
+// TurnActionRequest carries only the session version (draft reject, ask-bot).
 type TurnActionRequest struct {
 	ExpectedTurnVersion int64 `json:"expected_turn_version" validate:"min=1"`
 }
 
-// TurnVersionConflict is the error body of a 409 TURN_VERSION_CONFLICT: data is the turn as it is now.
+// ThreadActionRequest carries only the conversation version (thread actions claim and return-to-bot).
+type ThreadActionRequest struct {
+	// ExpectedThreadVersion is thread.version as the caller last saw it; a different current version is a 409
+	// THREAD_VERSION_CONFLICT whose data is the current conversation.
+	ExpectedThreadVersion int64 `json:"expected_thread_version" validate:"min=1"`
+}
+
+// ThreadAssignRequest gives a conversation to a member of its agent's team (thread action assign, owner only).
+type ThreadAssignRequest struct {
+	ExpectedThreadVersion int64  `json:"expected_thread_version" validate:"min=1"`
+	MemberID              string `json:"member_id" validate:"required,min=1,max=255"`
+}
+
+// TurnVersionConflict is the error body of a 409 TURN_VERSION_CONFLICT: data is the session as it is now.
 type TurnVersionConflict struct {
 	Code       string        `json:"code" example:"TURN_VERSION_CONFLICT"`
 	Message    string        `json:"message"`
@@ -118,6 +147,17 @@ type TurnVersionConflict struct {
 	Source     string        `json:"source"`
 	HTTPStatus int           `json:"http_status"`
 	Data       MessagingTurn `json:"data"`
+}
+
+// ThreadVersionConflict is the error body of a 409 THREAD_VERSION_CONFLICT: data is the conversation as it is now.
+type ThreadVersionConflict struct {
+	Code       string                `json:"code" example:"THREAD_VERSION_CONFLICT"`
+	Message    string                `json:"message"`
+	TraceID    string                `json:"trace_id,omitempty"`
+	Detail     string                `json:"detail,omitempty"`
+	Source     string                `json:"source"`
+	HTTPStatus int                   `json:"http_status"`
+	Data       MessagingConversation `json:"data"`
 }
 
 // MessagingSessionRequest closes a session manually or edits a closed session's outcome and note.
@@ -145,13 +185,15 @@ type MessagingSessionOrder struct {
 	Status      string `json:"status"`
 }
 
-// MessagingSession is one conversation session (turn).
+// MessagingSession is one session of a conversation with its handler (turn.handler_kind, turn.handler_member_id).
 type MessagingSession struct {
 	Turn MessagingTurn `json:"turn"`
 	// OpenedAt is when the session opened.
 	OpenedAt time.Time `json:"opened_at"`
 	// FirstSeq and LastSeq are the session's range of the conversation's message numbers (thread_seq); last_seq is
-	// null while the session is open, and an empty closed session has last_seq = first_seq - 1.
+	// null while the session is open, and an empty closed session has last_seq = first_seq - 1. A message belongs to
+	// the session whose range holds its number; a message numbered between two sessions arrived while the conversation
+	// waited for a member.
 	FirstSeq int64  `json:"first_seq"`
 	LastSeq  *int64 `json:"last_seq"`
 	// MessageCount is the number of messages in the session's range.
@@ -169,20 +211,10 @@ type MessagingSessionPage struct {
 
 // MessagingSummary is the tenant-wide Desk notification state.
 type MessagingSummary struct {
-	// WaitingStaffCount is the number of open conversations waiting for staff: unassigned under staff control, or
-	// under bot handling with a proposal waiting for review (review_pending).
+	// WaitingStaffCount is the number of conversations waiting for a member of their agent's team (state waiting).
 	WaitingStaffCount int64 `json:"waiting_staff_count"`
-}
-
-// SendMessageRequest sends a real-channel reply. Version/context guard against replying to stale context.
-// Text is required unless attachments are given; each attachment (a ready upload of the caller on this turn) is
-// sent as its own message before the text.
-type SendMessageRequest struct {
-	ClientMessageID string   `json:"client_message_id" validate:"required,uuid"`
-	Text            string   `json:"text" validate:"omitempty,max=2000"`
-	Attachments     []string `json:"attachments" validate:"omitempty,max=10,dive,uuid"`
-	ExpectedVersion int64    `json:"expected_version" validate:"min=1"`
-	ContextRevision int64    `json:"context_revision" validate:"min=1"`
+	// ReviewPendingCount is the number of conversations the bot handles whose answer waits for staff review.
+	ReviewPendingCount int64 `json:"review_pending_count"`
 }
 
 // PlaceholderMetaDTO lists every attachment kind the customer sent (unsupported_media and media messages).
@@ -209,7 +241,7 @@ type MessageAttachment struct {
 	URLsExpireAt *time.Time `json:"urls_expire_at,omitempty"`
 }
 
-// CreateAttachmentRequest declares one file the assigned sale will upload for this turn. The kind follows
+// CreateAttachmentRequest declares one file the session's handler will upload for this session. The kind follows
 // content_type: image/jpeg|png|webp|gif is an image (≤10 MB), video/* a video (≤100 MB), anything else a file (≤100 MB).
 type CreateAttachmentRequest struct {
 	Filename       string `json:"filename" validate:"required,max=255"`
@@ -228,10 +260,11 @@ type AttachmentUpload struct {
 	ExpiresAt  time.Time         `json:"expires_at"`
 }
 
+// MessagingMessage is one message of a conversation. It belongs to the conversation, not to a session: the session
+// whose range (first_seq to last_seq) holds thread_seq covers it.
 type MessagingMessage struct {
 	ID       string `json:"id"`
 	ThreadID string `json:"thread_id"`
-	TurnID   string `json:"turn_id"`
 	// ThreadSeq is the message's number in its conversation: dense from 1, in the order messages were stored.
 	ThreadSeq       int64               `json:"thread_seq"`
 	Direction       string              `json:"direction"`
@@ -248,6 +281,8 @@ type MessagingMessage struct {
 	DeliveryErrorReason string              `json:"delivery_error_reason"`
 }
 
+// MessagingConversation is a conversation with its latest session: the open one, else the most recently closed; null
+// for a conversation that never had a session (it has only waited for a member).
 type MessagingConversation struct {
 	Thread MessagingThread `json:"thread"`
 	Turn   *MessagingTurn  `json:"turn"`
@@ -261,26 +296,35 @@ type MessagingDetail struct {
 	Conversation MessagingConversation `json:"conversation"`
 	Messages     []MessagingMessage    `json:"messages"`
 	NextCursor   string                `json:"next_cursor"`
-	// Proposals are the latest turn's live bot reply proposals (at most one routing or pending proposal).
+	// Proposals are the latest session's live bot reply proposals (at most one routing or pending proposal).
 	Proposals []ReplyProposal `json:"proposals"`
-	// Agent is the conversation's agent (EPIC-013 R3): its connection's agent, else the tenant's default agent.
+	// Agent is the conversation's own agent with its current settings.
 	Agent ConversationAgent `json:"agent"`
 }
 
-// ConversationAgent is the routing rule of a conversation's agent. bot_agent_id is set while the agent is an enabled
-// bot agent (returning the conversation to the bot reaches it; null: the bot is off). review_required reports that the
-// bot's replies wait for staff review. team_id is the team whose queue a team transfer targets.
+// ConversationAgent is the conversation's agent as it is configured now. bot_agent_id is set while the agent is an
+// enabled bot agent (returning the conversation to the bot reaches it; null: a team agent, or the bot is off).
+// review_required reports that the bot's replies wait for staff review. team_id is the team whose members may take the
+// conversation.
 type ConversationAgent struct {
 	ID             string  `json:"id"`
-	Type           string  `json:"type" enums:"bot,team"`
+	Kind           string  `json:"kind" enums:"bot,team"`
+	Name           string  `json:"name"`
 	TeamID         string  `json:"team_id"`
 	IsDefault      bool    `json:"is_default"`
 	BotAgentID     *string `json:"bot_agent_id"`
 	ReviewRequired bool    `json:"review_required"`
 }
 
-// BotSendActionRequest is a bot agent's candidate for the turn's newest customer message (agent conversation P8a).
-// request_id identifies the decision (a retry returns the first outcome). Go applies the inbox's review policy and the
+// DraftApproval is the result of an approved draft: the reply that was sent and the conversation after it. Approving
+// the bot's own draft takes the conversation over, so conversation.turn is then the approver's new session.
+type DraftApproval struct {
+	Message      MessagingMessage      `json:"message"`
+	Conversation MessagingConversation `json:"conversation"`
+}
+
+// BotSendActionRequest is a bot agent's candidate for its session's newest customer message (agent conversation P8a).
+// request_id identifies the decision (a retry returns the first outcome). Go applies the agent's review policy and the
 // auto-send gates; route script sends the active script version's answer, never text from the request.
 type BotSendActionRequest struct {
 	ExpectedTurnVersion  int64    `json:"expected_turn_version" validate:"min=1"`
@@ -312,7 +356,8 @@ type BotSendActionRequest struct {
 }
 
 // BotSendActionResponse is the outcome Go decided for a bot candidate: status pending (a draft waits for review),
-// auto_sent, handed_off, superseded or no_candidate.
+// auto_sent, handed_off (the bot's session closed and the conversation waits for a member), superseded or
+// no_candidate.
 type BotSendActionResponse struct {
 	ProposalID     string        `json:"proposal_id"`
 	Status         string        `json:"status" enums:"pending,auto_sent,handed_off,superseded,no_candidate"`
@@ -322,7 +367,7 @@ type BotSendActionResponse struct {
 	Turn           MessagingTurn `json:"turn"`
 }
 
-// BotTransferActionRequest hands the bot's conversation to the inbox's team queue with a bot handoff reason.
+// BotTransferActionRequest hands the bot's conversation to its agent's team with a bot handover reason.
 type BotTransferActionRequest struct {
 	ExpectedTurnVersion int64  `json:"expected_turn_version" validate:"min=1"`
 	Reason              string `json:"reason" validate:"required,oneof=customer_requested_staff insufficient_information ai_error business_review bot_off" enums:"customer_requested_staff,insufficient_information,ai_error,business_review,bot_off"`

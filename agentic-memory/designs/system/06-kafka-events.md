@@ -159,3 +159,20 @@ by messaging-command, which marks the bot worker's run due.
 `hexta.bot.events.v1` (`bots.BotChanged`, bot_outbox → `services/conversation`, not deployed) since EPIC-013 R3: only AI
 bots are announced; `Validate` refuses another brain or a team (both fields go in R7). The conversation projection
 creates a new bot agent in the tenant's default team and retries the event while that team does not exist there.
+
+## Thread, agent and session events — 2026-12-21 (EPIC-013 R4, IMPLEMENTED in PR, not merged)
+
+Design section 6.2. Producers and consumers ship together; nothing stays compatible with the previous image.
+
+- `hexta.agent.events.v1`: `conversation.assigned` now means a session opened and `conversation.resolved` that a
+  session closed; `conversation.transferred` is retired (it fails validation and is skipped). `assignee_agent_id` is
+  the thread's bot agent on a bot session's events, empty on a member session's; `team_id` is gone. A message that
+  arrives while the thread waits belongs to no session and has no event. The bot worker drops an event whose thread,
+  session or message no longer exists.
+- `hexta.messaging.conversations.v1` (`messaging.ConversationChanged`): one snapshot per thread and transaction with
+  `agent_id`, `state`, `thread_version`, waiting fields, `last_seq` and an optional `session` (absent for a thread that
+  never had one) with its handler and, since the third R4 session, `opened_at`, `first_seq` and `last_seq`. Snapshots
+  order by (thread version, session version, thread update time). A payload without `agent_id` and `state` (written
+  before R4) is ignored, and a snapshot of a thread that does not exist inserts nothing.
+- `hexta.bot.events.v1` (`bots.BotChanged`): `brain` and `team_id` removed; the conversation projection updates name,
+  enabled and review policy of the bot's agent, never its team.

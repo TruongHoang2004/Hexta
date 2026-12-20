@@ -212,7 +212,7 @@ func (ctrl *BotPlaybookController) ListBotConfigureGrants(c *gin.Context) {
 
 // SetBotConfigureGrant
 // @Summary Allow or stop a member from configuring bots
-// @Description Tenant owner only. A grant lets the member edit and publish bot playbooks, use the playground and manage test cases; it never lets them change bots, inboxes, teams or the reply mode. Idempotent; the member must belong to the workspace to be allowed.
+// @Description Tenant owner only. A grant lets the member edit and publish bot playbooks, use the playground and manage test cases; it never lets them change bots, agents, teams or channel routing. Idempotent; the member must belong to the workspace to be allowed.
 // @Tags Messaging
 // @Accept json
 // @Produce json

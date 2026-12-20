@@ -1,12 +1,13 @@
 "use client";
 
-import { Fragment, useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { secondaryClass } from "@/components/primitives";
 import { useLocale, useT } from "@/lib/i18n/provider";
 import type { ChannelPlatform } from "@/modules/settings";
-import type { MessagingDetail, MessagingMessage, MessagingSession } from "../../services/messaging";
 import type { SessionFocus } from "../../hooks/use-session-jump";
-import { dayKey, dayLabel, sessionCause, sessionOutcome, sessionRange } from "../../utils";
+import { historyEntries } from "../../services/history";
+import type { MessagingDetail, MessagingMessage, MessagingSession } from "../../services/messaging";
+import { dayKey, dayLabel, sessionCause, sessionOutcome, sessionRange, waitingReason } from "../../utils";
 import { DayDivider } from "./day-divider";
 import { MessageBubble } from "./message-bubble";
 import { TurnDivider } from "./turn-divider";
@@ -14,18 +15,21 @@ import { TurnDivider } from "./turn-divider";
 const NEAR_BOTTOM_PX = 80;
 
 /** DOM id of the divider that starts a session in the history. */
-export const sessionAnchorID = (turnID: string) => `session-start-${turnID}`;
+const sessionAnchorID = (turnID: string) => `session-start-${turnID}`;
 
 /**
- * Messages oldest-first, with a button to page in older ones. A divider starts each session (turn) with its time
- * range and outcome, and marks the end of a closed current session. A newly arrived message scrolls into view when
- * the reader is already at the bottom; otherwise a "new messages" button keeps their place. `focus` scrolls to a
- * session's start once its first message is loaded, then `onFocused` clears it so later loads (polls, older pages)
- * do not scroll back.
+ * Messages oldest first by conversation number, with a button to page in older ones. A divider starts each session
+ * with its handler (the agent's bot or a member), time range and, once closed, how it ended; a "waiting for staff"
+ * divider starts each stretch of messages that arrived while no session was open; the latest session's close and the
+ * present wait end the history. A newly arrived message scrolls into view when the reader is already at the bottom;
+ * otherwise a "new messages" button keeps their place. `focus` scrolls to a session's divider once it is loaded, then
+ * `onFocused` clears it so later loads (polls, older pages) do not scroll back.
  */
 export function MessageHistory({
   detail,
   sessions,
+  handler,
+  teamName,
   platform,
   busy,
   focus,
@@ -35,8 +39,12 @@ export function MessageHistory({
   resend,
 }: {
   detail: MessagingDetail;
-  /** Known sessions by turn ID; dividers fall back to generic text for sessions not loaded yet. */
-  sessions: Map<string, MessagingSession>;
+  /** Loaded sessions; `complete` once every page is loaded (dividers are only placed where the data says so). */
+  sessions: { items: MessagingSession[]; complete: boolean };
+  /** Who handled a session: the bot agent's name or the member's. */
+  handler: (session: MessagingSession) => string;
+  /** The team a waiting conversation waits for; "" while unknown. */
+  teamName: string;
   platform: ChannelPlatform | null;
   busy: boolean;
   /** Session to scroll to; `key` changes on every jump request. */
@@ -57,9 +65,19 @@ export function MessageHistory({
   const t = useT();
   const locale = useLocale();
   const list = useRef<HTMLOListElement>(null);
-  const messages = [...detail.messages].reverse();
-  const latest = detail.conversation.turn;
-  const latestSession = latest ? sessions.get(latest.id) : undefined;
+  const { thread } = detail.conversation;
+  const entries = useMemo(
+    () =>
+      historyEntries({
+        messages: detail.messages,
+        sessions: sessions.items,
+        complete: sessions.complete,
+        allMessages: !detail.next_cursor,
+        waiting: thread.state === "waiting",
+        dayKey,
+      }),
+    [detail.messages, detail.next_cursor, sessions.items, sessions.complete, thread.state],
+  );
 
   const atBottom = useRef(true);
   const [unseen, setUnseen] = useState(false);
@@ -94,14 +112,29 @@ export function MessageHistory({
       anchor.focus({ preventScroll: true });
       focused();
     }
-  }, [focus, detail.messages]);
+  }, [focus, entries]);
 
-  function startLabel(session: MessagingSession | undefined) {
-    if (!session) return t("desk.turnDivider.newTurn");
-    const range = t("desk.sessions.dividerOpened", { range: sessionRange(t, session, locale) });
-    return session.turn.lifecycle === "closed"
-      ? `${range} · ${sessionCause(t, session.turn)} · ${sessionOutcome(t, session.turn)}`
-      : range;
+  function startLabel(session: MessagingSession) {
+    const head = t("desk.sessions.dividerOpened", { handler: handler(session), range: sessionRange(t, session, locale) });
+    if (session.turn.lifecycle === "open") return head;
+    return [head, sessionCause(t, session.turn), sessionOutcome(t, session.turn)].filter(Boolean).join(" · ");
+  }
+  function closedLabel(session: MessagingSession) {
+    const parts = [sessionCause(t, session.turn), sessionOutcome(t, session.turn)].filter(Boolean).join(" · ");
+    return thread.state === "idle"
+      ? t("desk.sessions.dividerClosedIdle", { details: parts })
+      : t("desk.sessions.dividerClosed", { details: parts });
+  }
+  function waitingLabel(current: boolean) {
+    if (!current) return t("desk.sessions.dividerWaiting");
+    const since = thread.waiting_since ? new Date(thread.waiting_since).toLocaleString(locale) : "";
+    const head = since
+      ? teamName
+        ? t("desk.sessions.dividerWaitingTeamSince", { team: teamName, since })
+        : t("desk.sessions.dividerWaitingSince", { since })
+      : t("desk.sessions.dividerWaiting");
+    const reason = waitingReason(t, thread.waiting_reason);
+    return reason ? `${head} · ${reason}` : head;
   }
 
   return (
@@ -119,45 +152,46 @@ export function MessageHistory({
         aria-live="polite"
         aria-relevant="additions"
       >
-        {messages.map((message, index) => {
-          const session = sessions.get(message.turn_id);
-          const boundary = index > 0 && messages[index - 1].turn_id !== message.turn_id;
-          // The first loaded message starts a session only when it is that session's first message.
-          const starts = boundary || (index === 0 && !!session && session.first_message_id === message.id);
-          const day = dayKey(message.created_at);
-          const newDay = index === 0 || dayKey(messages[index - 1].created_at) !== day;
-          return (
-            <Fragment key={message.id}>
-              {newDay && <DayDivider label={dayLabel(t, message.created_at, locale)} />}
-              {starts && (
-                <TurnDivider id={session?.first_message_id === message.id ? sessionAnchorID(message.turn_id) : undefined}>
-                  {startLabel(session)}
+        {entries.map((entry) => {
+          switch (entry.kind) {
+            case "day":
+              return <DayDivider key={entry.key} label={dayLabel(t, entry.at, locale)} />;
+            case "session":
+              return (
+                <TurnDivider key={entry.key} id={sessionAnchorID(entry.session.turn.id)}>
+                  {startLabel(entry.session)}
                 </TurnDivider>
-              )}
-              <MessageBubble
-                message={message}
-                platform={platform}
-                onMediaError={onMediaError}
-                resend={
-                  resend.allowed(message)
-                    ? {
-                        busy: resend.busyID === message.id,
-                        disabled: resend.disabled || (!!resend.busyID && resend.busyID !== message.id),
-                        onResend: () => resend.onResend(message),
-                      }
-                    : undefined
-                }
-              />
-            </Fragment>
-          );
+              );
+            case "closed":
+              return <TurnDivider key={entry.key}>{closedLabel(entry.session)}</TurnDivider>;
+            case "waiting":
+              return (
+                <TurnDivider key={entry.key} tone={entry.current ? "warning" : "muted"}>
+                  {waitingLabel(entry.current)}
+                </TurnDivider>
+              );
+            default: {
+              const { message } = entry;
+              return (
+                <MessageBubble
+                  key={entry.key}
+                  message={message}
+                  platform={platform}
+                  onMediaError={onMediaError}
+                  resend={
+                    resend.allowed(message)
+                      ? {
+                          busy: resend.busyID === message.id,
+                          disabled: resend.disabled || (!!resend.busyID && resend.busyID !== message.id),
+                          onResend: () => resend.onResend(message),
+                        }
+                      : undefined
+                  }
+                />
+              );
+            }
+          }
         })}
-        {latest?.lifecycle === "closed" && (
-          <TurnDivider>
-            {latestSession
-              ? t("desk.sessions.dividerClosed", { cause: sessionCause(t, latest), outcome: sessionOutcome(t, latest) })
-              : t("desk.turnDivider.closed")}
-          </TurnDivider>
-        )}
       </ol>
       {unseen && (
         <button

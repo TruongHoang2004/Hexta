@@ -21,19 +21,12 @@ type recordingWriter struct {
 	inbound   []messaging.MessageReceived
 	results   []delivery.SendCompleted
 	cancelled [][3]string
-	realigned [][3]string
-	count     int
 	err       *apperrors.Error
 }
 
 func (w *recordingWriter) CancelPendingIntents(_ context.Context, tenant, connection, reason string) *apperrors.Error {
 	w.cancelled = append(w.cancelled, [3]string{tenant, connection, reason})
 	return w.err
-}
-
-func (w *recordingWriter) RealignTurns(_ context.Context, tenant, connection string) (int, *apperrors.Error) {
-	w.realigned = append(w.realigned, [3]string{tenant, "", connection})
-	return w.count, w.err
 }
 
 func (w *recordingWriter) Consume(_ context.Context, e messaging.MessageReceived) *apperrors.Error {
@@ -115,9 +108,11 @@ func TestMessagingWriteAuthValidationAndFailure(t *testing.T) {
 	}
 }
 
+// The only settings cascade left is send cancellation: RealignTurns is gone with EPIC-013 R4 (sessions are never
+// re-pointed; a thread keeps its agent).
 func TestMessagingWriteCascades(t *testing.T) {
 	const token = "internal-token-at-least-24-characters"
-	writer := &recordingWriter{count: 3}
+	writer := &recordingWriter{}
 	server := NewMessagingWriteServer(token, writer, writer, writer)
 	good := metadata.NewIncomingContext(context.Background(), metadata.Pairs("authorization", "Bearer "+token))
 	tenant, connection := uuid.NewString(), uuid.NewString()
@@ -125,15 +120,8 @@ func TestMessagingWriteCascades(t *testing.T) {
 		_, err := server.CancelPendingIntents(ctx, &messagingv1.CancelPendingIntentsRequest{TenantId: tenant, ConnectionId: connection, Reason: reason})
 		return status.Code(err)
 	}
-	realign := func(ctx context.Context, tenant, connection string) (int32, codes.Code) {
-		response, err := server.RealignTurns(ctx, &messagingv1.RealignTurnsRequest{TenantId: tenant, ConnectionId: connection})
-		return response.GetRealigned(), status.Code(err)
-	}
 	if code := cancel(context.Background(), tenant, connection, "connection_paused"); code != codes.Unauthenticated {
 		t.Fatalf("cancel without token: %v", code)
-	}
-	if _, code := realign(context.Background(), tenant, connection); code != codes.Unauthenticated {
-		t.Fatalf("realign without token: %v", code)
 	}
 	for name, args := range map[string][3]string{
 		"bad tenant": {"x", connection, "connection_paused"}, "bad connection": {tenant, "x", "connection_paused"},
@@ -143,26 +131,14 @@ func TestMessagingWriteCascades(t *testing.T) {
 			t.Fatalf("cancel %s: %v", name, code)
 		}
 	}
-	// Since EPIC-013 R3 the scope is one connection (inbox_id is reserved in the contract).
-	for name, args := range map[string][2]string{"no connection": {tenant, ""}, "bad tenant": {"x", connection}, "bad connection": {tenant, "x"}} {
-		if _, code := realign(good, args[0], args[1]); code != codes.InvalidArgument {
-			t.Fatalf("realign %s: %v", name, code)
-		}
-	}
-	if len(writer.cancelled)+len(writer.realigned) != 0 {
+	if len(writer.cancelled) != 0 {
 		t.Fatal("nothing runs before authentication and validation pass")
 	}
 	if code := cancel(good, tenant, connection, "connection_disconnected"); code != codes.OK || len(writer.cancelled) != 1 || writer.cancelled[0] != [3]string{tenant, connection, "connection_disconnected"} {
 		t.Fatalf("cancel: %v %v", code, writer.cancelled)
 	}
-	if count, code := realign(good, tenant, connection); code != codes.OK || count != 3 || writer.realigned[0] != [3]string{tenant, "", connection} {
-		t.Fatalf("realign connection: %v %d %v", code, count, writer.realigned)
-	}
 	writer.err = apperrors.ErrSystemError(context.Background(), "db down")
 	if code := cancel(good, tenant, connection, "connection_paused"); code != codes.Unavailable {
 		t.Fatalf("cancel storage failure: %v", code)
-	}
-	if _, code := realign(good, tenant, connection); code != codes.Unavailable {
-		t.Fatalf("realign storage failure: %v", code)
 	}
 }

@@ -8,8 +8,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// Orders created from a conversation session before orders.messaging_thread_id existed learn their thread from that
-// session when the migration runs; orders without a session stay without one.
+// Orders created from a conversation session before orders.messaging_thread_id existed learned their thread from that
+// session when 20261210085000 ran; the EPIC-013 R4 reset (20261220143651) later deleted every conversation, so after
+// the whole history both orders remain and neither keeps a link to a conversation that no longer exists.
 func TestOrderThreadBackfillMigration(t *testing.T) {
 	db, apply := testutil.DatabaseBefore(t, "20261210085000")
 	tenant, thread, turn, linked, plain := uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString()
@@ -23,13 +24,17 @@ func TestOrderThreadBackfillMigration(t *testing.T) {
 
 	apply()
 
-	var got []struct{ ID, Thread *string }
-	require.NoError(t, db.Raw(`SELECT id, messaging_thread_id::text AS thread FROM orders WHERE tenant_id = ? ORDER BY id`, tenant).Scan(&got).Error)
-	threads := map[string]*string{}
-	for _, row := range got {
-		threads[*row.ID] = row.Thread
+	var got []struct {
+		ID           string
+		Thread, Turn *string
 	}
-	require.NotNil(t, threads[linked])
-	require.Equal(t, thread, *threads[linked])
-	require.Nil(t, threads[plain])
+	require.NoError(t, db.Raw(`SELECT id, messaging_thread_id::text AS thread, messaging_turn_id::text AS turn FROM orders WHERE tenant_id = ? ORDER BY id`, tenant).Scan(&got).Error)
+	require.Len(t, got, 2)
+	for _, row := range got {
+		require.Nil(t, row.Thread, row.ID)
+		require.Nil(t, row.Turn, row.ID)
+	}
+	var threads int64
+	require.NoError(t, db.Raw(`SELECT count(*) FROM messaging_threads WHERE tenant_id = ?`, tenant).Scan(&threads).Error)
+	require.Zero(t, threads)
 }

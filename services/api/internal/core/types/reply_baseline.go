@@ -33,11 +33,10 @@ type ReplyBaseline struct {
 	DecidedCustomerJobs int64   `json:"decided_customer_jobs"`
 	RouterHandoffs      int64   `json:"router_handoffs"`
 	HandoffRate         float64 `json:"handoff_rate"`
-	// HandoffsByReason counts every audited handoff in the window by needs_human_reason, by bot and by staff.
+	// HandoffsByReason counts every audited handover in the window by its reason, by bot and by staff.
 	HandoffsByReason map[string]ReplyHandoffCount `json:"handoffs_by_reason"`
-	// OpenTurnsByNeedsHumanReason is a snapshot at report time of open turns waiting for a person ("none" when
-	// needs_human was raised without a reason, e.g. a new turn with the bot off).
-	OpenTurnsByNeedsHumanReason map[string]int64 `json:"open_turns_by_needs_human_reason"`
+	// WaitingThreadsByReason is a snapshot at report time of the threads waiting for a member, by waiting reason.
+	WaitingThreadsByReason map[string]int64 `json:"waiting_threads_by_reason"`
 }
 
 type ReplyProposalCounts struct {

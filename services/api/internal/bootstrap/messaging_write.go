@@ -46,8 +46,8 @@ func newDeliveryResultService(db *gorm.DB, bus *cache.RealtimeBus) *service.Deli
 	return service.NewDeliveryService(repository.NewDeliveryRepository(db)).WithPublisher(bus)
 }
 
-// newTurnMaintenanceService runs the cascades of settings changes (turn realignment, send cancellation) that the
-// public API requests after its own transaction commits.
+// newTurnMaintenanceService runs the cascade of a settings change (send cancellation after a channel pause or
+// disconnect) that the public API requests after its own transaction commits.
 func newTurnMaintenanceService(repo *repository.MessagingRepository) *service.TurnMaintenanceService {
 	return service.NewTurnMaintenanceService(repo)
 }

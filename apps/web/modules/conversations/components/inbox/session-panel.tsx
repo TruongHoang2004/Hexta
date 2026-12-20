@@ -1,17 +1,16 @@
 "use client";
 
-import { useState } from "react";
 import { secondaryClass } from "@/components/primitives";
 import { useT } from "@/lib/i18n/provider";
-import type { MessagingSession, SessionInput } from "../../services/messaging";
-import { sessionAccess } from "../../utils";
+import { sessionAccess } from "../../services/desk-actions";
+import type { MessagingSession } from "../../services/messaging";
 import { SessionListItem } from "./session-list-item";
-import { SessionOutcomeDialog } from "./session-outcome-dialog";
 
 /**
- * The conversation's sessions ("Phiên"), newest first. Clicking one jumps the thread to its first message; the
- * current session is highlighted. Only the open session can be closed; closed sessions are read-only except for
- * their outcome, which the owner or the session's last handler may edit.
+ * The conversation's sessions ("Phiên"), newest first, each with its handler: the agent's bot or one member. Clicking
+ * one jumps the thread to where it starts; the open session is highlighted as the current one. Only the open session can be closed
+ * (its member or the owner); a closed one is read-only except for its outcome, which the owner or the member who
+ * handled it may record. The dialogs live with the thread.
  */
 export function SessionPanel({
   tenantID,
@@ -20,8 +19,10 @@ export function SessionPanel({
   userID,
   owner,
   disabled,
-  memberName,
+  handler,
   onJump,
+  onClose,
+  onEditOutcome,
 }: {
   tenantID: string;
   sessions: {
@@ -30,29 +31,21 @@ export function SessionPanel({
     loading: boolean;
     busy: boolean;
     error: string;
-    commandError: string;
     loadMore: () => Promise<void>;
-    close: (turn: MessagingSession["turn"], input: SessionInput) => Promise<boolean>;
-    updateOutcome: (turn: MessagingSession["turn"], input: SessionInput) => Promise<boolean>;
   };
   currentTurnID: string;
   userID: string | undefined;
   owner: boolean;
   /** Thread commands are running or a send is uncertain. */
   disabled: boolean;
-  memberName: (id: string | null | undefined) => string;
+  /** Who handled a session: the bot agent's name or the member's. */
+  handler: (session: MessagingSession) => string;
   onJump: (session: MessagingSession) => void;
+  onClose: (session: MessagingSession) => void;
+  onEditOutcome: (session: MessagingSession) => void;
 }) {
   const t = useT();
-  const [dialog, setDialog] = useState<{ mode: "close" | "outcome"; session: MessagingSession } | null>(null);
   const busy = sessions.busy || disabled;
-
-  async function confirm(input: SessionInput) {
-    if (!dialog) return;
-    const action = dialog.mode === "close" ? sessions.close : sessions.updateOutcome;
-    if (await action(dialog.session.turn, input)) setDialog(null);
-  }
-
   return (
     <section aria-labelledby="session-panel-title" className="space-y-2 border-t border-border pt-3">
       <h3 id="session-panel-title" className="font-semibold">
@@ -74,20 +67,19 @@ export function SessionPanel({
         <ol className="max-h-[420px] space-y-2 overflow-y-auto" aria-label={t("desk.sessions.title")}>
           {sessions.items.map((session) => {
             const access = sessionAccess(session.turn, userID, owner);
-            const handler = session.turn.assignee_id ?? session.turn.last_handler_id ?? null;
             return (
               <SessionListItem
                 key={session.turn.id}
                 tenantID={tenantID}
                 session={session}
-                current={session.turn.id === currentTurnID}
-                handlerName={handler ? memberName(handler) : ""}
+                current={session.turn.id === currentTurnID && session.turn.lifecycle === "open"}
+                handlerName={handler(session)}
                 canClose={access.canClose}
                 canEditOutcome={access.canEditOutcome}
                 disabled={busy}
                 onJump={() => onJump(session)}
-                onClose={() => setDialog({ mode: "close", session })}
-                onEditOutcome={() => setDialog({ mode: "outcome", session })}
+                onClose={() => onClose(session)}
+                onEditOutcome={() => onEditOutcome(session)}
               />
             );
           })}
@@ -97,18 +89,6 @@ export function SessionPanel({
         <button type="button" className={`${secondaryClass} w-full`} disabled={busy} onClick={() => void sessions.loadMore()}>
           {t("desk.sessions.loadMore")}
         </button>
-      )}
-      {dialog && (
-        <SessionOutcomeDialog
-          key={`${dialog.mode}:${dialog.session.turn.id}:${dialog.session.turn.version}`}
-          open
-          mode={dialog.mode}
-          initial={dialog.mode === "outcome" ? { outcome: dialog.session.turn.outcome, note: dialog.session.turn.note } : undefined}
-          busy={sessions.busy}
-          error={sessions.commandError}
-          onCancel={() => setDialog(null)}
-          onConfirm={(input) => void confirm(input)}
-        />
       )}
     </section>
   );

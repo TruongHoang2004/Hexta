@@ -345,3 +345,26 @@ key; empty → 503). A token for another tenant is 403; user sessions never pass
 | POST `transfer` | `expected_turn_version`, `reason` (AI handoff reasons) | Bot handoff to the team queue (fences bot work, cancels undispatched bot sends). |
 
 Stale versions are 409 `TURN_VERSION_CONFLICT` (the bot drops its result).
+
+## Threads, agents and sessions — 2026-12-21 (EPIC-013 R4, IMPLEMENTED in PR, not merged)
+
+Design section 6.1 plus the engineer decisions of the
+[R4 session record](../../epics/EPIC-013-thread-agent-session/sessions/2026-12-20_r4-target-model.md). Tenant routes
+under `/api/v1/tenants/:tenantId`; every conversation write is served by messaging-command.
+
+- Conversation items (`GET /conversations`, `…/messages`, action responses): `thread` gains `agent_id`, `state`
+  (`idle|bot|waiting|member`), `version`, `waiting_since`, `waiting_reason`, `last_seq`; `turn` (the latest session) may
+  be null and has `handler_kind`, `handler_member_id`, `handoff_reason`, `opened_at`, `first_seq`, `last_seq`. Removed:
+  `control`, `handling_state`, `assignee_id`, `needs_human`, `control_generation`, `last_handler_id` and the message
+  `turn_id`.
+- Filters `all|mine|waiting|bot|review` plus `agent_id`; `GET /conversations/summary` returns `waiting_staff_count`
+  and `review_pending_count`.
+- Thread actions `POST /conversations/:id/actions/claim`, `/assign` (owner, `member_id`), `/return-to-bot` (owner for a
+  waiting thread, else the handling member), each with `expected_thread_version`; a stale version is 409
+  `THREAD_VERSION_CONFLICT` with the current conversation as data.
+- Session actions keep `expected_turn_version`: `POST /turns/:id/actions/transfer` takes `{to: team|bot, reason?}`
+  (`to_agent_id`, `to_team_id` removed) and returns the conversation; `/send`, `/close`, `PUT /turns/:id/outcome`,
+  `/ask-bot` are authorized by the session's handler; `/resolve` is removed. `POST /drafts/:id/approve` returns
+  `{message, conversation}` (after a takeover `conversation.turn` is the approver's new session).
+- Agents: `kind` `bot|team` (no `type`, `member_id`); teams take and return `member_ids` only; bots have no `brain`,
+  `kind` or `team_id`.

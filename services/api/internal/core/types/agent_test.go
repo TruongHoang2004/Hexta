@@ -1,56 +1,38 @@
 package types
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
-// Only a bot agent of an AI bot and a team agent can be a connection's agent (EPIC-013 R3); a member's row and a legacy
-// script bot agent cannot.
-func TestRoutingAgent(t *testing.T) {
-	for _, tc := range []struct {
-		agent Agent
-		ok    bool
+// An agent's routing rule (EPIC-013 R4, design section 4.2): only an enabled bot agent puts a bot on a conversation,
+// and only a bot agent without review sends its eligible replies itself. A team agent and a disabled bot agent leave
+// every new conversation waiting for the team.
+func TestAgentRoutingRule(t *testing.T) {
+	cases := []struct {
+		name                    string
+		routing                 AgentRouting
+		botOn, botAgent, autoOn bool
 	}{
-		{Agent{Type: AgentTypeBot, Kind: BotKindAI}, true},
-		{Agent{Type: AgentTypeTeam, Kind: AgentKindTeam}, true},
-		{Agent{Type: AgentTypeBot, Kind: "script"}, false},
-		{Agent{Type: AgentTypeHuman, Kind: BotKindPerson}, false},
-		{Agent{}, false},
-	} {
-		if tc.agent.RoutingAgent() != tc.ok {
-			t.Errorf("%+v: routing agent %v", tc.agent, !tc.ok)
+		{"team agent", AgentRouting{AgentID: "a", AgentKind: AgentKindTeam, TeamID: "team"}, false, false, false},
+		{"disabled bot agent", AgentRouting{AgentID: "a", AgentKind: AgentKindBot, TeamID: "team"}, false, true, false},
+		{"bot agent with review", AgentRouting{AgentID: "a", AgentKind: AgentKindBot, BotAgentID: "a", ReviewPolicy: ReviewPolicyRequired}, true, true, false},
+		{"bot agent without review", AgentRouting{AgentID: "a", AgentKind: AgentKindBot, BotAgentID: "a", ReviewPolicy: ReviewPolicyNone}, true, true, true},
+		{"unknown review policy keeps review", AgentRouting{AgentID: "a", AgentKind: AgentKindBot, BotAgentID: "a", ReviewPolicy: "sometimes"}, true, true, false},
+		{"no agent fails closed", AgentRouting{}, false, false, false},
+	}
+	for _, tc := range cases {
+		if tc.routing.BotOn() != tc.botOn || tc.routing.BotAgent() != tc.botAgent || tc.routing.AutoSend() != tc.autoOn {
+			t.Errorf("%s: bot on %v, bot agent %v, auto send %v", tc.name, tc.routing.BotOn(), tc.routing.BotAgent(), tc.routing.AutoSend())
 		}
 	}
 }
 
-func TestTurnAssignmentFor(t *testing.T) {
-	sale, handler := "sale", "handler"
-	open := func(control string, assignee *string, needsHuman bool) MessagingTurn {
-		return MessagingTurn{Lifecycle: TurnOpen, Control: control, AssigneeID: assignee, NeedsHuman: needsHuman, LastHandlerID: &handler}
-	}
-	closed := func(assignee, last *string) MessagingTurn {
-		return MessagingTurn{Lifecycle: TurnClosed, Control: "sales", AssigneeID: assignee, LastHandlerID: last}
-	}
-	cases := []struct {
-		name  string
-		turn  MessagingTurn
-		bot   bool
-		agent *string
-		team  bool
-	}{
-		{"bot active", open("system", nil, false), true, nil, false},
-		{"waiting for staff", open("sales", nil, true), false, nil, true},
-		{"unassigned without escalation", open("sales", nil, false), false, nil, true},
-		{"staff active", open("sales", &sale, false), false, &sale, true},
-		{"staff active with escalation", open("sales", &sale, true), false, &sale, true},
-		{"unknown: system with escalation", open("system", nil, true), false, nil, true},
-		{"unknown: system with assignee", open("system", &sale, false), false, nil, true},
-		{"closed with assignee", closed(&sale, &sale), false, &sale, false},
-		{"closed after return to bot", closed(nil, &handler), false, &handler, false},
-		{"closed never handled", closed(nil, nil), false, nil, false},
-	}
-	for _, tc := range cases {
-		got := TurnAssignmentFor(tc.turn)
-		if got.BotAgent != tc.bot || got.SalesTeam != tc.team || (got.MemberID == nil) != (tc.agent == nil) || (got.MemberID != nil && *got.MemberID != *tc.agent) {
-			t.Errorf("%s: got %+v", tc.name, got)
+// E5: the inactivity window is the agent's, in minutes; zero (unknown) is the 24 h default.
+func TestInactivityWindowPerAgent(t *testing.T) {
+	for minutes, want := range map[int]time.Duration{0: TurnInactivityWindow, -5: TurnInactivityWindow, 60: time.Hour, InactivityMax: 7 * 24 * time.Hour} {
+		if got := InactivityWindow(minutes); got != want {
+			t.Errorf("%d minutes: got %s, want %s", minutes, got, want)
 		}
 	}
 }

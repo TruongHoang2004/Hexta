@@ -12,13 +12,16 @@ import { WaitingStaffButton } from "./waiting-staff-button";
 const iconClass = buttonVariants({ variant: "ghost", size: "icon", className: "size-8 shrink-0 rounded-full" });
 
 /**
- * One-line header on top of the conversation list: the current filter (which opens the others) with the live-update
- * dot, the waiting-for-staff bell, sorting and refresh. Replaces the page title row and the filter chips.
+ * One-line header on top of the conversation list: the current view and agent (which open the others) with the
+ * live-update dot, the waiting-for-staff bell, sorting and refresh. Replaces the page title row and the filter chips.
  */
 export function InboxListHeader({
   filters,
   filter,
   onFilterChange,
+  agents,
+  agentID,
+  onAgentChange,
   live,
   waitingCount,
   waitingActive,
@@ -31,6 +34,10 @@ export function InboxListHeader({
   filters: DeskFilterOption[];
   filter: DeskFilter;
   onFilterChange: (filter: DeskFilter) => void;
+  /** The tenant's agents to narrow the list to one; "" is every agent. */
+  agents: { value: string; label: string }[];
+  agentID: string;
+  onAgentChange: (agentID: string) => void;
   live: boolean;
   waitingCount: number | null;
   waitingActive: boolean;
@@ -49,7 +56,14 @@ export function InboxListHeader({
   return (
     <header className="flex min-h-14 shrink-0 items-center gap-1 border-b border-border px-3">
       <h1 className="sr-only">{t("desk.title")}</h1>
-      <InboxFilterMenu options={filters} value={filter} onChange={onFilterChange} />
+      <InboxFilterMenu
+        options={filters}
+        value={filter}
+        onChange={onFilterChange}
+        agents={agents}
+        agentID={agentID}
+        onAgentChange={onAgentChange}
+      />
       <span role="status" title={liveLabel} className="ml-1 flex shrink-0 items-center">
         <span aria-hidden className={`size-2 rounded-full ${live ? "bg-success" : "animate-pulse bg-warning"}`} />
         <span className="sr-only">{liveLabel}</span>

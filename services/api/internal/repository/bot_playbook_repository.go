@@ -22,8 +22,8 @@ type BotPlaybookStore interface {
 	Scope(ctx context.Context, tenant, actor string) (types.MessagingScope, *apperrors.Error)
 	// MissingScripts returns the IDs among ids that name no script of the tenant (archived ones count as missing).
 	MissingScripts(ctx context.Context, tenant string, ids []string) ([]string, *apperrors.Error)
-	// BotBrain returns the bot's brain; a bot of another tenant (or none) is not found.
-	BotBrain(ctx context.Context, tenant, bot string) (string, *apperrors.Error)
+	// BotExists checks that the bot belongs to the tenant; a bot of another tenant (or none) is not found.
+	BotExists(ctx context.Context, tenant, bot string) *apperrors.Error
 	// Playbook reads the bot's playbook with its published version and draft; the pointer row is locked when lock is
 	// true. A bot without a playbook row has version 0 and no versions.
 	Playbook(ctx context.Context, tenant, bot string, lock bool) (types.Playbook, *apperrors.Error)
@@ -125,15 +125,15 @@ func (r *BotPlaybookRepository) MissingScripts(ctx context.Context, tenant strin
 	return missing, nil
 }
 
-func (r *BotPlaybookRepository) BotBrain(ctx context.Context, tenant, bot string) (string, *apperrors.Error) {
-	var brains []string
-	if err := r.db.WithContext(ctx).Model(&agentmodel.Bot{}).Where("tenant_id = ? AND id = ?", tenant, bot).Pluck("brain", &brains).Error; err != nil {
-		return "", playbookDBError(ctx)
+func (r *BotPlaybookRepository) BotExists(ctx context.Context, tenant, bot string) *apperrors.Error {
+	var count int64
+	if err := r.db.WithContext(ctx).Model(&agentmodel.Bot{}).Where("tenant_id = ? AND id = ?", tenant, bot).Count(&count).Error; err != nil {
+		return playbookDBError(ctx)
 	}
-	if len(brains) == 0 {
-		return "", apperrors.ErrNotFound(ctx, "bot", "not found")
+	if count == 0 {
+		return apperrors.ErrNotFound(ctx, "bot", "not found")
 	}
-	return brains[0], nil
+	return nil
 }
 
 func (r *BotPlaybookRepository) Playbook(ctx context.Context, tenant, bot string, lock bool) (types.Playbook, *apperrors.Error) {

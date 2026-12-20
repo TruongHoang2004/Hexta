@@ -19,9 +19,9 @@ func TestToolStoreReadsDecisionsAndPublishedPlaybookPolicy(t *testing.T) {
 	bot, agent, version, run := uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString()
 	thread, turn, message, event := uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString()
 
-	require.NoError(t, db.Exec(`INSERT INTO bots (id, tenant_id, agent_id, brain, is_default, settings, name, created_at, updated_at) VALUES (?, ?, ?, 'ai', false, '{}', 'Bot', now(), now())`, bot, tenant, agent).Error)
-	require.NoError(t, db.Exec(`INSERT INTO bot_runtime_decisions (id, tenant_id, event_id, turn_id, thread_id, trigger_message_id, bot_agent_id, mode, status, turn_version, control_generation, context_revision, available_at, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, 'act', 'waiting', 1, 1, 1, now(), now(), now())`, run, tenant, event, turn, thread, message, agent).Error)
+	require.NoError(t, db.Exec(`INSERT INTO bots (id, tenant_id, agent_id, is_default, settings, name, created_at, updated_at) VALUES (?, ?, ?, false, '{}', 'Bot', now(), now())`, bot, tenant, agent).Error)
+	require.NoError(t, db.Exec(`INSERT INTO bot_runtime_decisions (id, tenant_id, event_id, turn_id, thread_id, trigger_message_id, bot_agent_id, mode, status, turn_version, context_revision, available_at, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, 'act', 'waiting', 1, 1, now(), now(), now())`, run, tenant, event, turn, thread, message, agent).Error)
 
 	decision, failure := store.BotDecision(ctx, tenant, run)
 	require.Nil(t, failure)

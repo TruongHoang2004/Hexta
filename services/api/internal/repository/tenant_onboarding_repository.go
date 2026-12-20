@@ -96,7 +96,7 @@ func (r *TenantOnboardingRepository) Provision(ctx context.Context, row *model.T
 	if err := r.db.WithContext(ctx).Create(&model.TenantMember{TenantID: row.ID, UserID: row.OwnerID, Role: model.RoleOwner}).Error; err != nil {
 		return salesDBError(ctx, err)
 	}
-	// The new tenant gets its default bot, team and inbox, and the owner its human agent.
+	// The new tenant gets its default team, default agent and disabled AI bot (E10); the owner joins the default team.
 	if err := newAgentSync(ctx, r.db).memberJoined(row.ID, row.OwnerID); err != nil {
 		return salesDBError(ctx, err)
 	}

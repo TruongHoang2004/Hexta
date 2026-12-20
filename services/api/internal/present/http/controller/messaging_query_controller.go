@@ -32,12 +32,12 @@ func (ctrl *MessagingQueryController) query(c *gin.Context) (types.MessagingQuer
 		ctrl.ErrorData(c, err)
 		return types.MessagingQuery{}, false
 	}
-	return types.MessagingQuery{Cursor: input.Cursor, Filter: input.Filter, Sort: input.Sort, Limit: input.Limit}, true
+	return types.MessagingQuery{Cursor: input.Cursor, Filter: input.Filter, AgentID: input.AgentID, Sort: input.Sort, Limit: input.Limit}, true
 }
 
 // List
-// @Summary List tenant conversations with current assignment
-// @Description Simulator only; no real provider sending. Requires current active tenant membership.
+// @Summary List tenant conversations with their state and latest session
+// @Description One row per conversation (a customer on a connection with one agent), from the conversation read model. Requires current active tenant membership.
 // @Tags Messaging
 // @Accept json
 // @Produce json
@@ -45,8 +45,9 @@ func (ctrl *MessagingQueryController) query(c *gin.Context) (types.MessagingQuer
 // @Param tenantID path string true "Tenant ID"
 // @Param cursor query string false "next_cursor of the previous page"
 // @Param limit query int false "Page size (1-100, default 20)"
-// @Param filter query string false "all (includes closed turns), mine, unassigned, needs_human, waiting, bot, review (a bot answer waits for staff review) or handoff (handed to staff, unassigned) (open turns only)"
-// @Param sort query string false "newest (default) or priority: review waiting, handed off, mine, bot, other open, closed; newest first within each"
+// @Param filter query string false "all (default; includes idle conversations), waiting (waits for a member of its agent's team), mine (the caller handles it), bot (the bot handles it) or review (a bot answer waits for staff review); every filter but all lists engaged conversations only" Enums(all, mine, waiting, bot, review)
+// @Param agent_id query string false "Only this agent's conversations (agent UUID)"
+// @Param sort query string false "newest (default) or priority: review waiting, waiting for a member, mine, bot, other members', idle; newest first within each" Enums(newest, priority)
 // @Success 200 {object} response.Response[dto.MessagingPage]
 // @Failure 400,401,403,404,409 {object} apperrors.ErrorResponse
 // @Router /api/v1/tenants/{tenantID}/conversations [get]
@@ -66,7 +67,7 @@ func (ctrl *MessagingQueryController) List(c *gin.Context) {
 
 // Sessions
 // @Summary List a conversation's sessions newest first
-// @Description Each session is a consultation turn: opened by a customer message, closed after 24 hours of inactivity (expired) or manually (closed_manually). Items carry the turn (close cause, outcome, note, assignee and last handler), message count, first message ID and the orders created from Desk during the session. Requires current active tenant membership.
+// @Description A session (stored as a turn) is a stretch of the conversation handled by one handler, the agent's bot or one team member, from open to close. Items carry the session (handler, close cause, handoff reason, outcome, note), its range of message numbers (first_seq, last_seq), message count, first message ID and the orders created from Desk during the session. Messages numbered between two sessions arrived while the conversation waited for a member. Requires current active tenant membership.
 // @Tags Messaging
 // @Produce json
 // @Security BearerAuth
@@ -100,8 +101,8 @@ func (ctrl *MessagingQueryController) Sessions(c *gin.Context) {
 }
 
 // Summary
-// @Summary Count conversations waiting for staff
-// @Description Tenant-wide Desk notification state for polling. Requires current active tenant membership.
+// @Summary Count conversations that need a person
+// @Description Tenant-wide Desk notification state for polling, from the conversation read model: waiting_staff_count counts conversations waiting for a member of their agent's team, review_pending_count bot answers waiting for staff review. Requires current active tenant membership.
 // @Tags Messaging
 // @Produce json
 // @Security BearerAuth
@@ -123,14 +124,14 @@ func (ctrl *MessagingQueryController) Summary(c *gin.Context) {
 }
 
 // Detail
-// @Summary Read bounded conversation message history
-// @Description Simulator only; no real provider sending. Requires current active tenant membership.
+// @Summary Read a conversation with its message history
+// @Description The conversation (thread state and latest session, null when it never had one), its messages newest first by thread_seq, the latest session's live bot proposals and the conversation's agent. Requires current active tenant membership.
 // @Tags Messaging
 // @Accept json
 // @Produce json
 // @Security BearerAuth
 // @Param tenantID path string true "Tenant ID"
-// @Param id path string true "Resource ID"
+// @Param id path string true "Conversation (thread) ID"
 // @Param cursor query string false "UUID cursor"
 // @Param limit query int false "Page size (1-100, default 20)"
 // @Success 200 {object} response.Response[dto.MessagingDetail]
@@ -151,7 +152,7 @@ func (ctrl *MessagingQueryController) Detail(c *gin.Context) {
 }
 
 // Attachment
-// @Summary Read the status of an upload on a turn
+// @Summary Read the status of an upload on a session
 // @Description The uploader only. URLs are present once the attachment is ready.
 // @Tags Messaging
 // @Produce json

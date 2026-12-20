@@ -12,26 +12,9 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-// SaveSessionOutcome writes a closed session's outcome and note at the next version. The caller holds the thread
-// lock and has checked the expected version; value.Version is the new version.
-func (r *MessagingRepository) SaveSessionOutcome(ctx context.Context, value types.MessagingTurn) *apperrors.Error {
-	row := persistencemap.TurnRow(value)
-	result := r.db.WithContext(ctx).Model(&messagingmodel.Turn{}).
-		Where("tenant_id = ? AND id = ? AND version = ? AND lifecycle = ?", value.TenantID, value.ID, value.Version-1, types.TurnClosed).
-		Updates(map[string]any{"outcome": row.Outcome, "note": row.Note, "version": row.Version})
-	if result.Error != nil {
-		return salesDBError(ctx, result.Error)
-	}
-	if result.RowsAffected != 1 {
-		return apperrors.ErrConflict(ctx, "session", "changed; refresh before retrying")
-	}
-	r.markConversation(value.TenantID, value.ThreadID)
-	return nil
-}
-
-// Sessions lists a thread's turns newest first (turn IDs are UUIDv7) with their message count and first message, both
-// from the turn's range of message numbers (EPIC-013 R1), and linked orders. The caller has resolved the thread
-// inside the tenant.
+// Sessions lists a thread's sessions newest first (session IDs are UUIDv7) with their handler, their message count
+// and first message, both from the session's range of message numbers (EPIC-013 R1), and linked orders. The caller
+// has resolved the thread inside the tenant.
 func (r *MessagingRepository) Sessions(ctx context.Context, tenant, thread string, input types.MessagingQuery) (types.MessagingSessionPage, *apperrors.Error) {
 	result := types.MessagingSessionPage{Items: []types.MessagingSession{}}
 	rows := []messagingmodel.Turn{}

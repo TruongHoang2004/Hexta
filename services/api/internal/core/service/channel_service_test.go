@@ -12,6 +12,7 @@ import (
 	"github.com/TruongHoang2004/Hexta/packages/shared/events"
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/delivery"
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/messaging"
+	apperrors "github.com/TruongHoang2004/Hexta/packages/shared/pkg/errors"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/core/model"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/core/types"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/repository"
@@ -219,22 +220,29 @@ func TestChannelOnePageOneTenantAndLifecycle(t *testing.T) {
 
 func seedIntent(t *testing.T, f salesFixture, conn types.ChannelConnection) types.OutboundIntent {
 	t.Helper()
-	thread := types.MessagingThread{ID: messagingID(), TenantID: f.tenant, ExternalKey: "facebook:" + uuid.NewString(), DisplayName: "Customer", CreatedAt: time.Now(), UpdatedAt: time.Now(), ConnectionID: conn.ID, RecipientID: "psid"}
-	r := repository.NewMessagingRepository(f.db)
-	if _, err := r.UpsertThread(context.Background(), thread); err != nil {
-		t.Fatal(err)
-	}
-	turn := types.MessagingTurn{ID: messagingID(), TenantID: f.tenant, ThreadID: thread.ID, Lifecycle: "open", Control: "sales", AssigneeID: &f.sale, ContextRevision: 1, ControlGeneration: 1, Version: 1, LastActivityAt: time.Now()}
-	if err := r.SaveTurn(context.Background(), turn, true); err != nil {
-		t.Fatal(err)
-	}
-	message := types.MessagingMessage{ID: messagingID(), TenantID: f.tenant, ThreadID: thread.ID, TurnID: turn.ID, Direction: "outbound", ActorID: f.sale, Body: "hi", RequestKey: uuid.NewString(), RequestHash: "h", Status: "channel", CreatedAt: time.Now(), DeliveryStatus: types.DeliverySending}
-	if err := r.InsertMessage(context.Background(), &message); err != nil {
-		t.Fatal(err)
-	}
-	intent := types.OutboundIntent{ID: messagingID(), TenantID: f.tenant, ConnectionID: conn.ID, MessageID: message.ID, ClientMessageID: message.RequestKey, RequestHash: "h", RecipientID: "psid", Status: types.IntentPending, CreatedAt: time.Now(), UpdatedAt: time.Now()}
-	attempt := types.OutboundAttempt{ID: messagingID(), TenantID: f.tenant, IntentID: intent.ID, Status: types.IntentPending, ConnectionVersion: conn.Version, CreatedAt: time.Now()}
-	if err := r.InsertOutbound(context.Background(), intent, attempt, &model.DomainEvent{ID: uuid.NewString(), TenantID: f.tenant, EventType: model.DomainEventOutboundIntent, AggregateID: intent.ID, Payload: "{}", State: model.DomainEventStatePending}); err != nil {
+	ctx := context.Background()
+	var intent types.OutboundIntent
+	if err := repository.NewMessagingRepository(f.db).Within(ctx, func(r repository.MessagingStore) *apperrors.Error {
+		agentID, err := r.ConnectionAgentID(ctx, f.tenant, conn.ID)
+		if err != nil {
+			return err
+		}
+		thread := types.MessagingThread{ID: messagingID(), TenantID: f.tenant, ExternalKey: "facebook:" + uuid.NewString(), DisplayName: "Customer", CreatedAt: time.Now(), UpdatedAt: time.Now(),
+			ConnectionID: conn.ID, RecipientID: "psid", AgentID: agentID, State: types.ThreadIdle, Version: 1}
+		if err := r.InsertThread(ctx, thread); err != nil {
+			return err
+		}
+		if _, err := r.OpenSession(ctx, &thread, types.HandlerMember, f.sale, time.Now()); err != nil {
+			return err
+		}
+		message := types.MessagingMessage{ID: messagingID(), TenantID: f.tenant, ThreadID: thread.ID, Direction: "outbound", ActorID: f.sale, Body: "hi", RequestKey: uuid.NewString(), RequestHash: "h", Status: "channel", CreatedAt: time.Now(), DeliveryStatus: types.DeliverySending}
+		if err := r.InsertMessage(ctx, &message); err != nil {
+			return err
+		}
+		intent = types.OutboundIntent{ID: messagingID(), TenantID: f.tenant, ConnectionID: conn.ID, MessageID: message.ID, ClientMessageID: message.RequestKey, RequestHash: "h", RecipientID: "psid", Status: types.IntentPending, CreatedAt: time.Now(), UpdatedAt: time.Now()}
+		attempt := types.OutboundAttempt{ID: messagingID(), TenantID: f.tenant, IntentID: intent.ID, Status: types.IntentPending, ConnectionVersion: conn.Version, CreatedAt: time.Now()}
+		return r.InsertOutbound(ctx, intent, attempt, &model.DomainEvent{ID: uuid.NewString(), TenantID: f.tenant, EventType: model.DomainEventOutboundIntent, AggregateID: intent.ID, Payload: "{}", State: model.DomainEventStatePending})
+	}); err != nil {
 		t.Fatal(err)
 	}
 	return intent
@@ -270,26 +278,24 @@ func TestChannelSendAndDeliveryResults(t *testing.T) {
 	if len(detail.Messages) != 2 || detail.Messages[0].ContentType != types.ContentUnsupportedMedia || strings.Join(detail.Messages[0].MediaKinds, ",") != "image,sticker" || detail.Messages[0].Body != "" {
 		t.Fatal("media placeholder", detail.Messages)
 	}
-	turn, err := m.Command(ctx, f.tenant, f.sale, page.Items[0].Turn.ID, "claim", types.MessagingCommand{ExpectedVersion: page.Items[0].Turn.Version})
-	if err != nil {
-		t.Fatal(err)
-	}
-	input := types.ChannelSendInput{ClientMessageID: uuid.NewString(), Text: "Xin chào", ExpectedVersion: turn.Version, ContextRevision: turn.ContextRevision}
-	_, err = m.SendChannel(ctx, f.tenant, f.peer, turn.ID, input)
+	joinDefaultTeam(t, f)
+	turn := mustClaim(t, f, m, f.sale, thread.ID)
+	input := types.TurnSendInput{ClientMessageID: uuid.NewString(), Text: "Xin chào", ExpectedVersion: turn.Version}
+	_, err = m.SendTurnMessage(ctx, f.tenant, f.peer, turn.ID, input)
 	requireSalesStatus(t, err, 403)
 	_, err = m.SendSimulation(ctx, f.tenant, f.sale, turn.ID, types.MessagingCommand{ExpectedVersion: turn.Version, ContextRevision: turn.ContextRevision, Body: "x", RequestKey: uuid.NewString()})
 	requireSalesStatus(t, err, 403)
-	sent, err := m.SendChannel(ctx, f.tenant, f.sale, turn.ID, input)
+	sent, err := m.SendTurnMessage(ctx, f.tenant, f.sale, turn.ID, input)
 	if err != nil || sent.Status != "channel" || sent.DeliveryStatus != types.DeliverySending {
 		t.Fatal("send", err)
 	}
-	replay, err := m.SendChannel(ctx, f.tenant, f.sale, turn.ID, input)
+	replay, err := m.SendTurnMessage(ctx, f.tenant, f.sale, turn.ID, input)
 	if err != nil || replay.ID != sent.ID {
 		t.Fatal("idempotent replay", err)
 	}
 	changed := input
 	changed.Text = "different"
-	_, err = m.SendChannel(ctx, f.tenant, f.sale, turn.ID, changed)
+	_, err = m.SendTurnMessage(ctx, f.tenant, f.sale, turn.ID, changed)
 	requireSalesStatus(t, err, 409)
 	var outbox []model.DomainEvent
 	f.db.Table("conversation_outbox").Where("tenant_id = ? AND event_type = ?", f.tenant, model.DomainEventOutboundIntent).Find(&outbox)
@@ -322,8 +328,8 @@ func TestChannelSendAndDeliveryResults(t *testing.T) {
 	if list[0].Status != types.ChannelStatusAuthExpired {
 		t.Fatal("auth_expired not surfaced", list[0].Status)
 	}
-	turn, _ = repository.NewMessagingRepository(f.db).Turn(ctx, f.tenant, turn.ID)
-	_, err = m.SendChannel(ctx, f.tenant, f.sale, turn.ID, types.ChannelSendInput{ClientMessageID: uuid.NewString(), Text: "again", ExpectedVersion: turn.Version, ContextRevision: turn.ContextRevision})
+	turn = loadTurn(t, f.db, f.tenant, turn.ID)
+	_, err = m.SendTurnMessage(ctx, f.tenant, f.sale, turn.ID, types.TurnSendInput{ClientMessageID: uuid.NewString(), Text: "again", ExpectedVersion: turn.Version})
 	requireSalesStatus(t, err, 409)
 	// Reconnecting re-authorizes the same binding and clears auth_expired.
 	reconnected, _ := connectPages(t, channels, f.tenant, f.owner, "page-a")

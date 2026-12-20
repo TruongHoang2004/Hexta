@@ -15,6 +15,7 @@ import (
 // lookups stay inside the run's tenant.
 func TestBotToolsAgainstSalesRepositoryPostgres(t *testing.T) {
 	f := salesTestFixture(t)
+	joinDefaultTeam(t, f)
 	ctx := context.Background()
 	price := decimal.NewFromInt(150000)
 	mine, err := f.service.SaveProduct(ctx, f.tenant, f.sale, "", types.ProductInput{Name: "Áo thun basic", Category: "Áo", SKU: "AT-" + uuid.NewString()[:8], VariantName: "Size M", Price: &price})
@@ -32,10 +33,11 @@ func TestBotToolsAgainstSalesRepositoryPostgres(t *testing.T) {
 	// Two customers' conversations in the tenant, each with an order created from one of its sessions.
 	conversation := func(tenant string) (thread, turn string) {
 		thread, turn = uuid.NewString(), uuid.NewString()
-		if err := f.db.Exec(`INSERT INTO messaging_threads (id, tenant_id, external_key, display_name, created_at, updated_at) VALUES (?, ?, ?, 'Khách', now(), now())`, thread, tenant, uuid.NewString()).Error; err != nil {
+		if err := f.db.Exec(`INSERT INTO messaging_threads (id, tenant_id, external_key, display_name, created_at, updated_at, agent_id, state)
+			VALUES (?, ?, ?, 'Khách', now(), now(), (SELECT id FROM agents WHERE tenant_id = ? AND is_default), 'bot')`, thread, tenant, uuid.NewString(), tenant).Error; err != nil {
 			t.Fatal(err)
 		}
-		if err := f.db.Exec(`INSERT INTO messaging_turns (id, tenant_id, thread_id, lifecycle, control, context_revision, control_generation, version, last_activity_at, first_seq, opened_at) VALUES (?, ?, ?, 'open', 'system', 1, 1, 1, now(), 1, now())`, turn, tenant, thread).Error; err != nil {
+		if err := f.db.Exec(`INSERT INTO messaging_turns (id, tenant_id, thread_id, lifecycle, handler_kind, context_revision, version, last_activity_at, first_seq, opened_at) VALUES (?, ?, ?, 'open', 'bot', 1, 1, now(), 1, now())`, turn, tenant, thread).Error; err != nil {
 			t.Fatal(err)
 		}
 		return thread, turn

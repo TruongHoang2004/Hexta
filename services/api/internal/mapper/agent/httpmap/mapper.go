@@ -19,7 +19,7 @@ func ids(values []string) []string {
 }
 
 func Agent(value types.Agent) dto.Agent {
-	return dto.Agent{ID: value.ID, Type: value.Type, Kind: value.Kind, Name: value.Name, MemberID: optional(value.MemberID), BotID: optional(value.BotID),
+	return dto.Agent{ID: value.ID, Kind: value.Kind, Name: value.Name, BotID: optional(value.BotID),
 		TeamID: value.TeamID, Status: value.Status, ReviewPolicy: value.ReviewPolicy, SessionInactivityMinutes: value.InactivityMinutes,
 		IsDefault: value.Default, ConnectionIDs: ids(value.ConnectionIDs), CreatedAt: value.CreatedAt, UpdatedAt: value.UpdatedAt}
 }
@@ -34,7 +34,7 @@ func Agents(values []types.Agent) dto.AgentsResponse {
 }
 
 func Team(value types.Team) dto.Team {
-	return dto.Team{ID: value.ID, Name: value.Name, IsDefault: value.Default, MemberIDs: ids(value.MemberIDs), AgentIDs: ids(value.AgentIDs), CreatedAt: value.CreatedAt, UpdatedAt: value.UpdatedAt}
+	return dto.Team{ID: value.ID, Name: value.Name, IsDefault: value.Default, MemberIDs: ids(value.MemberIDs), CreatedAt: value.CreatedAt, UpdatedAt: value.UpdatedAt}
 }
 
 func Teams(values []types.Team) dto.TeamsResponse {
@@ -46,7 +46,7 @@ func Teams(values []types.Team) dto.TeamsResponse {
 }
 
 func Bot(value types.Bot) dto.Bot {
-	return dto.Bot{ID: value.ID, Name: value.Name, Brain: value.Brain, Kind: value.Kind, TeamID: optional(value.TeamID), IsDefault: value.Default, AgentID: value.AgentID, Enabled: value.Enabled,
+	return dto.Bot{ID: value.ID, Name: value.Name, IsDefault: value.Default, AgentID: value.AgentID, Enabled: value.Enabled,
 		ReviewRequired: value.ReviewRequired, AutoSendAnswers: value.AutoSendAnswers, AutoSendWrittenAnswers: value.AutoSendWrittenAnswers,
 		AIAnswers: replyhttp.AIAnswerReadiness(value.Stats), CreatedAt: value.CreatedAt, UpdatedAt: value.UpdatedAt}
 }

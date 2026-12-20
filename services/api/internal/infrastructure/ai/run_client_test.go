@@ -45,7 +45,7 @@ func (s *fakeAIServer) StartRun(ctx context.Context, req *aiv1.StartRunRequest) 
 	if s.conflict {
 		return nil, status.Error(codes.AlreadyExists, "Run ID has different input")
 	}
-	return &aiv1.Run{TenantId: req.TenantId, RunId: req.RunId, Status: aiv1.RunStatus_RUN_STATUS_QUEUED, ContextRevision: req.ContextRevision, ControlGeneration: req.ControlGeneration}, nil
+	return &aiv1.Run{TenantId: req.TenantId, RunId: req.RunId, Status: aiv1.RunStatus_RUN_STATUS_QUEUED, ContextRevision: req.ContextRevision}, nil
 }
 
 func (s *fakeAIServer) GetRun(ctx context.Context, req *aiv1.RunRequest) (*aiv1.Run, error) {
@@ -56,7 +56,7 @@ func (s *fakeAIServer) GetRun(ctx context.Context, req *aiv1.RunRequest) (*aiv1.
 	if s.missing {
 		return nil, status.Error(codes.NotFound, "Run not found")
 	}
-	return &aiv1.Run{TenantId: req.TenantId, RunId: req.RunId, Status: s.status, Route: "clarify", Text: "Bạn hỏi mẫu nào?", ContextRevision: 2, ControlGeneration: 1}, nil
+	return &aiv1.Run{TenantId: req.TenantId, RunId: req.RunId, Status: s.status, Route: "clarify", Text: "Bạn hỏi mẫu nào?", ContextRevision: 2}, nil
 }
 
 func (s *fakeAIServer) CancelRun(ctx context.Context, req *aiv1.RunRequest) (*aiv1.Run, error) {
@@ -85,7 +85,7 @@ func TestRunClientMapsContractAndAuthenticates(t *testing.T) {
 	ctx := context.Background()
 	server := &fakeAIServer{status: aiv1.RunStatus_RUN_STATUS_SUCCEEDED}
 	client := bufClient(t, server, testToken)
-	run, err := client.StartRun(ctx, types.AIRunRequest{TenantID: "t1", RunID: "r1", TurnID: "turn", ContextRevision: 2, ControlGeneration: 1, Message: "alo",
+	run, err := client.StartRun(ctx, types.AIRunRequest{TenantID: "t1", RunID: "r1", TurnID: "turn", ContextRevision: 2, Message: "alo",
 		Scripts: []types.AIScript{{ID: "v1", Trigger: "giá", Text: "200k"}}, History: []types.AIHistoryItem{{Role: "user", Text: "hi"}}, AllowGeneration: true,
 		Constraints: []string{"Xưng em", "Gọi khách là anh/chị"}})
 	if err != nil || run.Status != types.AIRunQueued || run.RunID != "r1" {

@@ -122,7 +122,7 @@ func refundContent() types.PlaybookContent {
 }
 
 func TestPlaygroundShowsWhatTheBotWouldDo(t *testing.T) {
-	b := newBotFixture(t, types.ReplyModeAutoSend)
+	b := newBotFixture(t, setupBotAuto)
 	ctx := context.Background()
 	preview := &stubPreview{run: types.AIRun{Route: "clarify", Text: "Dạ anh/chị cần mẫu nào ạ?", CustomerIntent: "purchase"}}
 	playground, playbooks, bot := playgroundFixture(t, b, preview)
@@ -175,7 +175,7 @@ func TestPlaygroundShowsWhatTheBotWouldDo(t *testing.T) {
 }
 
 func TestTestCasesRunAndGateAutomaticAIAnswers(t *testing.T) {
-	b := newBotFixture(t, types.ReplyModeAutoSend)
+	b := newBotFixture(t, setupBotAuto)
 	ctx := context.Background()
 	preview := &stubPreview{}
 	playground, playbooks, bot := playgroundFixture(t, b, preview)
@@ -280,7 +280,7 @@ func mustTests(t *testing.T, playground *BotPlaygroundService, b botFixture, bot
 // Owner decision B4: the owner can allow a member to configure bots; the grant covers playbooks, the playground and
 // tests only, and it ends with the membership.
 func TestBotConfigureGrantLetsAMemberEditPlaybooks(t *testing.T) {
-	b := newBotFixture(t, types.ReplyModeSuggest)
+	b := newBotFixture(t, setupBotReview)
 	ctx := context.Background()
 	preview := &stubPreview{run: types.AIRun{Route: "clarify", Text: "Dạ ạ?"}}
 	playground, playbooks, bot := playgroundFixture(t, b, preview)

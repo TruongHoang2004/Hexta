@@ -4,27 +4,26 @@ package botmodel
 import "time"
 
 type Decision struct {
-	ID                string
-	TenantID          string
-	EventID           string
-	TurnID            string
-	ThreadID          string
-	TriggerMessageID  string
-	BotAgentID        string
-	RequestedBy       *string
-	Mode              string
-	Status            string
-	Route             *string
-	ScriptVersionID   *string
-	Outcome           *string
-	Reason            *string
-	TurnVersion       int64
-	ControlGeneration int64
-	ContextRevision   int64
-	Attempts          int
-	AvailableAt       time.Time
-	CreatedAt         time.Time
-	UpdatedAt         time.Time
+	ID               string
+	TenantID         string
+	EventID          string
+	TurnID           string
+	ThreadID         string
+	TriggerMessageID string
+	BotAgentID       string
+	RequestedBy      *string
+	Mode             string
+	Status           string
+	Route            *string
+	ScriptVersionID  *string
+	Outcome          *string
+	Reason           *string
+	TurnVersion      int64
+	ContextRevision  int64
+	Attempts         int
+	AvailableAt      time.Time
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
 }
 
 func (Decision) TableName() string { return "bot_runtime_decisions" }

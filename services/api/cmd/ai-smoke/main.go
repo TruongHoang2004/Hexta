@@ -37,7 +37,7 @@ func smoke() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	input := &aiv1.StartRunRequest{TenantId: "demo", RunId: fmt.Sprintf("smoke-%d", time.Now().UnixNano()),
-		TurnId: "turn-demo", ContextRevision: 1, ControlGeneration: 1, Message: "price",
+		TurnId: "turn-demo", ContextRevision: 1, Message: "price",
 		Scripts: []*aiv1.Script{{Id: "script-demo", Trigger: "price", Text: "Please select a product.", Active: true}}}
 	if _, err := client.StartRun(ctx, input); status.Code(err) != codes.Unauthenticated {
 		return fmt.Errorf("unauthenticated request was not rejected: %v", err)
@@ -73,7 +73,7 @@ func smoke() error {
 		case <-ticker.C:
 		}
 	}
-	if !run.Simulated || run.Route != "script" || run.Text != "Please select a product." || run.ContextRevision != 1 || run.ControlGeneration != 1 {
+	if !run.Simulated || run.Route != "script" || run.Text != "Please select a product." || run.ContextRevision != 1 {
 		return fmt.Errorf("unexpected candidate")
 	}
 	fmt.Println("Go -> Python gRPC smoke passed (auth, idempotency, simulated candidate)")

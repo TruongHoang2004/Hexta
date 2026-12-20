@@ -42,7 +42,7 @@ def application_check():
 async def run_check(phase, run_id):
     auth = (("authorization", "Bearer " + os.environ["AI_INTERNAL_TOKEN"]),)
     request = pb.StartRunRequest(tenant_id="local-smoke", run_id=run_id, turn_id="turn1", message="hello",
-                                context_revision=1, control_generation=1)
+                                context_revision=1)
     async with grpc.aio.insecure_channel("127.0.0.1:50051") as channel:
         client = rpc.AIServiceStub(channel)
         if phase == "submit":

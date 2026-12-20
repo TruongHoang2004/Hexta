@@ -7,91 +7,103 @@ import (
 
 	"github.com/TruongHoang2004/Hexta/services/api/internal/core/types"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/repository"
-	"github.com/TruongHoang2004/Hexta/services/api/internal/testutil"
 	"github.com/google/uuid"
 )
 
-// requireTeamTablesEqual fails unless team_members and team_agents (through agents) name the same people.
-func requireTeamTablesEqual(t *testing.T, b botFixture) {
+// fdTeamRows reads a team's team_members rows, ordered.
+func fdTeamRows(t *testing.T, b botFixture, team string) []string {
 	t.Helper()
-	var findings []struct{ TenantID, TeamID, MemberID, Side string }
-	if err := b.db.Raw(testutil.TeamMembersCheckSQL).Scan(&findings).Error; err != nil {
+	var members []string
+	if err := b.db.Raw(`SELECT member_id FROM team_members WHERE tenant_id = ? AND team_id = ? ORDER BY member_id`, b.tenant, team).Scan(&members).Error; err != nil {
 		t.Fatal(err)
 	}
-	if len(findings) != 0 {
-		t.Fatalf("team_members and team_agents differ: %+v", findings)
-	}
+	return members
 }
 
-// Teams of members (EPIC-013 R2): a team names its members by user ID (member_ids) or by the older agent ID
-// (agent_ids); either way both lists come back filled and both tables hold the same people. Only current members
-// with an active human agent may join; two lists that name different people are refused.
+// Teams of members (EPIC-013 R2, R4): a team names its members by user ID (member_ids) and stores them in
+// team_members only. Only current members of the tenant may join, at least one and each once; another tenant's member
+// is refused. An update replaces the members; the default team follows the tenant's members and cannot be edited; and
+// only the tenant owner changes teams.
 func TestTeamsNameMembersByUserID(t *testing.T) {
 	ctx := context.Background()
 	b := newBotFixture(t, "")
-	sale, peer := memberAgent(t, b, b.sale), memberAgent(t, b, b.peer)
-	owner := memberAgent(t, b, b.owner)
-	// A person agent whose membership is gone (no removal path exists; simulated) may not join a team.
-	gone := "gone"
-	goneAgent := memberAgent(t, b, gone)
 
 	byMembers, err := b.settings.CreateTeam(ctx, b.tenant, b.owner, types.TeamInput{Name: "Shop", MemberIDs: []string{b.peer, b.sale, b.peer}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(byMembers.MemberIDs, []string{b.peer, b.sale}) || !slices.Equal(byMembers.AgentIDs, sortedIDs(sale, peer)) {
-		t.Fatalf("created by member ids: %+v", byMembers)
+	if !slices.Equal(byMembers.MemberIDs, []string{b.peer, b.sale}) || !slices.Equal(fdTeamRows(t, b, byMembers.ID), []string{b.peer, b.sale}) {
+		t.Fatalf("created by member ids: %+v rows %v", byMembers, fdTeamRows(t, b, byMembers.ID))
 	}
-	byAgents, err := b.settings.CreateTeam(ctx, b.tenant, b.owner, types.TeamInput{Name: "Support", AgentIDs: []string{owner}})
-	if err != nil || !slices.Equal(byAgents.MemberIDs, []string{b.owner}) || !slices.Equal(byAgents.AgentIDs, []string{owner}) {
-		t.Fatalf("created by agent ids: %+v %v", byAgents, err)
+	owner, err := b.settings.CreateTeam(ctx, b.tenant, b.owner, types.TeamInput{Name: "Support", MemberIDs: []string{b.owner}})
+	if err != nil || !slices.Equal(owner.MemberIDs, []string{b.owner}) {
+		t.Fatalf("created with the owner: %+v %v", owner, err)
 	}
-	both, err := b.settings.CreateTeam(ctx, b.tenant, b.owner, types.TeamInput{Name: "Both", MemberIDs: []string{b.sale}, AgentIDs: []string{sale}})
-	if err != nil || !slices.Equal(both.MemberIDs, []string{b.sale}) {
-		t.Fatalf("created by matching lists: %+v %v", both, err)
-	}
-	requireTeamTablesEqual(t, b)
 
 	for name, input := range map[string]types.TeamInput{
-		"no members":             {Name: "x"},
-		"unknown member":         {Name: "x", MemberIDs: []string{"nobody"}},
-		"member without tenancy": {Name: "x", MemberIDs: []string{gone}},
-		"agent without tenancy":  {Name: "x", AgentIDs: []string{goneAgent}},
-		"other tenant's member":  {Name: "x", MemberIDs: []string{b.sale, "owner-of-nothing"}},
-		"lists disagree":         {Name: "x", MemberIDs: []string{b.sale}, AgentIDs: []string{peer}},
-		"lists differ in size":   {Name: "x", MemberIDs: []string{b.sale, b.peer}, AgentIDs: []string{sale}},
-		"empty member id":        {Name: "x", MemberIDs: []string{""}},
-		"malformed agent id":     {Name: "x", AgentIDs: []string{"not-a-uuid"}},
+		"no members":            {Name: "x"},
+		"no name":               {MemberIDs: []string{b.sale}},
+		"unknown member":        {Name: "x", MemberIDs: []string{"nobody"}},
+		"other tenant's member": {Name: "x", MemberIDs: []string{b.sale, "owner-of-nothing"}},
+		"empty member id":       {Name: "x", MemberIDs: []string{""}},
 	} {
 		if _, err := b.settings.CreateTeam(ctx, b.tenant, b.owner, input); err == nil || err.GetHttpStatus() != 400 {
 			t.Fatalf("%s: %v", name, err)
 		}
 	}
+	// The other tenant has only its owner: the fixture's sale is not its member.
 	if _, err := b.settings.CreateTeam(ctx, b.other, b.owner, types.TeamInput{Name: "x", MemberIDs: []string{b.sale}}); err == nil || err.GetHttpStatus() != 400 {
 		t.Fatalf("another tenant's member: %v", err)
 	}
+	// Only the owner changes teams; a stranger is not a member at all.
+	if _, err := b.settings.CreateTeam(ctx, b.tenant, b.sale, types.TeamInput{Name: "x", MemberIDs: []string{b.sale}}); err == nil || err.GetHttpStatus() != 403 {
+		t.Fatalf("a member creates a team: %v", err)
+	}
+	if _, err := b.settings.UpdateTeam(ctx, b.tenant, "stranger", byMembers.ID, types.TeamInput{Name: "x", MemberIDs: []string{b.sale}}); err == nil || err.GetHttpStatus() != 403 {
+		t.Fatalf("a stranger updates a team: %v", err)
+	}
 
-	// An update replaces the members in both tables; dropping one removes it from both.
+	// An update replaces the members; dropping one removes its row.
 	updated, err := b.settings.UpdateTeam(ctx, b.tenant, b.owner, byMembers.ID, types.TeamInput{Name: "Shop", MemberIDs: []string{b.owner, b.sale}})
-	if err != nil || !slices.Equal(updated.MemberIDs, []string{b.owner, b.sale}) || !slices.Equal(updated.AgentIDs, sortedIDs(owner, sale)) {
+	if err != nil || !slices.Equal(updated.MemberIDs, []string{b.owner, b.sale}) || !slices.Equal(fdTeamRows(t, b, byMembers.ID), []string{b.owner, b.sale}) {
 		t.Fatalf("update: %+v %v", updated, err)
 	}
-	requireTeamTablesEqual(t, b)
+	// Another tenant's team is not found here; the default team cannot be edited.
+	otherTeam := scanID(t, b, `SELECT id FROM teams WHERE tenant_id = ? AND is_default`, b.other)
+	if _, err := b.settings.UpdateTeam(ctx, b.tenant, b.owner, otherTeam, types.TeamInput{Name: "x", MemberIDs: []string{b.sale}}); err == nil || err.GetHttpStatus() != 404 {
+		t.Fatalf("another tenant's team: %v", err)
+	}
+	if _, err := b.settings.UpdateTeam(ctx, b.tenant, b.owner, b.defaultTeam(t), types.TeamInput{Name: "x", MemberIDs: []string{b.sale}}); err == nil || err.GetHttpStatus() != 400 {
+		t.Fatalf("the default team was edited: %v", err)
+	}
+	if _, err := b.settings.UpdateTeam(ctx, b.tenant, b.owner, "not-a-uuid", types.TeamInput{Name: "x", MemberIDs: []string{b.sale}}); err == nil || err.GetHttpStatus() != 400 {
+		t.Fatalf("a malformed team id: %v", err)
+	}
+
+	// Every member reads the teams from team_members; the default team holds every member.
 	teams, err := NewAgentService(repository.NewAgentRepository(b.db)).Teams(ctx, b.tenant, b.peer)
 	if err != nil {
 		t.Fatal(err)
 	}
+	seen := 0
 	for _, team := range teams {
-		if team.ID == byMembers.ID && !slices.Equal(team.MemberIDs, []string{b.owner, b.sale}) {
-			t.Fatalf("the team list reads team_members: %+v", team)
+		switch {
+		case team.ID == byMembers.ID:
+			seen++
+			if !slices.Equal(team.MemberIDs, []string{b.owner, b.sale}) {
+				t.Fatalf("the team list reads team_members: %+v", team)
+			}
+		case team.Default:
+			seen++
+			if !slices.Equal(team.MemberIDs, []string{b.owner, b.peer, b.sale}) {
+				t.Fatalf("the default team holds every member: %+v", team)
+			}
 		}
+	}
+	if seen != 2 {
+		t.Fatalf("teams listed: %+v", teams)
 	}
 	if _, err := uuid.Parse(updated.ID); err != nil {
 		t.Fatal(err)
 	}
-}
-
-func sortedIDs(ids ...string) []string {
-	slices.Sort(ids)
-	return ids
 }

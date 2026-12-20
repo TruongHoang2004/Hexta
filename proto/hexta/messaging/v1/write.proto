@@ -15,13 +15,13 @@ option go_package = "github.com/TruongHoang2004/Hexta/services/api/internal/infr
 service MessagingWriteService {
   rpc ApplyInbound(ApplyInboundRequest) returns (ApplyInboundResponse);
   rpc ApplySendResult(ApplySendResultRequest) returns (ApplySendResultResponse);
-  // Cascades of settings changes made by the public API. They run after the API's settings transaction commits (the
-  // API holds no write access to conversation tables) and are idempotent: both recompute from current state.
+  // Cascade of a settings change made by the public API. It runs after the API's settings transaction commits (the
+  // API holds no write access to conversation tables) and is idempotent: it recomputes from current state.
   // CancelPendingIntents fails the undelivered sends of a connection that was paused or disconnected.
+  //
+  // RealignTurns was removed in EPIC-013 R4: a thread keeps its agent for life and reads its routing rule through it,
+  // so a change of a connection's agent or of an agent's team needs no cascade on conversation tables.
   rpc CancelPendingIntents(CancelPendingIntentsRequest) returns (CancelPendingIntentsResponse);
-  // RealignTurns recomputes the bot and team of the open turns of one connection's threads, after the connection's
-  // agent changed (EPIC-013 R3; removed in R4).
-  rpc RealignTurns(RealignTurnsRequest) returns (RealignTurnsResponse);
 }
 
 message ApplyInboundRequest {
@@ -46,15 +46,3 @@ message CancelPendingIntentsRequest {
 }
 
 message CancelPendingIntentsResponse {}
-
-message RealignTurnsRequest {
-  // inbox_id (2) was removed with inboxes (EPIC-013 R3).
-  reserved 2;
-  reserved "inbox_id";
-  string tenant_id = 1;
-  string connection_id = 3;
-}
-
-message RealignTurnsResponse {
-  int32 realigned = 1;
-}

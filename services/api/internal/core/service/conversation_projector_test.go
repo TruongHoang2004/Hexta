@@ -13,37 +13,26 @@ import (
 	"github.com/TruongHoang2004/Hexta/services/api/internal/core/types"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/repository"
 	"github.com/google/uuid"
-	"gorm.io/gorm"
 )
 
-func conversationEvents(t *testing.T, db *gorm.DB, tenant string) []model.DomainEvent {
-	t.Helper()
-	var events []model.DomainEvent
-	if err := db.Table("conversation_outbox").Where("tenant_id = ? AND event_type = ?", tenant, model.DomainEventConversationChanged).Order("created_at").Find(&events).Error; err != nil {
-		t.Fatal(err)
-	}
-	return events
-}
-
-// envelope wraps an outbox row exactly like the relay does before publishing.
-func envelope(t *testing.T, e model.DomainEvent) []byte {
-	t.Helper()
-	value, err := json.Marshal(events.Envelope{SchemaVersion: 1, EventID: e.ID, EventType: e.EventType, TenantID: e.TenantID, AggregateID: e.AggregateID, OccurredAt: time.Now().UTC(), Data: json.RawMessage(e.Payload)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return value
-}
+// Conversation snapshots (EPIC-013 R4, design 6.2): one messaging.conversation.changed per thread and transaction,
+// carrying the thread's state and its latest session (none for a thread that only waited).
 
 func TestConversationEventsAreEmittedOncePerThreadAndTransaction(t *testing.T) {
-	f, s, message, turn := messagingFixture(t)
+	f, s, message, thread := messagingFixture(t)
 	events := conversationEvents(t, f.db, f.tenant)
 	if len(events) != 1 {
-		t.Fatalf("inbound touches thread, turn and thread timestamp but must emit one event, got %d", len(events))
+		t.Fatalf("an inbound message touches the thread and its state but must emit one event, got %d", len(events))
 	}
-	if _, err := s.Command(context.Background(), f.tenant, f.sale, turn.ID, "claim", types.MessagingCommand{ExpectedVersion: turn.Version}); err != nil {
+	var waiting messaging.ConversationChanged
+	if err := json.Unmarshal([]byte(events[0].Payload), &waiting); err != nil {
 		t.Fatal(err)
 	}
+	if waiting.State != types.ThreadWaiting || waiting.Session != nil || waiting.WaitingReason != types.WaitingNewConversation ||
+		waiting.WaitingSince == nil || waiting.AgentID != thread.AgentID || waiting.LastSeq != 1 || waiting.Validate() != nil {
+		t.Fatalf("a waiting thread without a session still projects: %+v", waiting)
+	}
+	turn := mustClaim(t, f, s, f.sale, message.ThreadID)
 	events = conversationEvents(t, f.db, f.tenant)
 	if len(events) != 2 || events[1].AggregateID != message.ThreadID || events[1].State != model.DomainEventStatePending {
 		t.Fatalf("claim must add one pending event for the thread: %+v", events)
@@ -52,30 +41,34 @@ func TestConversationEventsAreEmittedOncePerThreadAndTransaction(t *testing.T) {
 	if err := json.Unmarshal([]byte(events[1].Payload), &change); err != nil {
 		t.Fatal(err)
 	}
-	if change.TurnVersion != turn.Version+1 || change.AssigneeID == nil || *change.AssigneeID != f.sale || !change.NeedsHuman || change.Lifecycle != "open" {
-		t.Fatalf("snapshot must carry the post-claim turn state: %+v", change)
+	if change.State != types.ThreadMember || change.ThreadVersion != thread.Version+1 || change.WaitingSince != nil || change.Session == nil ||
+		change.Session.TurnID != turn.ID || change.Session.HandlerKind != types.HandlerMember || change.Session.HandlerMemberID != f.sale ||
+		change.Session.Lifecycle != types.TurnOpen || change.Validate() != nil {
+		t.Fatalf("snapshot must carry the claimed thread and the member's session: %+v", change)
+	}
+	// The session's range travels with it: the claim opened it after the waiting message, and it is still open.
+	if change.Session.FirstSeq != 2 || change.Session.FirstSeq != turn.FirstSeq || change.Session.LastSeq != nil || change.Session.OpenedAt == nil ||
+		!change.Session.OpenedAt.Equal(turn.OpenedAt) {
+		t.Fatalf("snapshot must carry the session's range and open time: %+v", change.Session)
 	}
 }
 
 func TestConversationEventsRollBackWithTheCommand(t *testing.T) {
-	f, s, _, turn := messagingFixture(t)
+	f, _, message, thread := messagingFixture(t)
 	before := len(conversationEvents(t, f.db, f.tenant))
 	broken := NewMessagingCommandService(messagingAuditFailure{repository.NewMessagingRepository(f.db)})
-	if _, err := broken.Command(context.Background(), f.tenant, f.sale, turn.ID, "claim", types.MessagingCommand{ExpectedVersion: turn.Version}); err == nil {
+	if _, err := broken.ClaimThread(context.Background(), f.tenant, f.sale, message.ThreadID, thread.Version); err == nil {
 		t.Fatal("audit failure should fail the command")
 	}
 	if after := len(conversationEvents(t, f.db, f.tenant)); after != before {
 		t.Fatalf("a rolled-back command leaked %d conversation events", after-before)
 	}
-	_ = s
 }
 
 func TestConversationProjectionMatchesAuthoritativeState(t *testing.T) {
-	f, s, _, turn := messagingFixture(t)
+	f, s, message, _ := messagingFixture(t)
 	ctx := context.Background()
-	if _, err := s.Command(ctx, f.tenant, f.sale, turn.ID, "claim", types.MessagingCommand{ExpectedVersion: turn.Version}); err != nil {
-		t.Fatal(err)
-	}
+	turn := mustClaim(t, f, s, f.sale, message.ThreadID)
 	repo := repository.NewMessagingRepository(f.db)
 	projector := NewConversationProjector(repo.ConversationViews())
 	events := conversationEvents(t, f.db, f.tenant)
@@ -93,25 +86,55 @@ func TestConversationProjectionMatchesAuthoritativeState(t *testing.T) {
 	apply(events[0])
 	apply(events[1])
 	queries := NewMessagingQueryService(repo)
-	page, err := queries.Conversations(ctx, f.tenant, f.sale, types.MessagingQuery{Limit: 20, Filter: "mine"})
-	if err != nil || len(page.Items) != 1 || page.Items[0].Turn.Version != turn.Version+1 {
-		t.Fatalf("projected view must reflect the claimed turn: %+v %v", page, err)
+	page, err := queries.Conversations(ctx, f.tenant, f.sale, types.MessagingQuery{Limit: 20, Filter: types.FilterMine})
+	if err != nil || len(page.Items) != 1 || page.Items[0].Turn == nil || page.Items[0].Turn.ID != turn.ID || page.Items[0].Thread.State != types.ThreadMember {
+		t.Fatalf("projected view must reflect the claimed thread: %+v %v", page, err)
 	}
 	projected := page.Items[0]
+	if projected.Turn.FirstSeq != turn.FirstSeq || projected.Turn.LastSeq != nil || !projected.Turn.OpenedAt.Equal(turn.OpenedAt) {
+		t.Fatalf("the listed conversation carries its session's range: %+v", projected.Turn)
+	}
 	if err := repo.ConversationViews().Rebuild(ctx, f.tenant); err != nil {
 		t.Fatal(err)
 	}
 	rebuilt, _ := queries.Conversations(ctx, f.tenant, f.sale, types.MessagingQuery{Limit: 20})
-	if len(rebuilt.Items) != 1 || rebuilt.Items[0].Turn.Version != projected.Turn.Version || rebuilt.Items[0].Thread.UpdatedAt.UnixMicro() != projected.Thread.UpdatedAt.UnixMicro() {
+	if len(rebuilt.Items) != 1 || rebuilt.Items[0].Turn == nil || rebuilt.Items[0].Turn.Version != projected.Turn.Version ||
+		rebuilt.Items[0].Thread.Version != projected.Thread.Version || rebuilt.Items[0].Thread.UpdatedAt.UnixMicro() != projected.Thread.UpdatedAt.UnixMicro() ||
+		rebuilt.Items[0].Turn.FirstSeq != projected.Turn.FirstSeq || !rebuilt.Items[0].Turn.OpenedAt.Equal(projected.Turn.OpenedAt) {
 		t.Fatal("projector and rebuild must agree")
+	}
+}
+
+// A snapshot of a thread that does not exist (written before the R4 reset, or of a deleted thread) inserts nothing.
+func TestConversationProjectionDropsSnapshotsOfMissingThreads(t *testing.T) {
+	f, _, _, thread := messagingFixture(t)
+	ctx := context.Background()
+	views := repository.NewMessagingRepository(f.db).ConversationViews()
+	now := time.Now().UTC()
+	gone := messaging.ConversationChanged{ThreadID: uuid.NewString(), ExternalKey: "gone", DisplayName: "Gone", ThreadCreatedAt: now, ThreadUpdatedAt: now,
+		AgentID: thread.AgentID, State: types.ThreadIdle, ThreadVersion: 1}
+	if err := views.Apply(ctx, f.tenant, gone); err != nil {
+		t.Fatal(err)
+	}
+	var count int64
+	if err := f.db.Raw(`SELECT count(*) FROM messaging_conversation_views WHERE tenant_id = ? AND thread_id = ?`, f.tenant, gone.ThreadID).Scan(&count).Error; err != nil || count != 0 {
+		t.Fatal("a snapshot of a missing thread must not create a view row", count, err)
 	}
 }
 
 func TestConversationProjectorDecode(t *testing.T) {
 	p := NewConversationProjector(nil)
-	tenant, thread, turn := uuid.NewString(), uuid.NewString(), uuid.NewString()
-	data, _ := json.Marshal(messaging.ConversationChanged{ThreadID: thread, TurnID: turn, TurnVersion: 1, Lifecycle: "open", Control: "sales"})
-	wrap := func(kind string, version int, aggregate string) []byte {
+	tenant, thread, turn, agentID := uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString()
+	encode := func(change messaging.ConversationChanged) []byte {
+		data, _ := json.Marshal(change)
+		return data
+	}
+	valid := encode(messaging.ConversationChanged{ThreadID: thread, AgentID: agentID, State: types.ThreadBot, ThreadVersion: 2,
+		Session: &messaging.ConversationSession{TurnID: turn, TurnVersion: 1, Lifecycle: types.TurnOpen, HandlerKind: types.HandlerBot}})
+	legacy := []byte(`{"thread_id":"` + thread + `","turn_id":"` + turn + `","turn_version":1,"lifecycle":"open","control":"sales"}`)
+	mismatched := encode(messaging.ConversationChanged{ThreadID: thread, AgentID: agentID, State: types.ThreadIdle, ThreadVersion: 2,
+		Session: &messaging.ConversationSession{TurnID: turn, TurnVersion: 1, Lifecycle: types.TurnOpen, HandlerKind: types.HandlerBot}})
+	wrap := func(kind string, version int, aggregate string, data []byte) []byte {
 		v, _ := json.Marshal(events.Envelope{SchemaVersion: version, EventID: uuid.NewString(), EventType: kind, TenantID: tenant, AggregateID: aggregate, Data: data})
 		return v
 	}
@@ -119,11 +142,13 @@ func TestConversationProjectorDecode(t *testing.T) {
 		value    []byte
 		ok, skip bool
 	}{
-		"valid":          {wrap(model.DomainEventConversationChanged, 1, thread), true, false},
-		"unknown type":   {wrap("order.confirmed", 1, thread), true, true},
-		"newer schema":   {wrap(model.DomainEventConversationChanged, 2, thread), true, true},
-		"aggregate skew": {wrap(model.DomainEventConversationChanged, 1, uuid.NewString()), false, false},
-		"not json":       {[]byte("nope"), false, false},
+		"valid":                     {wrap(model.DomainEventConversationChanged, 1, thread, valid), true, false},
+		"pre-R4 snapshot":           {wrap(model.DomainEventConversationChanged, 1, thread, legacy), true, true},
+		"unknown type":              {wrap("order.confirmed", 1, thread, valid), true, true},
+		"newer schema":              {wrap(model.DomainEventConversationChanged, 2, thread, valid), true, true},
+		"aggregate skew":            {wrap(model.DomainEventConversationChanged, 1, uuid.NewString(), valid), false, false},
+		"state without its session": {wrap(model.DomainEventConversationChanged, 1, thread, mismatched), false, false},
+		"not json":                  {[]byte("nope"), false, false},
 	} {
 		_, change, ok := p.Decode(c.value)
 		if ok != c.ok || (ok && (change == nil) != c.skip) {

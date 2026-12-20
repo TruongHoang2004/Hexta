@@ -7,7 +7,7 @@ import type { ChannelConnection } from "@/modules/settings";
 import { minutesToHours } from "../../services/agent-forms";
 import type { Agent, Team } from "../../services/agents";
 
-/** The tenant's routing agents with their kind, state, team, window and channels. */
+/** The tenant's agents with their kind, state, team, window and channels. */
 export function AgentList({
   agents,
   teams,
@@ -32,14 +32,14 @@ export function AgentList({
   return (
     <ul className="divide-y divide-border rounded-xl border border-border bg-surface">
       {agents.map((agent) => {
-        const bot = agent.type === "bot";
+        const bot = agent.kind === "bot";
         const on = agent.status === "active";
         return (
           <li key={agent.id} className="flex flex-wrap items-start justify-between gap-3 p-4">
             <div className="min-w-0 space-y-1">
               <p className="flex flex-wrap items-center gap-2 font-medium">
                 {agent.name}
-                <StatusChip>{t(`agents.kind.${bot ? "ai" : "team"}`)}</StatusChip>
+                <StatusChip>{t(`agents.kind.${agent.kind}`)}</StatusChip>
                 {agent.is_default && <StatusChip tone="success">{t("agents.agent.defaultChip")}</StatusChip>}
                 {bot && <StatusChip tone={on ? "success" : "neutral"}>{on ? t("agents.agent.on") : t("agents.agent.off")}</StatusChip>}
                 {bot && on && (

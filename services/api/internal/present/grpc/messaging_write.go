@@ -27,9 +27,8 @@ type ResultApplier interface {
 	ConsumeResult(ctx context.Context, e delivery.SendCompleted) *apperrors.Error
 }
 
-// Maintainer runs the conversation-table cascades of settings changes (service.TurnMaintenanceService).
+// Maintainer runs the conversation-table cascade of a settings change (service.TurnMaintenanceService).
 type Maintainer interface {
-	RealignTurns(ctx context.Context, tenant, connection string) (int, *apperrors.Error)
 	CancelPendingIntents(ctx context.Context, tenant, connection, reason string) *apperrors.Error
 }
 
@@ -102,22 +101,6 @@ func (s *MessagingWriteServer) CancelPendingIntents(ctx context.Context, request
 		return nil, status.Error(codes.Unavailable, "cancellation not applied")
 	}
 	return &messagingv1.CancelPendingIntentsResponse{}, nil
-}
-
-func (s *MessagingWriteServer) RealignTurns(ctx context.Context, request *messagingv1.RealignTurnsRequest) (*messagingv1.RealignTurnsResponse, error) {
-	if err := s.authorize(ctx); err != nil {
-		return nil, err
-	}
-	// One connection's turns (inboxes are gone: EPIC-013 R3); tenant and connection are UUIDs.
-	connection := request.GetConnectionId()
-	if !validUUIDs(request.GetTenantId(), connection) {
-		return nil, status.Error(codes.InvalidArgument, "invalid realignment request")
-	}
-	realigned, err := s.maintenance.RealignTurns(ctx, request.GetTenantId(), connection)
-	if err != nil {
-		return nil, status.Error(codes.Unavailable, "realignment not applied")
-	}
-	return &messagingv1.RealignTurnsResponse{Realigned: int32(realigned)}, nil
 }
 
 func validUUIDs(values ...string) bool {

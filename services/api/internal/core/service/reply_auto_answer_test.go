@@ -22,6 +22,14 @@ func groundedAnswer() types.AIRun {
 		RouteProbability: 0.9, Confidence: 0.9}
 }
 
+// writtenAnswer is a model-written AI run that passes every per-answer gate of the written opt-in.
+func writtenAnswer() types.AIRun {
+	run := groundedAnswer()
+	run.Reason = "knowledge_answer_review"
+	run.Text = "Dạ mẫu này còn hàng size L, giá 199000đ ạ"
+	return run
+}
+
 func TestAutoSendEligibleGates(t *testing.T) {
 	base := aiCandidate(types.ReplyProposal{ID: "j"}, groundedAnswer(), nil)
 	if !autoSendEligible(*base) {
@@ -51,8 +59,8 @@ func TestAutoSendEligibleGates(t *testing.T) {
 	}
 }
 
-// reviewAnswers routes n grounded AI answers on new conversations of a suggest-mode fixture (they stay pending) and
-// has staff send them, editing the first `edited` of them.
+// reviewAnswers routes n grounded AI answers on new conversations of a bot-with-review fixture (they stay pending as
+// drafts) and has the owner approve them, editing the first `edited` of them; each approval takes its conversation over.
 func (b botFixture) reviewAnswers(t *testing.T, n, edited int) {
 	t.Helper()
 	ctx := context.Background()
@@ -68,7 +76,8 @@ func (b botFixture) reviewAnswers(t *testing.T, n, edited int) {
 		if i < edited {
 			input.Text = "Dạ áo thun basic giá 199000đ ạ, shop còn đủ size"
 		}
-		if _, err := b.messaging.SendProposal(ctx, b.tenant, b.owner, detail.Conversation.Turn.ID, detail.Proposals[0].Proposal.ID, input); err != nil {
+		if _, err := b.messaging.ApproveDraft(ctx, b.tenant, b.owner, detail.Proposals[0].Proposal.DraftMessageID, types.DraftApproveInput{
+			ClientMessageID: input.ClientMessageID, Text: input.Text, ExpectedVersion: detail.Conversation.Turn.Version}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -88,7 +97,7 @@ func (b botFixture) optIn(t *testing.T, on bool) (types.Bot, *apperrors.Error) {
 }
 
 func TestAutoSendModeSendsEveryRealCandidate(t *testing.T) {
-	b := newBotFixture(t, types.ReplyModeAutoSend)
+	b := newBotFixture(t, setupBotAuto)
 	low := groundedAnswer()
 	low.Confidence = 0.1
 	for name, run := range map[string]types.AIRun{"grounded": groundedAnswer(), "written": writtenAnswer(), "low confidence": low} {
@@ -100,15 +109,15 @@ func TestAutoSendModeSendsEveryRealCandidate(t *testing.T) {
 		if len(outbound(detail)) != 1 || rows[0].Status != types.ProposalAutoSent || detail.Conversation.Turn.ReviewPending {
 			t.Fatalf("%s: the bot must send it without an opt-in or readiness: %+v", name, rows[0])
 		}
-		if turn := detail.Conversation.Turn; turn.HandlingState() != "BOT_ACTIVE" {
-			t.Fatalf("%s: the turn stays under bot handling: %+v", name, turn)
+		if turn := detail.Conversation.Turn; !turn.BotSession() || detail.Conversation.Thread.State != types.ThreadBot {
+			t.Fatalf("%s: the conversation stays with the bot: %+v %+v", name, detail.Conversation.Thread, turn)
 		}
 	}
 	// The retained opt-in field is accepted without readiness but still requires the bot enabled without review.
 	if bot, err := b.optIn(t, true); err != nil || !bot.AutoSendAnswers {
 		t.Fatalf("the opt-in needs no readiness: %+v %v", bot, err)
 	}
-	b.setMode(t, types.ReplyModeSuggest)
+	b.setAgent(t, setupBotReview)
 	if _, err := b.optIn(t, true); err == nil || err.HTTPStatus != http.StatusBadRequest {
 		t.Fatalf("the opt-in requires the bot without review: %v", err)
 	}

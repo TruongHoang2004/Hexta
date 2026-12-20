@@ -21,10 +21,13 @@ func registerMessagingCommandRoutes(resources *gin.RouterGroup, handle func(stri
 		{"/turns/:id/attachments/:mediaID/complete", "CompleteAttachment"},
 		{"/turns/:id/close", "CloseSession"},
 		{"/turns/:id/outcome", "UpdateSessionOutcome"},
-		// Agent actions (agent conversation migration P5); the legacy turn and proposal routes were removed in P9.
+		// Thread actions (EPIC-013 R4): addressed by conversation, fenced by the thread version.
+		{"/conversations/:id/actions/claim", "ThreadClaim"},
+		{"/conversations/:id/actions/assign", "ThreadAssign"},
+		{"/conversations/:id/actions/return-to-bot", "ThreadReturnToBot"},
+		// Session actions: addressed by session (turn), fenced by the session version.
 		{"/turns/:id/actions/send", "ActionSend"},
 		{"/turns/:id/actions/transfer", "ActionTransfer"},
-		{"/turns/:id/actions/resolve", "ActionResolve"},
 		// Drafts (agent conversation migration P6).
 		{"/turns/:id/actions/ask-bot", "ActionAskBot"},
 		{"/drafts/:draftID/approve", "ApproveDraft"},
@@ -61,12 +64,16 @@ func RegisterMessagingCommandRoutes(params Params, health *controller.HealthCont
 			return commands.CreateAttachment
 		case "CompleteAttachment":
 			return commands.CompleteAttachment
+		case "ThreadClaim":
+			return commands.ThreadClaim
+		case "ThreadAssign":
+			return commands.ThreadAssign
+		case "ThreadReturnToBot":
+			return commands.ThreadReturnToBot
 		case "ActionSend":
 			return commands.ActionSend
 		case "ActionTransfer":
 			return commands.ActionTransfer
-		case "ActionResolve":
-			return commands.ActionResolve
 		case "ActionAskBot":
 			return commands.ActionAskBot
 		case "ApproveDraft":

@@ -6,12 +6,15 @@ import { messaging, type Conversation, type InboxSort } from "../services/messag
 import type { DeskFilter } from "../types";
 
 /**
- * One page of desk conversations for a filter, reloaded whenever `refresh` changes. A change of `live`
- * (a realtime hint) reloads quietly, without the loading state, and only on the first page so paging is stable.
+ * One page of desk conversations for a filter and, optionally, one agent; reloaded whenever `refresh` changes. A
+ * change of `live` (a realtime hint) reloads quietly, without the loading state, and only on the first page so paging
+ * is stable.
  */
 export function useInboxConversations(tenantID: string, refresh: number, live: number) {
   const errorText = useErrorText();
   const [filter, setFilterState] = useState<DeskFilter>("all");
+  // "" lists every agent's conversations.
+  const [agentID, setAgentState] = useState("");
   const [sort, setSortState] = useState<InboxSort>("priority");
   const [cursor, setCursor] = useState("");
   const [next, setNext] = useState("");
@@ -31,7 +34,7 @@ export function useInboxConversations(tenantID: string, refresh: number, live: n
         setError("");
       }
       try {
-        const result = await messaging.list(tenantID, filter, cursor, controller.signal, sort);
+        const result = await messaging.list(tenantID, { filter, agentID, sort, cursor }, controller.signal);
         if (!controller.signal.aborted) {
           setRows(result.items);
           setNext(result.next_cursor);
@@ -44,10 +47,15 @@ export function useInboxConversations(tenantID: string, refresh: number, live: n
     }
     void load();
     return () => controller.abort();
-  }, [tenantID, filter, sort, cursor, refresh, live, errorText]);
+  }, [tenantID, filter, agentID, sort, cursor, refresh, live, errorText]);
   /** Changing the filter always returns to the first page. */
   function setFilter(value: DeskFilter) {
     setFilterState(value);
+    setCursor("");
+  }
+  /** Changing the agent returns to the first page too. */
+  function setAgent(value: string) {
+    setAgentState(value);
     setCursor("");
   }
   /** Changing the order also returns to the first page (cursors belong to one order). */
@@ -61,6 +69,8 @@ export function useInboxConversations(tenantID: string, refresh: number, live: n
     error,
     filter,
     setFilter,
+    agentID,
+    setAgent,
     sort,
     setSort,
     hasPrevious: !!cursor,

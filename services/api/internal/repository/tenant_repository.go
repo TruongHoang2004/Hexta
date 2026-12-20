@@ -48,7 +48,7 @@ func (r *TenantRepository) CreateTenant(ctx context.Context, tenant *model.Tenan
 			return err
 		}
 
-		// The new tenant gets its default bot, team and inbox, and the owner its human agent.
+		// The new tenant gets its default team, default agent and disabled AI bot (E10); the owner joins the default team.
 		return newAgentSync(ctx, tx).memberJoined(tenant.ID, ownerID)
 	})
 

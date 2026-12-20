@@ -22,13 +22,6 @@ const (
 	tgOtherToken = "888002:AAFixtureSecretPart_cccccccccccccccccccc"
 )
 
-func deref(value *string) string {
-	if value == nil {
-		return ""
-	}
-	return *value
-}
-
 func telegramFixture(t *testing.T) (salesFixture, *ChannelService, *fakeConnector) {
 	f, s, connector := channelServiceFixture(t)
 	connector.bots = map[string]types.TelegramBot{
@@ -209,11 +202,9 @@ func TestTelegramIngressAndSend(t *testing.T) {
 	// The simulator cannot write into a Telegram thread.
 	_, err = m.Inbound(ctx, f.tenant, f.sale, types.MessagingInbound{ExternalKey: thread.ExternalKey, DisplayName: "x", Body: "spoof", RequestKey: uuid.NewString()})
 	requireSalesStatus(t, err, 400)
-	turn, err := m.Command(ctx, f.tenant, f.sale, page.Items[0].Turn.ID, "claim", types.MessagingCommand{ExpectedVersion: page.Items[0].Turn.Version})
-	if err != nil {
-		t.Fatal(err)
-	}
-	sent, err := m.SendChannel(ctx, f.tenant, f.sale, turn.ID, types.ChannelSendInput{ClientMessageID: uuid.NewString(), Text: "Cảm ơn", ExpectedVersion: turn.Version, ContextRevision: turn.ContextRevision})
+	joinDefaultTeam(t, f)
+	turn := mustClaim(t, f, m, f.sale, thread.ID)
+	sent, err := m.SendTurnMessage(ctx, f.tenant, f.sale, turn.ID, types.TurnSendInput{ClientMessageID: uuid.NewString(), Text: "Cảm ơn", ExpectedVersion: turn.Version})
 	if err != nil || sent.DeliveryStatus != types.DeliverySending {
 		t.Fatal("send", err)
 	}
@@ -239,7 +230,7 @@ func TestTelegramIngressAndSend(t *testing.T) {
 	if _, err := channels.UpdateTelegramConnection(ctx, f.tenant, f.owner, conn.ID, "pause", ""); err != nil {
 		t.Fatal(err)
 	}
-	turn, _ = repository.NewMessagingRepository(f.db).Turn(ctx, f.tenant, turn.ID)
-	_, err = m.SendChannel(ctx, f.tenant, f.sale, turn.ID, types.ChannelSendInput{ClientMessageID: uuid.NewString(), Text: "again", ExpectedVersion: turn.Version, ContextRevision: turn.ContextRevision})
+	turn = loadTurn(t, f.db, f.tenant, turn.ID)
+	_, err = m.SendTurnMessage(ctx, f.tenant, f.sale, turn.ID, types.TurnSendInput{ClientMessageID: uuid.NewString(), Text: "again", ExpectedVersion: turn.Version})
 	requireSalesStatus(t, err, 409)
 }

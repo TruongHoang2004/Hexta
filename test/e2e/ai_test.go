@@ -26,17 +26,8 @@ type proposal struct {
 }
 
 type replyDetail struct {
-	Conversation struct {
-		Turn struct {
-			ID               string `json:"id"`
-			Version          int64  `json:"version"`
-			HandlingState    string `json:"handling_state"`
-			NeedsHuman       bool   `json:"needs_human"`
-			NeedsHumanReason string `json:"needs_human_reason"`
-			ReviewPending    bool   `json:"review_pending"`
-		} `json:"turn"`
-	} `json:"conversation"`
-	Proposals []proposal `json:"proposals"`
+	Conversation conversation `json:"conversation"`
+	Proposals    []proposal   `json:"proposals"`
 }
 
 func (f fixture) replyDetail(t *testing.T, threadID string) replyDetail {
@@ -46,10 +37,12 @@ func (f fixture) replyDetail(t *testing.T, threadID string) replyDetail {
 	return d
 }
 
+// routingAgent is an agent (EPIC-013 R4): kind bot (bot_id names its AI bot; team_id is its fallback team) or kind
+// team (team_id is its team).
 type routingAgent struct {
 	ID                       string   `json:"id"`
 	ConnectionIDs            []string `json:"connection_ids"`
-	Type                     string   `json:"type"`
+	Kind                     string   `json:"kind"`
 	Name                     string   `json:"name"`
 	BotID                    *string  `json:"bot_id"`
 	TeamID                   string   `json:"team_id"`
@@ -91,6 +84,16 @@ func (f fixture) botAgent(t *testing.T) (defaultBot, routingAgent) {
 	return defaultBot{}, routingAgent{}
 }
 
+// agents lists the tenant's agents.
+func (f fixture) agents(t *testing.T) []routingAgent {
+	t.Helper()
+	var agents struct {
+		Items []routingAgent `json:"items"`
+	}
+	f.owner.call("GET", f.path("/agents"), nil, &agents, 200)
+	return agents.Items
+}
+
 // setBotMode expresses the former reply mode auto_send (or suggest) with agent settings (EPIC-013 R3): the default bot
 // agent is enabled, without review for auto_send, and becomes the default agent (simulator conversations and new
 // channels), and every channel already connected is pointed at it, since a connection keeps the agent it was given.
@@ -117,8 +120,8 @@ func (f fixture) setBotMode(t *testing.T, mode string) routingAgent {
 
 // TestBotRepliesThroughTheReplyRouter checks the automatic reply pipeline with the offline AI (fake provider, keyword
 // router, hashing embeddings): a script answer is sent to the customer by itself in auto_send mode, a knowledge
-// question becomes a cited draft that staff send, a request for a person hands the turn to staff, and the owner
-// cannot opt in to automatic AI answers before the review bar is met.
+// question becomes a cited draft that staff send (taking the conversation over), a request for a person leaves the
+// conversation waiting for the team, and the owner can opt in to automatic AI answers.
 func TestBotRepliesThroughTheReplyRouter(t *testing.T) {
 	requireStack(t)
 	f := newTenant(t)
@@ -224,9 +227,17 @@ func TestBotRepliesThroughTheReplyRouter(t *testing.T) {
 				t.Fatalf("an AI-written answer must not be sent before review: %+v", m)
 			}
 		}
-		// Staff review: send the draft unchanged.
-		// The proposal is a draft now (agent conversation P6/P9): approve it as sent by the staff agent.
-		f.owner.call("POST", f.path("/drafts/"+p.DraftMessageID+"/approve"), map[string]any{"expected_turn_version": d.Conversation.Turn.Version, "client_message_id": uuid.NewString()}, nil, 200)
+		// Staff review: send the draft unchanged. Approving the bot's draft takes the conversation over (E4): the
+		// answer is the first message of the owner's new session.
+		var approval struct {
+			Message      message      `json:"message"`
+			Conversation conversation `json:"conversation"`
+		}
+		f.owner.call("POST", f.path("/drafts/"+p.DraftMessageID+"/approve"), map[string]any{"expected_turn_version": d.Conversation.Turn.Version, "client_message_id": uuid.NewString()}, &approval, 200)
+		if approval.Message.Body != p.Text || approval.Conversation.Thread.State != "member" || approval.Conversation.Turn == nil ||
+			approval.Conversation.Turn.HandlerKind != "member" || approval.Conversation.Turn.ID == d.Conversation.Turn.ID {
+			t.Fatalf("approve: %+v", approval)
+		}
 		var sent []mockMessage
 		eventually(t, "reviewed answer delivered", 60*time.Second, func() bool {
 			sent = nil
@@ -244,6 +255,8 @@ func TestBotRepliesThroughTheReplyRouter(t *testing.T) {
 		f.owner.t = t
 		customer := uniqDigits(9)
 		customerSends(t, "telegram", f.botID, customer, "", "cho mình gặp nhân viên với")
+		// The bot hands over: its session closes (handed_off) and the conversation waits for the team with the reason
+		// (EPIC-013 R4).
 		var d replyDetail
 		eventually(t, "handoff", 60*time.Second, func() bool {
 			var page struct {
@@ -251,16 +264,19 @@ func TestBotRepliesThroughTheReplyRouter(t *testing.T) {
 			}
 			f.owner.call("GET", f.path("/conversations?limit=100"), nil, &page, 200)
 			for _, c := range page.Items {
-				if strings.HasPrefix(c.Thread.ExternalKey, "telegram:") && c.Turn != nil {
+				if strings.HasPrefix(c.Thread.ExternalKey, "telegram:") {
 					d = f.replyDetail(t, c.Thread.ID)
-					if d.Conversation.Turn.NeedsHuman && d.Conversation.Turn.NeedsHumanReason == "customer_requested_staff" {
+					if d.Conversation.Thread.State == "waiting" && d.Conversation.Thread.WaitingReason == "customer_requested_staff" {
 						return true
 					}
 				}
 			}
 			return false
 		}, func() string { raw, _ := json.Marshal(d); return string(raw) })
-		evidence["handoff"] = map[string]any{"customer_message": "cho mình gặp nhân viên với", "needs_human_reason": d.Conversation.Turn.NeedsHumanReason, "handling_state": d.Conversation.Turn.HandlingState}
+		if turn := d.Conversation.Turn; turn == nil || turn.HandlerKind != "bot" || turn.CloseCause != "handed_off" || turn.HandoffReason != "customer_requested_staff" {
+			t.Fatalf("the bot's session closes with the handover: %+v", turn)
+		}
+		evidence["handoff"] = map[string]any{"customer_message": "cho mình gặp nhân viên với", "waiting_reason": d.Conversation.Thread.WaitingReason, "state": d.Conversation.Thread.State}
 	})
 
 	// The review bar for auto-sending AI answers was removed by the owner decision of 2026-12-06 (PR #216): in auto_send

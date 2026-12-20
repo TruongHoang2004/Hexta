@@ -7,20 +7,21 @@ import type { MessagingSession } from "../services/messaging";
 export type SessionFocus = { turnID: string; key: number };
 
 /**
- * Jumps the thread history to a session's first message. A jump requested while the thread is loading or busy is
+ * Jumps the thread history to where a session starts (its divider, before message first_seq). A jump requested while
+ * the thread is loading or busy is
  * queued (latest request wins) and starts once the current load finishes, so a click is never silently dropped.
  * `clearFocus` is called once the history has scrolled, so later loads do not scroll back.
  */
 export function useSessionJump(thread: {
   busy: boolean;
   loading: boolean;
-  loadUntil: (messageID: string) => Promise<boolean>;
+  loadUntil: (seq: number) => Promise<boolean>;
 }) {
   const [focus, setFocus] = useState<SessionFocus | null>(null);
   const queued = useRef<MessagingSession | null>(null);
 
   function start(session: MessagingSession) {
-    void thread.loadUntil(session.first_message_id).then((loaded) => {
+    void thread.loadUntil(session.first_seq).then((loaded) => {
       if (loaded) setFocus({ turnID: session.turn.id, key: Date.now() });
     });
   }

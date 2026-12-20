@@ -94,27 +94,6 @@ CREATE TABLE "script_member_permissions" (
   CONSTRAINT "script_member_permissions_version_check" CHECK (version > 0)
 );
 
--- Bot reply mode per tenant (MVP 5 FR-5.1), changed by the tenant owner only. No row means the owner has not yet
--- chosen a mode: it reads as 'off'. With 'off' new conversation turns wait for staff and the bot never runs; with
--- 'suggest' or 'auto_send' new turns start under bot handling.
-CREATE TABLE "tenant_reply_settings" (
-  "tenant_id" character varying(36) NOT NULL,
-  -- The reply mode itself is the default inbox's routing rule (agent conversation P4); the mirror column was dropped
-  -- in P9c. This row keeps the settings version, its row lock (serializes routing rule changes) and the opt-in below.
-  -- Owner opt-in (2026-11-30, replaces D2 for opted-in tenants): in auto_send mode the bot may also send a fully
-  -- grounded AI answer itself. It can be enabled only in auto_send mode and once staff-reviewed AI answers meet the
-  -- readiness bar; leaving auto_send turns it off.
-  "auto_send_answers" boolean NOT NULL DEFAULT false,
-  -- Owner opt-in (2026-12-04, replaces D2 for opted-in tenants): in auto_send mode the bot may also send its own
-  -- written answer (grounded, cited, routed by Jev, confident) itself. Same readiness bar and rules as above.
-  "auto_send_written_answers" boolean NOT NULL DEFAULT false,
-  "version" bigint NOT NULL,
-  "updated_by" character varying(255) NOT NULL,
-  "updated_at" timestamptz NOT NULL,
-  PRIMARY KEY ("tenant_id"),
-  CONSTRAINT "tenant_reply_settings_version_check" CHECK (version > 0)
-);
-
 -- Owner-managed business knowledge documents (FAQ, policies) the bot may answer from. Every member reads them; only
 -- the tenant owner changes them. A deleted document stays as a tombstone (deleted_at) with a newer version, so the
 -- AI knowledge removal carries a revision newer than every earlier upsert.
@@ -241,39 +220,27 @@ CREATE TABLE "tenant_ai_instructions" (
   CONSTRAINT "tenant_ai_instructions_version_check" CHECK (version > 0)
 );
 
--- Agent model foundation (agent-based conversation migration P2, 2026-12-03; design
--- agentic-memory/designs/2026-12-03_agent-based-conversation_design.md). Additive: no behavior reads these tables
--- yet. Every tenant has exactly one default bot, bot agent, team ("Sales") and inbox; each current tenant member is
--- an active human agent in the default team, and every non-disconnected channel connection belongs to the default
--- inbox. The API write paths keep this in sync in the same transaction as the change they mirror.
---
--- A bot is the configuration behind a bot agent: brain script|ai and free-form settings. One bot per tenant is the
--- assumed default (owner question Q4); is_default marks the bot the tenant reply mode controls.
+-- A bot is an AI bot: the configuration behind a bot agent (EPIC-013, D9: script and team bots are gone). Its fallback
+-- team lives on its agent (agents.team_id, E1). is_default marks the disabled AI bot every tenant starts with (E10).
 CREATE TABLE "bots" (
   "id" uuid NOT NULL,
   "tenant_id" character varying(36) NOT NULL,
-  "brain" character varying(16) NOT NULL,
   "is_default" boolean NOT NULL DEFAULT false,
   "settings" jsonb NOT NULL DEFAULT '{}',
-  -- Display name (P7b: many bots per tenant; existing bots are named "Bot").
+  -- Display name; the bot's agent carries the same name.
   "name" character varying(80) NOT NULL DEFAULT 'Bot',
   "created_at" timestamptz NOT NULL,
   "updated_at" timestamptz NOT NULL,
-  -- The team of a team bot (brain team): its active members take the inbox's new conversations.
-  "team_id" uuid NULL,
   -- The conversation context's agent of this bot (its id), kept here so the bot runtime can find a bot from the agent a
   -- decision or event names without reading conversation tables (DDD plan phase 4). Set when the agent is created.
   "agent_id" uuid NULL,
-  -- AI answer opt-ins of an AI bot (channel routing plan B1): send templated price answers / model-written answers
-  -- itself once its own staff-reviewed answers meet the readiness bar. Only an AI bot can opt in.
+  -- AI answer opt-ins (channel routing plan B1): send templated price answers / model-written answers itself once its
+  -- own staff-reviewed answers meet the readiness bar.
   "auto_send_answers" boolean NOT NULL DEFAULT false,
   "auto_send_written_answers" boolean NOT NULL DEFAULT false,
   PRIMARY KEY ("id"),
   CONSTRAINT "bots_tenant_id_id_key" UNIQUE ("tenant_id", "id"),
   CONSTRAINT "bots_tenant_agent_key" UNIQUE ("tenant_id", "agent_id"),
-  CONSTRAINT "bots_brain_check" CHECK ((brain)::text = ANY ((ARRAY['script'::character varying, 'ai'::character varying, 'team'::character varying])::text[])),
-  CONSTRAINT "bots_team_check" CHECK ((((brain)::text = 'team'::text) = (team_id IS NOT NULL))),
-  CONSTRAINT "bots_auto_answers_check" CHECK ((((brain)::text = 'ai'::text) OR (NOT (auto_send_answers OR auto_send_written_answers)))),
   CONSTRAINT "bots_settings_check" CHECK (jsonb_typeof(settings) = 'object'::text),
   CONSTRAINT "bots_name_check" CHECK ((char_length((name)::text) >= 1) AND (char_length((name)::text) <= 80))
 );
@@ -383,7 +350,6 @@ CREATE TABLE "bot_runtime_decisions" (
   "outcome" character varying(32) NULL,
   "reason" character varying(64) NULL,
   "turn_version" bigint NOT NULL,
-  "control_generation" bigint NOT NULL,
   "context_revision" bigint NOT NULL,
   "attempts" integer NOT NULL DEFAULT 0,
   "available_at" timestamptz NOT NULL,

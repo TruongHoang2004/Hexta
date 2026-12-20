@@ -102,14 +102,8 @@ func (s *BotPlaygroundService) access(ctx context.Context, r repository.BotPlayb
 			return apperrors.ErrForbidden(ctx).SetDetail("only the tenant owner or a member allowed to configure bots can use the playground and change tests")
 		}
 	}
-	brain, err := r.BotBrain(ctx, tenant, bot)
-	if err != nil {
-		return err
-	}
-	if brain != types.BotKindAI {
-		return apperrors.ErrBadRequest(ctx).SetDetail("only an AI bot has a playbook")
-	}
-	return nil
+	// Every bot is an AI bot (EPIC-013 D9), so every bot has a playbook.
+	return r.BotExists(ctx, tenant, bot)
 }
 
 // ListTests returns the bot's test cases to any active member.

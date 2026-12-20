@@ -87,9 +87,12 @@ func TestRestrictedRoleCannotWriteConversationTables(t *testing.T) {
 // only in the messaging command process (its services are built there; see bootstrap.BuildMessagingWrite,
 // BuildRunCallback and BuildTurnExpiry). A new file that writes a conversation table must be added here on purpose,
 // and its caller must run in the messaging command process or be reached from it over the write boundary gRPC.
+// EPIC-013 R4 split the messaging store's writes by concern (messaging_threads.go, messaging_sessions.go,
+// messaging_ranges.go: all MessagingStore methods) and removed the inbox realignment from agent_settings_repository.go
+// and the in-place session writes from messaging_session_repository.go, which no longer write a conversation table.
 var conversationWriters = []string{
-	"agent_settings_repository.go", "delivery_repository.go", "ingress_repository.go", "messaging_maintenance.go",
-	"messaging_repository.go", "messaging_session_repository.go", "messaging_turn_expiry.go", "reply_repository.go",
+	"delivery_repository.go", "ingress_repository.go", "messaging_maintenance.go", "messaging_ranges.go", "messaging_repository.go",
+	"messaging_sessions.go", "messaging_threads.go", "messaging_turn_expiry.go", "reply_repository.go",
 }
 
 var (

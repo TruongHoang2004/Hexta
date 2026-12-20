@@ -11,7 +11,7 @@ import {
   type MessagingTurn,
   type SendInput,
 } from "../services/messaging";
-import { isTurnVersionConflict } from "../services/turn-actions";
+import { isTurnVersionConflict } from "../services/desk-actions";
 
 /**
  * Sends a staff reply. Retries after an uncertain failure reuse the same request key or

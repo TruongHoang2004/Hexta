@@ -17,7 +17,7 @@ type AgentStore interface {
 	WithinAgents(context.Context, func(AgentStore) *apperrors.Error) *apperrors.Error
 	Scope(ctx context.Context, tenant, actor string) (types.MessagingScope, *apperrors.Error)
 	// Agents lists the tenant's agents, bot agents first, then by creation time and ID (bounded by AgentListLimit), each
-	// routing agent with the connections routed to it (a connection without a row counts for the default agent).
+	// with the connections routed to it (a connection without a row counts for the default agent).
 	Agents(ctx context.Context, tenant string) ([]types.Agent, *apperrors.Error)
 	// Teams lists the tenant's teams, the default first, then by name and ID (bounded by TeamListLimit).
 	Teams(ctx context.Context, tenant string) ([]types.Team, *apperrors.Error)
@@ -66,7 +66,7 @@ func (r *AgentRepository) Scope(ctx context.Context, tenant, actor string) (type
 
 func (r *AgentRepository) Agents(ctx context.Context, tenant string) ([]types.Agent, *apperrors.Error) {
 	var rows []agentmodel.Agent
-	if err := r.db.WithContext(ctx).Where("tenant_id = ?", tenant).Order("type, created_at, id").Limit(types.AgentListLimit).Find(&rows).Error; err != nil {
+	if err := r.db.WithContext(ctx).Where("tenant_id = ?", tenant).Order("kind, created_at, id").Limit(types.AgentListLimit).Find(&rows).Error; err != nil {
 		return nil, agentDBError(ctx, err)
 	}
 	// Connections that are not disconnected, each with its agent (its row, else the default agent).
@@ -97,18 +97,11 @@ func (r *AgentRepository) Teams(ctx context.Context, tenant string) ([]types.Tea
 	if err := r.db.WithContext(ctx).Where("tenant_id = ?", tenant).Order("is_default DESC, name, id").Limit(types.TeamListLimit).Find(&rows).Error; err != nil {
 		return nil, agentDBError(ctx, err)
 	}
-	agents, members := map[string][]string{}, map[string][]string{}
+	members := map[string][]string{}
 	if len(rows) > 0 {
 		ids := make([]string, len(rows))
 		for i, row := range rows {
 			ids[i] = row.ID
-		}
-		var links []agentmodel.TeamAgent
-		if err := r.db.WithContext(ctx).Where("tenant_id = ? AND team_id IN ?", tenant, ids).Order("team_id, agent_id").Find(&links).Error; err != nil {
-			return nil, agentDBError(ctx, err)
-		}
-		for _, link := range links {
-			agents[link.TeamID] = append(agents[link.TeamID], link.AgentID)
 		}
 		var people []agentmodel.TeamMember
 		if err := r.db.WithContext(ctx).Where("tenant_id = ? AND team_id IN ?", tenant, ids).Order("team_id, member_id").Find(&people).Error; err != nil {
@@ -120,7 +113,7 @@ func (r *AgentRepository) Teams(ctx context.Context, tenant string) ([]types.Tea
 	}
 	result := make([]types.Team, len(rows))
 	for i, row := range rows {
-		result[i] = persistencemap.Team(row, agents[row.ID], members[row.ID])
+		result[i] = persistencemap.Team(row, members[row.ID])
 	}
 	return result, nil
 }

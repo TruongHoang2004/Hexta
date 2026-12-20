@@ -269,7 +269,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Bot token only (scoped to this tenant and one bot agent). The bot must hold the conversation (bot-handled, its agent assigned, still the inbox's active bot). Go applies the router's rules: a handoff candidate moves the conversation to staff; script answers use the active script version's text; with review required (or a model-written answer outside the AI answer policy) a draft waits for staff; otherwise the reply is sent. request_id makes the call idempotent. 409 TURN_VERSION_CONFLICT when expected_turn_version is not current: drop the result.",
+                "description": "Bot token only (scoped to this tenant and one bot agent). The session must be an open bot session of a conversation whose agent is this bot agent, while the agent is enabled. Go applies the router's rules: a handoff candidate closes the bot's session (handed_off) and the conversation waits for the agent's team; script answers use the active script version's text; with review required (or a model-written answer outside the AI answer policy) a draft waits for staff; otherwise the reply is sent. request_id makes the call idempotent. 409 TURN_VERSION_CONFLICT when expected_turn_version is not current: drop the result.",
                 "consumes": [
                     "application/json"
                 ],
@@ -358,7 +358,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Bot token only. The bot must hold the conversation. Moves it to the inbox's team queue with a bot handoff reason, fences in-flight bot work and cancels undispatched bot sends. 409 TURN_VERSION_CONFLICT when expected_turn_version is not current.",
+                "description": "Bot token only. The session must be an open bot session of a conversation whose agent is this bot agent. The session closes (handed_off) with the bot's handover reason, its pending draft is dropped and its undispatched sends are cancelled; the conversation waits for a member of the agent's team. Returns the closed session. 409 TURN_VERSION_CONFLICT when expected_turn_version is not current.",
                 "consumes": [
                     "application/json"
                 ],
@@ -368,7 +368,7 @@
                 "tags": [
                     "Bot actions"
                 ],
-                "summary": "Hand a bot's conversation to the team queue (bot action)",
+                "summary": "Hand a bot's conversation to its agent's team (bot action)",
                 "parameters": [
                     {
                         "type": "string",
@@ -982,7 +982,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Active tenant membership required. Routing agents are bot agents (type bot, kind ai: an AI bot; status and review_policy are its enabled and review settings) and team agents (type team); each lists the connections routed to it (connection_ids; a connection without its own agent counts for the default agent, is_default). Human agents mirror tenant members (member_id) until the agent rows are contracted. Bot agents first, then by creation time and id (at most 500).",
+                "description": "Active tenant membership required. An agent is a bot agent (kind bot: bot_id names its AI bot; status and review_policy are its enabled and review settings; team_id is its fallback team) or a team agent (kind team: team_id is its team); each lists the connections routed to it (connection_ids; a connection without its own agent counts for the default agent, is_default). Bot agents first, then by creation time and id (at most 500).",
                 "produces": [
                     "application/json"
                 ],
@@ -1032,7 +1032,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Tenant owner only (EPIC-013 R3). kind ai creates a bot agent together with its AI bot (enabled and review_required set its state; team_id is its fallback team); kind team creates a team agent of team_id. The agent routes nothing until a connection names it (PUT connections/{id}/agent) or it becomes the default agent (is_default). session_inactivity_minutes (60–10080, default 1440) closes an inactive session. 409 when the tenant already has 100 routing agents.",
+                "description": "Tenant owner only. kind bot creates a bot agent together with its AI bot (enabled and review_required set its state; team_id is its fallback team); kind team creates a team agent of team_id. The agent routes nothing until a connection names it (PUT connections/{id}/agent) or it becomes the default agent (is_default). session_inactivity_minutes (60–10080, default 1440) closes an inactive session. 409 when the tenant already has 100 routing agents.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1102,7 +1102,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Tenant owner only (EPIC-013 R3). Sets the name, team (a team agent's team, a bot agent's fallback team) and session_inactivity_minutes; a bot agent also takes enabled (disabled: new conversations wait for its team, and a bot-handled conversation is handed to staff by its next customer message) and review_required (every reply waits for staff review). is_default true makes it the default agent; the current default cannot be set false. 404 for a human agent row or another tenant's agent. No optimistic version: the last write wins.",
+                "description": "Tenant owner only. Sets the name, team (a team agent's team, a bot agent's fallback team) and session_inactivity_minutes; a bot agent also takes enabled (disabled: new conversations wait for its team, and a conversation the bot handles is handed over to the team by its next customer message) and review_required (every reply waits for staff review). is_default true makes it the default agent; the current default cannot be set false. 404 for another tenant's agent. No optimistic version: the last write wins.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1283,7 +1283,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Tenant owner only. A grant lets the member edit and publish bot playbooks, use the playground and manage test cases; it never lets them change bots, inboxes, teams or the reply mode. Idempotent; the member must belong to the workspace to be allowed.",
+                "description": "Tenant owner only. A grant lets the member edit and publish bot playbooks, use the playground and manage test cases; it never lets them change bots, agents, teams or channel routing. Idempotent; the member must belong to the workspace to be allowed.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1464,7 +1464,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Tenant owner only. enabled lets the bot agent take new conversations of the connections routed to it (disabled: they wait for its team, and a bot-handled conversation is handed to staff by its next customer message); review_required makes every reply wait for staff review; the AI answer opt-ins apply only while the bot is enabled without review. PUT agents/{id} changes the same name, enabled and review fields.",
+                "description": "Tenant owner only. enabled lets the bot agent take new conversations of the connections routed to it (disabled: they wait for its team, and a conversation the bot handles is handed over to the team by its next customer message); review_required makes every reply wait for staff review; the AI answer opt-ins apply only while the bot is enabled without review. PUT agents/{id} changes the same name, enabled and review fields.",
                 "consumes": [
                     "application/json"
                 ],
@@ -2832,7 +2832,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Tenant owner only (EPIC-013 R3). New conversations of the connection go to the agent (a bot or team agent of the tenant). Existing conversations keep their control; their next customer message follows the new agent. 400 for an agent that is not a bot or team agent of this tenant; 404 for an unknown connection.",
+                "description": "Tenant owner only. New conversations of the connection go to the agent (a bot or team agent of the tenant). A conversation keeps its agent: one that waits for a member or that a member handles finishes on the old agent; one the bot handles is closed (rerouted) by the customer's next message, which starts the customer's conversation with the new agent. 400 for an agent that is not a bot or team agent of this tenant; 404 for an unknown connection.",
                 "consumes": [
                     "application/json"
                 ],
@@ -2909,7 +2909,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Simulator only; no real provider sending. Requires current active tenant membership.",
+                "description": "One row per conversation (a customer on a connection with one agent), from the conversation read model. Requires current active tenant membership.",
                 "consumes": [
                     "application/json"
                 ],
@@ -2919,7 +2919,7 @@
                 "tags": [
                     "Messaging"
                 ],
-                "summary": "List tenant conversations with current assignment",
+                "summary": "List tenant conversations with their state and latest session",
                 "parameters": [
                     {
                         "type": "string",
@@ -2941,14 +2941,31 @@
                         "in": "query"
                     },
                     {
+                        "enum": [
+                            "all",
+                            "mine",
+                            "waiting",
+                            "bot",
+                            "review"
+                        ],
                         "type": "string",
-                        "description": "all (includes closed turns), mine, unassigned, needs_human, waiting, bot, review (a bot answer waits for staff review) or handoff (handed to staff, unassigned) (open turns only)",
+                        "description": "all (default; includes idle conversations), waiting (waits for a member of its agent's team), mine (the caller handles it), bot (the bot handles it) or review (a bot answer waits for staff review); every filter but all lists engaged conversations only",
                         "name": "filter",
                         "in": "query"
                     },
                     {
                         "type": "string",
-                        "description": "newest (default) or priority: review waiting, handed off, mine, bot, other open, closed; newest first within each",
+                        "description": "Only this agent's conversations (agent UUID)",
+                        "name": "agent_id",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "newest",
+                            "priority"
+                        ],
+                        "type": "string",
+                        "description": "newest (default) or priority: review waiting, waiting for a member, mine, bot, other members', idle; newest first within each",
                         "name": "sort",
                         "in": "query"
                     }
@@ -3064,14 +3081,14 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Tenant-wide Desk notification state for polling. Requires current active tenant membership.",
+                "description": "Tenant-wide Desk notification state for polling, from the conversation read model: waiting_staff_count counts conversations waiting for a member of their agent's team, review_pending_count bot answers waiting for staff review. Requires current active tenant membership.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "Messaging"
                 ],
-                "summary": "Count conversations waiting for staff",
+                "summary": "Count conversations that need a person",
                 "parameters": [
                     {
                         "type": "string",
@@ -3115,14 +3132,14 @@
                 }
             }
         },
-        "/api/v1/tenants/{tenantID}/conversations/{id}/messages": {
-            "get": {
+        "/api/v1/tenants/{tenantID}/conversations/{id}/actions/assign": {
+            "post": {
                 "security": [
                     {
                         "BearerAuth": []
                     }
                 ],
-                "description": "Simulator only; no real provider sending. Requires current active tenant membership.",
+                "description": "The member becomes the handler of a new session, from state waiting, bot or member: the session that was open closes first (the bot's with taken_over, another member's with reassigned). member_id must be a current tenant member in the conversation agent's team. 409 THREAD_VERSION_CONFLICT when expected_thread_version is not current (data: the current conversation); 409 CONFLICT when that member already handles the conversation or it is idle.",
                 "consumes": [
                     "application/json"
                 ],
@@ -3132,7 +3149,7 @@
                 "tags": [
                     "Messaging"
                 ],
-                "summary": "Read bounded conversation message history",
+                "summary": "Assign a conversation to a member of its agent's team (thread action, owner only)",
                 "parameters": [
                     {
                         "type": "string",
@@ -3143,7 +3160,256 @@
                     },
                     {
                         "type": "string",
-                        "description": "Resource ID",
+                        "description": "Conversation ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Member",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ThreadAssignRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_MessagingConversation"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ThreadVersionConflict"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenantID}/conversations/{id}/actions/claim": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The caller becomes the handler of a new session. From state waiting the session simply opens; from state bot the bot's session closes first (taken_over), its unsent replies are cancelled and its pending draft is dropped. Only a member of the conversation agent's team, or the tenant owner, may. 409 THREAD_VERSION_CONFLICT when expected_thread_version is not current (data: the current conversation); 409 CONFLICT when a member already handles the conversation or it is idle (it starts again with the customer's next message).",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Messaging"
+                ],
+                "summary": "Take a conversation: claim a waiting one, or take one over from the bot (thread action)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenantID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Conversation ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Conversation version",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ThreadActionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_MessagingConversation"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ThreadVersionConflict"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenantID}/conversations/{id}/actions/return-to-bot": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "A bot session opens; the bot answers the customer's next message. From state waiting (no session is open, so only the tenant owner may) or from state member (the handling member or the owner; the member's session closes with returned_to_bot). Only a conversation of a bot agent has a bot, and only while that bot agent is enabled (409 otherwise). 409 THREAD_VERSION_CONFLICT when expected_thread_version is not current (data: the current conversation); 409 CONFLICT when the conversation is idle or the bot already handles it.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Messaging"
+                ],
+                "summary": "Return a conversation to its agent's bot (thread action)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenantID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Conversation ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Conversation version",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ThreadActionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_MessagingConversation"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/errors.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ThreadVersionConflict"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenantID}/conversations/{id}/messages": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The conversation (thread state and latest session, null when it never had one), its messages newest first by thread_seq, the latest session's live bot proposals and the conversation's agent. Requires current active tenant membership.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Messaging"
+                ],
+                "summary": "Read a conversation with its message history",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenantID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Conversation (thread) ID",
                         "name": "id",
                         "in": "path",
                         "required": true
@@ -3208,7 +3474,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Each session is a consultation turn: opened by a customer message, closed after 24 hours of inactivity (expired) or manually (closed_manually). Items carry the turn (close cause, outcome, note, assignee and last handler), message count, first message ID and the orders created from Desk during the session. Requires current active tenant membership.",
+                "description": "A session (stored as a turn) is a stretch of the conversation handled by one handler, the agent's bot or one team member, from open to close. Items carry the session (handler, close cause, handoff reason, outcome, note), its range of message numbers (first_seq, last_seq), message count, first message ID and the orders created from Desk during the session. Messages numbered between two sessions arrived while the conversation waited for a member. Requires current active tenant membership.",
                 "produces": [
                     "application/json"
                 ],
@@ -3479,7 +3745,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Omit text to send the draft unchanged. The caller acts as their active human agent. Only the assigned sale may approve on a staff-handled conversation; on a bot-handled conversation the approver claims it atomically with the send. The reply is sent as a new conversation message and the draft becomes approved. Retrying the same client_message_id returns the sent message (also across the legacy proposal send). 409 TURN_VERSION_CONFLICT when expected_turn_version is not current (data: the current turn); 409 CONFLICT when the draft is stale (conversation control changed after the bot wrote it), no longer pending, or the channel is not active.",
+                "description": "Omit text to send the draft unchanged. On a session the bot handles (the bot's own answer waits for review) a member of the conversation agent's team, or the tenant owner, may approve: approving takes the conversation over, so the bot's session closes (taken_over), a session opens for the approver and the reply is its first message. On a member's session (the member asked the bot for a draft) only that member approves. The response carries the sent message and the conversation after it; conversation.turn is the session the reply was sent in. Retrying the same client_message_id returns the sent message. 409 TURN_VERSION_CONFLICT when expected_turn_version is not the current version of the draft's session (data: the current session); 409 CONFLICT when the draft is stale (its session has closed), no longer pending, or the channel is not active.",
                 "consumes": [
                     "application/json"
                 ],
@@ -3489,7 +3755,7 @@
                 "tags": [
                     "Messaging"
                 ],
-                "summary": "Approve a pending draft: send it as-is or edited (agent action)",
+                "summary": "Approve a pending draft: send it as-is or edited (session action)",
                 "parameters": [
                     {
                         "type": "string",
@@ -3519,7 +3785,7 @@
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_MessagingMessage"
+                            "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_DraftApproval"
                         }
                     },
                     "400": {
@@ -3562,7 +3828,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Nothing is sent. The caller acts as their active human agent: the assignee, the tenant owner, or any member while the conversation is unassigned. Stale drafts can be rejected. Returns the turn. 409 TURN_VERSION_CONFLICT when expected_turn_version is not current (data: the current turn); 409 CONFLICT when the draft is no longer pending.",
+                "description": "Nothing is sent. On a session the bot handles a member of the conversation agent's team, or the tenant owner, may reject; on a member's session that member or the owner. Returns the draft's session. 409 TURN_VERSION_CONFLICT when expected_turn_version is not the current version of the draft's session (data: the current session); 409 CONFLICT when the draft is no longer pending.",
                 "consumes": [
                     "application/json"
                 ],
@@ -3572,7 +3838,7 @@
                 "tags": [
                     "Messaging"
                 ],
-                "summary": "Reject a pending draft (agent action)",
+                "summary": "Reject a pending draft (session action)",
                 "parameters": [
                     {
                         "type": "string",
@@ -6634,7 +6900,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Active tenant membership required. Every tenant has a default \"Sales\" team holding every member. Default first, then by name and id (at most 100); member_ids and agent_ids ordered. A team agent routes conversations to a team; a bot agent hands them over to its team.",
+                "description": "Active tenant membership required. Every tenant has a default \"Sales\" team holding every member. Default first, then by name and id (at most 100); member_ids ordered. A team agent routes conversations to a team; a bot agent hands them over to its team.",
                 "produces": [
                     "application/json"
                 ],
@@ -6684,7 +6950,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Tenant owner only. A team of 1–500 current members, named by user ID (member_ids) or human agent ID (agent_ids). A team agent routes conversations to it; a bot agent hands them over to it.",
+                "description": "Tenant owner only. A team of 1–500 current members, named by user ID (member_ids). A team agent routes conversations to it; a bot agent hands them over to it.",
                 "consumes": [
                     "application/json"
                 ],
@@ -6831,7 +7097,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Answers the turn's newest customer message and replaces its live draft. The caller acts as their active human agent: any member on a bot-handled conversation, the assignee on a staff-handled one. A requested draft is never sent automatically and never changes control. Returns the routing job; poll the conversation for the draft. 409 TURN_VERSION_CONFLICT when expected_turn_version is not current (data: the current turn); 409 CONFLICT when the turn is closed, waits for staff, has no customer message, or the bot is off.",
+                "description": "Answers the conversation's newest customer message and replaces the session's live draft. On a session the bot handles a member of the conversation agent's team, or the tenant owner, may ask; on a member's session that member. A requested draft is never sent automatically and never changes who handles the conversation. Returns the routing job; poll the conversation for the draft. 409 TURN_VERSION_CONFLICT when expected_turn_version is not current (data: the current session); 409 CONFLICT when the session is closed, the conversation has no customer message, its agent is a team agent, or the bot is off.",
                 "consumes": [
                     "application/json"
                 ],
@@ -6841,7 +7107,7 @@
                 "tags": [
                     "Messaging"
                 ],
-                "summary": "Ask the bot for a new draft at the current conversation control (agent action ask_bot)",
+                "summary": "Ask the bot for a new draft (session action ask-bot)",
                 "parameters": [
                     {
                         "type": "string",
@@ -6852,13 +7118,13 @@
                     },
                     {
                         "type": "string",
-                        "description": "Turn ID",
+                        "description": "Session (turn) ID",
                         "name": "id",
                         "in": "path",
                         "required": true
                     },
                     {
-                        "description": "Turn version",
+                        "description": "Session version",
                         "name": "request",
                         "in": "body",
                         "required": true,
@@ -6907,89 +7173,6 @@
                 }
             }
         },
-        "/api/v1/tenants/{tenantID}/turns/{id}/actions/resolve": {
-            "post": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "The caller's active human agent must hold the turn under staff control. Restarts the 24-hour inactivity window and keeps staff control. 409 TURN_VERSION_CONFLICT when expected_turn_version is not current (data: the current turn); 409 CONFLICT when the turn is closed or does not need a person.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Messaging"
-                ],
-                "summary": "Resolve a turn's needs-human flag (agent action)",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Tenant ID",
-                        "name": "tenantID",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Turn ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "description": "Turn version",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.TurnActionRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_MessagingTurn"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/errors.ErrorResponse"
-                        }
-                    },
-                    "401": {
-                        "description": "Unauthorized",
-                        "schema": {
-                            "$ref": "#/definitions/errors.ErrorResponse"
-                        }
-                    },
-                    "403": {
-                        "description": "Forbidden",
-                        "schema": {
-                            "$ref": "#/definitions/errors.ErrorResponse"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/errors.ErrorResponse"
-                        }
-                    },
-                    "409": {
-                        "description": "Conflict",
-                        "schema": {
-                            "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.TurnVersionConflict"
-                        }
-                    }
-                }
-            }
-        },
         "/api/v1/tenants/{tenantID}/turns/{id}/actions/send": {
             "post": {
                 "security": [
@@ -6997,7 +7180,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "The caller's active human agent must hold the turn under staff control; the conversation's channel connection must be active. Records the message as sending with a single-attempt delivery intent, like the legacy channel send. Retrying the same client_message_id returns the original message (also across the legacy route). With attachments (the caller's ready uploads on this turn) each is sent as its own media message before the text; the response is the first message. 409 TURN_VERSION_CONFLICT when expected_turn_version is not current (data: the current turn); 409 CONFLICT when the turn is closed or an attachment is not ready or too large.",
+                "description": "The caller must be the member who handles the open session; the conversation's channel connection must be active. Records the message as sending with a single-attempt delivery intent. Retrying the same client_message_id returns the original message. With attachments (the caller's ready uploads on this session) each is sent as its own media message before the text; the response is the first message. 409 TURN_VERSION_CONFLICT when expected_turn_version is not current (data: the current session); 409 CONFLICT when the session is closed or an attachment is not ready or too large.",
                 "consumes": [
                     "application/json"
                 ],
@@ -7007,7 +7190,7 @@
                 "tags": [
                     "Messaging"
                 ],
-                "summary": "Send a channel reply as the turn's assignee (agent action)",
+                "summary": "Send a channel reply as the session's handler (session action)",
                 "parameters": [
                     {
                         "type": "string",
@@ -7018,7 +7201,7 @@
                     },
                     {
                         "type": "string",
-                        "description": "Turn ID",
+                        "description": "Session (turn) ID",
                         "name": "id",
                         "in": "path",
                         "required": true
@@ -7080,7 +7263,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Exactly one of to_agent_id and to_team_id. The caller's own human agent claims the turn (409 when someone else holds it, unless the caller owns the tenant). Another human agent: the tenant owner or the current assignee. The inbox's bot agent: the assignee or the owner, from staff control only, and only while the bot is on (409 otherwise). The default team's queue (with reason, default staff_handoff): the assignee or the owner when someone holds the turn, any member otherwise; 409 when it already waits. Every transfer fences bot work (control generation) and cancels undispatched bot sends. 409 TURN_VERSION_CONFLICT when expected_turn_version is not current (data: the current turn).",
+                "description": "The member's session closes. to team: the conversation waits for a member of its agent's team, with reason (default staff_handoff). to bot: a bot session opens (a bot agent's conversation only, and only while the bot agent is enabled; 409 otherwise). The handling member or the tenant owner may. A session the bot handles is not transferred by people: take it over with the thread action claim. 409 TURN_VERSION_CONFLICT when expected_turn_version is not current (data: the current session); 409 CONFLICT when the session is closed or is the bot's.",
                 "consumes": [
                     "application/json"
                 ],
@@ -7090,7 +7273,7 @@
                 "tags": [
                     "Messaging"
                 ],
-                "summary": "Transfer a turn to an agent or to the team queue (agent action)",
+                "summary": "Hand a member's session on: release it to the team, or return it to the bot (session action)",
                 "parameters": [
                     {
                         "type": "string",
@@ -7101,7 +7284,7 @@
                     },
                     {
                         "type": "string",
-                        "description": "Turn ID",
+                        "description": "Session (turn) ID",
                         "name": "id",
                         "in": "path",
                         "required": true
@@ -7120,7 +7303,7 @@
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_MessagingTurn"
+                            "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_MessagingConversation"
                         }
                     },
                     "400": {
@@ -7163,7 +7346,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Assigned sale under sales control only. Returns a presigned PUT (15 minutes) for exactly size_bytes; then call complete. A retry with the same client_upload_id returns the same attachment.",
+                "description": "The member who handles the open session only. Returns a presigned PUT (15 minutes) for exactly size_bytes; then call complete. A retry with the same client_upload_id returns the same attachment.",
                 "consumes": [
                     "application/json"
                 ],
@@ -7173,7 +7356,7 @@
                 "tags": [
                     "Messaging"
                 ],
-                "summary": "Start uploading a file to send on a turn",
+                "summary": "Start uploading a file to send on a session",
                 "parameters": [
                     {
                         "type": "string",
@@ -7259,7 +7442,7 @@
                 "tags": [
                     "Messaging"
                 ],
-                "summary": "Read the status of an upload on a turn",
+                "summary": "Read the status of an upload on a session",
                 "parameters": [
                     {
                         "type": "string",
@@ -7408,7 +7591,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "The assigned sale under staff control or the tenant owner closes the open session (turn) with a required outcome and an optional note (at most 1000 characters). Closing works like expiry: the version and control generation are bumped (pending proposals become stale and queued bot work is dropped), unstarted sends are cancelled, needs-human is cleared and history is kept. The next new customer message opens a new unassigned session. 403 for other members (including an unassigned or bot-handled session unless owner); 409 when the session changed or is already closed.",
+                "description": "The member who handles the open session, or the tenant owner (any open session, the bot's included), closes it with a required outcome and an optional note (at most 1000 characters). Closing works like expiry: the conversation goes idle, the live bot proposal is dropped, sends not yet dispatched are cancelled and history is kept. The customer's next message starts the conversation again with its agent. 403 for other members; 409 when the session changed or is already closed.",
                 "consumes": [
                     "application/json"
                 ],
@@ -7418,7 +7601,7 @@
                 "tags": [
                     "Messaging"
                 ],
-                "summary": "Close the current conversation session before the 24-hour expiry",
+                "summary": "Close the open session before its inactivity expiry",
                 "parameters": [
                     {
                         "type": "string",
@@ -7491,7 +7674,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "The tenant owner or the session's last handler sets the outcome (required) and note (at most 1000 characters) of a closed session, including an expired one. The session stays closed. 403 for other members; 409 when the session is open or changed.",
+                "description": "The tenant owner or the member who handled the session sets the outcome (required) and note (at most 1000 characters) of a closed session, including an expired one. The session stays closed. 403 for other members; 409 when the session is open or changed.",
                 "consumes": [
                     "application/json"
                 ],
@@ -7574,7 +7757,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Simulator only; no real provider sending. Requires current active tenant membership.",
+                "description": "Simulator conversations only; no real provider sending. The caller must be the member who handles the open session; expected_version and context_revision are the session's.",
                 "consumes": [
                     "application/json"
                 ],
@@ -7584,7 +7767,7 @@
                 "tags": [
                     "Messaging"
                 ],
-                "summary": "Save a simulated reply as the current assigned sale",
+                "summary": "Save a simulated reply as the session's handler",
                 "parameters": [
                     {
                         "type": "string",
@@ -7595,7 +7778,7 @@
                     },
                     {
                         "type": "string",
-                        "description": "Resource ID",
+                        "description": "Session (turn) ID",
                         "name": "id",
                         "in": "path",
                         "required": true
@@ -8719,17 +8902,11 @@
                     "type": "boolean"
                 },
                 "kind": {
-                    "description": "Kind is ai (bot agent), team (team agent) or person (human agent); legacy script bot agents read script.",
                     "type": "string",
                     "enum": [
-                        "person",
-                        "ai",
-                        "script",
+                        "bot",
                         "team"
                     ]
-                },
-                "member_id": {
-                    "type": "string"
                 },
                 "name": {
                     "type": "string"
@@ -8753,14 +8930,6 @@
                 },
                 "team_id": {
                     "type": "string"
-                },
-                "type": {
-                    "type": "string",
-                    "enum": [
-                        "human",
-                        "bot",
-                        "team"
-                    ]
                 },
                 "updated_at": {
                     "type": "string"
@@ -8788,7 +8957,7 @@
                     "type": "string"
                 },
                 "expected_turn_version": {
-                    "description": "ExpectedTurnVersion is the turn version the reviewer saw; a different current version is a 409\nTURN_VERSION_CONFLICT whose data is the current turn.",
+                    "description": "ExpectedTurnVersion is the version of the draft's session as the reviewer saw it; a different current version is a\n409 TURN_VERSION_CONFLICT whose data is the current session.",
                     "type": "integer",
                     "minimum": 1
                 },
@@ -8847,12 +9016,6 @@
                 "auto_send_written_answers": {
                     "type": "boolean"
                 },
-                "brain": {
-                    "type": "string",
-                    "enum": [
-                        "ai"
-                    ]
-                },
                 "created_at": {
                     "type": "string"
                 },
@@ -8865,22 +9028,11 @@
                 "is_default": {
                     "type": "boolean"
                 },
-                "kind": {
-                    "description": "Kind is the bot agent's kind (ai).",
-                    "type": "string",
-                    "enum": [
-                        "ai"
-                    ]
-                },
                 "name": {
                     "type": "string"
                 },
                 "review_required": {
                     "type": "boolean"
-                },
-                "team_id": {
-                    "description": "TeamID is always null for an AI bot (the field goes with the legacy team bots).",
-                    "type": "string"
                 },
                 "updated_at": {
                     "type": "string"
@@ -9498,18 +9650,21 @@
                 "is_default": {
                     "type": "boolean"
                 },
-                "review_required": {
-                    "type": "boolean"
-                },
-                "team_id": {
-                    "type": "string"
-                },
-                "type": {
+                "kind": {
                     "type": "string",
                     "enum": [
                         "bot",
                         "team"
                     ]
+                },
+                "name": {
+                    "type": "string"
+                },
+                "review_required": {
+                    "type": "boolean"
+                },
+                "team_id": {
+                    "type": "string"
                 }
             }
         },
@@ -9530,7 +9685,7 @@
                 "kind": {
                     "type": "string",
                     "enum": [
-                        "ai",
+                        "bot",
                         "team"
                     ]
                 },
@@ -9639,6 +9794,17 @@
                     "items": {
                         "type": "string"
                     }
+                }
+            }
+        },
+        "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.DraftApproval": {
+            "type": "object",
+            "properties": {
+                "conversation": {
+                    "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.MessagingConversation"
+                },
+                "message": {
+                    "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.MessagingMessage"
                 }
             }
         },
@@ -9920,7 +10086,7 @@
             "type": "object",
             "properties": {
                 "agent": {
-                    "description": "Agent is the conversation's agent (EPIC-013 R3): its connection's agent, else the tenant's default agent.",
+                    "description": "Agent is the conversation's own agent with its current settings.",
                     "allOf": [
                         {
                             "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ConversationAgent"
@@ -9940,7 +10106,7 @@
                     "type": "string"
                 },
                 "proposals": {
-                    "description": "Proposals are the latest turn's live bot reply proposals (at most one routing or pending proposal).",
+                    "description": "Proposals are the latest session's live bot reply proposals (at most one routing or pending proposal).",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ReplyProposal"
@@ -10025,9 +10191,6 @@
                 "thread_seq": {
                     "description": "ThreadSeq is the message's number in its conversation: dense from 1, in the order messages were stored.",
                     "type": "integer"
-                },
-                "turn_id": {
-                    "type": "string"
                 }
             }
         },
@@ -10077,7 +10240,7 @@
                     "type": "string"
                 },
                 "first_seq": {
-                    "description": "FirstSeq and LastSeq are the session's range of the conversation's message numbers (thread_seq); last_seq is\nnull while the session is open, and an empty closed session has last_seq = first_seq - 1.",
+                    "description": "FirstSeq and LastSeq are the session's range of the conversation's message numbers (thread_seq); last_seq is\nnull while the session is open, and an empty closed session has last_seq = first_seq - 1. A message belongs to\nthe session whose range holds its number; a message numbered between two sessions arrived while the conversation\nwaited for a member.",
                     "type": "integer"
                 },
                 "last_seq": {
@@ -10160,8 +10323,12 @@
         "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.MessagingSummary": {
             "type": "object",
             "properties": {
+                "review_pending_count": {
+                    "description": "ReviewPendingCount is the number of conversations the bot handles whose answer waits for staff review.",
+                    "type": "integer"
+                },
                 "waiting_staff_count": {
-                    "description": "WaitingStaffCount is the number of open conversations waiting for staff: unassigned under staff control, or\nunder bot handling with a proposal waiting for review (review_pending).",
+                    "description": "WaitingStaffCount is the number of conversations waiting for a member of their agent's team (state waiting).",
                     "type": "integer"
                 }
             }
@@ -10169,6 +10336,10 @@
         "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.MessagingThread": {
             "type": "object",
             "properties": {
+                "agent_id": {
+                    "description": "AgentID is the conversation's agent (a bot agent or a team agent).",
+                    "type": "string"
+                },
                 "avatar_url": {
                     "description": "AvatarURL is a presigned URL (about 10 minutes) of the customer's avatar; omitted when there is none.",
                     "type": "string"
@@ -10189,7 +10360,41 @@
                 "id": {
                     "type": "string"
                 },
+                "last_seq": {
+                    "description": "LastSeq is the number of the conversation's last message.",
+                    "type": "integer"
+                },
+                "state": {
+                    "description": "State says who has the customer now: idle (nothing in progress), bot (the agent's bot handles the open session),\nwaiting (no open session: a member of the agent's team has to take the conversation), member (a team member\nhandles the open session).",
+                    "type": "string",
+                    "enum": [
+                        "idle",
+                        "bot",
+                        "waiting",
+                        "member"
+                    ]
+                },
                 "updated_at": {
+                    "type": "string"
+                },
+                "version": {
+                    "description": "Version advances on every state change, never on a message; send it as expected_thread_version with the thread\nactions (claim, assign, return-to-bot).",
+                    "type": "integer"
+                },
+                "waiting_reason": {
+                    "type": "string",
+                    "enum": [
+                        "new_conversation",
+                        "bot_off",
+                        "customer_requested_staff",
+                        "insufficient_information",
+                        "ai_error",
+                        "business_review",
+                        "staff_handoff"
+                    ]
+                },
+                "waiting_since": {
+                    "description": "WaitingSince and WaitingReason are set exactly while state is waiting.",
                     "type": "string"
                 }
             }
@@ -10197,36 +10402,29 @@
         "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.MessagingTurn": {
             "type": "object",
             "properties": {
-                "assignee_agent_id": {
-                    "description": "AssigneeAgentID is the agent (human or bot) that holds the turn; omitted when it waits in a team queue.",
-                    "type": "string"
-                },
-                "assignee_id": {
-                    "type": "string"
-                },
                 "close_cause": {
-                    "description": "CloseCause is expired or closed_manually on a closed turn.",
+                    "description": "CloseCause says how the session closed. expired and closed_manually ended the conversation; handed_off (the bot\ngave up) and released (the member gave it back to the team) left it waiting; taken_over, reassigned and\nreturned_to_bot were followed by the next handler's session; rerouted closed a bot session whose channel now\npoints to another agent.",
                     "type": "string",
                     "enum": [
                         "expired",
-                        "closed_manually"
+                        "closed_manually",
+                        "handed_off",
+                        "taken_over",
+                        "reassigned",
+                        "released",
+                        "returned_to_bot",
+                        "rerouted"
                     ]
                 },
                 "closed_at": {
-                    "description": "ClosedAt is set on a closed turn (24-hour inactivity expiry or manual close); a new customer message opens a new turn.",
+                    "description": "ClosedAt is set on a closed session.",
                     "type": "string"
                 },
                 "closed_by": {
-                    "description": "ClosedBy is the member who closed the session manually.",
+                    "description": "ClosedBy is the member who closed the session (manual close, takeover, assignment, release, return to the bot).",
                     "type": "string"
                 },
                 "context_revision": {
-                    "type": "integer"
-                },
-                "control": {
-                    "type": "string"
-                },
-                "control_generation": {
                     "type": "integer"
                 },
                 "customer_intent": {
@@ -10238,15 +10436,30 @@
                         "information"
                     ]
                 },
-                "handling_state": {
-                    "description": "HandlingState is who handles an open turn; CLOSED once the turn (session) is closed.",
+                "first_seq": {
+                    "type": "integer"
+                },
+                "handler_kind": {
+                    "description": "HandlerKind is bot or member; HandlerMemberID is the member's user ID of a member session, null for the bot's.",
                     "type": "string",
                     "enum": [
-                        "BOT_ACTIVE",
-                        "WAITING_STAFF",
-                        "STAFF_ACTIVE",
-                        "UNKNOWN",
-                        "CLOSED"
+                        "bot",
+                        "member"
+                    ]
+                },
+                "handler_member_id": {
+                    "type": "string"
+                },
+                "handoff_reason": {
+                    "description": "HandoffReason is why the session was handed over (close_cause handed_off or released).",
+                    "type": "string",
+                    "enum": [
+                        "customer_requested_staff",
+                        "insufficient_information",
+                        "ai_error",
+                        "business_review",
+                        "staff_handoff",
+                        "bot_off"
                     ]
                 },
                 "id": {
@@ -10255,25 +10468,25 @@
                 "last_activity_at": {
                     "type": "string"
                 },
-                "last_handler_id": {
-                    "description": "LastHandlerID is the last staff member assigned to the session (kept after return to the bot).",
-                    "type": "string"
+                "last_seq": {
+                    "type": "integer"
                 },
                 "lifecycle": {
-                    "type": "string"
-                },
-                "needs_human": {
-                    "type": "boolean"
-                },
-                "needs_human_reason": {
-                    "description": "NeedsHumanReason is the handoff reason code behind needs_human; omitted when none was given.",
-                    "type": "string"
+                    "type": "string",
+                    "enum": [
+                        "open",
+                        "closed"
+                    ]
                 },
                 "note": {
                     "type": "string"
                 },
+                "opened_at": {
+                    "description": "OpenedAt is when the session opened. FirstSeq and LastSeq are its range of the conversation's message numbers\n(thread_seq); last_seq is null while the session is open, and an empty closed session has last_seq =\nfirst_seq - 1. The conversation carries them so a client can place the latest session without the session list.",
+                    "type": "string"
+                },
                 "outcome": {
-                    "description": "Outcome and Note describe the session; expired sessions have no outcome until one is recorded.",
+                    "description": "Outcome and Note describe the session; a session that was not closed by a person has no outcome until one is\nrecorded.",
                     "type": "string",
                     "enum": [
                         "order_placed",
@@ -10285,17 +10498,14 @@
                     ]
                 },
                 "review_pending": {
-                    "description": "ReviewPending is true while the bot handles the turn and its proposal waits for staff review: the\nconversation counts as waiting for staff and does not expire until the proposal is sent, discarded or\nsuperseded.",
+                    "description": "ReviewPending is true while the bot's session has a proposal waiting for staff review: the session does not\nexpire until the proposal is sent, discarded or superseded.",
                     "type": "boolean"
-                },
-                "team_id": {
-                    "description": "TeamID is the team whose queue the turn is in; omitted while the bot handles it and on closed turns.",
-                    "type": "string"
                 },
                 "thread_id": {
                     "type": "string"
                 },
                 "version": {
+                    "description": "Version advances with every change of the session; send it as expected_turn_version with the session actions.",
                     "type": "integer"
                 }
             }
@@ -11209,9 +11419,6 @@
                     "items": {
                         "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ProposalCitation"
                     }
-                },
-                "control_generation": {
-                    "type": "integer"
                 },
                 "created_at": {
                     "type": "string"
@@ -12205,12 +12412,6 @@
         "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.Team": {
             "type": "object",
             "properties": {
-                "agent_ids": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
                 "created_at": {
                     "type": "string"
                 },
@@ -12237,17 +12438,10 @@
         "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.TeamRequest": {
             "type": "object",
             "required": [
+                "member_ids",
                 "name"
             ],
             "properties": {
-                "agent_ids": {
-                    "type": "array",
-                    "maxItems": 500,
-                    "minItems": 1,
-                    "items": {
-                        "type": "string"
-                    }
-                },
                 "member_ids": {
                     "type": "array",
                     "maxItems": 500,
@@ -12471,6 +12665,60 @@
                 }
             }
         },
+        "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ThreadActionRequest": {
+            "type": "object",
+            "properties": {
+                "expected_thread_version": {
+                    "description": "ExpectedThreadVersion is thread.version as the caller last saw it; a different current version is a 409\nTHREAD_VERSION_CONFLICT whose data is the current conversation.",
+                    "type": "integer",
+                    "minimum": 1
+                }
+            }
+        },
+        "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ThreadAssignRequest": {
+            "type": "object",
+            "required": [
+                "member_id"
+            ],
+            "properties": {
+                "expected_thread_version": {
+                    "type": "integer",
+                    "minimum": 1
+                },
+                "member_id": {
+                    "type": "string",
+                    "maxLength": 255,
+                    "minLength": 1
+                }
+            }
+        },
+        "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ThreadVersionConflict": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string",
+                    "example": "THREAD_VERSION_CONFLICT"
+                },
+                "data": {
+                    "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.MessagingConversation"
+                },
+                "detail": {
+                    "type": "string"
+                },
+                "http_status": {
+                    "type": "integer"
+                },
+                "message": {
+                    "type": "string"
+                },
+                "source": {
+                    "type": "string"
+                },
+                "trace_id": {
+                    "type": "string"
+                }
+            }
+        },
         "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.TurnActionRequest": {
             "type": "object",
             "properties": {
@@ -12498,7 +12746,7 @@
                     "type": "string"
                 },
                 "expected_turn_version": {
-                    "description": "ExpectedTurnVersion is the turn version the caller last saw; a different current version is a 409\nTURN_VERSION_CONFLICT whose data is the current turn.",
+                    "description": "ExpectedTurnVersion is the session version the caller last saw; a different current version is a 409\nTURN_VERSION_CONFLICT whose data is the current session.",
                     "type": "integer",
                     "minimum": 1
                 },
@@ -12510,13 +12758,16 @@
         },
         "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.TurnTransferActionRequest": {
             "type": "object",
+            "required": [
+                "to"
+            ],
             "properties": {
                 "expected_turn_version": {
                     "type": "integer",
                     "minimum": 1
                 },
                 "reason": {
-                    "description": "Reason is the handoff reason of a team transfer (default staff_handoff); not allowed with to_agent_id.",
+                    "description": "Reason is the handover reason of a release to the team (default staff_handoff); not allowed with to bot.",
                     "type": "string",
                     "enum": [
                         "customer_requested_staff",
@@ -12526,13 +12777,13 @@
                         "staff_handoff"
                     ]
                 },
-                "to_agent_id": {
-                    "description": "ToAgentID is a human agent (claim when it is the caller's own, else reassign) or the inbox's bot agent.",
-                    "type": "string"
-                },
-                "to_team_id": {
-                    "description": "ToTeamID is the tenant's default team: the turn waits in its queue with Reason.",
-                    "type": "string"
+                "to": {
+                    "description": "To is team (release the conversation to the agent's team: it waits for a member) or bot (return it to the\nagent's bot).",
+                    "type": "string",
+                    "enum": [
+                        "team",
+                        "bot"
+                    ]
                 }
             }
         },
@@ -13127,6 +13378,15 @@
                 "meta": {}
             }
         },
+        "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_DraftApproval": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.DraftApproval"
+                },
+                "meta": {}
+            }
+        },
         "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_FacebookOAuthPagesResponse": {
             "type": "object",
             "properties": {
@@ -13213,6 +13473,15 @@
             "properties": {
                 "data": {
                     "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.MessageAttachment"
+                },
+                "meta": {}
+            }
+        },
+        "github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_MessagingConversation": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.MessagingConversation"
                 },
                 "meta": {}
             }

@@ -21,8 +21,8 @@ func (r *MessagingRepository) markConversation(tenant, thread string) {
 }
 
 // flushConversationEvents writes one messaging.conversation.changed outbox row per changed thread, with the final
-// thread and latest-turn state (a closed turn included), in the same transaction as the change. Threads without
-// any turn emit nothing.
+// thread state and its latest session (a closed one included; none for a thread that never had a session), in the
+// same transaction as the change.
 func (r *MessagingRepository) flushConversationEvents(ctx context.Context) *apperrors.Error {
 	for key := range r.dirty {
 		thread, err := r.Thread(ctx, key.tenant, key.thread, false)
@@ -33,10 +33,12 @@ func (r *MessagingRepository) flushConversationEvents(ctx context.Context) *appe
 		if err != nil {
 			return err
 		}
-		if turn == nil {
-			continue
+		change := ConversationChangedOf(*thread, turn)
+		// The relay never publishes an invalid payload, so refuse to commit one.
+		if change.Validate() != nil {
+			return apperrors.ErrSystemError(ctx, "conversation event is invalid")
 		}
-		payload, marshalErr := json.Marshal(ConversationChangedOf(*thread, *turn))
+		payload, marshalErr := json.Marshal(change)
 		if marshalErr != nil {
 			return apperrors.ErrSystemError(ctx, "conversation event encoding failed")
 		}
@@ -49,15 +51,24 @@ func (r *MessagingRepository) flushConversationEvents(ctx context.Context) *appe
 	return nil
 }
 
-// ConversationChangedOf snapshots a thread and its latest turn as the event payload.
-func ConversationChangedOf(thread types.MessagingThread, turn types.MessagingTurn) messaging.ConversationChanged {
-	return messaging.ConversationChanged{
+// ConversationChangedOf snapshots a thread and its latest session (nil when it never had one) as the event payload.
+func ConversationChangedOf(thread types.MessagingThread, turn *types.MessagingTurn) messaging.ConversationChanged {
+	change := messaging.ConversationChanged{
 		ThreadID: thread.ID, ExternalKey: thread.ExternalKey, DisplayName: thread.DisplayName,
 		ConnectionID: thread.ConnectionID, RecipientID: thread.RecipientID,
-		ThreadCreatedAt: thread.CreatedAt, ThreadUpdatedAt: thread.UpdatedAt,
-		TurnID: turn.ID, Lifecycle: turn.Lifecycle, Control: turn.Control, AssigneeID: turn.AssigneeID,
-		NeedsHuman: turn.NeedsHuman, NeedsHumanReason: turn.NeedsHumanReason, ContextRevision: turn.ContextRevision, ControlGeneration: turn.ControlGeneration,
-		TurnVersion: turn.Version, LastActivityAt: turn.LastActivityAt, ReviewPending: turn.ReviewPending,
-		ClosedAt: turn.ClosedAt, CloseCause: turn.CloseCause, Outcome: turn.Outcome, AvatarMediaID: thread.AvatarMediaID,
+		ThreadCreatedAt: thread.CreatedAt, ThreadUpdatedAt: thread.UpdatedAt, AvatarMediaID: thread.AvatarMediaID,
+		AgentID: thread.AgentID, State: thread.State, ThreadVersion: thread.Version,
+		WaitingSince: thread.WaitingSince, WaitingReason: thread.WaitingReason, LastSeq: thread.LastSeq,
 	}
+	if turn != nil {
+		change.Session = &messaging.ConversationSession{TurnID: turn.ID, Lifecycle: turn.Lifecycle, HandlerKind: turn.HandlerKind,
+			HandlerMemberID: turn.HandlerMemberID, ContextRevision: turn.ContextRevision, TurnVersion: turn.Version,
+			LastActivityAt: turn.LastActivityAt, ReviewPending: turn.ReviewPending, ClosedAt: turn.ClosedAt,
+			CloseCause: turn.CloseCause, Outcome: turn.Outcome, HandoffReason: turn.HandoffReason, FirstSeq: turn.FirstSeq, LastSeq: turn.LastSeq}
+		if !turn.OpenedAt.IsZero() {
+			opened := turn.OpenedAt
+			change.Session.OpenedAt = &opened
+		}
+	}
+	return change
 }

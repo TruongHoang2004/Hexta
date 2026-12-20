@@ -1,42 +1,31 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import type { TenantMember } from "@hexta/sdk";
 import { buttonClass } from "@/components/primitives";
 import { useT } from "@/lib/i18n/provider";
-import { useMemberName } from "@/lib/members";
 import { QuickReplyPicker } from "@/modules/quick-replies";
-import { platformLabel, type ChannelConnection } from "@/modules/settings";
-import { useAuthStore } from "@/store/useAuthStore";
+import type { ChannelConnection } from "@/modules/settings";
 import type { StreamListener } from "../../hooks/use-conversation-stream";
-import { botMode, type AgentDirectory } from "../../services/turn-actions";
-import { useAttachmentUploads } from "../../hooks/use-attachment-uploads";
-import { useReplySender } from "../../hooks/use-reply-sender";
-import { useSessionJump } from "../../hooks/use-session-jump";
-import { useSessions } from "../../hooks/use-sessions";
-import { useMediaRefresh } from "../../hooks/use-media-refresh";
-import { useMessageResend } from "../../hooks/use-message-resend";
-import { useThread } from "../../hooks/use-thread";
-import type { HandoffReason, ThreadCommand } from "../../types";
-import { canResend, resentReplies, threadAccess, threadPlatform } from "../../utils";
+import { useThreadPanel } from "../../hooks/use-thread-panel";
+import type { DeskDirectory } from "../../services/desk-actions";
 import { AssignControl } from "./assign-control";
 import { CustomerPanel } from "./customer-panel";
-import { HandoffDialog } from "./handoff-dialog";
-import { MessageHistory } from "./message-history";
-import { NeedsHumanPanel } from "./needs-human-panel";
+import { ReleaseDialog } from "./release-dialog";
 import { ReplyComposer } from "./reply-composer";
+import { SessionOutcomeDialog } from "./session-outcome-dialog";
 import { SessionPanel } from "./session-panel";
+import { ThreadBody } from "./thread-body";
 import { ThreadHeader } from "./thread-header";
-import { ThreadDraft } from "./thread-draft";
 
-/** The selected conversation: header, history, reply box and the customer panel. */
+/** The selected conversation: header, history with the bot's draft, reply box, the customer panel and dialogs. */
 export function ThreadPanel({
   tenantID,
   threadID,
   owner,
   members,
   connections,
-  agents,
+  directory,
   subscribe,
   onChanged,
   onBack,
@@ -47,89 +36,20 @@ export function ThreadPanel({
   members: TenantMember[];
   // null while unknown; the API still rejects sends on inactive connections.
   connections: ChannelConnection[] | null;
-  /** Agents and default team that commands address; null until loaded. */
-  agents: AgentDirectory | null;
+  /** Agents and teams (team members for take and assign); null until loaded. */
+  directory: DeskDirectory | null;
   subscribe: (listener: StreamListener) => () => void;
   onChanged: () => void;
   /** Back to the conversation list (small screens show one or the other). */
   onBack: () => void;
 }) {
   const t = useT();
-  const memberName = useMemberName(members);
-  const userID = useAuthStore((state) => state.user?.id);
-  const thread = useThread({ tenantID, threadID, userID, agents, subscribe, onChanged });
-  const { detail } = thread;
-  const platform = threadPlatform(detail);
-  const media = useMediaRefresh({ detail, poll: thread.poll });
-  const uploads = useAttachmentUploads({
-    tenantID,
-    turnID: detail?.conversation.turn?.id ?? null,
-    platform,
-  });
-  const sender = useReplySender({
-    tenantID,
-    realChannel: !!platform,
-    onSent: () => {
-      uploads.clear();
-      thread.reload();
-      onChanged();
-    },
-    onStale: () => {
-      thread.reload();
-      onChanged();
-    },
-  });
-  const resender = useMessageResend({
-    tenantID,
-    onSent: () => {
-      thread.reload();
-      onChanged();
-    },
-    onStale: () => {
-      thread.reload();
-      onChanged();
-    },
-  });
-  const resentInHistory = useMemo(() => resentReplies(detail?.messages ?? []), [detail?.messages]);
-  // The conversation's own agent decides whether a bot answers it (EPIC-013 R3; before, the tenant reply mode).
-  const mode = botMode(detail?.agent);
-  const botOff = mode === "off";
-  const [handoffOpen, setHandoffOpen] = useState(false);
+  const panel = useThreadPanel({ tenantID, threadID, owner, members, connections, directory, subscribe, onChanged });
+  const { detail, turn, access, commands, sessions, sender, uploads } = panel;
   // Small screens hide the customer panel until the header's info button opens it.
   const [infoOpen, setInfoOpen] = useState(false);
-  const turn = detail?.conversation.turn;
-  const proposal = detail?.proposals?.[0] ?? null;
-  const access = threadAccess({
-    t,
-    detail,
-    connections,
-    userID,
-    owner,
-    channelName: platform ? platformLabel[platform] : "",
-    assigneeName: turn?.assignee_id ? memberName(turn.assignee_id) : "",
-    botOff,
-  });
-  const sessions = useSessions({
-    tenantID,
-    threadID,
-    // Re-read the sessions whenever the current turn or the newest message changes.
-    refresh: `${turn?.id}:${turn?.version}:${turn?.last_activity_at}:${detail?.messages[0]?.id}`,
-    onChanged: () => {
-      thread.reload();
-      onChanged();
-    },
-  });
-  const sessionMap = useMemo(() => new Map(sessions.items.map((row) => [row.turn.id, row])), [sessions.items]);
-  const jump = useSessionJump(thread);
-  const busy = thread.busy || sender.busy;
-  const commandsDisabled = busy || sender.uncertain;
-  const error = thread.error || sender.error || resender.error;
-
-  async function run(action: ThreadCommand, assignee: string | null = null, reason: HandoffReason = "staff_handoff") {
-    const done = await thread.command(action, assignee, reason);
-    if (done) setHandoffOpen(false);
-  }
-  const claim = () => void run("claim");
+  const take = () => void commands.take();
+  const takeLabel = access.canTake ? t("desk.actions.take") : t("desk.actions.takeOver");
 
   return (
     <>
@@ -140,101 +60,46 @@ export function ThreadPanel({
         <ThreadHeader
           detail={detail}
           access={access}
-          disabled={commandsDisabled}
-          loading={thread.loading || busy}
+          handlerName={panel.otherHandler}
+          disabled={panel.disabled}
+          loading={panel.thread.loading || panel.busy}
           infoOpen={infoOpen}
           onBack={onBack}
           onToggleInfo={() => setInfoOpen((open) => !open)}
-          onClaim={claim}
-          onHandoff={() => setHandoffOpen(true)}
-          onReturnToBot={() => void run("return-to-bot")}
-          onRefresh={thread.reload}
+          onTake={take}
+          onRelease={() => panel.setReleaseOpen(true)}
+          onReturnToBot={() => void commands.returnToBot()}
+          onClose={() => turn && panel.setSessionDialog({ mode: "close", turn })}
+          onRefresh={panel.thread.reload}
         />
-        <div className="flex min-h-0 flex-1 flex-col gap-2 bg-background/60 px-2 py-3 sm:px-4">
-          {error && (
-            <p role="alert" className="text-sm text-error">
-              {error} {t("desk.composer.errorSuffix")}
-            </p>
-          )}
-          {sender.uncertain && (
-            <p role="status" className="rounded-lg border border-warning bg-warning/15 p-2 text-sm">
-              {t("desk.composer.uncertain")}
-            </p>
-          )}
-          {thread.loading ? (
-            <p role="status">{t("desk.loadingMessages")}</p>
-          ) : (
-            detail && (
-              <MessageHistory
-                detail={detail}
-                sessions={sessionMap}
-                platform={platform}
-                busy={busy}
-                focus={jump.focus}
-                onFocused={jump.clearFocus}
-                onLoadOlder={() => void thread.loadOlder()}
-                onMediaError={media.onMediaError}
-                resend={{
-                  allowed: (message) =>
-                    !resender.resent.has(message.id) &&
-                    !resentInHistory.has(message.id) &&
-                    canResend(message, turn, userID, access.canReply),
-                  busyID: resender.busyID,
-                  disabled: busy || sender.uncertain,
-                  onResend: (message) => {
-                    if (turn) void resender.resend(turn, message);
-                  },
-                }}
-              />
-            )
-          )}
-          {turn && proposal && (
-            <div className="max-h-[45%] shrink-0 overflow-y-auto">
-              <ThreadDraft
-                key={proposal.id}
-                tenantID={tenantID}
-                turn={turn}
-                proposal={proposal}
-                mode={detail?.agent ? mode : null}
-                userID={userID}
-                owner={owner}
-                assigneeName={turn.assignee_id ? memberName(turn.assignee_id) : ""}
-                onChanged={() => {
-                  thread.reload();
-                  onChanged();
-                }}
-                onPoll={thread.poll}
-              />
-            </div>
-          )}
-        </div>
+        <ThreadBody tenantID={tenantID} panel={panel} />
         {detail && (
           <ReplyComposer
-            platform={platform}
+            platform={panel.platform}
             body={sender.body}
             onBodyChange={sender.setBody}
-            canReply={access.canReply}
-            readOnlyReason={access.readOnlyReason}
+            canReply={panel.lock.canReply}
+            readOnlyReason={panel.lock.readOnlyReason}
             tools={
               <QuickReplyPicker
                 tenantID={tenantID}
                 owner={owner}
-                disabled={busy || sender.uncertain}
+                disabled={panel.disabled}
                 onPick={(text) => sender.setBody(sender.body.trim() ? `${sender.body.trimEnd()}\n${text}` : text)}
               />
             }
             lockedAction={
-              access.canClaim ? (
-                <button type="button" className={buttonClass} disabled={commandsDisabled} onClick={claim}>
-                  {access.assigned ? t("desk.actions.takeControl") : t("desk.actions.claim")}
+              access.canTake || access.canTakeOver ? (
+                <button type="button" className={buttonClass} disabled={panel.disabled} onClick={take}>
+                  {takeLabel}
                 </button>
               ) : undefined
             }
-            busy={busy}
+            busy={panel.busy}
             uncertain={sender.uncertain}
-            attachments={platform ? uploads : null}
+            attachments={panel.platform ? uploads : null}
             onSubmit={() => {
-              if (turn && access.canReply && uploads.ready) void sender.send(turn, uploads.mediaIDs);
+              if (turn && panel.lock.canReply && uploads.ready) void sender.send(turn, uploads.mediaIDs);
             }}
           />
         )}
@@ -244,36 +109,60 @@ export function ThreadPanel({
           tenantID={tenantID}
           sessions={sessions}
           currentTurnID={turn?.id ?? ""}
-          userID={userID}
+          userID={panel.userID}
           owner={owner}
-          disabled={commandsDisabled}
-          memberName={memberName}
-          onJump={jump.jump}
+          disabled={panel.disabled}
+          handler={panel.handler}
+          onJump={panel.jump.jump}
+          onClose={(session) => panel.setSessionDialog({ mode: "close", turn: session.turn })}
+          onEditOutcome={(session) => panel.setSessionDialog({ mode: "outcome", turn: session.turn })}
         />
-        {turn?.needs_human && turn.lifecycle === "open" && (
-          <NeedsHumanPanel
-            turn={turn}
-            canResolve={access.canResolve}
-            disabled={commandsDisabled}
-            onResolve={() => void run("resolve")}
-          />
-        )}
-        {owner && turn?.lifecycle === "open" && (
+        {access.canAssign && (
           <AssignControl
-            key={`${turn.id}:${turn.version}`}
+            key={`${detail?.conversation.thread.id}:${detail?.conversation.thread.version}`}
             members={members}
-            currentAssignee={turn.assignee_id ?? ""}
-            disabled={commandsDisabled}
-            onAssign={(assignee) => void run("assign", assignee)}
+            team={panel.team}
+            teamName={panel.teamName}
+            currentHandler={turn?.lifecycle === "open" && turn.handler_kind === "member" ? turn.handler_member_id : null}
+            disabled={panel.disabled}
+            onAssign={(memberID) => void commands.assign(memberID)}
           />
         )}
       </CustomerPanel>
-      <HandoffDialog
-        open={handoffOpen}
-        busy={busy}
-        onCancel={() => setHandoffOpen(false)}
-        onConfirm={(reason) => void run("handoff", null, reason)}
+      <ReleaseDialog
+        open={panel.releaseOpen}
+        busy={panel.busy}
+        teamName={panel.teamName}
+        onCancel={() => panel.setReleaseOpen(false)}
+        onConfirm={(reason) =>
+          void commands.release(reason).then((done) => {
+            if (done) panel.setReleaseOpen(false);
+          })
+        }
       />
+      {panel.sessionDialog && (
+        <SessionOutcomeDialog
+          key={`${panel.sessionDialog.mode}:${panel.sessionDialog.turn.id}:${panel.sessionDialog.turn.version}`}
+          open
+          mode={panel.sessionDialog.mode}
+          initial={
+            panel.sessionDialog.mode === "outcome"
+              ? { outcome: panel.sessionDialog.turn.outcome, note: panel.sessionDialog.turn.note }
+              : undefined
+          }
+          busy={sessions.busy}
+          error={sessions.commandError}
+          onCancel={() => panel.setSessionDialog(null)}
+          onConfirm={(input) => {
+            const dialog = panel.sessionDialog;
+            if (!dialog) return;
+            const action = dialog.mode === "close" ? sessions.close : sessions.updateOutcome;
+            void action(dialog.turn, input).then((done) => {
+              if (done) panel.setSessionDialog(null);
+            });
+          }}
+        />
+      )}
     </>
   );
 }

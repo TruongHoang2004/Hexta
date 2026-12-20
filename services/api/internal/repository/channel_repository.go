@@ -175,7 +175,7 @@ func (r *ChannelRepository) TenantAccount(ctx context.Context, tenant, platform,
 	return &value, nil
 }
 
-// InsertConnection stores a new connection and adds it to the tenant's default inbox; call it inside Within so both
+// InsertConnection stores a new connection and routes it to the tenant's default agent; call it inside Within so both
 // commit together.
 func (r *ChannelRepository) InsertConnection(ctx context.Context, value types.ChannelConnection) *apperrors.Error {
 	row := persistencemap.ConnectionRow(value)

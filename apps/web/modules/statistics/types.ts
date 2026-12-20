@@ -18,8 +18,10 @@ export interface StatsTotals {
   outbound_messages: number;
   failed_messages: number;
   new_conversations: number;
+  /** Sessions that ended the conversation (expired or closed by a person); handovers are not counted. */
   closed_conversations: number;
   active_customers: number;
+  /** Bot sessions handed over to the agent's team. */
   handoffs: number;
   ai_sent: number;
   /** Subset of ai_sent: sent without staff review. */
@@ -28,7 +30,10 @@ export interface StatsTotals {
   ai_errors: number;
   /** Approximation: AI answers a guardrail kept for staff review. */
   ai_held: number;
-  /** Mean time to the first reply over `first_response_count` sessions; 0 when none was measured. */
+  /**
+   * Mean time from a session's first customer message to its first reply, over `first_response_count` sessions; 0 when
+   * none was measured.
+   */
   first_response_avg_ms: number;
   first_response_count: number;
   ai_input_tokens: number;

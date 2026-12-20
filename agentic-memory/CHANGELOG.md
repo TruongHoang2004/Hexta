@@ -1,5 +1,16 @@
 # Consolidated Project Changelog
 
+## 2026-12-21 — Threads, agents and single-handler sessions (EPIC-013 R4)
+
+- The conversation domain moves to the target model in one release: a thread is keyed by customer and agent and has a
+  state (`idle`, `bot`, `waiting`, `member`); each session has exactly one handler (the agent's bot or one team member)
+  and a `thread_seq` range; a bot handover closes the bot session and the thread waits for the agent's team; messages
+  belong to the thread. Thread actions `claim`, `assign`, `return-to-bot`; session transfer `to: team|bot`; `resolve`,
+  `control`, `needs_human`, `control_generation`, inboxes, reply settings, human agent rows and script/team bots are
+  gone. Migrations delete all conversation data (no conversion; owner, 2026-12-20). Events, protos, DTOs, the desk and
+  Settings › Agents/Teams follow; `cmd/thread-state-check` checks the data invariants. Not compatible with the previous
+  image and not reversible in place. See [the session](epics/EPIC-013-thread-agent-session/sessions/2026-12-20_r4-target-model.md).
+
 ## 2026-12-20 — Agents and connection routing (EPIC-013 R3)
 
 - A channel connection answers with one agent (`connection_agents`): a bot agent (an AI bot with a fallback team) or a

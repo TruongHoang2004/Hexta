@@ -15,7 +15,10 @@ interface Props {
   hideUnattributed: boolean;
 }
 
-/** Conversations, customers and how quickly they are first answered. */
+/**
+ * Conversations, customers and how quickly they are first answered. Closed conversations are sessions that ended the
+ * conversation (not handovers); the first reply is measured per session (EPIC-013 R4).
+ */
 export function ConversationsSection({ data, rows, hideUnattributed }: Props) {
   const t = useT();
   const { current, previous } = data;
@@ -37,6 +40,7 @@ export function ConversationsSection({ data, rows, hideUnattributed }: Props) {
             <MetricTile
               label={t("statistics.conversations.closed")}
               value={current.closed_conversations.toLocaleString()}
+              note={t("statistics.conversations.closedNote")}
               compare={{ current: current.closed_conversations, previous: previous.closed_conversations }}
             />
             <MetricTile

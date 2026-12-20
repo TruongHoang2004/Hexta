@@ -132,3 +132,31 @@ The sender remains a simulator. No AI run, durable output intent, cancellation w
    (`/drafts/{id}/approve|reject`), each guarded by `expected_turn_version`. Ask-bot records a request the bot worker
    answers with a draft for that member.
 5. Inactive turns close after their inbox's window (default 24 h), checked by ingress.
+
+## Threads, agents and single-handler sessions — 2026-12-21 (EPIC-013 R4, IMPLEMENTED in PR, not merged)
+
+Supersedes the turn control flow of the sections above (`control`, `needs_human`, `control_generation`, `resolve`).
+Design: [thread, agent and session redesign](../2026-12-20_thread-agent-session_design.md) sections 4 and 8.
+
+1. A customer message reaches ingress, which share-locks the connection and the customer's threads and applies the
+   routing rule (design 4.3): the engaged thread while a person is involved (`waiting`, `member`); a `bot` thread of the
+   connection's current agent; else the thread of the current agent, created when missing (a bot session of another
+   agent closes `rerouted`). Every message takes the thread's next `thread_seq`.
+2. An idle thread starts: an enabled bot agent opens a bot session; a team agent or a disabled bot agent leaves the
+   thread `waiting` (`new_conversation` or `bot_off`) without a session. A message on a bot session whose bot agent
+   is now off hands it over (`bot_off`). Delayed or replayed messages are stored and change nothing.
+3. The bot worker handles `message.created` of a bot session (script, AI, media handover) and acts through the bot
+   action endpoint on its own open bot session only (invariant 1); a closed session or a newer customer message makes
+   its work stale. A handover closes the bot session `handed_off` and the thread waits for the agent's team with the
+   reason (invariant 2).
+4. Members act through the thread actions `claim` (from `waiting`, or a takeover of a `bot` thread), `assign` (owner)
+   and `return-to-bot` (bot agents only, bot enabled), each with `expected_thread_version`, and through the session
+   actions `send`, `transfer` (`to: team|bot`), `close`, `ask-bot`, draft `approve`/`reject`, each with
+   `expected_turn_version`. Every change closes at most one session and opens at most one; a session never changes
+   handler and is never reopened (invariant 4). Approving a bot draft takes the conversation over (E4).
+5. Inactive sessions close `expired` after their agent's window (default 24 h); a bot session with a draft in review
+   and a member session without a reply do not expire (E6); a waiting thread never expires (E3). An expired or closed
+   session leaves the thread `idle`; the next live customer message starts again with the thread's agent (D12).
+6. `cmd/thread-state-check` reads a tenant (or all) and reports any thread whose state does not match its open
+   session, overlapping or unordered session ranges, more than one engaged thread per customer, gaps in `thread_seq`,
+   numbered drafts or unnumbered messages, and waiting fields set outside `waiting`.

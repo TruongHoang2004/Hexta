@@ -12,7 +12,7 @@ import (
 // and never changes a decision.
 
 func TestAIRunTokenUsageIsStoredOnTheProposal(t *testing.T) {
-	b := newBotFixture(t, types.ReplyModeSuggest)
+	b := newBotFixture(t, setupBotReview)
 	b.ai.run = groundedAnswer()
 	b.ai.run.Usage = types.TokenUsage{InputTokens: 1200, OutputTokens: 80, CachedInputTokens: 900}
 	message := b.customer(t, "usage-1", "áo thun giá bao nhiêu")
@@ -26,7 +26,7 @@ func TestAIRunTokenUsageIsStoredOnTheProposal(t *testing.T) {
 }
 
 func TestAIRunWithoutUsageStoresZero(t *testing.T) {
-	b := newBotFixture(t, types.ReplyModeSuggest)
+	b := newBotFixture(t, setupBotReview)
 	b.ai.run = groundedAnswer()
 	message := b.customer(t, "usage-2", "áo thun giá bao nhiêu")
 	b.route(t)
@@ -36,7 +36,7 @@ func TestAIRunWithoutUsageStoresZero(t *testing.T) {
 }
 
 func TestImplausibleUsageIsBoundedBeforeItIsStored(t *testing.T) {
-	b := newBotFixture(t, types.ReplyModeSuggest)
+	b := newBotFixture(t, setupBotReview)
 	b.ai.run = groundedAnswer()
 	// A faulty report: negative output, cached above input, input beyond any context window.
 	b.ai.run.Usage = types.TokenUsage{InputTokens: 9_000_000_000, OutputTokens: -5, CachedInputTokens: 9_500_000_000}
@@ -50,11 +50,11 @@ func TestImplausibleUsageIsBoundedBeforeItIsStored(t *testing.T) {
 }
 
 func TestBotSendActionStoresBoundedUsage(t *testing.T) {
-	b, refs := actionsFixture(t, types.ReplyModeSuggest)
+	b := newBotFixture(t, setupBotReview)
 	message := b.customer(t, "c1", "giá áo")
 	turn := b.turnOf(t, message.ThreadID)
 	request := uuid.NewString()
-	result, err := botSend(b, refs.bot, turn, types.BotSendInput{RequestID: request, Route: types.RouteAnswer, Source: types.SourceAI, Text: "Dạ áo giá 200k ạ",
+	result, err := botSend(b, b.botAgentID(t), turn, types.BotSendInput{RequestID: request, Route: types.RouteAnswer, Source: types.SourceAI, Text: "Dạ áo giá 200k ạ",
 		Usage: types.TokenUsage{InputTokens: 500, OutputTokens: 40, CachedInputTokens: 600}})
 	require.Nil(t, err)
 	require.Equal(t, types.ProposalPending, result.Status)

@@ -33,12 +33,14 @@ const (
 )
 
 // BotRuntimeService is the bot worker (agent conversation migration P8/P9), the only bot runtime since P9b. It consumes
-// hexta.agent.events.v1 and, for each customer message on a conversation its inbox's bot holds, decides with the bot's
-// decision logic (media → staff, a matching script, otherwise the AI with StartRun and the completion callback /
-// sparse poll) and sends the candidate through the bot action endpoint as the bot agent, at the turn version of the
-// event; Go applies the review policy and the auto-send gates, and a stale version drops it. It also answers members'
-// ask-bot requests (decisions recorded by the conversation service) with a draft for that member. It reads
-// conversation state read-only and never writes conversations itself. Redelivered events are deduplicated.
+// hexta.agent.events.v1 and, for each customer message stored in an open bot session of its thread's bot agent, decides
+// with the bot's decision logic (media → staff, a matching script, otherwise the AI with StartRun and the completion
+// callback / sparse poll) and sends the candidate through the bot action endpoint as the bot agent, at the session
+// version of the event; Go applies the review policy and the auto-send gates, and a stale version drops it. It also
+// answers members' ask-bot requests (decisions recorded by the conversation service) with a draft for that member. It
+// reads conversation state read-only and never writes conversations itself. Redelivered events are deduplicated, and
+// an event whose thread, session or message no longer exists is dropped, never retried: events written before the
+// EPIC-013 R4 reset stay in Kafka and name deleted rows.
 type BotRuntimeService struct {
 	store   repository.BotRuntimeStore
 	router  *ReplyRouterService
@@ -58,59 +60,81 @@ func NewBotRuntimeService(store repository.BotRuntimeStore, router *ReplyRouterS
 	return &BotRuntimeService{store: store, router: router, actions: actions}
 }
 
-// decisionJob is the router's view of a decision: its ID is the AI run ID, its basis the turn's at the event.
+// decisionJob is the router's view of a decision: its ID is the AI run ID, its basis the session's at the event.
 func decisionJob(d types.BotDecision) types.ReplyProposal {
 	return types.ReplyProposal{ID: d.ID, TenantID: d.TenantID, ThreadID: d.ThreadID, TurnID: d.TurnID, TriggerMessageID: d.TriggerMessageID,
-		ControlGeneration: d.ControlGeneration, ContextRevision: d.ContextRevision, Status: types.ProposalRouting, Attempts: d.Attempts,
+		ContextRevision: d.ContextRevision, Status: types.ProposalRouting, Attempts: d.Attempts,
 		RequestedBy: d.RequestedBy, BotAgentID: d.BotAgentID}
 }
 
-// HandleEvent processes one agent event; everything but a customer message on a bot-held conversation is ignored.
+// gone reports a read that found nothing: the row an event or a decision names no longer exists.
+func gone(err *apperrors.Error) bool { return err != nil && err.GetHttpStatus() == 404 }
+
+// HandleEvent processes one agent event; everything but a customer message in a bot session is ignored.
 func (s *BotRuntimeService) HandleEvent(ctx context.Context, e agent.AgentEvent) *apperrors.Error {
 	if e.EventType != agent.EventMessageCreated || e.Direction != agent.DirectionInbound || e.AssigneeAgentID == nil {
 		return nil
 	}
-	routing, err := s.store.ThreadRouting(ctx, e.TenantID, e.ThreadID)
+	botAgent := *e.AssigneeAgentID
+	thread, err := s.store.Thread(ctx, e.TenantID, e.ThreadID, false)
+	if gone(err) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
 	turn, err := s.store.Turn(ctx, e.TenantID, e.TurnID)
+	if gone(err) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
-	if !routing.BotOn() || routing.BotAgentID != *e.AssigneeAgentID {
-		// The bot was turned off (or replaced) after this message arrived. If it still holds the turn at this
-		// version, it hands the unanswered message to staff (bot_off), as the ingress does for the next message.
-		held := turn.HandlingState() == "BOT_ACTIVE" && turn.AssigneeAgentID != nil && *turn.AssigneeAgentID == *e.AssigneeAgentID && turn.Version == e.TurnVersion
-		if !held {
+	if turn.ThreadID != thread.ID || thread.AgentID != botAgent {
+		// The event does not name this thread's own session and bot agent: nothing a bot may act on.
+		return nil
+	}
+	routing, err := s.store.AgentRouting(ctx, e.TenantID, thread.AgentID)
+	if err != nil {
+		return err
+	}
+	// The session the bot may act on is still its open bot session at the version of the event.
+	current := turn.BotSession() && turn.Version == e.TurnVersion
+	if !routing.BotOn() {
+		// The bot agent was disabled after this message arrived. If its session is still open at this version, it
+		// hands the unanswered message to the team (bot_off), as the ingress does for the next message.
+		if !current {
 			return nil
 		}
 		now := s.clock()
 		decision := types.BotDecision{ID: messagingID(), TenantID: e.TenantID, EventID: e.EventID, TurnID: e.TurnID, ThreadID: e.ThreadID,
-			TriggerMessageID: e.MessageID, BotAgentID: *e.AssigneeAgentID, Mode: types.BotDecisionAct, Status: types.BotDecisionDone,
+			TriggerMessageID: e.MessageID, BotAgentID: botAgent, Mode: types.BotDecisionAct, Status: types.BotDecisionDone,
 			Route: types.RouteHandoff, Reason: types.HandoffReasonBotOff, Outcome: types.ProposalHandedOff, TurnVersion: e.TurnVersion,
-			ControlGeneration: turn.ControlGeneration, ContextRevision: turn.ContextRevision, AvailableAt: now, CreatedAt: now, UpdatedAt: now}
+			ContextRevision: turn.ContextRevision, AvailableAt: now, CreatedAt: now, UpdatedAt: now}
 		inserted, err := s.store.InsertBotDecision(ctx, decision)
 		if err != nil || !inserted {
 			return err
 		}
-		if handoffErr := s.actions.Handoff(ctx, e.TenantID, *e.AssigneeAgentID, e.TurnID, e.TurnVersion, types.HandoffReasonBotOff); handoffErr != nil {
+		if handoffErr := s.actions.Handoff(ctx, e.TenantID, botAgent, e.TurnID, e.TurnVersion, types.HandoffReasonBotOff); handoffErr != nil {
 			decision.Outcome = "refused"
 			return s.store.SaveBotDecision(ctx, decision)
 		}
 		return nil
 	}
 	message, err := s.store.Message(ctx, e.TenantID, e.MessageID)
+	if gone(err) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
 	now := s.clock()
 	decision := types.BotDecision{ID: messagingID(), TenantID: e.TenantID, EventID: e.EventID, TurnID: e.TurnID, ThreadID: e.ThreadID,
 		TriggerMessageID: e.MessageID, BotAgentID: routing.BotAgentID, Mode: types.BotDecisionAct, Status: types.BotDecisionWaiting,
-		TurnVersion: e.TurnVersion, ControlGeneration: turn.ControlGeneration, ContextRevision: turn.ContextRevision,
-		AvailableAt: now, CreatedAt: now, UpdatedAt: now}
-	if turn.ID != e.TurnID || turn.Version != e.TurnVersion || turn.HandlingState() != "BOT_ACTIVE" {
-		// The conversation moved on before the bot saw this message (a newer message has its own event).
+		TurnVersion: e.TurnVersion, ContextRevision: turn.ContextRevision, AvailableAt: now, CreatedAt: now, UpdatedAt: now}
+	if !current {
+		// The conversation moved on before the bot saw this message (a newer message has its own event; a session
+		// that closed is no longer the bot's).
 		decision.Status, decision.Outcome = types.BotDecisionDone, "stale"
 		_, err := s.store.InsertBotDecision(ctx, decision)
 		return err
@@ -124,20 +148,27 @@ func (s *BotRuntimeService) HandleEvent(ctx context.Context, e agent.AgentEvent)
 
 // advance runs one step of an act-mode decision: decide (StartRun or GetRun for the AI), then wait or act.
 func (s *BotRuntimeService) advance(ctx context.Context, d types.BotDecision, message types.MessagingMessage) *apperrors.Error {
+	stale := func() *apperrors.Error {
+		d.Status, d.Outcome, d.UpdatedAt = types.BotDecisionDone, "stale", s.clock()
+		return s.store.SaveBotDecision(ctx, d)
+	}
 	if d.Attempts > 0 {
-		// Fence before reading the run: a turn that moved on since the decision began (a newer message, a transfer)
-		// drops the work without reading its AI result, as the reply router's control-generation fence did.
+		// Fence before reading the run: a session that moved on since the decision began (a newer message) or that
+		// closed (a handover, a takeover) drops the work without reading its AI result.
 		turn, err := s.store.Turn(ctx, d.TenantID, d.TurnID)
+		if gone(err) {
+			return stale()
+		}
 		if err != nil {
 			return err
 		}
-		if turn.Version != d.TurnVersion || turn.Lifecycle != types.TurnOpen {
+		if turn.Version != d.TurnVersion || !turn.Open() {
 			d.Status, d.Outcome, d.UpdatedAt = types.BotDecisionDone, "stale", s.clock()
 			return s.store.SaveBotDecision(ctx, d)
 		}
 	}
-	// The kind of the bot decides how it answers. A decision whose bot no longer takes the inbox's conversations (turned
-	// off, replaced, or of a kind the worker does not run) is dropped; the ingress and HandleEvent hand such turns over.
+	// A decision whose bot agent is no longer its thread's enabled bot agent is dropped; the ingress and HandleEvent
+	// hand such sessions over.
 	routing, err := s.store.ThreadRouting(ctx, d.TenantID, d.ThreadID)
 	if err != nil {
 		return err
@@ -171,8 +202,8 @@ func (s *BotRuntimeService) advance(ctx context.Context, d types.BotDecision, me
 	case errors.Is(sendErr, ErrBotActionStale):
 		d.Status, d.Outcome = types.BotDecisionDone, "stale"
 	case errors.Is(sendErr, ErrBotActionRefused):
-		// A failing bot ends with staff, never with silence (channel routing plan A5): when the bot still holds the
-		// turn at this version, it hands the message over; otherwise the handoff is refused too and changes nothing.
+		// A failing bot ends with staff, never with silence (design invariant 2): when the bot's session is still open
+		// at this version, it hands the message over; otherwise the handoff is refused too and changes nothing.
 		d.Status, d.Outcome = types.BotDecisionDone, "refused"
 		_ = s.actions.Handoff(ctx, d.TenantID, d.BotAgentID, d.TurnID, d.TurnVersion, "ai_error")
 	default:

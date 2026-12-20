@@ -22,11 +22,6 @@ func (s *MessagingCommandService) WithMedia(media MediaCatalog) *MessagingComman
 	return s
 }
 
-// canReply is the staff send rule: only the assigned sale under sales control may reply on the turn.
-func canReply(turn types.MessagingTurn, actor string) bool {
-	return turn.AssigneeID != nil && *turn.AssigneeID == actor && turn.HandlingState() == "STAFF_ACTIVE"
-}
-
 func mediaUnavailable(ctx context.Context) *apperrors.Error {
 	return apperrors.ErrSystemError(ctx, "media service is unavailable").SetHTTPStatus(http.StatusServiceUnavailable)
 }
@@ -44,7 +39,7 @@ func mediaError(ctx context.Context, err error) *apperrors.Error {
 	return mediaUnavailable(ctx)
 }
 
-// CreateAttachment registers a staff upload on a turn the actor may reply on and returns its presigned PUT. A retry
+// CreateAttachment registers a staff upload on the session the actor handles and returns its presigned PUT. A retry
 // with the same client_upload_id returns the same media object.
 func (s *MessagingCommandService) CreateAttachment(ctx context.Context, tenant, actor, turnID string, input types.AttachmentUploadInput) (types.MediaUpload, *apperrors.Error) {
 	input.Filename, input.ContentType = strings.TrimSpace(input.Filename), strings.TrimSpace(input.ContentType)
@@ -95,15 +90,15 @@ func (s *MessagingCommandService) CompleteAttachment(ctx context.Context, tenant
 	return types.MessageAttachment{MediaID: upload.MediaID, Kind: upload.Kind, Media: &view}, nil
 }
 
-// replyableTurn checks, in a short read, that the actor may reply on the turn now.
+// replyableTurn checks, in a short read, that the actor handles the open session now.
 func (s *MessagingCommandService) replyableTurn(ctx context.Context, tenant, actor, turnID string) *apperrors.Error {
 	return s.authorized(ctx, tenant, actor, func(r repository.MessagingStore, _ bool) *apperrors.Error {
 		turn, err := r.Turn(ctx, tenant, turnID)
 		if err != nil {
 			return err
 		}
-		if turn.Lifecycle != types.TurnOpen || !canReply(*turn, actor) {
-			return apperrors.ErrForbidden(ctx).SetDetail("only the assigned sale under sales control may attach files")
+		if !turn.HandledBy(actor) {
+			return errNotHandler(ctx, "attach files")
 		}
 		return nil
 	})

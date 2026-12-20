@@ -15,11 +15,11 @@ import (
 // runs on the caller's transaction handle, so the mirror commits or rolls back with the change it follows. It returns
 // raw database errors; each caller maps them with its own safe error mapping.
 //
-// Invariant per tenant (EPIC-013 R3, E10): one default team ("Sales") holding every current member; one default AI
-// bot ("Bot") with its bot agent; exactly one default agent (a new tenant's is a team agent of the default team, so
-// staff answers first and the bot is opt-in); and every agent has a team. A connection without a connection_agents
-// row routes to the default agent. The R3 conversion established it for existing tenants; ensureDefaults repairs a
-// tenant that predates it or was created outside these paths.
+// Invariant per tenant (EPIC-013, E10): one default team ("Sales") holding every current member; one default AI bot
+// ("Bot") with its bot agent, disabled; exactly one default agent (a new tenant's is a team agent of the default team,
+// so staff answers first and the bot is opt-in); and every agent has a team. A connection without a connection_agents
+// row routes to the default agent. ensureDefaults repairs a tenant that predates this or was created outside these
+// paths.
 type agentSync struct{ db *gorm.DB }
 
 func newAgentSync(ctx context.Context, db *gorm.DB) agentSync {
@@ -75,9 +75,9 @@ func (s agentSync) ensureDefaults(tenant string) (agentDefaults, error) {
 		}
 	}
 	if d.BotID == "" {
-		if err := s.db.Exec(`INSERT INTO bots (id, tenant_id, brain, name, is_default, settings, created_at, updated_at)
-			VALUES (?, ?, ?, ?, true, '{}'::jsonb, ?, ?) ON CONFLICT (tenant_id) WHERE is_default DO NOTHING`,
-			uuid.NewString(), tenant, types.BotBrainAI, types.DefaultBotName, now, now).Error; err != nil {
+		if err := s.db.Exec(`INSERT INTO bots (id, tenant_id, name, is_default, settings, created_at, updated_at)
+			VALUES (?, ?, ?, true, '{}'::jsonb, ?, ?) ON CONFLICT (tenant_id) WHERE is_default DO NOTHING`,
+			uuid.NewString(), tenant, types.DefaultBotName, now, now).Error; err != nil {
 			return d, err
 		}
 		if d, err = s.defaults(tenant); err != nil {
@@ -86,10 +86,10 @@ func (s agentSync) ensureDefaults(tenant string) (agentDefaults, error) {
 	}
 	if d.BotAgentID == "" {
 		// The default bot's agent starts disabled with review required; the owner turns it on (E10).
-		if err := s.db.Exec(`INSERT INTO agents (id, tenant_id, type, kind, bot_id, status, review_policy, name, team_id, created_at, updated_at)
-			SELECT ?, ?, ?, ?, b.id, ?, ?, b.name, ?, ?, ? FROM bots b WHERE b.tenant_id = ? AND b.id = ?
+		if err := s.db.Exec(`INSERT INTO agents (id, tenant_id, kind, bot_id, status, review_policy, name, team_id, created_at, updated_at)
+			SELECT ?, ?, ?, b.id, ?, ?, b.name, ?, ?, ? FROM bots b WHERE b.tenant_id = ? AND b.id = ?
 			ON CONFLICT ON CONSTRAINT agents_tenant_bot_key DO NOTHING`,
-			uuid.NewString(), tenant, types.AgentTypeBot, types.BotKindAI, types.AgentStatusDisabled, types.ReviewPolicyRequired, d.TeamID, now, now,
+			uuid.NewString(), tenant, types.AgentKindBot, types.AgentStatusDisabled, types.ReviewPolicyRequired, d.TeamID, now, now,
 			tenant, d.BotID).Error; err != nil {
 			return d, err
 		}
@@ -103,10 +103,10 @@ func (s agentSync) ensureDefaults(tenant string) (agentDefaults, error) {
 		}
 	}
 	if d.AgentID == "" {
-		if err := s.db.Exec(`INSERT INTO agents (id, tenant_id, type, kind, status, review_policy, name, team_id, is_default, created_at, updated_at)
-			SELECT ?, ?, ?, ?, ?, ?, tm.name, tm.id, true, ?, ? FROM teams tm WHERE tm.tenant_id = ? AND tm.is_default
+		if err := s.db.Exec(`INSERT INTO agents (id, tenant_id, kind, status, review_policy, name, team_id, is_default, created_at, updated_at)
+			SELECT ?, ?, ?, ?, ?, tm.name, tm.id, true, ?, ? FROM teams tm WHERE tm.tenant_id = ? AND tm.is_default
 			ON CONFLICT (tenant_id) WHERE is_default DO NOTHING`,
-			uuid.NewString(), tenant, types.AgentTypeTeam, types.AgentKindTeam, types.AgentStatusActive, types.ReviewPolicyNone, now, now, tenant).Error; err != nil {
+			uuid.NewString(), tenant, types.AgentKindTeam, types.AgentStatusActive, types.ReviewPolicyNone, now, now, tenant).Error; err != nil {
 			return d, err
 		}
 	}
@@ -119,40 +119,22 @@ func (s agentSync) ensureDefaults(tenant string) (agentDefaults, error) {
 	return d, nil
 }
 
-// memberJoined makes the member's human agent active (creating it on first join, re-enabling it after a removal)
-// and puts the member in the default team (team_agents and, from EPIC-013 R2, team_members).
+// memberJoined puts a new member in the tenant's default team, which holds every current member.
 func (s agentSync) memberJoined(tenant, user string) error {
 	d, err := s.ensureDefaults(tenant)
 	if err != nil {
 		return err
 	}
-	now := time.Now().UTC()
-	// A human agent row (kept until R7) belongs to the default team like its member.
-	if err := s.db.Exec(`INSERT INTO agents (id, tenant_id, type, kind, member_id, status, review_policy, team_id, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT ON CONSTRAINT agents_tenant_member_key DO UPDATE SET status = EXCLUDED.status, updated_at = EXCLUDED.updated_at
-		WHERE agents.status <> EXCLUDED.status`,
-		uuid.NewString(), tenant, types.AgentTypeHuman, types.BotKindPerson, user, types.AgentStatusActive, types.ReviewPolicyNone, d.TeamID, now, now).Error; err != nil {
-		return err
-	}
-	if err := s.db.Exec(`INSERT INTO team_agents (tenant_id, team_id, agent_id, created_at)
-		SELECT a.tenant_id, ?::uuid, a.id, ?::timestamptz FROM agents a WHERE a.tenant_id = ? AND a.member_id = ?
-		ON CONFLICT DO NOTHING`, d.TeamID, now, tenant, user).Error; err != nil {
-		return err
-	}
 	return s.db.Exec(`INSERT INTO team_members (tenant_id, team_id, member_id, created_at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING`,
-		tenant, d.TeamID, user, now).Error
+		tenant, d.TeamID, user, time.Now().UTC()).Error
 }
 
-// memberLeft takes a removed member out of every team of the tenant, in team_members and in team_agents, so the two
-// stay equal (EPIC-013 R2). The caller removes the membership in the same transaction. No removal path calls it yet:
-// the API has no member removal today; whichever adds one must call this.
+// memberLeft takes a removed member out of every team of the tenant. The caller removes the membership in the same
+// transaction. No removal path calls it yet: the API has no member removal today; whichever adds one must call this.
+// Until then a removed member's team rows would be inert anyway: team membership is checked against current tenant
+// membership at action time.
 func (s agentSync) memberLeft(tenant, user string) error {
-	if err := s.db.Where("tenant_id = ? AND member_id = ?", tenant, user).Delete(&agentmodel.TeamMember{}).Error; err != nil {
-		return err
-	}
-	return s.db.Exec(`DELETE FROM team_agents ta USING agents a
-		WHERE ta.tenant_id = ? AND a.tenant_id = ta.tenant_id AND a.id = ta.agent_id AND a.member_id = ?`, tenant, user).Error
+	return s.db.Where("tenant_id = ? AND member_id = ?", tenant, user).Delete(&agentmodel.TeamMember{}).Error
 }
 
 // connectionAdded routes a new channel connection to the tenant's default agent (connection_agents); a connection that

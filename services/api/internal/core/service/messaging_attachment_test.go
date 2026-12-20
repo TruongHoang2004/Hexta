@@ -53,13 +53,13 @@ func TestStaffUploadsAndSendsAttachments(t *testing.T) {
 	if err != nil || len(page.Items) != 1 {
 		t.Fatal(err)
 	}
-	turn, err := m.Command(ctx, f.tenant, f.sale, page.Items[0].Turn.ID, "claim", types.MessagingCommand{ExpectedVersion: page.Items[0].Turn.Version})
-	if err != nil {
-		t.Fatal(err)
-	}
+	// The connection routes to the default team agent: the conversation waits, and the member's claim opens the
+	// session the uploads belong to.
+	joinDefaultTeam(t, f)
+	turn := mustClaim(t, f, m, f.sale, page.Items[0].Thread.ID)
 	photo := types.AttachmentUploadInput{Filename: "ao.jpg", ContentType: "image/jpeg", SizeBytes: 2048, ClientUploadID: uuid.NewString()}
 
-	// Only the assigned sale may attach; oversized files are refused before the media service is called.
+	// Only the member handling the session may attach; oversized files are refused before the media service is called.
 	_, err = m.CreateAttachment(ctx, f.tenant, f.peer, turn.ID, photo)
 	requireSalesStatus(t, err, 403)
 	big := photo
@@ -89,8 +89,8 @@ func TestStaffUploadsAndSendsAttachments(t *testing.T) {
 	}
 
 	// A processing attachment cannot be sent yet.
-	send := types.ChannelSendInput{ClientMessageID: uuid.NewString(), Text: "Mẫu này ạ", Attachments: []string{upload.MediaID}, ExpectedVersion: turn.Version, ContextRevision: turn.ContextRevision}
-	_, err = m.SendChannel(ctx, f.tenant, f.sale, turn.ID, send)
+	send := types.TurnSendInput{ClientMessageID: uuid.NewString(), Text: "Mẫu này ạ", Attachments: []string{upload.MediaID}, ExpectedVersion: turn.Version}
+	_, err = m.SendTurnMessage(ctx, f.tenant, f.sale, turn.ID, send)
 	requireSalesStatus(t, err, 409)
 	catalog.objects[upload.MediaID] = types.MediaView{Status: types.MediaReady, SizeBytes: 2048, URLs: map[string]string{types.MediaVariantThumb: "https://r2/thumb"}}
 	status, err := m.Attachment(ctx, f.tenant, f.sale, turn.ID, upload.MediaID)
@@ -98,11 +98,11 @@ func TestStaffUploadsAndSendsAttachments(t *testing.T) {
 		t.Fatal("ready attachment", err)
 	}
 
-	first, err := m.SendChannel(ctx, f.tenant, f.sale, turn.ID, send)
+	first, err := m.SendTurnMessage(ctx, f.tenant, f.sale, turn.ID, send)
 	if err != nil || first.ContentType != types.ContentMedia || len(first.Attachments) != 1 || first.Attachments[0].MediaID != upload.MediaID {
 		t.Fatal("first part must be the attachment", err, first)
 	}
-	replay, err := m.SendChannel(ctx, f.tenant, f.sale, turn.ID, send)
+	replay, err := m.SendTurnMessage(ctx, f.tenant, f.sale, turn.ID, send)
 	if err != nil || replay.ID != first.ID {
 		t.Fatal("a retried send returns the original first message", err)
 	}
@@ -144,9 +144,9 @@ func TestStaffUploadsAndSendsAttachments(t *testing.T) {
 		t.Fatal("file upload", err)
 	}
 	catalog.objects[large.MediaID] = types.MediaView{Status: types.MediaReady, SizeBytes: doc.SizeBytes}
-	_, err = m.SendChannel(ctx, f.tenant, f.sale, turn.ID, types.ChannelSendInput{ClientMessageID: uuid.NewString(), Attachments: []string{large.MediaID}, ExpectedVersion: after.Version, ContextRevision: after.ContextRevision})
+	_, err = m.SendTurnMessage(ctx, f.tenant, f.sale, turn.ID, types.TurnSendInput{ClientMessageID: uuid.NewString(), Attachments: []string{large.MediaID}, ExpectedVersion: after.Version})
 	requireSalesStatus(t, err, 409)
 	// Neither text nor attachments is invalid.
-	_, err = m.SendChannel(ctx, f.tenant, f.sale, turn.ID, types.ChannelSendInput{ClientMessageID: uuid.NewString(), ExpectedVersion: after.Version, ContextRevision: after.ContextRevision})
+	_, err = m.SendTurnMessage(ctx, f.tenant, f.sale, turn.ID, types.TurnSendInput{ClientMessageID: uuid.NewString(), ExpectedVersion: after.Version})
 	requireSalesStatus(t, err, 400)
 }

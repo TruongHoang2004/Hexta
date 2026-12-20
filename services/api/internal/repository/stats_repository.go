@@ -71,7 +71,7 @@ func (r *StatsRepository) ResolveScope(ctx context.Context, tenant string, filte
 	}
 	if filter.BotID != "" {
 		var ids []string
-		if err := db.Raw(`SELECT id::text FROM agents WHERE tenant_id = ? AND type = 'bot' AND bot_id = ?`, tenant, filter.BotID).Scan(&ids).Error; err != nil {
+		if err := db.Raw(`SELECT id::text FROM agents WHERE tenant_id = ? AND kind = 'bot' AND bot_id = ?`, tenant, filter.BotID).Scan(&ids).Error; err != nil {
 			return scope, statsDBError(ctx)
 		}
 		scope.BotScoped = true

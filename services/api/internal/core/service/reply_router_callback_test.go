@@ -14,7 +14,7 @@ import (
 // GetRun.
 func TestBotRunCallback(t *testing.T) {
 	ctx := context.Background()
-	b := newBotFixture(t, types.ReplyModeSuggest)
+	b := newBotFixture(t, setupBotReview)
 	b.router.UseRunCallback()
 	b.ai.pending = 1 // StartRun reports the run as running
 	b.ai.run = types.AIRun{Route: "clarify", Text: "Bạn cần gì ạ?"}
@@ -56,9 +56,9 @@ func TestBotRunCallback(t *testing.T) {
 }
 
 // The timeout holds in callback mode: a run that never ends is cancelled after the sparse fallback attempts and the
-// turn goes to staff.
+// conversation goes to the team.
 func TestBotRunCallbackTimeout(t *testing.T) {
-	b := newBotFixture(t, types.ReplyModeSuggest)
+	b := newBotFixture(t, setupBotReview)
 	b.router.UseRunCallback()
 	b.ai.pending = 100
 	message := b.customer(t, "c1", "alo")
@@ -69,7 +69,9 @@ func TestBotRunCallbackTimeout(t *testing.T) {
 		}
 		b.route(t)
 	}
-	if after := b.turnOf(t, message.ThreadID); after.HandlingState() != "WAITING_STAFF" || after.NeedsHumanReason != "ai_error" || len(b.ai.cancelled) != 1 {
+	// The bot's session closes (handed_off, ai_error) and the thread waits for its team: never silence.
+	b.requireThread(t, "timeout", message.ThreadID, types.ThreadWaiting, "ai_error")
+	if after := b.turnOf(t, message.ThreadID); after.ID != turn.ID || after.Open() || after.CloseCause != types.TurnCloseHandedOff || after.HandoffReason != "ai_error" || len(b.ai.cancelled) != 1 {
 		t.Fatalf("timeout after %d attempts: %+v cancelled %v", replyAICallbackAttempts, after, b.ai.cancelled)
 	}
 }

@@ -25,7 +25,6 @@ import (
 	"github.com/TruongHoang2004/Hexta/packages/shared/events/messaging"
 	"github.com/TruongHoang2004/Hexta/packages/shared/kafkatransport"
 	"github.com/TruongHoang2004/Hexta/services/api/config"
-	"github.com/TruongHoang2004/Hexta/services/api/internal/core/model"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/core/service"
 	"github.com/TruongHoang2004/Hexta/services/api/internal/core/types"
 	connectorclient "github.com/TruongHoang2004/Hexta/services/api/internal/infrastructure/connector"
@@ -108,14 +107,7 @@ func TestConnectorTelegramConnectIngressSendAndResults(t *testing.T) {
 	db := testutil.Database(t)
 	tenant, other, owner, sale := uuid.NewString(), uuid.NewString(), "fixture-owner", "fixture-sale"
 	for _, id := range []string{tenant, other} {
-		if err := db.Create(&model.Tenant{ID: id, Name: "Fixture", Slug: id, OwnerID: owner, Status: model.TenantStatusActive}).Error; err != nil {
-			t.Fatal(err)
-		}
-		for _, user := range []string{owner, sale} {
-			if err := db.Create(&model.TenantMember{TenantID: id, UserID: user}).Error; err != nil {
-				t.Fatal(err)
-			}
-		}
+		fixtureTenant(t, db, id, owner, sale)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Second)
 	defer cancel()
@@ -271,17 +263,9 @@ func TestConnectorTelegramConnectIngressSendAndResults(t *testing.T) {
 		if *thread.ConnectionID != conn.ID || !strings.HasPrefix(thread.ExternalKey, "telegram:") {
 			t.Fatal("thread binding", thread.ExternalKey)
 		}
-		turn, appErr := repository.NewMessagingRepository(db).CurrentTurn(ctx, tenant, thread.ID)
+		message, appErr := inbox.claimAndSend(ctx, tenant, sale, thread.ID, thread.Version, "Cảm ơn bạn!")
 		if appErr != nil {
-			t.Fatal(appErr)
-		}
-		turn, appErr = inbox.Command(ctx, tenant, sale, turn.ID, "claim", types.MessagingCommand{ExpectedVersion: turn.Version})
-		if appErr != nil {
-			t.Fatal(appErr)
-		}
-		message, appErr := inbox.SendChannel(ctx, tenant, sale, turn.ID, types.ChannelSendInput{ClientMessageID: uuid.NewString(), Text: "Cảm ơn bạn!", ExpectedVersion: turn.Version, ContextRevision: turn.ContextRevision})
-		if appErr != nil {
-			t.Fatal("send", appErr)
+			t.Fatal("claim and send", appErr)
 		}
 		expected[message.ID] = want[*thread.RecipientID]
 	}
