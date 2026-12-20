@@ -54,7 +54,7 @@ Status records the last verified local/PR snapshot, not live GitHub state. Reche
 
 - [2026-11-26 conversation sessions](sessions/2026-11-26_conversation-sessions.md) — in-progress/completed false; local branch on top of `integrate/mvp5-6`. Session list, manual close, per-session outcome/note and Desk-linked orders; outcome set awaits owner confirmation.
 
-- [2026-12-20 compact workspace shell and inbox layout](sessions/2026-12-20_compact-workspace-shell.md) — in-review/completed false; branch `feat/inbox-compact-layout`, [PR #226](https://github.com/TruongHoang2004/Hexta/pull/226) open and unmerged. Web only: no header bar, collapsible sidebar with the account menu at its foot, full-height inbox with a one-line list header, no settings tab bar, Operations hidden, consultant/storefront pages deleted. Lint and build pass; desktop browser acceptance done, mobile not checked.
+- [2026-12-20 compact workspace shell and inbox layout](sessions/2026-12-20_compact-workspace-shell.md) — done/completed true; [PR #226](https://github.com/TruongHoang2004/Hexta/pull/226) merged into `main` as `2a7d5e53`, rollout on the test cluster not verified. Web only: no header bar, collapsible sidebar with the account menu at its foot, full-height inbox with a one-line list header, no settings tab bar, Operations hidden, consultant/storefront pages deleted. Lint and build pass; desktop browser acceptance done, mobile not checked.
 
 ## Remaining work and next handoff
 

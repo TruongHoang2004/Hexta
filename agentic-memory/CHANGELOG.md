@@ -1038,6 +1038,7 @@ remain pending; [session](epics/EPIC-002-ai-runtime/sessions/2026-11-03_shopping
 - Owner request: a denser workspace. In `apps/web` the header bar is removed and the account menu (language, theme, workspaces, sign out) sits at the foot of the sidebar; the sidebar collapses to an icon rail with flyout groups; the inbox is full height with a one-line list header whose filter is a dropdown; settings pages have no tab bar; the Operations sidebar group is hidden (routes still resolve); the storefront/checkout consultant pages and their UI code are deleted. No API, schema or deployment change.
 - Rebased over the publishing removal; lint and build pass; desktop browser acceptance done in light and dark, mobile not checked. Open for the owner: the thesis and PRD (FR-2.8, S-08) still list a staff consultant screen; the consultant API is untouched.
 - [Session](epics/EPIC-004-messaging/sessions/2026-12-20_compact-workspace-shell.md): branch `feat/inbox-compact-layout`, [PR #226](https://github.com/TruongHoang2004/Hexta/pull/226) open, not merged.
+- Follow-up the same day: PR #226 merged into `main` as `2a7d5e53` on the owner's go-ahead after its checks passed; the rollout on the test cluster was not verified in that session.
 
 ## 2026-12-20 — Thread, agent and session redesign: R0 safety net (in review, EPIC-013)
 
