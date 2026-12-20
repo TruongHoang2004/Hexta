@@ -19,7 +19,8 @@ user-visible change. Parent epic: [EPIC-013](../README.md).
 ## Starting evidence
 
 - Branch `feat/epic-013-r3-agents` in worktree `Hexta-epic013-r3`, cut from `origin/main` `322c1736` (merge of PR
-  #231, R2, which was released to the test cluster as `sha-322c173` the same day).
+  #231, R2, which was released to the test cluster as `sha-322c173` the same day). Delivered as
+  [PR #232](https://github.com/TruongHoang2004/Hexta/pull/232) (open).
 - The owner asked to continue with R3 after R2 (2026-12-20). That settles item 2 of the plan's section 10 (timing
   against the thesis defense) by the owner's instruction; the thesis text and screenshots still describe inboxes (R8).
 - Plan section 8 risk: `claude/remove-auto-send-gates` (the reply router) is unmerged, but `main` already removed the

@@ -97,7 +97,7 @@ the checks run.
   form ([PR #231](https://github.com/TruongHoang2004/Hexta/pull/231), merged and released).
 - [2026-12-20 R3 agents and connection routing](sessions/2026-12-20_r3-agents-routing.md) — in-review: bot and team
   agents, `connection_agents`, the inbox conversion, agent routing, Settings › Agents and Teams, the channel agent
-  field; inboxes and the reply mode are gone from the API and web.
+  field; inboxes and the reply mode are gone from the API and web ([PR #232](https://github.com/TruongHoang2004/Hexta/pull/232), open).
 
 ## Next work
 
