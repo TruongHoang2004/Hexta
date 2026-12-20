@@ -26,8 +26,8 @@ conversation data is deleted instead of converted (owner, 2026-12-20). Parent ep
 
 ## Outcome and decisions
 
-Status by work package when this session stopped (2026-12-20, the owner asked to stop: out of budget). Nothing is
-pushed; the commits are local on `feat/epic-013-r4-target-model`.
+Status by work package when this session stopped (2026-12-20, the owner asked to stop: out of budget). The branch
+`feat/epic-013-r4-target-model` was pushed to `origin` at the owner's request after the stop; there is no pull request.
 
 | Package | State | Commit |
 | --- | --- | --- |
