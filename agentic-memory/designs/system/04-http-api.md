@@ -261,6 +261,17 @@ the same transitions (`authorizeTurnAction` / `applyTurnAction`): they keep thei
 Close, outcome, simulator and proposal routes are unchanged. The web desk uses the action endpoints (rollback: build
 with `NEXT_PUBLIC_CONVERSATION_ACTIONS=legacy`, or revert the web change).
 
+## Message numbers and session ranges — 2026-12-20 (EPIC-013 R1, IMPLEMENTED in PR, not merged)
+
+Additive response fields, no route change. `MessagingMessage` (conversation messages, send and draft-approve responses,
+the stream's `message` event) gains `thread_seq`: the message's dense number in its conversation. `GET
+/conversations/{id}` and `/conversations/{id}/messages` return history newest first by `thread_seq`; the cursor is
+still the last message's ID and the next page holds the messages numbered below it (a cursor that names no message of
+the thread returns an empty page). `MessagingSession` gains `first_seq` and `last_seq` (null while open);
+`message_count` is the range length and `first_message_id` the message numbered `first_seq`; `opened_at` is the
+session's stored open time (before R1: its earliest message time, which is the same instant for sessions opened by a
+message). Design: [thread, agent and session redesign §4.4](../2026-12-20_thread-agent-session_design.md).
+
 ## Drafts — 2026-12-03 (agent conversation migration P6a, IMPLEMENTED, merged in #148)
 
 A bot candidate waiting for review is a draft: a `messaging_messages` row with `status = draft` and `draft_state`

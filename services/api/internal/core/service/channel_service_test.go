@@ -229,7 +229,7 @@ func seedIntent(t *testing.T, f salesFixture, conn types.ChannelConnection) type
 		t.Fatal(err)
 	}
 	message := types.MessagingMessage{ID: messagingID(), TenantID: f.tenant, ThreadID: thread.ID, TurnID: turn.ID, Direction: "outbound", ActorID: f.sale, Body: "hi", RequestKey: uuid.NewString(), RequestHash: "h", Status: "channel", CreatedAt: time.Now(), DeliveryStatus: types.DeliverySending}
-	if err := r.InsertMessage(context.Background(), message); err != nil {
+	if err := r.InsertMessage(context.Background(), &message); err != nil {
 		t.Fatal(err)
 	}
 	intent := types.OutboundIntent{ID: messagingID(), TenantID: f.tenant, ConnectionID: conn.ID, MessageID: message.ID, ClientMessageID: message.RequestKey, RequestHash: "h", RecipientID: "psid", Status: types.IntentPending, CreatedAt: time.Now(), UpdatedAt: time.Now()}

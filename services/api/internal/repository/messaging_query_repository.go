@@ -159,14 +159,17 @@ func (r *MessagingRepository) WaitingStaffCount(ctx context.Context, tenant stri
 	return count, nil
 }
 
+// Messages pages a thread's conversation history newest first by message number (thread_seq, EPIC-013 R1). The
+// cursor stays the ID of the last message returned; the next page holds the messages numbered below it, and a cursor
+// that names no message of this thread yields an empty page.
 func (r *MessagingRepository) Messages(ctx context.Context, tenant, thread string, input types.MessagingQuery) ([]types.MessagingMessage, string, *apperrors.Error) {
 	rows := []messagingmodel.Message{}
 	// Drafts (P6) are reviewed separately and are not conversation history.
 	q := r.db.WithContext(ctx).Where("tenant_id = ? AND thread_id = ? AND draft_state = ?", tenant, thread, types.DraftNone)
 	if input.Cursor != "" {
-		q = q.Where("id < ?", input.Cursor)
+		q = q.Where("thread_seq < (SELECT c.thread_seq FROM messaging_messages c WHERE c.tenant_id = ? AND c.thread_id = ? AND c.id = ?)", tenant, thread, input.Cursor)
 	}
-	if err := q.Order("id DESC").Limit(input.Limit + 1).Find(&rows).Error; err != nil {
+	if err := q.Order("thread_seq DESC").Limit(input.Limit + 1).Find(&rows).Error; err != nil {
 		return nil, "", salesDBError(ctx, err)
 	}
 	next := ""

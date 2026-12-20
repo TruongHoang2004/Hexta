@@ -1,4 +1,5 @@
-h1:fFv9uHhzs3/tucxXnLdeM0fFUgZbHgN7ShUvGfxhHvo=
+h1:f5rnbqQB+wUVAw0gKXIbdIw5jzE2Se3efU4lxsj0gEM=
 20261210091136_init_conversation.sql h1:VS555kTFvgb7yNQwgwYq4ahnHlFSmzNmueS6HsdQgHg=
 20261210091830_agents_bot_source_version.sql h1:eB5afn23RlcZfy28CTdak6LgMParuslloU61A7oUg78=
 20261220100000_tenant_statistics.sql h1:KuLBFRYLSkWZYuQByoW4NJzK8DAVFvjJU1633uJuG6g=
+20261220110732_thread_seq.sql h1:VgSU6QaQntRqa7/uuR8ct5xEWwCR7jI6ZBbiwnwcKK8=

@@ -147,7 +147,7 @@ func TestAgentEventsFollowTurnAndMessageWrites(t *testing.T) {
 		ActorID: f.saleUser, Body: "secret text", RequestKey: uuid.NewString(), RequestHash: "h", Status: "simulated", CreatedAt: now, ContentType: types.ContentText}
 	turn.Version = 4
 	f.within(t, func(r MessagingStore) *apperrors.Error {
-		if err := r.InsertMessage(ctx, message); err != nil {
+		if err := r.InsertMessage(ctx, &message); err != nil {
 			return err
 		}
 		return r.SaveTurn(ctx, turn, false)
@@ -199,7 +199,7 @@ func TestAgentEventsFollowTurnAndMessageWrites(t *testing.T) {
 	// A history message on the closed turn is still a created message, at the closed version.
 	inbound := message
 	inbound.ID, inbound.RequestKey, inbound.Direction, inbound.Status, inbound.ActorID = uuid.NewString(), uuid.NewString(), agent.DirectionInbound, "received", "customer"
-	f.within(t, func(r MessagingStore) *apperrors.Error { return r.InsertMessage(ctx, inbound) })
+	f.within(t, func(r MessagingStore) *apperrors.Error { return r.InsertMessage(ctx, &inbound) })
 	got = f.agentEvents(t, turn.ID)
 	require.Len(t, got, 5)
 	requireAgentEvent(t, got[4], agent.EventMessageCreated, 5, f.sale, "")

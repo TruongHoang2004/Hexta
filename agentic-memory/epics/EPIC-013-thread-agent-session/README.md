@@ -16,7 +16,7 @@ team; a thread is keyed by connection, customer and agent; a session has exactly
 member); messages are numbered per thread. Inboxes, script, team and person bots and human agent rows are removed.
 
 - Target design: [thread, agent and session redesign](../../designs/2026-12-20_thread-agent-session_design.md) — DECIDED, not implemented.
-- Phased plan: [migration plan R0–R8](../../plans/2026-12-20_thread-agent-session-migration_plan.md) — PROPOSAL for the phase order; R0 in review, R1–R8 not started.
+- Phased plan: [migration plan R0–R8](../../plans/2026-12-20_thread-agent-session-migration_plan.md) — PROPOSAL for the phase order; R0 merged, R1 in review, R2 in progress in parallel, R3–R8 not started.
 - Whiteboard of the design session (private claude.ai artifact): https://claude.ai/artifact/JSofkR57NNxP8Dm78ap4Sz
 - Related epics: [EPIC-009](../EPIC-009-agent-conversation/README.md) (the model being replaced),
   [EPIC-011](../EPIC-011-ddd-separation/README.md) (three schema files must change together),
@@ -34,15 +34,19 @@ member); messages are numbered per thread. Inboxes, script, team and person bots
   ones that change behavior the owner sees: E2 (a conversation a person is involved in finishes on the old agent),
   E6 (no `resolve`; a claimed session does not expire until the member replied), E8 (only the agent's team may claim).
 - OPEN: design section 11 (dismissing a waiting thread, preferring the last handler, thesis timing).
+- DECIDED (owner, 2026-12-20, during R1): the test environment's Hexta data may be reset, so a phase does not have to
+  keep the previous image working during rollout or rollback. R1 ships its constraints without a compatibility shim;
+  the plan's R1 rollback line is amended.
 - Safety invariants that must never regress: design section 8.
 
 ## Acceptance checklist
 
 A phase is checked once its PR is merged into `main`.
 
-- [ ] R0 — Approvals (E1–E12 approved 2026-12-20) and safety net (E2E helpers, test fate table, dump procedure,
-  race tests and E2E green on a stack built from `main`: in review)
-- [ ] R1 — Per-thread message sequence
+- [x] R0 — Approvals (E1–E12 approved 2026-12-20) and safety net (E2E helpers, test fate table, dump procedure,
+  race tests and E2E green on a stack built from `main`; merged in
+  [PR #228](https://github.com/TruongHoang2004/Hexta/pull/228))
+- [ ] R1 — Per-thread message sequence (in review)
 - [ ] R2 — Teams of members
 - [ ] R3 — Agents and connection routing
 - [ ] R4 — Thread keyed by agent
@@ -53,8 +57,8 @@ A phase is checked once its PR is merged into `main`.
 
 ## Evidence and verification boundary
 
-No application code has changed. The design and plan were written from `main` 0072defe and checked against the code
-they name; the session record lists what was read and what was not verified.
+The design and plan were written from `main` 0072defe and checked against the code they name; the session record lists
+what was read and what was not verified. R1 is the first phase that changes application code.
 
 R0 (2026-12-20, on `8436f62b` plus the test helper repair; `main` at `2a7d5e53` has the same Go sources): `gofmt`, `go vet` and `go test -race` over the Go
 workspace pass with disposable PostgreSQL, Kafka and Redis (667 tests; the two secured-broker live tests are
@@ -63,6 +67,11 @@ NOT_RUN). The E2E suite passes against a temporary local stack built from the br
 helpers. The dump procedure has been rehearsed only on a disposable database. Details:
 [R0 session](sessions/2026-12-20_r0-safety-net.md).
 
+R1 (2026-12-20, branch `feat/epic-013-r1-thread-seq`): `gofmt`, `go vet`, `go test -race` (64 packages) on disposable
+PostgreSQL, Kafka and Redis, `make migrate-validate`, the Atlas drift check, web lint and build, and the E2E suite on a
+temporary stack built from the branch pass; the R1 checker finds nothing on the E2E data. Not run: the two
+secured-broker live tests, a browser pass. Details: [R1 session](sessions/2026-12-20_r1-thread-seq.md).
+
 ## Sessions
 
 - [2026-12-20 design and plan](sessions/2026-12-20_design-and-plan.md) — in-review: owner decisions recorded,
@@ -70,9 +79,13 @@ helpers. The dump procedure has been rehearsed only on a disposable database. De
   by the owner the same day (follow-up in the session record).
 - [2026-12-20 R0 safety net](sessions/2026-12-20_r0-safety-net.md) — in-review: E2E helpers moved off removed
   routes, test fate table, dump and restore procedure (plan section 6.1), checks recorded
-  ([PR #228](https://github.com/TruongHoang2004/Hexta/pull/228), open).
+  ([PR #228](https://github.com/TruongHoang2004/Hexta/pull/228), merged).
+- [2026-12-20 R1 per-thread message sequence](sessions/2026-12-20_r1-thread-seq.md) — in-review: `thread_seq`,
+  thread `last_seq`, session ranges and `opened_at` with backfill and constraints; history pages by number; plan R1
+  rollback corrected (owner: data may be reset).
 
 ## Next work
 
-Close R0: merge its PR and tick the checklist line. R1 and R2 can run in parallel; both start from the fate table
-of the R0 session.
+Review and merge the R1 PR (merging releases it to the test cluster; the previous image's message writes fail until
+the new pods run, and old data is backfilled, see the R1 session). Whoever of R1 and R2 merges second rebases and
+regenerates `migrations/api/atlas.sum`. R3 follows R2; R5 needs R1 and R4.

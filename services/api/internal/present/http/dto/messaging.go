@@ -148,9 +148,14 @@ type MessagingSessionOrder struct {
 // MessagingSession is one conversation session (turn).
 type MessagingSession struct {
 	Turn MessagingTurn `json:"turn"`
-	// OpenedAt is the time of the session's earliest message.
-	OpenedAt     time.Time `json:"opened_at"`
-	MessageCount int64     `json:"message_count"`
+	// OpenedAt is when the session opened.
+	OpenedAt time.Time `json:"opened_at"`
+	// FirstSeq and LastSeq are the session's range of the conversation's message numbers (thread_seq); last_seq is
+	// null while the session is open, and an empty closed session has last_seq = first_seq - 1.
+	FirstSeq int64  `json:"first_seq"`
+	LastSeq  *int64 `json:"last_seq"`
+	// MessageCount is the number of messages in the session's range.
+	MessageCount int64 `json:"message_count"`
 	// FirstMessageID lets the thread jump to where the session starts.
 	FirstMessageID string                  `json:"first_message_id"`
 	Orders         []MessagingSessionOrder `json:"orders"`
@@ -224,9 +229,11 @@ type AttachmentUpload struct {
 }
 
 type MessagingMessage struct {
-	ID              string              `json:"id"`
-	ThreadID        string              `json:"thread_id"`
-	TurnID          string              `json:"turn_id"`
+	ID       string `json:"id"`
+	ThreadID string `json:"thread_id"`
+	TurnID   string `json:"turn_id"`
+	// ThreadSeq is the message's number in its conversation: dense from 1, in the order messages were stored.
+	ThreadSeq       int64               `json:"thread_seq"`
 	Direction       string              `json:"direction"`
 	ActorID         string              `json:"actor_id"`
 	Body            string              `json:"body"`

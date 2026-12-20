@@ -402,3 +402,26 @@ until resolved), the draft fence (`control_generation`) and the waiting-for-revi
 state the agent columns do not replace; `control`/`assignee_id` are written atomically with the agent columns by the
 single turn writer and every rule reads them. Dropping them is a rewrite without behavior gain; revisit if a reader
 needs only the agent model.
+
+## Per-thread message sequence — 2026-12-20 (EPIC-013 R1, IMPLEMENTED in PR, not merged)
+
+Design section 4.4 of [the thread, agent and session redesign](../2026-12-20_thread-agent-session_design.md); plan
+phase R1. Same columns in `api.sql` and `conversation.sql`.
+
+| Table / column | Purpose |
+| --- | --- |
+| `messaging_threads.last_seq` (NOT NULL, default 0) | Last message number given out. `InsertMessage` takes `last_seq + 1` with one `UPDATE … RETURNING` in the writer's transaction, under the thread row lock every writer already holds. |
+| `messaging_messages.thread_seq` | Dense per-thread number in commit order, set exactly for non-draft rows (check `messaging_messages_thread_seq_draft_check`; drafts take none, E7). Unique index `idx_messaging_messages_thread_seq (tenant_id, thread_id, thread_seq)` serves history order and paging. |
+| `messaging_turns.first_seq` (NOT NULL), `last_seq`, `opened_at` (NOT NULL) | A session's range: `first_seq` is the thread's `last_seq + 1` when the turn is created, `last_seq` the thread's `last_seq` when `CloseTurn` closes it (set exactly for closed turns, check `messaging_turns_last_seq_check`); an empty closed session has `last_seq = first_seq - 1` (`messaging_turns_range_check`). `opened_at` is the creation time (the first message's time). |
+
+Message count of a session is its range length (open: up to the thread's `last_seq`); its first message is the one
+numbered `first_seq`. `messaging_messages.turn_id` is still written and still read by the AI history, bot send
+cancellation, pending-intent locking and the agent events; R5 and R6 move those readers to ranges.
+
+Backfill (migration `20261220110641_thread_seq_backfill`): non-draft messages are numbered per thread in
+`(turn_id, id)` order (both UUIDv7), so each stored session is one block, also where a replayed message was attached to
+a closed turn after a later turn had opened; a turn without messages gets the empty range right after the previous
+turn; `opened_at` is the first message time, else `last_activity_at`. From R1 on, a replayed message placed on a closed
+turn takes the next number, which lies outside that turn's range (design 4.4: it belongs to no session). The read-only
+checker is `testutil.ThreadSeqCheckSQL`. The previous image does not write the new columns and fails the constraints;
+no compatibility shim (owner, 2026-12-20: the test environment's data may be reset).

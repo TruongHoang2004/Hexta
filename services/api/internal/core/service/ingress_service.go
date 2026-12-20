@@ -97,7 +97,7 @@ func (s *IngressService) Consume(ctx context.Context, e messaging.MessageReceive
 		placement := types.InboundPlacementWithin(turn, e.SourceAt, time.Now().UTC(), types.InactivityWindow(routing.InactivityMinutes))
 		switch placement {
 		case types.InboundNewTurn:
-			turn = &types.MessagingTurn{ID: messagingID(), TenantID: e.TenantID, ThreadID: thread.ID, Lifecycle: types.TurnOpen, ContextRevision: 1, ControlGeneration: 1, Version: 1, LastActivityAt: e.SourceAt}
+			turn = &types.MessagingTurn{ID: messagingID(), TenantID: e.TenantID, ThreadID: thread.ID, Lifecycle: types.TurnOpen, ContextRevision: 1, ControlGeneration: 1, Version: 1, LastActivityAt: e.SourceAt, OpenedAt: e.SourceAt}
 			routeNewTurn(turn, routing)
 			if err = tx.SaveTurn(ctx, *turn, true); err != nil {
 				return err
@@ -118,7 +118,7 @@ func (s *IngressService) Consume(ctx context.Context, e messaging.MessageReceive
 		}
 		message.ID, message.TenantID, message.ThreadID, message.TurnID, message.Direction, message.ActorID = messagingID(), e.TenantID, thread.ID, turn.ID, "inbound", e.Sender
 		message.RequestKey, message.RequestHash, message.Status, message.DeliveryStatus, message.CreatedAt = uuid.NewSHA1(uuid.NameSpaceOID, []byte(e.Identity())).String(), events.Hash(e.Text), "received", types.DeliveryReceived, e.SourceAt
-		if err = tx.InsertMessage(ctx, message); err != nil {
+		if err = tx.InsertMessage(ctx, &message); err != nil {
 			return err
 		}
 		stored = &message

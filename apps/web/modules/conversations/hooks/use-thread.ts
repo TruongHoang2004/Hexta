@@ -9,14 +9,16 @@ import { isTurnVersionConflict, transferTarget, type AgentDirectory } from "../s
 import type { StreamListener } from "./use-conversation-stream";
 import type { HandoffReason, ThreadCommand } from "../types";
 
-/** Adds a pushed message once; messages are newest first and the same id is never shown twice. */
-function appendMessage(current: MessagingDetail, message: MessagingMessage): MessagingDetail {
-  if (current.messages.some((row) => row.id === message.id)) return current;
-  return { ...current, messages: [message, ...current.messages] };
+/** Newest first by conversation number; time and id only order messages from an API build without numbers. */
+function byNewest(a: MessagingMessage, b: MessagingMessage) {
+  if (a.thread_seq !== undefined && b.thread_seq !== undefined) return b.thread_seq - a.thread_seq;
+  return b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id);
 }
 
-function byNewest(a: MessagingMessage, b: MessagingMessage) {
-  return b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id);
+/** Adds a pushed message once, in number order (pushes may arrive out of order); the same id is never shown twice. */
+function appendMessage(current: MessagingDetail, message: MessagingMessage): MessagingDetail {
+  if (current.messages.some((row) => row.id === message.id)) return current;
+  return { ...current, messages: [message, ...current.messages].sort(byNewest) };
 }
 
 /** Replaces the newest page with fresh data while keeping older pages the user already loaded. */
