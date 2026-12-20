@@ -102,7 +102,7 @@ func (s *MessagingCommandService) Inbound(ctx context.Context, tenant, actor str
 			if err != nil {
 				return err
 			}
-			turn = &types.MessagingTurn{ID: messagingID(), TenantID: tenant, ThreadID: thread.ID, Lifecycle: types.TurnOpen, ControlGeneration: 1}
+			turn = &types.MessagingTurn{ID: messagingID(), TenantID: tenant, ThreadID: thread.ID, Lifecycle: types.TurnOpen, ControlGeneration: 1, OpenedAt: now}
 			routeNewTurn(turn, routing)
 		} else if err := botIntake(ctx, r, turn, now); err != nil {
 			return err
@@ -114,7 +114,7 @@ func (s *MessagingCommandService) Inbound(ctx context.Context, tenant, actor str
 			return err
 		}
 		result = &types.MessagingMessage{ID: messagingID(), TenantID: tenant, ThreadID: thread.ID, TurnID: turn.ID, Direction: "inbound", ActorID: actor, Body: input.Body, RequestKey: input.RequestKey, RequestHash: hash, Status: "simulated", CreatedAt: now}
-		if err := r.InsertMessage(ctx, *result); err != nil {
+		if err := r.InsertMessage(ctx, result); err != nil {
 			return err
 		}
 		fresh = true
@@ -258,7 +258,7 @@ func (s *MessagingCommandService) SendSimulation(ctx context.Context, tenant, ac
 		}
 		now := time.Now().UTC()
 		result = &types.MessagingMessage{ID: messagingID(), TenantID: tenant, ThreadID: turn.ThreadID, TurnID: id, Direction: "outbound", ActorID: actor, Body: input.Body, RequestKey: input.RequestKey, RequestHash: hash, Status: "simulated", CreatedAt: now}
-		if err := r.InsertMessage(ctx, *result); err != nil {
+		if err := r.InsertMessage(ctx, result); err != nil {
 			return err
 		}
 		fresh = true
@@ -454,7 +454,7 @@ func enqueueChannelMessage(ctx context.Context, r repository.MessagingStore, con
 		message.Attachments = []types.MessageAttachment{*part.Attachment}
 		attachment = &delivery.OutboundAttachment{MediaID: part.Attachment.MediaID, Kind: part.Attachment.Kind}
 	}
-	if err := r.InsertMessage(ctx, *message); err != nil {
+	if err := r.InsertMessage(ctx, message); err != nil {
 		return nil, "", err
 	}
 	intent := types.OutboundIntent{ID: messagingID(), TenantID: tenant, ConnectionID: conn.ID, MessageID: message.ID, ClientMessageID: key, RequestHash: hash, RecipientID: thread.RecipientID, Status: types.IntentPending, CreatedAt: now, UpdatedAt: now}

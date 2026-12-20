@@ -1,7 +1,7 @@
 # Migration plan: thread, agent and session redesign
 
-Status: PROPOSAL for the phase order below (2026-12-20); R0 is done (PR #228, merged 2026-12-20), no other phase
-has started and nothing of the target model is IMPLEMENTED. The target design is DECIDED:
+Status: PROPOSAL for the phase order below (2026-12-20); R0 is done (PR #228, merged 2026-12-20), R1 is in review
+(PR #230), R2 is in progress and R3–R8 have not started. The target design is DECIDED:
 [thread, agent and session redesign](../designs/2026-12-20_thread-agent-session_design.md) (owner decisions D1–D14
 and the engineer proposals E1–E12, approved by the owner as written on 2026-12-20). Epic:
 [EPIC-013](../epics/EPIC-013-thread-agent-session/README.md).
@@ -102,6 +102,13 @@ pagination by sequence.
 
 Exit: a checker query finds no non-draft message without a number, `max(thread_seq) = count = last_seq` per thread,
 and disjoint ranges per thread. Rollback: previous image; the new columns are unused by old code.
+
+Amended 2026-12-20 during R1 ([R1 session](../epics/EPIC-013-thread-agent-session/sessions/2026-12-20_r1-thread-seq.md)):
+the rollback line above does not hold. The second migration ships in the same release, and the previous image writes
+neither `thread_seq`, `last_seq`, `first_seq` nor `opened_at`, so its message inserts and turn creates fail the new
+constraints while the deployments roll (the migration job runs first) and after a rollback to it. The owner decided
+not to add a compatibility shim: the test environment's Hexta data may be reset (not production). Rollback is the
+previous image plus a reset of the `hexta` database, or a new migration that drops the R1 constraints.
 
 ### R2 — Teams of members
 
@@ -342,7 +349,8 @@ R1 numbering check, every connection and thread resolves to an agent, and `cmd/t
 
 - One database (`hexta`) and one image tag for `api`, `messaging-command`, `ingress`, `bot-worker` and
   `stats-worker`; the migration job runs before the deployments (existing Argo CD order).
-- R1, R2, R5a, R6 and R7 migrations are compatible with the previous image for the length of a rollout.
+- R2, R5a, R6 and R7 migrations are compatible with the previous image for the length of a rollout. R1 is not (see its
+  amendment): its constraints reject the previous image's message and turn writes.
 - R3 and R4 change settings routes and the thread key; API and web roll out together and the web may show errors on
   the removed settings screens for the length of the rollout.
 - R5b is a stop-the-world cutover: scale `ingress`, `bot-worker` and `messaging-command` to zero, take the dump,

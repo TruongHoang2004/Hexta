@@ -65,6 +65,8 @@ export interface MessagingMessage {
   id: string;
   thread_id: string;
   turn_id: string;
+  /** The message's number in its conversation: dense from 1, in the order messages were stored. Older API builds omit it. */
+  thread_seq?: number;
   direction: "inbound" | "outbound";
   actor_id: string;
   body: string;
@@ -141,6 +143,9 @@ export interface MessagingDetail {
 export interface MessagingSession {
   turn: MessagingTurn;
   opened_at: string;
+  /** The session's range of message numbers (thread_seq); last_seq is null while the session is open. */
+  first_seq: number;
+  last_seq: number | null;
   message_count: number;
   /** Where the session starts in the thread. */
   first_message_id: string;

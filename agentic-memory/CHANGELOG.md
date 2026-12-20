@@ -1,5 +1,14 @@
 # Consolidated Project Changelog
 
+## 2026-12-20 — Per-thread message sequence (EPIC-013 R1)
+
+- Every conversation message gets a dense per-thread number (`messaging_messages.thread_seq`, given out from
+  `messaging_threads.last_seq` under the thread lock); sessions store their range (`messaging_turns.first_seq`,
+  `last_seq`) and `opened_at`. Migrations `thread_seq_columns`, `thread_seq_backfill`, `thread_seq_constraints` (API)
+  and `thread_seq` (conversation). History pages by number; the session list counts by range; the message DTO gains
+  `thread_seq`, the session DTO `first_seq` and `last_seq`; the desk orders messages by number. Not compatible with
+  the previous image (owner accepted a data reset). See [the session](epics/EPIC-013-thread-agent-session/sessions/2026-12-20_r1-thread-seq.md).
+
 ## 2026-12-20 — Publishing removed (EPIC-010)
 
 - Owner decision: PostPilot is the publishing product. Web/landing UI, API code and worker, `services/publishing`, shared publishing events, connector publisher role and posting plugin, AI caption endpoint, local stack wiring and the `hexta_publishing` Atlas env removed. Migrations drop the `publishing_*` tables, `publishing_outbox` and `connector.publish_jobs`. See [the session](epics/EPIC-010-publishing/sessions/2026-12-20_removal.md).

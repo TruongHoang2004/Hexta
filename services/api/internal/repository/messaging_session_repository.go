@@ -29,8 +29,9 @@ func (r *MessagingRepository) SaveSessionOutcome(ctx context.Context, value type
 	return nil
 }
 
-// Sessions lists a thread's turns newest first (turn IDs are UUIDv7) with message statistics and linked orders.
-// The caller has resolved the thread inside the tenant.
+// Sessions lists a thread's turns newest first (turn IDs are UUIDv7) with their message count and first message, both
+// from the turn's range of message numbers (EPIC-013 R1), and linked orders. The caller has resolved the thread
+// inside the tenant.
 func (r *MessagingRepository) Sessions(ctx context.Context, tenant, thread string, input types.MessagingQuery) (types.MessagingSessionPage, *apperrors.Error) {
 	result := types.MessagingSessionPage{Items: []types.MessagingSession{}}
 	rows := []messagingmodel.Turn{}
@@ -52,11 +53,16 @@ func (r *MessagingRepository) Sessions(ctx context.Context, tenant, thread strin
 	for i, row := range rows {
 		ids[i] = row.ID
 	}
+	var threadRow messagingmodel.Thread
+	if err := r.db.WithContext(ctx).Select("last_seq").Where("tenant_id = ? AND id = ?", tenant, thread).First(&threadRow).Error; err != nil {
+		return result, salesDBError(ctx, err)
+	}
+	// The first message of a non-empty range is the message numbered first_seq.
 	stats := []messagingmodel.SessionStats{}
 	if err := r.db.WithContext(ctx).Raw(`
-SELECT m.turn_id, count(*) AS message_count, min(m.created_at) AS opened_at,
-  (SELECT f.id FROM messaging_messages f WHERE f.tenant_id = m.tenant_id AND f.turn_id = m.turn_id AND f.draft_state = 'none' ORDER BY f.id LIMIT 1) AS first_message_id
-FROM messaging_messages m WHERE m.tenant_id = ? AND m.turn_id IN ? AND m.draft_state = 'none' GROUP BY m.tenant_id, m.turn_id`, tenant, ids).Scan(&stats).Error; err != nil {
+SELECT t.id AS turn_id, m.id AS first_message_id
+FROM messaging_turns t JOIN messaging_messages m ON m.tenant_id = t.tenant_id AND m.thread_id = t.thread_id AND m.thread_seq = t.first_seq
+WHERE t.tenant_id = ? AND t.thread_id = ? AND t.id IN ? AND (t.last_seq IS NULL OR t.last_seq >= t.first_seq)`, tenant, thread, ids).Scan(&stats).Error; err != nil {
 		return result, salesDBError(ctx, err)
 	}
 	orders := []messagingmodel.SessionOrder{}
@@ -73,7 +79,7 @@ FROM messaging_messages m WHERE m.tenant_id = ? AND m.turn_id IN ? AND m.draft_s
 		linked[order.MessagingTurnID] = append(linked[order.MessagingTurnID], order)
 	}
 	for _, row := range rows {
-		result.Items = append(result.Items, persistencemap.Session(row, byTurn[row.ID], linked[row.ID]))
+		result.Items = append(result.Items, persistencemap.Session(row, threadRow.LastSeq, byTurn[row.ID], linked[row.ID]))
 	}
 	return result, nil
 }

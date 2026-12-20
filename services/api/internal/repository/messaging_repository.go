@@ -28,7 +28,9 @@ type MessagingStore interface {
 	SaveTurn(context.Context, types.MessagingTurn, bool) *apperrors.Error
 	SaveThread(context.Context, types.MessagingThread) *apperrors.Error
 	MessageByKey(context.Context, string, string) (*types.MessagingMessage, *apperrors.Error)
-	InsertMessage(context.Context, types.MessagingMessage) *apperrors.Error
+	// InsertMessage stores the message; a conversation message (not a draft) gets the thread's next number, which is
+	// written back into the message.
+	InsertMessage(context.Context, *types.MessagingMessage) *apperrors.Error
 	Audit(context.Context, string, string, string, string, string, any) *apperrors.Error
 	BindThreadChannel(context.Context, string, string, string, string) *apperrors.Error
 	RenameThread(context.Context, string, string, string) *apperrors.Error
@@ -175,16 +177,28 @@ func (r *MessagingRepository) Turn(ctx context.Context, tenant, id string) (*typ
 	value := persistencemap.Turn(row)
 	return &value, nil
 }
+
+// SaveTurn creates a turn or writes the next version of one. A new turn's range starts after the thread's last message
+// number (first_seq = last_seq + 1, EPIC-013 R1); opened_at is value.OpenedAt, else its last activity. The range is
+// never changed by an update: only CloseTurn sets last_seq.
 func (r *MessagingRepository) SaveTurn(ctx context.Context, value types.MessagingTurn, create bool) *apperrors.Error {
 	r.markConversation(value.TenantID, value.ThreadID)
 	row := persistencemap.TurnRow(value)
 	// The assignment (legacy and agent-model fields) is written only through turnAssignmentColumns.
 	columns := turnAssignmentColumns(value)
 	if create {
+		last, err := r.threadLastSeq(ctx, value.TenantID, value.ThreadID)
+		if err != nil {
+			return err
+		}
+		opened := row.OpenedAt
+		if opened.IsZero() {
+			opened = row.LastActivityAt
+		}
 		maps.Copy(columns, map[string]any{"id": row.ID, "tenant_id": row.TenantID, "thread_id": row.ThreadID, "lifecycle": row.Lifecycle,
 			"context_revision": row.ContextRevision, "control_generation": row.ControlGeneration, "version": row.Version, "last_activity_at": row.LastActivityAt,
 			"closed_at": row.ClosedAt, "review_pending": row.ReviewPending, "close_cause": row.CloseCause, "closed_by": row.ClosedBy, "outcome": row.Outcome,
-			"note": row.Note, "last_handler_id": row.LastHandlerID})
+			"note": row.Note, "last_handler_id": row.LastHandlerID, "first_seq": last + 1, "opened_at": opened})
 		if err := r.db.WithContext(ctx).Model(&messagingmodel.Turn{}).Create(columns).Error; err != nil {
 			return salesDBError(ctx, err)
 		}
@@ -236,13 +250,47 @@ func (r *MessagingRepository) MessageByKey(ctx context.Context, tenant, key stri
 // NULL. Arguments: actor, bot actor, tenant, tenant, actor.
 const messageAuthorSQL = `COALESCE(CASE WHEN ? = ? THEN ` + defaultBotAgentSQL + ` END, ` + memberAgentSQL + `)`
 
-// InsertMessage stores a message and, for a media message, its attachment rows in the same transaction.
-func (r *MessagingRepository) InsertMessage(ctx context.Context, value types.MessagingMessage) *apperrors.Error {
-	row := persistencemap.MessageRow(value)
+// threadLastSeq locks the thread row (every writer already holds it; taking it again is a no-op) and reads the last
+// message number given out, so a session range is read in the same order as the numbers are given.
+func (r *MessagingRepository) threadLastSeq(ctx context.Context, tenant, thread string) (int64, *apperrors.Error) {
+	var row messagingmodel.Thread
+	if err := r.db.WithContext(ctx).Clauses(clause.Locking{Strength: "UPDATE"}).Select("last_seq").
+		Where("tenant_id = ? AND id = ?", tenant, thread).First(&row).Error; err != nil {
+		return 0, salesDBError(ctx, err)
+	}
+	return row.LastSeq, nil
+}
+
+// nextThreadSeq gives out the thread's next message number with one UPDATE … RETURNING in the caller's transaction:
+// the row lock orders the numbers of concurrent writers, so they are dense and follow commit order (design 4.4).
+func (r *MessagingRepository) nextThreadSeq(ctx context.Context, tenant, thread string) (int64, *apperrors.Error) {
+	var seq []int64
+	if err := r.db.WithContext(ctx).Raw(`UPDATE messaging_threads SET last_seq = last_seq + 1 WHERE tenant_id = ? AND id = ? RETURNING last_seq`,
+		tenant, thread).Scan(&seq).Error; err != nil {
+		return 0, salesDBError(ctx, err)
+	}
+	if len(seq) != 1 {
+		return 0, apperrors.ErrNotFound(ctx, "conversation", "not found")
+	}
+	return seq[0], nil
+}
+
+// InsertMessage stores a message and, for a media message, its attachment rows in the same transaction. A
+// conversation message takes the thread's next number (thread_seq); a draft takes none (E7).
+func (r *MessagingRepository) InsertMessage(ctx context.Context, value *types.MessagingMessage) *apperrors.Error {
+	value.ThreadSeq = 0
+	if value.Status != types.MessageStatusDraft {
+		seq, err := r.nextThreadSeq(ctx, value.TenantID, value.ThreadID)
+		if err != nil {
+			return err
+		}
+		value.ThreadSeq = seq
+	}
+	row := persistencemap.MessageRow(*value)
 	if err := r.db.WithContext(ctx).Create(&row).Error; err != nil {
 		return salesDBError(ctx, err)
 	}
-	if attachments := persistencemap.AttachmentRows(value); len(attachments) > 0 {
+	if attachments := persistencemap.AttachmentRows(*value); len(attachments) > 0 {
 		if err := r.db.WithContext(ctx).Create(&attachments).Error; err != nil {
 			return salesDBError(ctx, err)
 		}
@@ -257,7 +305,7 @@ func (r *MessagingRepository) InsertMessage(ctx context.Context, value types.Mes
 		// A draft is not a conversation message yet; agent events for drafts are not part of the P7 contract.
 		return nil
 	}
-	return r.messageWritten(ctx, value)
+	return r.messageWritten(ctx, *value)
 }
 
 // InsertUpload records a staff upload; recording the same media id again is a no-op (idempotent upload requests).

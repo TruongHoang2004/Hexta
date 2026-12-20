@@ -105,3 +105,26 @@ func TestInactivityWindowPerInbox(t *testing.T) {
 		t.Fatal("a message older than the inbox window is history")
 	}
 }
+
+// A session's message count is its range of thread numbers (EPIC-013 R1): an open session runs to the thread's last
+// number, a closed one to its own last number, and an empty or unnumbered range counts nothing.
+func TestTurnMessageCountFromRange(t *testing.T) {
+	last := func(value int64) *int64 { return &value }
+	cases := []struct {
+		name string
+		turn MessagingTurn
+		top  int64
+		want int64
+	}{
+		{"open runs to the thread's last number", MessagingTurn{FirstSeq: 3}, 7, 5},
+		{"open without messages yet", MessagingTurn{FirstSeq: 8}, 7, 0},
+		{"closed keeps its own end", MessagingTurn{FirstSeq: 3, LastSeq: last(4)}, 9, 2},
+		{"closed empty", MessagingTurn{FirstSeq: 5, LastSeq: last(4)}, 9, 0},
+		{"no range", MessagingTurn{}, 9, 0},
+	}
+	for _, c := range cases {
+		if got := c.turn.MessageCount(c.top); got != c.want {
+			t.Errorf("%s: got %d, want %d", c.name, got, c.want)
+		}
+	}
+}

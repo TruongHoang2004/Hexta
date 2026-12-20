@@ -12,6 +12,8 @@ type Thread struct {
 	ConnectionID  *string
 	RecipientID   *string
 	AvatarMediaID *string
+	// LastSeq is the last per-thread message number given out; written only by InsertMessage.
+	LastSeq int64 `gorm:"->"`
 }
 
 func (Thread) TableName() string { return "messaging_threads" }
@@ -42,6 +44,11 @@ type Turn struct {
 	TeamID          *string
 	// Read here, written only by SetTurnCustomerIntent.
 	CustomerIntent *string
+	// Session range and open time (EPIC-013 R1). Read here, written only by SaveTurn on create (FirstSeq, OpenedAt)
+	// and CloseTurn (LastSeq), from the thread's last_seq.
+	FirstSeq int64
+	LastSeq  *int64
+	OpenedAt time.Time
 }
 
 func (Turn) TableName() string { return "messaging_turns" }
@@ -68,6 +75,8 @@ type Message struct {
 	DraftState    string
 	// CitedSourceIDs is a JSON string array (jsonb).
 	CitedSourceIDs string `gorm:"column:cited_source_ids"`
+	// ThreadSeq is the per-thread message number given out by InsertMessage; nil for drafts.
+	ThreadSeq *int64
 }
 
 func (Message) TableName() string { return "messaging_messages" }
@@ -190,12 +199,10 @@ type ConversationView struct {
 
 func (ConversationView) TableName() string { return "messaging_conversation_views" }
 
-// SessionStats is one turn's message count and first message, read for the session list.
+// SessionStats is one turn's first message, read for the session list; the message count comes from the range.
 type SessionStats struct {
 	TurnID         string
-	MessageCount   int64
 	FirstMessageID string
-	OpenedAt       time.Time
 }
 
 // SessionOrder is an order linked to a turn, read for the session list.
