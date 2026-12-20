@@ -1,7 +1,7 @@
 ---
 epic: EPIC-013
 session: 2026-12-20_r4-target-model
-status: in-progress
+status: in-review
 completed: false
 date: 2026-12-20
 ---
@@ -32,10 +32,10 @@ Status by work package when this session stopped (2026-12-20, the owner asked to
 | Package | State | Commit |
 | --- | --- | --- |
 | W1 schema reset | done, verified (see below) | `8a3e0011` |
-| W2 threads keyed by agent, routing | production code done, NOT tested | `a79a7c2e` |
-| W4 messages without a session | production code done, NOT tested | `5d1803bd` |
-| W3 single-handler sessions, thread state | production code done except `cmd/thread-state-check`, NOT tested | `7e61c54c` |
-| W5 contracts and dead code | production code done except the guard lists and Swagger, NOT tested | `3018882a` |
+| W2 threads keyed by agent, routing | production code done, NOT tested | `76c0dbf8` |
+| W4 messages without a session | production code done, NOT tested | `42940927` |
+| W3 single-handler sessions, thread state | production code done except `cmd/thread-state-check`, NOT tested | `dfc29214` |
+| W5 contracts and dead code | production code done except the guard lists and Swagger, NOT tested | `06a72c6c` |
 | W6 web desk | not started (a subagent was started and stopped before it changed any file) | |
 | W7 tests | not started: the existing Go tests of the packages listed under "Remaining work" no longer compile | |
 
@@ -142,7 +142,7 @@ W1 only is verified. For W2–W5 the only check run is compilation.
 | Desired schema = history | `atlas migrate diff ci_schema_check --env <env>` for api, ai, connector, media, bot, conversation | PASS: in sync, no file written |
 | Fresh apply on empty databases | `MIGRATE_TARGET=<env> ./scripts/migrate.sh apply` with the URL of an empty database of a disposable PostgreSQL 17 (pgvector image), for api, conversation, bot and ai | PASS: 86, 10, 4 and 7 migrations |
 | Upgrade with data | API history applied to `20261220123948`, rows seeded by hand (AI bot, script bot, human agent, team agent, inbox with a human first agent, thread, open turn, messages, proposal, view row, rollup state), then `atlas migrate apply --env api` | PASS: 4 migrations; the bot agent (kind `bot`) and the team agent remain, one AI bot, no conversation rows, `team_members` kept, inbox and reply-settings tables gone |
-| Go production build | `go build ./services/api/... ./services/connector/... ./services/media/... ./services/bot/... ./services/conversation/... ./packages/shared/...` | PASS at `3018882a` |
+| Go production build | `go build ./services/api/... ./services/connector/... ./services/media/... ./services/bot/... ./services/conversation/... ./packages/shared/...` | PASS at `06a72c6c` |
 | Proto bindings | `protoc` 34.1 with protoc-gen-go v1.36.11 and protoc-gen-go-grpc 1.6.1 on `ai/v1/service.proto` and `messaging/v1/write.proto`; `grpc_tools.protoc` from `services/ai/.venv` on `service.proto` | regenerated |
 | Python RPC tests | `cd services/ai && uv run pytest -q tests/test_rpc.py` | PASS: 10 tests (the rest of the Python suite NOT_RUN) |
 | gofmt, `go vet`, `go test -race`, web lint/build/tests, full `pytest`, E2E, browser pass, `cmd/thread-state-check` | | NOT_RUN: the Go tests do not compile yet; W6 and W7 are not started |
@@ -202,10 +202,10 @@ Stopped before verification; the branch is pushed with everything committed.
 
 | Commit | What | State |
 | --- | --- | --- |
-| `f53d027c` | Repository tests on the target model, `cmd/thread-state-check` (+ README, DB test), R4 reset DB test, guard lists, testutil (`agent_foundation.go` on the new model; new `DatabaseSteps`, `DatabaseURL`). Production fix: `writeThreadState` never persisted `state`, `version` and the waiting fields (read-only GORM mapping); it now updates the table directly | DONE: `go test -race -p 1 -count=1 ./services/api/internal/repository/... ./services/api/internal/testutil/... ./services/api/cmd/thread-state-check/...` PASS, 50 tests |
-| `ebeef8b6` | W6 web: desk actions by thread state, history by `thread_seq` and session range, agent filter, two summary counts, agents bot/team, channel agent note (E2), statistics notes, i18n | DONE: web lint, build, `node --test` (45) PASS; browser pass NOT_RUN |
-| `b6d93d0d` | `core/service`, `core/types` and `bootstrap` tests rewritten toward the target model | UNFINISHED: compiles; tests not run to completion |
-| `5df10e8f` | Tests of `packages/shared`, `services/conversation`, `services/bot`, mapper, DTO, controllers, router, gRPC, infrastructure; Swagger regenerated; E2E helpers and new scenarios in `test/e2e/thread_session_test.go`; controller fixes (the list passes `agent_id`) | UNFINISHED: compiles; tests not run to completion; E2E not run |
+| `f69ed3f3` | Repository tests on the target model, `cmd/thread-state-check` (+ README, DB test), R4 reset DB test, guard lists, testutil (`agent_foundation.go` on the new model; new `DatabaseSteps`, `DatabaseURL`). Production fix: `writeThreadState` never persisted `state`, `version` and the waiting fields (read-only GORM mapping); it now updates the table directly | DONE: `go test -race -p 1 -count=1 ./services/api/internal/repository/... ./services/api/internal/testutil/... ./services/api/cmd/thread-state-check/...` PASS, 50 tests |
+| `8525ea57` | W6 web: desk actions by thread state, history by `thread_seq` and session range, agent filter, two summary counts, agents bot/team, channel agent note (E2), statistics notes, i18n | DONE: web lint, build, `node --test` (45) PASS; browser pass NOT_RUN |
+| `44374587` | `core/service`, `core/types` and `bootstrap` tests rewritten toward the target model | UNFINISHED: compiles; tests not run to completion |
+| `c8cd696e` | Tests of `packages/shared`, `services/conversation`, `services/bot`, mapper, DTO, controllers, router, gRPC, infrastructure; Swagger regenerated; E2E helpers and new scenarios in `test/e2e/thread_session_test.go`; controller fixes (the list passes `agent_id`) | UNFINISHED: compiles; tests not run to completion; E2E not run |
 
 Web contract gaps the web worker reported (not fixed): the session inside a conversation has no `first_seq`/`last_seq`
 (the desk reads ranges from `GET /conversations/:id/sessions`); an empty session returns `first_message_id: ""` (jump
@@ -214,8 +214,8 @@ pages by `first_seq`).
 Remaining, in order:
 
 1. Run and fix: `go test -race -p 1 -count=1` over `./packages/shared/... ./services/conversation/... ./services/bot/...
-   ./services/api/...` (disposable PostgreSQL, Kafka, Redis as the R0 record describes). Finish what `b6d93d0d` and
-   `5df10e8f` left: the fate table of the R0 record, invariant tests named after design section 8, no conversion tests.
+   ./services/api/...` (disposable PostgreSQL, Kafka, Redis as the R0 record describes). Finish what `44374587` and
+   `c8cd696e` left: the fate table of the R0 record, invariant tests named after design section 8, no conversion tests.
 2. Optional small API addition for the web: `first_seq`/`last_seq` on the session inside a conversation DTO.
 3. `make migrate-validate`, Atlas drift check, gofmt, `go vet`, `uv run pytest` in `services/ai`, web lint/build/tests.
 4. E2E on a temporary stack built from the branch; the fixed host ports belong to the owner's `hexta-test` stack
@@ -240,16 +240,16 @@ touched.
 Found at the start: the second session's "compiles" hid 16 core service test files behind temporary build tags
 (`w7a`, `w7apending`, `w7b`, `w7c`), so a green `go test` did not run the thread action, bot action, router, expiry,
 projector and session tests at all; and two skip guards (`requireThreadStateWrites`) still skipped every bootstrap and
-controller conversation test whose prerequisite had been fixed in `f53d027c`. Both are gone: no Go file carries a
+controller conversation test whose prerequisite had been fixed in `f69ed3f3`. Both are gone: no Go file carries a
 build tag, and no conversation test skips.
 
 | Commit | What |
 | --- | --- |
-| `ae8ff8ee` (fixup of `a79a7c2e`) | Production fix: a tenant without a default agent failed ingress (GORM scans `[]*string` into `string` and rejects the NULL of the agent lookup); `ConnectionAgentID` and `LockConnection` scan `sql.NullString` |
-| `bca0c40e` | Six tagged files that compiled run again; skip guards removed |
-| `da446506` | `thread_seq`, expiry, drafts, bot actions, attachments ported; the test facade rebuilds the view before `Summary` too |
-| `46a895ca` | Sessions, projector, bot agent on/off (`reply_mode_decisions_test.go` renamed `bot_agent_decisions_test.go`) |
-| `3c28bf47` | Agent event paths; `characterization_agent_migration_test.go` renamed `session_rules_test.go` and rewritten; `thread_invariants_test.go`: `TestInvariant1…7`, one per design section 8 invariant |
+| folded into the W2 commit `76c0dbf8` by the autosquash | Production fix: a tenant without a default agent failed ingress (GORM scans `[]*string` into `string` and rejects the NULL of the agent lookup); `ConnectionAgentID` and `LockConnection` scan `sql.NullString` |
+| `9cf1c5c6` | Six tagged files that compiled run again; skip guards removed |
+| `d816dcc1` | `thread_seq`, expiry, drafts, bot actions, attachments ported; the test facade rebuilds the view before `Summary` too |
+| `f8c36dbd` | Sessions, projector, bot agent on/off (`reply_mode_decisions_test.go` renamed `bot_agent_decisions_test.go`) |
+| `22aa4696` | Agent event paths; `characterization_agent_migration_test.go` renamed `session_rules_test.go` and rewritten; `thread_invariants_test.go`: `TestInvariant1…7`, one per design section 8 invariant |
 
 Test mapping decisions (fate table "rewrite"; no conversion tests):
 
@@ -269,9 +269,9 @@ Later commits of the third session:
 
 | Commit | What |
 | --- | --- |
-| `a497b360` | The session inside a conversation gains `opened_at`, `first_seq`, `last_seq` (the web contract gap above); the snapshot and the view carry them and the session's `handoff_reason` (list rows had none); migrations `20261220181229_r4_view_session_range` (api) and `20261220181231_r4_view_session_range` (conversation), generated, four nullable columns |
-| `cc77b036` | Web: `withLatestSession` merges the conversation's latest session into the loaded list (node test added) |
-| `28884f19` | System design modules 03, 04, 06, 07, 09, epic README, plan status, changelog |
+| `ea066109` | The session inside a conversation gains `opened_at`, `first_seq`, `last_seq` (the web contract gap above); the snapshot and the view carry them and the session's `handoff_reason` (list rows had none); migrations `20261220181229_r4_view_session_range` (api) and `20261220181231_r4_view_session_range` (conversation), generated, four nullable columns |
+| `d56ff22d` | Web: `withLatestSession` merges the conversation's latest session into the loaded list (node test added) |
+| `ee86385e` | System design modules 03, 04, 06, 07, 09, epic README, plan status, changelog |
 
 Engineer decision 16 (gap left by the design): the session inside the conversation DTO carries `opened_at` besides
 the `first_seq`/`last_seq` of design 6.1, because a client cannot place or label a session without its open time. It
@@ -282,10 +282,43 @@ Verification of the third session (disposable fixture `hexta-r4-tests`, Go 1.27.
 
 | Check | Command | Result |
 | --- | --- | --- |
-| Race tests, all workspace modules | `go test -race -p 1 -count=1 ./services/api/... ./services/connector/... ./services/media/... ./services/bot/... ./services/conversation/... ./packages/shared/... ./test/...` with the R0 variables | PASS at `3c28bf47`: 66 packages with tests, 689 tests (182 subtests) passed, 0 failed, 13 skipped: the Kafka SASL/TLS and Redis AUTH/TLS live tests (no secured broker or Redis) and the 11 E2E tests (run separately below). Affected packages rerun after `a497b360`: PASS |
+| Race tests, all workspace modules | `go test -race -p 1 -count=1 ./services/api/... ./services/connector/... ./services/media/... ./services/bot/... ./services/conversation/... ./packages/shared/... ./test/...` with the R0 variables | PASS at `22aa4696`: 66 packages with tests, 689 tests (182 subtests) passed, 0 failed, 13 skipped: the Kafka SASL/TLS and Redis AUTH/TLS live tests (no secured broker or Redis) and the 11 E2E tests (run separately below). Affected packages rerun after `ea066109`: PASS |
 | Vet | `go vet` on the same patterns | PASS |
 | Swagger | `make swagger`, `go test ./services/api/docs/` | regenerated; PASS |
 | Atlas | `make migrate-validate`; `atlas migrate diff ci_schema_check --env <env>` for api, ai, bot, conversation, connector, media | PASS; in sync, no file written |
 | Fresh apply | `scripts/migrate.sh apply` on empty databases for conversation (11 migrations) and bot (4); api through every DB test template; ai (7) | PASS |
 | Python | `uv run pytest -q` in `services/ai` with `AI_TEST_DATABASE_URL` on an Atlas-migrated disposable database | PASS: 522 passed, 0 skipped |
 | Web | `pnpm --filter web lint`, `pnpm build`, `node --test` over every `*.test.mjs` | PASS: lint clean, build ok, 46 tests |
+
+Engineer decision 17 (found by the E2E run, `0154d4ed`): placement of a customer message on an idle thread compares
+by whole seconds. Platform times have no finer resolution (Telegram `date`), so a customer who wrote within the second
+a member closed the session was stored as delayed history: the thread stayed idle and nobody answered, against D12
+and invariant 2. History now means a source time before the second of the session's last activity; replays never
+reach placement (ingress deduplicates by source identity). The rule itself predates R4 (`a736f3c6`).
+
+E2E, checker and browser pass (temporary stack `COMPOSE_PROJECT_NAME=hexta-r4-e2e ./scripts/local.sh --media up
+--build -d --wait`: fake AI provider, mock Meta and Telegram, media on the local S3 gateway; the owner's `hexta-test`
+stack was already stopped, so nothing of it was paused, rebuilt or reseeded):
+
+| Check | Command | Result |
+| --- | --- | --- |
+| E2E suite | `cd test && HEXTA_E2E=1 HEXTA_API_URL=http://localhost:8080 HEXTA_WEB_URL=http://localhost:3000 HEXTA_MOCK_URL=http://localhost:58090 go test -count=1 -v ./e2e/...` | First run FAIL: `TestBotHandsOverMemberClaimsRepliesClosesAndTheBotTakesTheNextMessage` (decision 17). After `0154d4ed` and a rebuild: PASS, 10 tests passed (the five R4 scenarios of plan W7 and the five media and router scenarios), 0 failed, 1 skipped (opt-in evidence seed) |
+| Evidence seed | same plus `HEXTA_EVIDENCE_SEED=1 HEXTA_EVIDENCE_DIR=<scratch>` `-run TestSeedEvidenceTenant` | PASS |
+| `cmd/thread-state-check` on the E2E data | `API_DATABASE_URL=<stack database> go run ./services/api/cmd/thread-state-check -samples 5` | PASS, exit 0: 38 threads (9 bot, 3 idle, 18 member, 8 waiting), 47 sessions (27 open), 101 messages, 0 findings in all seven checks |
+| Browser pass | Headless Chrome driven by `playwright-core` from a scratch folder (Claude in Chrome was not available in this session), signed in as the seeded owner: desk list, a bot session with a draft in review, a waiting conversation, a member session with a rejected upload, claiming a waiting conversation from the desk, Settings › Agents, Teams, Channels, Statistics | PASS after `663bb063`; 0 console errors. Found and fixed: a waiting conversation marked its closed bot session "current", and a long end cause overflowed the session card. Not a regression: the desk bell re-reads the summary on its poll interval, so it lags a claim by up to one interval (the server count was already right). Keyboard, responsive and dark-mode paths: NOT_RUN |
+
+The temporary stack was removed with its volumes and images (`docker compose -p hexta-r4-e2e down -v --rmi local`)
+and the generated `infrastructure/.env.local*` deleted.
+
+Final run on the branch tip `663bb063` (after the autosquash, before this record): race tests over the seven workspace
+modules PASS: 66 packages with tests, 690 tests (182 subtests) passed, 0 failed, 13 skipped (the two secured live
+tests and the 11 E2E tests, which passed against the stack above); `sh scripts/check-gofmt.sh` and `go vet` PASS.
+
+Handoff: the pull request is open and waits for the owner's review; it is not merged. After the merge: verify the
+release on the test cluster (the reset runs there), then tick R4 in the epic README. Left as they were: the local
+branches `claude/remove-auto-send-gates` and `feat/tenant-model-choice` (they touch code R4 rewrote), the desk bell's
+poll lag, keyboard/responsive/dark-mode checks of the desk.
+
+Commit hashes in this record are those after `git rebase -i --autosquash 229365b2` (2026-12-21), which folded the one
+fixup into the W2 commit and changed every hash after `8a3e0011`; the tree was checked identical before and after. W4
+still precedes W3 in the history (not reordered: the packages only build at the tip either way).
