@@ -56,7 +56,7 @@ A phase is checked once its PR is merged into `main`.
 No application code has changed. The design and plan were written from `main` 0072defe and checked against the code
 they name; the session record lists what was read and what was not verified.
 
-R0 (2026-12-20, on `8436f62b` plus the test helper repair): `gofmt`, `go vet` and `go test -race` over the Go
+R0 (2026-12-20, on `8436f62b` plus the test helper repair; `main` at `2a7d5e53` has the same Go sources): `gofmt`, `go vet` and `go test -race` over the Go
 workspace pass with disposable PostgreSQL, Kafka and Redis (667 tests; the two secured-broker live tests and the six
 E2E tests are NOT_RUN). The E2E suite has not run against current `main`, and the dump procedure has been rehearsed
 only on a disposable database. Details: [R0 session](sessions/2026-12-20_r0-safety-net.md).
@@ -67,7 +67,8 @@ only on a disposable database. Details: [R0 session](sessions/2026-12-20_r0-safe
   design and plan written ([PR #224](https://github.com/TruongHoang2004/Hexta/pull/224), merged); E1–E12 approved
   by the owner the same day (follow-up in the session record).
 - [2026-12-20 R0 safety net](sessions/2026-12-20_r0-safety-net.md) — in-review: E2E helpers moved off removed
-  routes, test fate table, dump and restore procedure (plan section 6.1), checks recorded.
+  routes, test fate table, dump and restore procedure (plan section 6.1), checks recorded
+  ([PR #228](https://github.com/TruongHoang2004/Hexta/pull/228), open).
 
 ## Next work
 

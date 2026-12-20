@@ -18,7 +18,9 @@ checks on `main`. No application code, schema, contract or deployment changes. P
 
 ## Starting evidence
 
-- Branch `test/epic-013-r0-safety-net`, cut from `origin/main` `8436f62b` (merge of PR #225) in its own worktree.
+- Branch `test/epic-013-r0-safety-net`, cut from `origin/main` `8436f62b` (merge of PR #225) in its own worktree,
+  rebased onto `2a7d5e53` before delivery: PR #226 (compact web layout) merged meanwhile and changes no Go,
+  migration, script or infrastructure file, so the recorded Go results stand. Delivered as [PR #228](https://github.com/TruongHoang2004/Hexta/pull/228) (open).
 - Routes checked against `services/api/internal/present/http/router/{router,agent_routes,messaging_command_routes}.go`
   and the request DTOs in `present/http/dto/messaging.go`.
 - A local stack of the user (`hexta-test-*` containers from `Hexta-infra` `test/local.sh`) was running Hexta
@@ -217,5 +219,8 @@ are the workspace modules of `go.work`.
   ports of `infrastructure/compose.demo.yml` are fixed and held by the user's `hexta-test` stack, so that stack has
   to be stopped for the run or rebuilt at current `main` with media: the owner decides. Whether the scenarios pass
   on current `main` is unknown until then.
-- The R0 checklist line of the epic is ticked only after this PR is merged and the E2E run is recorded.
+- The R0 checklist line of the epic is ticked only after [PR #228](https://github.com/TruongHoang2004/Hexta/pull/228) is merged and the E2E run is recorded.
+- Not changed here: PR #226 merged `feat/inbox-compact-layout`, which settles item 3 of the plan's section 10 and
+  one risk row, and it reshaped desk components that the plan's R5 web list names; the plan text still says
+  otherwise.
 - R1 and R2 can start from the fate table; both must add their tables to `bounded_context_boundary_test.go`.
