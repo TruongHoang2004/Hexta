@@ -355,15 +355,9 @@ definitions:
       is_default:
         type: boolean
       kind:
-        description: Kind is ai (bot agent), team (team agent) or person (human agent);
-          legacy script bot agents read script.
         enum:
-        - person
-        - ai
-        - script
+        - bot
         - team
-        type: string
-      member_id:
         type: string
       name:
         type: string
@@ -381,12 +375,6 @@ definitions:
         type: string
       team_id:
         type: string
-      type:
-        enum:
-        - human
-        - bot
-        - team
-        type: string
       updated_at:
         type: string
     type: object
@@ -403,8 +391,8 @@ definitions:
         type: string
       expected_turn_version:
         description: |-
-          ExpectedTurnVersion is the turn version the reviewer saw; a different current version is a 409
-          TURN_VERSION_CONFLICT whose data is the current turn.
+          ExpectedTurnVersion is the version of the draft's session as the reviewer saw it; a different current version is a
+          409 TURN_VERSION_CONFLICT whose data is the current session.
         minimum: 1
         type: integer
       text:
@@ -449,10 +437,6 @@ definitions:
         type: boolean
       auto_send_written_answers:
         type: boolean
-      brain:
-        enum:
-        - ai
-        type: string
       created_at:
         type: string
       enabled:
@@ -461,19 +445,10 @@ definitions:
         type: string
       is_default:
         type: boolean
-      kind:
-        description: Kind is the bot agent's kind (ai).
-        enum:
-        - ai
-        type: string
       name:
         type: string
       review_required:
         type: boolean
-      team_id:
-        description: TeamID is always null for an AI bot (the field goes with the
-          legacy team bots).
-        type: string
       updated_at:
         type: string
     type: object
@@ -905,14 +880,16 @@ definitions:
         type: string
       is_default:
         type: boolean
-      review_required:
-        type: boolean
-      team_id:
-        type: string
-      type:
+      kind:
         enum:
         - bot
         - team
+        type: string
+      name:
+        type: string
+      review_required:
+        type: boolean
+      team_id:
         type: string
     type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.CreateAgentRequest:
@@ -923,7 +900,7 @@ definitions:
         type: boolean
       kind:
         enum:
-        - ai
+        - bot
         - team
         type: string
       name:
@@ -1006,6 +983,13 @@ definitions:
     - answer
     - name
     - triggers
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.DraftApproval:
+    properties:
+      conversation:
+        $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.MessagingConversation'
+      message:
+        $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.MessagingMessage'
     type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.FacebookOAuthPagesResponse:
     properties:
@@ -1194,8 +1178,7 @@ definitions:
       agent:
         allOf:
         - $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ConversationAgent'
-        description: 'Agent is the conversation''s agent (EPIC-013 R3): its connection''s
-          agent, else the tenant''s default agent.'
+        description: Agent is the conversation's own agent with its current settings.
       conversation:
         $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.MessagingConversation'
       messages:
@@ -1205,7 +1188,7 @@ definitions:
       next_cursor:
         type: string
       proposals:
-        description: Proposals are the latest turn's live bot reply proposals (at
+        description: Proposals are the latest session's live bot reply proposals (at
           most one routing or pending proposal).
         items:
           $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ReplyProposal'
@@ -1269,8 +1252,6 @@ definitions:
         description: 'ThreadSeq is the message''s number in its conversation: dense
           from 1, in the order messages were stored.'
         type: integer
-      turn_id:
-        type: string
     type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.MessagingPage:
     properties:
@@ -1306,7 +1287,9 @@ definitions:
       first_seq:
         description: |-
           FirstSeq and LastSeq are the session's range of the conversation's message numbers (thread_seq); last_seq is
-          null while the session is open, and an empty closed session has last_seq = first_seq - 1.
+          null while the session is open, and an empty closed session has last_seq = first_seq - 1. A message belongs to
+          the session whose range holds its number; a message numbered between two sessions arrived while the conversation
+          waited for a member.
         type: integer
       last_seq:
         type: integer
@@ -1363,14 +1346,20 @@ definitions:
     type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.MessagingSummary:
     properties:
+      review_pending_count:
+        description: ReviewPendingCount is the number of conversations the bot handles
+          whose answer waits for staff review.
+        type: integer
       waiting_staff_count:
-        description: |-
-          WaitingStaffCount is the number of open conversations waiting for staff: unassigned under staff control, or
-          under bot handling with a proposal waiting for review (review_pending).
+        description: WaitingStaffCount is the number of conversations waiting for
+          a member of their agent's team (state waiting).
         type: integer
     type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.MessagingThread:
     properties:
+      agent_id:
+        description: AgentID is the conversation's agent (a bot agent or a team agent).
+        type: string
       avatar_url:
         description: AvatarURL is a presigned URL (about 10 minutes) of the customer's
           avatar; omitted when there is none.
@@ -1387,35 +1376,68 @@ definitions:
         type: string
       id:
         type: string
+      last_seq:
+        description: LastSeq is the number of the conversation's last message.
+        type: integer
+      state:
+        description: |-
+          State says who has the customer now: idle (nothing in progress), bot (the agent's bot handles the open session),
+          waiting (no open session: a member of the agent's team has to take the conversation), member (a team member
+          handles the open session).
+        enum:
+        - idle
+        - bot
+        - waiting
+        - member
+        type: string
       updated_at:
+        type: string
+      version:
+        description: |-
+          Version advances on every state change, never on a message; send it as expected_thread_version with the thread
+          actions (claim, assign, return-to-bot).
+        type: integer
+      waiting_reason:
+        enum:
+        - new_conversation
+        - bot_off
+        - customer_requested_staff
+        - insufficient_information
+        - ai_error
+        - business_review
+        - staff_handoff
+        type: string
+      waiting_since:
+        description: WaitingSince and WaitingReason are set exactly while state is
+          waiting.
         type: string
     type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.MessagingTurn:
     properties:
-      assignee_agent_id:
-        description: AssigneeAgentID is the agent (human or bot) that holds the turn;
-          omitted when it waits in a team queue.
-        type: string
-      assignee_id:
-        type: string
       close_cause:
-        description: CloseCause is expired or closed_manually on a closed turn.
+        description: |-
+          CloseCause says how the session closed. expired and closed_manually ended the conversation; handed_off (the bot
+          gave up) and released (the member gave it back to the team) left it waiting; taken_over, reassigned and
+          returned_to_bot were followed by the next handler's session; rerouted closed a bot session whose channel now
+          points to another agent.
         enum:
         - expired
         - closed_manually
+        - handed_off
+        - taken_over
+        - reassigned
+        - released
+        - returned_to_bot
+        - rerouted
         type: string
       closed_at:
-        description: ClosedAt is set on a closed turn (24-hour inactivity expiry or
-          manual close); a new customer message opens a new turn.
+        description: ClosedAt is set on a closed session.
         type: string
       closed_by:
-        description: ClosedBy is the member who closed the session manually.
+        description: ClosedBy is the member who closed the session (manual close,
+          takeover, assignment, release, return to the bot).
         type: string
       context_revision:
-        type: integer
-      control:
-        type: string
-      control_generation:
         type: integer
       customer_intent:
         description: CustomerIntent is the bot's latest reading of what the customer
@@ -1425,37 +1447,41 @@ definitions:
         - after_sales
         - information
         type: string
-      handling_state:
-        description: HandlingState is who handles an open turn; CLOSED once the turn
-          (session) is closed.
+      handler_kind:
+        description: HandlerKind is bot or member; HandlerMemberID is the member's
+          user ID of a member session, null for the bot's.
         enum:
-        - BOT_ACTIVE
-        - WAITING_STAFF
-        - STAFF_ACTIVE
-        - UNKNOWN
-        - CLOSED
+        - bot
+        - member
+        type: string
+      handler_member_id:
+        type: string
+      handoff_reason:
+        description: HandoffReason is why the session was handed over (close_cause
+          handed_off or released).
+        enum:
+        - customer_requested_staff
+        - insufficient_information
+        - ai_error
+        - business_review
+        - staff_handoff
+        - bot_off
         type: string
       id:
         type: string
       last_activity_at:
         type: string
-      last_handler_id:
-        description: LastHandlerID is the last staff member assigned to the session
-          (kept after return to the bot).
-        type: string
       lifecycle:
-        type: string
-      needs_human:
-        type: boolean
-      needs_human_reason:
-        description: NeedsHumanReason is the handoff reason code behind needs_human;
-          omitted when none was given.
+        enum:
+        - open
+        - closed
         type: string
       note:
         type: string
       outcome:
-        description: Outcome and Note describe the session; expired sessions have
-          no outcome until one is recorded.
+        description: |-
+          Outcome and Note describe the session; a session that was not closed by a person has no outcome until one is
+          recorded.
         enum:
         - order_placed
         - consulted
@@ -1466,17 +1492,14 @@ definitions:
         type: string
       review_pending:
         description: |-
-          ReviewPending is true while the bot handles the turn and its proposal waits for staff review: the
-          conversation counts as waiting for staff and does not expire until the proposal is sent, discarded or
-          superseded.
+          ReviewPending is true while the bot's session has a proposal waiting for staff review: the session does not
+          expire until the proposal is sent, discarded or superseded.
         type: boolean
-      team_id:
-        description: TeamID is the team whose queue the turn is in; omitted while
-          the bot handles it and on closed turns.
-        type: string
       thread_id:
         type: string
       version:
+        description: Version advances with every change of the session; send it as
+          expected_turn_version with the session actions.
         type: integer
     type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.MyScriptPermissionsResponse:
@@ -2102,8 +2125,6 @@ definitions:
         items:
           $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ProposalCitation'
         type: array
-      control_generation:
-        type: integer
       created_at:
         type: string
       draft_message_id:
@@ -2807,10 +2828,6 @@ definitions:
     type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.Team:
     properties:
-      agent_ids:
-        items:
-          type: string
-        type: array
       created_at:
         type: string
       id:
@@ -2828,12 +2845,6 @@ definitions:
     type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.TeamRequest:
     properties:
-      agent_ids:
-        items:
-          type: string
-        maxItems: 500
-        minItems: 1
-        type: array
       member_ids:
         items:
           type: string
@@ -2844,6 +2855,7 @@ definitions:
         maxLength: 320
         type: string
     required:
+    - member_ids
     - name
     type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.TeamsResponse:
@@ -2984,6 +2996,45 @@ definitions:
       revoked:
         type: boolean
     type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ThreadActionRequest:
+    properties:
+      expected_thread_version:
+        description: |-
+          ExpectedThreadVersion is thread.version as the caller last saw it; a different current version is a 409
+          THREAD_VERSION_CONFLICT whose data is the current conversation.
+        minimum: 1
+        type: integer
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ThreadAssignRequest:
+    properties:
+      expected_thread_version:
+        minimum: 1
+        type: integer
+      member_id:
+        maxLength: 255
+        minLength: 1
+        type: string
+    required:
+    - member_id
+    type: object
+  github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ThreadVersionConflict:
+    properties:
+      code:
+        example: THREAD_VERSION_CONFLICT
+        type: string
+      data:
+        $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.MessagingConversation'
+      detail:
+        type: string
+      http_status:
+        type: integer
+      message:
+        type: string
+      source:
+        type: string
+      trace_id:
+        type: string
+    type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.TurnActionRequest:
     properties:
       expected_turn_version:
@@ -3003,8 +3054,8 @@ definitions:
         type: string
       expected_turn_version:
         description: |-
-          ExpectedTurnVersion is the turn version the caller last saw; a different current version is a 409
-          TURN_VERSION_CONFLICT whose data is the current turn.
+          ExpectedTurnVersion is the session version the caller last saw; a different current version is a 409
+          TURN_VERSION_CONFLICT whose data is the current session.
         minimum: 1
         type: integer
       text:
@@ -3019,8 +3070,8 @@ definitions:
         minimum: 1
         type: integer
       reason:
-        description: Reason is the handoff reason of a team transfer (default staff_handoff);
-          not allowed with to_agent_id.
+        description: Reason is the handover reason of a release to the team (default
+          staff_handoff); not allowed with to bot.
         enum:
         - customer_requested_staff
         - insufficient_information
@@ -3028,14 +3079,16 @@ definitions:
         - business_review
         - staff_handoff
         type: string
-      to_agent_id:
-        description: ToAgentID is a human agent (claim when it is the caller's own,
-          else reassign) or the inbox's bot agent.
+      to:
+        description: |-
+          To is team (release the conversation to the agent's team: it waits for a member) or bot (return it to the
+          agent's bot).
+        enum:
+        - team
+        - bot
         type: string
-      to_team_id:
-        description: 'ToTeamID is the tenant''s default team: the turn waits in its
-          queue with Reason.'
-        type: string
+    required:
+    - to
     type: object
   github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.TurnVersionConflict:
     properties:
@@ -3441,6 +3494,12 @@ definitions:
         $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ConnectionDTO'
       meta: {}
     type: object
+  ? github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_DraftApproval
+  : properties:
+      data:
+        $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.DraftApproval'
+      meta: {}
+    type: object
   ? github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_FacebookOAuthPagesResponse
   : properties:
       data:
@@ -3499,6 +3558,12 @@ definitions:
   : properties:
       data:
         $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.MessageAttachment'
+      meta: {}
+    type: object
+  ? github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_MessagingConversation
+  : properties:
+      data:
+        $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.MessagingConversation'
       meta: {}
     type: object
   ? github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_MessagingDetail
@@ -4062,13 +4127,14 @@ paths:
       consumes:
       - application/json
       description: 'Bot token only (scoped to this tenant and one bot agent). The
-        bot must hold the conversation (bot-handled, its agent assigned, still the
-        inbox''s active bot). Go applies the router''s rules: a handoff candidate
-        moves the conversation to staff; script answers use the active script version''s
-        text; with review required (or a model-written answer outside the AI answer
-        policy) a draft waits for staff; otherwise the reply is sent. request_id makes
-        the call idempotent. 409 TURN_VERSION_CONFLICT when expected_turn_version
-        is not current: drop the result.'
+        session must be an open bot session of a conversation whose agent is this
+        bot agent, while the agent is enabled. Go applies the router''s rules: a handoff
+        candidate closes the bot''s session (handed_off) and the conversation waits
+        for the agent''s team; script answers use the active script version''s text;
+        with review required (or a model-written answer outside the AI answer policy)
+        a draft waits for staff; otherwise the reply is sent. request_id makes the
+        call idempotent. 409 TURN_VERSION_CONFLICT when expected_turn_version is not
+        current: drop the result.'
       parameters:
       - description: Tenant ID
         in: path
@@ -4126,10 +4192,12 @@ paths:
     post:
       consumes:
       - application/json
-      description: Bot token only. The bot must hold the conversation. Moves it to
-        the inbox's team queue with a bot handoff reason, fences in-flight bot work
-        and cancels undispatched bot sends. 409 TURN_VERSION_CONFLICT when expected_turn_version
-        is not current.
+      description: Bot token only. The session must be an open bot session of a conversation
+        whose agent is this bot agent. The session closes (handed_off) with the bot's
+        handover reason, its pending draft is dropped and its undispatched sends are
+        cancelled; the conversation waits for a member of the agent's team. Returns
+        the closed session. 409 TURN_VERSION_CONFLICT when expected_turn_version is
+        not current.
       parameters:
       - description: Tenant ID
         in: path
@@ -4180,7 +4248,7 @@ paths:
             $ref: '#/definitions/errors.ErrorResponse'
       security:
       - BearerAuth: []
-      summary: Hand a bot's conversation to the team queue (bot action)
+      summary: Hand a bot's conversation to its agent's team (bot action)
       tags:
       - Bot actions
   /api/v1/channel-types:
@@ -4532,13 +4600,12 @@ paths:
       - Tenants
   /api/v1/tenants/{tenantID}/agents:
     get:
-      description: 'Active tenant membership required. Routing agents are bot agents
-        (type bot, kind ai: an AI bot; status and review_policy are its enabled and
-        review settings) and team agents (type team); each lists the connections routed
-        to it (connection_ids; a connection without its own agent counts for the default
-        agent, is_default). Human agents mirror tenant members (member_id) until the
-        agent rows are contracted. Bot agents first, then by creation time and id
-        (at most 500).'
+      description: 'Active tenant membership required. An agent is a bot agent (kind
+        bot: bot_id names its AI bot; status and review_policy are its enabled and
+        review settings; team_id is its fallback team) or a team agent (kind team:
+        team_id is its team); each lists the connections routed to it (connection_ids;
+        a connection without its own agent counts for the default agent, is_default).
+        Bot agents first, then by creation time and id (at most 500).'
       parameters:
       - description: Tenant ID
         in: path
@@ -4572,11 +4639,11 @@ paths:
     post:
       consumes:
       - application/json
-      description: Tenant owner only (EPIC-013 R3). kind ai creates a bot agent together
-        with its AI bot (enabled and review_required set its state; team_id is its
-        fallback team); kind team creates a team agent of team_id. The agent routes
-        nothing until a connection names it (PUT connections/{id}/agent) or it becomes
-        the default agent (is_default). session_inactivity_minutes (60–10080, default
+      description: Tenant owner only. kind bot creates a bot agent together with its
+        AI bot (enabled and review_required set its state; team_id is its fallback
+        team); kind team creates a team agent of team_id. The agent routes nothing
+        until a connection names it (PUT connections/{id}/agent) or it becomes the
+        default agent (is_default). session_inactivity_minutes (60–10080, default
         1440) closes an inactive session. 409 when the tenant already has 100 routing
         agents.
       parameters:
@@ -4623,14 +4690,13 @@ paths:
     put:
       consumes:
       - application/json
-      description: 'Tenant owner only (EPIC-013 R3). Sets the name, team (a team agent''s
-        team, a bot agent''s fallback team) and session_inactivity_minutes; a bot
-        agent also takes enabled (disabled: new conversations wait for its team, and
-        a bot-handled conversation is handed to staff by its next customer message)
-        and review_required (every reply waits for staff review). is_default true
-        makes it the default agent; the current default cannot be set false. 404 for
-        a human agent row or another tenant''s agent. No optimistic version: the last
-        write wins.'
+      description: 'Tenant owner only. Sets the name, team (a team agent''s team,
+        a bot agent''s fallback team) and session_inactivity_minutes; a bot agent
+        also takes enabled (disabled: new conversations wait for its team, and a conversation
+        the bot handles is handed over to the team by its next customer message) and
+        review_required (every reply waits for staff review). is_default true makes
+        it the default agent; the current default cannot be set false. 404 for another
+        tenant''s agent. No optimistic version: the last write wins.'
       parameters:
       - description: Tenant ID
         in: path
@@ -4715,7 +4781,7 @@ paths:
       - application/json
       description: Tenant owner only. A grant lets the member edit and publish bot
         playbooks, use the playground and manage test cases; it never lets them change
-        bots, inboxes, teams or the reply mode. Idempotent; the member must belong
+        bots, agents, teams or channel routing. Idempotent; the member must belong
         to the workspace to be allowed.
       parameters:
       - description: Tenant ID
@@ -4871,11 +4937,11 @@ paths:
       consumes:
       - application/json
       description: 'Tenant owner only. enabled lets the bot agent take new conversations
-        of the connections routed to it (disabled: they wait for its team, and a bot-handled
-        conversation is handed to staff by its next customer message); review_required
-        makes every reply wait for staff review; the AI answer opt-ins apply only
-        while the bot is enabled without review. PUT agents/{id} changes the same
-        name, enabled and review fields.'
+        of the connections routed to it (disabled: they wait for its team, and a conversation
+        the bot handles is handed over to the team by its next customer message);
+        review_required makes every reply wait for staff review; the AI answer opt-ins
+        apply only while the bot is enabled without review. PUT agents/{id} changes
+        the same name, enabled and review fields.'
       parameters:
       - description: Tenant ID
         in: path
@@ -5816,11 +5882,12 @@ paths:
     put:
       consumes:
       - application/json
-      description: Tenant owner only (EPIC-013 R3). New conversations of the connection
-        go to the agent (a bot or team agent of the tenant). Existing conversations
-        keep their control; their next customer message follows the new agent. 400
-        for an agent that is not a bot or team agent of this tenant; 404 for an unknown
-        connection.
+      description: 'Tenant owner only. New conversations of the connection go to the
+        agent (a bot or team agent of the tenant). A conversation keeps its agent:
+        one that waits for a member or that a member handles finishes on the old agent;
+        one the bot handles is closed (rerouted) by the customer''s next message,
+        which starts the customer''s conversation with the new agent. 400 for an agent
+        that is not a bot or team agent of this tenant; 404 for an unknown connection.'
       parameters:
       - description: Tenant ID
         in: path
@@ -5870,8 +5937,8 @@ paths:
     get:
       consumes:
       - application/json
-      description: Simulator only; no real provider sending. Requires current active
-        tenant membership.
+      description: One row per conversation (a customer on a connection with one agent),
+        from the conversation read model. Requires current active tenant membership.
       parameters:
       - description: Tenant ID
         in: path
@@ -5886,14 +5953,28 @@ paths:
         in: query
         name: limit
         type: integer
-      - description: all (includes closed turns), mine, unassigned, needs_human, waiting,
-          bot, review (a bot answer waits for staff review) or handoff (handed to
-          staff, unassigned) (open turns only)
+      - description: all (default; includes idle conversations), waiting (waits for
+          a member of its agent's team), mine (the caller handles it), bot (the bot
+          handles it) or review (a bot answer waits for staff review); every filter
+          but all lists engaged conversations only
+        enum:
+        - all
+        - mine
+        - waiting
+        - bot
+        - review
         in: query
         name: filter
         type: string
-      - description: 'newest (default) or priority: review waiting, handed off, mine,
-          bot, other open, closed; newest first within each'
+      - description: Only this agent's conversations (agent UUID)
+        in: query
+        name: agent_id
+        type: string
+      - description: 'newest (default) or priority: review waiting, waiting for a
+          member, mine, bot, other members'', idle; newest first within each'
+        enum:
+        - newest
+        - priority
         in: query
         name: sort
         type: string
@@ -5926,22 +6007,205 @@ paths:
             $ref: '#/definitions/errors.ErrorResponse'
       security:
       - BearerAuth: []
-      summary: List tenant conversations with current assignment
+      summary: List tenant conversations with their state and latest session
       tags:
       - Messaging
-  /api/v1/tenants/{tenantID}/conversations/{id}/messages:
-    get:
+  /api/v1/tenants/{tenantID}/conversations/{id}/actions/assign:
+    post:
       consumes:
       - application/json
-      description: Simulator only; no real provider sending. Requires current active
-        tenant membership.
+      description: 'The member becomes the handler of a new session, from state waiting,
+        bot or member: the session that was open closes first (the bot''s with taken_over,
+        another member''s with reassigned). member_id must be a current tenant member
+        in the conversation agent''s team. 409 THREAD_VERSION_CONFLICT when expected_thread_version
+        is not current (data: the current conversation); 409 CONFLICT when that member
+        already handles the conversation or it is idle.'
       parameters:
       - description: Tenant ID
         in: path
         name: tenantID
         required: true
         type: string
-      - description: Resource ID
+      - description: Conversation ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Member
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ThreadAssignRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_MessagingConversation'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ThreadVersionConflict'
+      security:
+      - BearerAuth: []
+      summary: Assign a conversation to a member of its agent's team (thread action,
+        owner only)
+      tags:
+      - Messaging
+  /api/v1/tenants/{tenantID}/conversations/{id}/actions/claim:
+    post:
+      consumes:
+      - application/json
+      description: 'The caller becomes the handler of a new session. From state waiting
+        the session simply opens; from state bot the bot''s session closes first (taken_over),
+        its unsent replies are cancelled and its pending draft is dropped. Only a
+        member of the conversation agent''s team, or the tenant owner, may. 409 THREAD_VERSION_CONFLICT
+        when expected_thread_version is not current (data: the current conversation);
+        409 CONFLICT when a member already handles the conversation or it is idle
+        (it starts again with the customer''s next message).'
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Conversation ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Conversation version
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ThreadActionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_MessagingConversation'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ThreadVersionConflict'
+      security:
+      - BearerAuth: []
+      summary: 'Take a conversation: claim a waiting one, or take one over from the
+        bot (thread action)'
+      tags:
+      - Messaging
+  /api/v1/tenants/{tenantID}/conversations/{id}/actions/return-to-bot:
+    post:
+      consumes:
+      - application/json
+      description: 'A bot session opens; the bot answers the customer''s next message.
+        From state waiting (no session is open, so only the tenant owner may) or from
+        state member (the handling member or the owner; the member''s session closes
+        with returned_to_bot). Only a conversation of a bot agent has a bot, and only
+        while that bot agent is enabled (409 otherwise). 409 THREAD_VERSION_CONFLICT
+        when expected_thread_version is not current (data: the current conversation);
+        409 CONFLICT when the conversation is idle or the bot already handles it.'
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Conversation ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Conversation version
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ThreadActionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_MessagingConversation'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/errors.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.ThreadVersionConflict'
+      security:
+      - BearerAuth: []
+      summary: Return a conversation to its agent's bot (thread action)
+      tags:
+      - Messaging
+  /api/v1/tenants/{tenantID}/conversations/{id}/messages:
+    get:
+      consumes:
+      - application/json
+      description: The conversation (thread state and latest session, null when it
+        never had one), its messages newest first by thread_seq, the latest session's
+        live bot proposals and the conversation's agent. Requires current active tenant
+        membership.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenantID
+        required: true
+        type: string
+      - description: Conversation (thread) ID
         in: path
         name: id
         required: true
@@ -5983,16 +6247,18 @@ paths:
             $ref: '#/definitions/errors.ErrorResponse'
       security:
       - BearerAuth: []
-      summary: Read bounded conversation message history
+      summary: Read a conversation with its message history
       tags:
       - Messaging
   /api/v1/tenants/{tenantID}/conversations/{id}/sessions:
     get:
-      description: 'Each session is a consultation turn: opened by a customer message,
-        closed after 24 hours of inactivity (expired) or manually (closed_manually).
-        Items carry the turn (close cause, outcome, note, assignee and last handler),
-        message count, first message ID and the orders created from Desk during the
-        session. Requires current active tenant membership.'
+      description: A session (stored as a turn) is a stretch of the conversation handled
+        by one handler, the agent's bot or one team member, from open to close. Items
+        carry the session (handler, close cause, handoff reason, outcome, note), its
+        range of message numbers (first_seq, last_seq), message count, first message
+        ID and the orders created from Desk during the session. Messages numbered
+        between two sessions arrived while the conversation waited for a member. Requires
+        current active tenant membership.
       parameters:
       - description: Tenant ID
         in: path
@@ -6094,8 +6360,10 @@ paths:
       - Messaging
   /api/v1/tenants/{tenantID}/conversations/summary:
     get:
-      description: Tenant-wide Desk notification state for polling. Requires current
-        active tenant membership.
+      description: 'Tenant-wide Desk notification state for polling, from the conversation
+        read model: waiting_staff_count counts conversations waiting for a member
+        of their agent''s team, review_pending_count bot answers waiting for staff
+        review. Requires current active tenant membership.'
       parameters:
       - description: Tenant ID
         in: path
@@ -6127,7 +6395,7 @@ paths:
             $ref: '#/definitions/errors.ErrorResponse'
       security:
       - BearerAuth: []
-      summary: Count conversations waiting for staff
+      summary: Count conversations that need a person
       tags:
       - Messaging
   /api/v1/tenants/{tenantID}/customers:
@@ -6254,15 +6522,18 @@ paths:
     post:
       consumes:
       - application/json
-      description: 'Omit text to send the draft unchanged. The caller acts as their
-        active human agent. Only the assigned sale may approve on a staff-handled
-        conversation; on a bot-handled conversation the approver claims it atomically
-        with the send. The reply is sent as a new conversation message and the draft
-        becomes approved. Retrying the same client_message_id returns the sent message
-        (also across the legacy proposal send). 409 TURN_VERSION_CONFLICT when expected_turn_version
-        is not current (data: the current turn); 409 CONFLICT when the draft is stale
-        (conversation control changed after the bot wrote it), no longer pending,
-        or the channel is not active.'
+      description: 'Omit text to send the draft unchanged. On a session the bot handles
+        (the bot''s own answer waits for review) a member of the conversation agent''s
+        team, or the tenant owner, may approve: approving takes the conversation over,
+        so the bot''s session closes (taken_over), a session opens for the approver
+        and the reply is its first message. On a member''s session (the member asked
+        the bot for a draft) only that member approves. The response carries the sent
+        message and the conversation after it; conversation.turn is the session the
+        reply was sent in. Retrying the same client_message_id returns the sent message.
+        409 TURN_VERSION_CONFLICT when expected_turn_version is not the current version
+        of the draft''s session (data: the current session); 409 CONFLICT when the
+        draft is stale (its session has closed), no longer pending, or the channel
+        is not active.'
       parameters:
       - description: Tenant ID
         in: path
@@ -6286,7 +6557,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_MessagingMessage'
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_DraftApproval'
         "400":
           description: Bad Request
           schema:
@@ -6309,18 +6580,18 @@ paths:
             $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.TurnVersionConflict'
       security:
       - BearerAuth: []
-      summary: 'Approve a pending draft: send it as-is or edited (agent action)'
+      summary: 'Approve a pending draft: send it as-is or edited (session action)'
       tags:
       - Messaging
   /api/v1/tenants/{tenantID}/drafts/{draftID}/reject:
     post:
       consumes:
       - application/json
-      description: 'Nothing is sent. The caller acts as their active human agent:
-        the assignee, the tenant owner, or any member while the conversation is unassigned.
-        Stale drafts can be rejected. Returns the turn. 409 TURN_VERSION_CONFLICT
-        when expected_turn_version is not current (data: the current turn); 409 CONFLICT
-        when the draft is no longer pending.'
+      description: 'Nothing is sent. On a session the bot handles a member of the
+        conversation agent''s team, or the tenant owner, may reject; on a member''s
+        session that member or the owner. Returns the draft''s session. 409 TURN_VERSION_CONFLICT
+        when expected_turn_version is not the current version of the draft''s session
+        (data: the current session); 409 CONFLICT when the draft is no longer pending.'
       parameters:
       - description: Tenant ID
         in: path
@@ -6367,7 +6638,7 @@ paths:
             $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.TurnVersionConflict'
       security:
       - BearerAuth: []
-      summary: Reject a pending draft (agent action)
+      summary: Reject a pending draft (session action)
       tags:
       - Messaging
   /api/v1/tenants/{tenantID}/invitations:
@@ -8398,8 +8669,8 @@ paths:
     get:
       description: Active tenant membership required. Every tenant has a default "Sales"
         team holding every member. Default first, then by name and id (at most 100);
-        member_ids and agent_ids ordered. A team agent routes conversations to a team;
-        a bot agent hands them over to its team.
+        member_ids ordered. A team agent routes conversations to a team; a bot agent
+        hands them over to its team.
       parameters:
       - description: Tenant ID
         in: path
@@ -8434,8 +8705,8 @@ paths:
       consumes:
       - application/json
       description: Tenant owner only. A team of 1–500 current members, named by user
-        ID (member_ids) or human agent ID (agent_ids). A team agent routes conversations
-        to it; a bot agent hands them over to it.
+        ID (member_ids). A team agent routes conversations to it; a bot agent hands
+        them over to it.
       parameters:
       - description: Tenant ID
         in: path
@@ -8531,25 +8802,26 @@ paths:
     post:
       consumes:
       - application/json
-      description: 'Answers the turn''s newest customer message and replaces its live
-        draft. The caller acts as their active human agent: any member on a bot-handled
-        conversation, the assignee on a staff-handled one. A requested draft is never
-        sent automatically and never changes control. Returns the routing job; poll
-        the conversation for the draft. 409 TURN_VERSION_CONFLICT when expected_turn_version
-        is not current (data: the current turn); 409 CONFLICT when the turn is closed,
-        waits for staff, has no customer message, or the bot is off.'
+      description: 'Answers the conversation''s newest customer message and replaces
+        the session''s live draft. On a session the bot handles a member of the conversation
+        agent''s team, or the tenant owner, may ask; on a member''s session that member.
+        A requested draft is never sent automatically and never changes who handles
+        the conversation. Returns the routing job; poll the conversation for the draft.
+        409 TURN_VERSION_CONFLICT when expected_turn_version is not current (data:
+        the current session); 409 CONFLICT when the session is closed, the conversation
+        has no customer message, its agent is a team agent, or the bot is off.'
       parameters:
       - description: Tenant ID
         in: path
         name: tenantID
         required: true
         type: string
-      - description: Turn ID
+      - description: Session (turn) ID
         in: path
         name: id
         required: true
         type: string
-      - description: Turn version
+      - description: Session version
         in: body
         name: request
         required: true
@@ -8584,87 +8856,28 @@ paths:
             $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.TurnVersionConflict'
       security:
       - BearerAuth: []
-      summary: Ask the bot for a new draft at the current conversation control (agent
-        action ask_bot)
-      tags:
-      - Messaging
-  /api/v1/tenants/{tenantID}/turns/{id}/actions/resolve:
-    post:
-      consumes:
-      - application/json
-      description: 'The caller''s active human agent must hold the turn under staff
-        control. Restarts the 24-hour inactivity window and keeps staff control. 409
-        TURN_VERSION_CONFLICT when expected_turn_version is not current (data: the
-        current turn); 409 CONFLICT when the turn is closed or does not need a person.'
-      parameters:
-      - description: Tenant ID
-        in: path
-        name: tenantID
-        required: true
-        type: string
-      - description: Turn ID
-        in: path
-        name: id
-        required: true
-        type: string
-      - description: Turn version
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.TurnActionRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_MessagingTurn'
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/errors.ErrorResponse'
-        "401":
-          description: Unauthorized
-          schema:
-            $ref: '#/definitions/errors.ErrorResponse'
-        "403":
-          description: Forbidden
-          schema:
-            $ref: '#/definitions/errors.ErrorResponse'
-        "404":
-          description: Not Found
-          schema:
-            $ref: '#/definitions/errors.ErrorResponse'
-        "409":
-          description: Conflict
-          schema:
-            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.TurnVersionConflict'
-      security:
-      - BearerAuth: []
-      summary: Resolve a turn's needs-human flag (agent action)
+      summary: Ask the bot for a new draft (session action ask-bot)
       tags:
       - Messaging
   /api/v1/tenants/{tenantID}/turns/{id}/actions/send:
     post:
       consumes:
       - application/json
-      description: 'The caller''s active human agent must hold the turn under staff
-        control; the conversation''s channel connection must be active. Records the
-        message as sending with a single-attempt delivery intent, like the legacy
-        channel send. Retrying the same client_message_id returns the original message
-        (also across the legacy route). With attachments (the caller''s ready uploads
-        on this turn) each is sent as its own media message before the text; the response
-        is the first message. 409 TURN_VERSION_CONFLICT when expected_turn_version
-        is not current (data: the current turn); 409 CONFLICT when the turn is closed
-        or an attachment is not ready or too large.'
+      description: 'The caller must be the member who handles the open session; the
+        conversation''s channel connection must be active. Records the message as
+        sending with a single-attempt delivery intent. Retrying the same client_message_id
+        returns the original message. With attachments (the caller''s ready uploads
+        on this session) each is sent as its own media message before the text; the
+        response is the first message. 409 TURN_VERSION_CONFLICT when expected_turn_version
+        is not current (data: the current session); 409 CONFLICT when the session
+        is closed or an attachment is not ready or too large.'
       parameters:
       - description: Tenant ID
         in: path
         name: tenantID
         required: true
         type: string
-      - description: Turn ID
+      - description: Session (turn) ID
         in: path
         name: id
         required: true
@@ -8704,30 +8917,28 @@ paths:
             $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.TurnVersionConflict'
       security:
       - BearerAuth: []
-      summary: Send a channel reply as the turn's assignee (agent action)
+      summary: Send a channel reply as the session's handler (session action)
       tags:
       - Messaging
   /api/v1/tenants/{tenantID}/turns/{id}/actions/transfer:
     post:
       consumes:
       - application/json
-      description: 'Exactly one of to_agent_id and to_team_id. The caller''s own human
-        agent claims the turn (409 when someone else holds it, unless the caller owns
-        the tenant). Another human agent: the tenant owner or the current assignee.
-        The inbox''s bot agent: the assignee or the owner, from staff control only,
-        and only while the bot is on (409 otherwise). The default team''s queue (with
-        reason, default staff_handoff): the assignee or the owner when someone holds
-        the turn, any member otherwise; 409 when it already waits. Every transfer
-        fences bot work (control generation) and cancels undispatched bot sends. 409
-        TURN_VERSION_CONFLICT when expected_turn_version is not current (data: the
-        current turn).'
+      description: 'The member''s session closes. to team: the conversation waits
+        for a member of its agent''s team, with reason (default staff_handoff). to
+        bot: a bot session opens (a bot agent''s conversation only, and only while
+        the bot agent is enabled; 409 otherwise). The handling member or the tenant
+        owner may. A session the bot handles is not transferred by people: take it
+        over with the thread action claim. 409 TURN_VERSION_CONFLICT when expected_turn_version
+        is not current (data: the current session); 409 CONFLICT when the session
+        is closed or is the bot''s.'
       parameters:
       - description: Tenant ID
         in: path
         name: tenantID
         required: true
         type: string
-      - description: Turn ID
+      - description: Session (turn) ID
         in: path
         name: id
         required: true
@@ -8744,7 +8955,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_MessagingTurn'
+            $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_response.Response-github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto_MessagingConversation'
         "400":
           description: Bad Request
           schema:
@@ -8767,16 +8978,17 @@ paths:
             $ref: '#/definitions/github_com_TruongHoang2004_Hexta_services_api_internal_present_http_dto.TurnVersionConflict'
       security:
       - BearerAuth: []
-      summary: Transfer a turn to an agent or to the team queue (agent action)
+      summary: 'Hand a member''s session on: release it to the team, or return it
+        to the bot (session action)'
       tags:
       - Messaging
   /api/v1/tenants/{tenantID}/turns/{id}/attachments:
     post:
       consumes:
       - application/json
-      description: Assigned sale under sales control only. Returns a presigned PUT
-        (15 minutes) for exactly size_bytes; then call complete. A retry with the
-        same client_upload_id returns the same attachment.
+      description: The member who handles the open session only. Returns a presigned
+        PUT (15 minutes) for exactly size_bytes; then call complete. A retry with
+        the same client_upload_id returns the same attachment.
       parameters:
       - description: Tenant ID
         in: path
@@ -8827,7 +9039,7 @@ paths:
             $ref: '#/definitions/errors.ErrorResponse'
       security:
       - BearerAuth: []
-      summary: Start uploading a file to send on a turn
+      summary: Start uploading a file to send on a session
       tags:
       - Messaging
   /api/v1/tenants/{tenantID}/turns/{id}/attachments/{mediaID}:
@@ -8874,7 +9086,7 @@ paths:
             $ref: '#/definitions/errors.ErrorResponse'
       security:
       - BearerAuth: []
-      summary: Read the status of an upload on a turn
+      summary: Read the status of an upload on a session
       tags:
       - Messaging
   /api/v1/tenants/{tenantID}/turns/{id}/attachments/{mediaID}/complete:
@@ -8937,14 +9149,13 @@ paths:
     post:
       consumes:
       - application/json
-      description: 'The assigned sale under staff control or the tenant owner closes
-        the open session (turn) with a required outcome and an optional note (at most
-        1000 characters). Closing works like expiry: the version and control generation
-        are bumped (pending proposals become stale and queued bot work is dropped),
-        unstarted sends are cancelled, needs-human is cleared and history is kept.
-        The next new customer message opens a new unassigned session. 403 for other
-        members (including an unassigned or bot-handled session unless owner); 409
-        when the session changed or is already closed.'
+      description: 'The member who handles the open session, or the tenant owner (any
+        open session, the bot''s included), closes it with a required outcome and
+        an optional note (at most 1000 characters). Closing works like expiry: the
+        conversation goes idle, the live bot proposal is dropped, sends not yet dispatched
+        are cancelled and history is kept. The customer''s next message starts the
+        conversation again with its agent. 403 for other members; 409 when the session
+        changed or is already closed.'
       parameters:
       - description: Tenant ID
         in: path
@@ -8991,17 +9202,17 @@ paths:
             $ref: '#/definitions/errors.ErrorResponse'
       security:
       - BearerAuth: []
-      summary: Close the current conversation session before the 24-hour expiry
+      summary: Close the open session before its inactivity expiry
       tags:
       - Messaging
   /api/v1/tenants/{tenantID}/turns/{id}/outcome:
     post:
       consumes:
       - application/json
-      description: The tenant owner or the session's last handler sets the outcome
-        (required) and note (at most 1000 characters) of a closed session, including
-        an expired one. The session stays closed. 403 for other members; 409 when
-        the session is open or changed.
+      description: The tenant owner or the member who handled the session sets the
+        outcome (required) and note (at most 1000 characters) of a closed session,
+        including an expired one. The session stays closed. 403 for other members;
+        409 when the session is open or changed.
       parameters:
       - description: Tenant ID
         in: path
@@ -9055,15 +9266,16 @@ paths:
     post:
       consumes:
       - application/json
-      description: Simulator only; no real provider sending. Requires current active
-        tenant membership.
+      description: Simulator conversations only; no real provider sending. The caller
+        must be the member who handles the open session; expected_version and context_revision
+        are the session's.
       parameters:
       - description: Tenant ID
         in: path
         name: tenantID
         required: true
         type: string
-      - description: Resource ID
+      - description: Session (turn) ID
         in: path
         name: id
         required: true
@@ -9103,7 +9315,7 @@ paths:
             $ref: '#/definitions/errors.ErrorResponse'
       security:
       - BearerAuth: []
-      summary: Save a simulated reply as the current assigned sale
+      summary: Save a simulated reply as the session's handler
       tags:
       - Messaging
   /api/v1/tenants/{tenantID}/users:

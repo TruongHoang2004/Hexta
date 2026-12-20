@@ -18,7 +18,7 @@ var _ apperrors.ErrorResponse
 
 // BotSend
 // @Summary Send a bot agent's candidate (bot action)
-// @Description Bot token only (scoped to this tenant and one bot agent). The bot must hold the conversation (bot-handled, its agent assigned, still the inbox's active bot). Go applies the router's rules: a handoff candidate moves the conversation to staff; script answers use the active script version's text; with review required (or a model-written answer outside the AI answer policy) a draft waits for staff; otherwise the reply is sent. request_id makes the call idempotent. 409 TURN_VERSION_CONFLICT when expected_turn_version is not current: drop the result.
+// @Description Bot token only (scoped to this tenant and one bot agent). The session must be an open bot session of a conversation whose agent is this bot agent, while the agent is enabled. Go applies the router's rules: a handoff candidate closes the bot's session (handed_off) and the conversation waits for the agent's team; script answers use the active script version's text; with review required (or a model-written answer outside the AI answer policy) a draft waits for staff; otherwise the reply is sent. request_id makes the call idempotent. 409 TURN_VERSION_CONFLICT when expected_turn_version is not current: drop the result.
 // @Tags Bot actions
 // @Accept json
 // @Produce json
@@ -52,8 +52,8 @@ func (ctrl *MessagingCommandController) BotSend(c *gin.Context) {
 }
 
 // BotTransfer
-// @Summary Hand a bot's conversation to the team queue (bot action)
-// @Description Bot token only. The bot must hold the conversation. Moves it to the inbox's team queue with a bot handoff reason, fences in-flight bot work and cancels undispatched bot sends. 409 TURN_VERSION_CONFLICT when expected_turn_version is not current.
+// @Summary Hand a bot's conversation to its agent's team (bot action)
+// @Description Bot token only. The session must be an open bot session of a conversation whose agent is this bot agent. The session closes (handed_off) with the bot's handover reason, its pending draft is dropped and its undispatched sends are cancelled; the conversation waits for a member of the agent's team. Returns the closed session. 409 TURN_VERSION_CONFLICT when expected_turn_version is not current.
 // @Tags Bot actions
 // @Accept json
 // @Produce json

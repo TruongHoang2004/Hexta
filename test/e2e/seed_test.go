@@ -6,8 +6,6 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
-
-	"github.com/google/uuid"
 )
 
 // TestSeedEvidenceTenant prepares one tenant with every flow the evidence screenshots show: customer media and
@@ -25,7 +23,7 @@ func TestSeedEvidenceTenant(t *testing.T) {
 		"password": testPassword, "tenant_id": f.tenantID, "bot_id": f.botID, "page_id": f.pageID}
 	threads := map[string]string{}
 
-	// Reply mode and knowledge first, so the bot handles the AI conversations below.
+	// The bot agent and knowledge first, so the bot handles the AI conversations below.
 	f.setBotMode(t, "auto_send")
 	var script struct {
 		ID       string `json:"id"`
@@ -51,18 +49,16 @@ func TestSeedEvidenceTenant(t *testing.T) {
 	customerSends(t, "facebook", f.pageID, fb, "", "Shop gửi mình ảnh thật, video và bảng giá với ạ")
 	conv := f.conversationFor(t, "facebook")
 	threads["facebook_staff_media"] = conv.Thread.ID
+	// The bot hands the media request over: the conversation waits for the team (EPIC-013 R4).
 	eventually(t, "handoff of the media request", 30*time.Second, func() bool {
-		c := f.conversationFor(t, "facebook")
-		return c.Turn != nil && c.Turn.HandlingState != "BOT_ACTIVE"
+		return f.detail(t, conv.Thread.ID).Conversation.Thread.State == "waiting"
 	})
-	conv = f.conversationFor(t, "facebook")
-	f.claim(t, conv.Turn.ID, conv.Turn.Version)
-	conv = f.conversationFor(t, "facebook")
+	conv = f.claim(t, conv.Thread.ID)
 	var ids []string
 	for _, file := range []struct{ name, ct string }{{"photo.jpg", "image/jpeg"}, {"clip.mp4", "video/mp4"}, {"pricelist.pdf", "application/pdf"}} {
 		ids = append(ids, upload(t, f, conv.Turn.ID, file.name, file.ct, fixtureFile(t, file.name)))
 	}
-	send(t, f, "facebook", "Dạ shop gửi bạn ảnh thật, video và bảng giá ạ", ids)
+	f.sendOn(t, conv.Thread.ID, "Dạ shop gửi bạn ảnh thật, video và bảng giá ạ", ids)
 	// Wait until the provider received all four parts before any fault is switched on below.
 	eventually(t, "staff media delivered", 60*time.Second, func() bool {
 		sent := 0
@@ -90,82 +86,19 @@ func TestSeedEvidenceTenant(t *testing.T) {
 	}
 	f.owner.call("GET", f.path("/conversations?limit=100"), nil, &page, 200)
 	for _, c := range page.Items {
-		if c.Thread.ID != threads["facebook_staff_media"] && c.Turn != nil && len(c.Thread.ExternalKey) > 9 && c.Thread.ExternalKey[:9] == "facebook:" {
+		if c.Thread.ID != threads["facebook_staff_media"] && c.Thread.State != "idle" && len(c.Thread.ExternalKey) > 9 && c.Thread.ExternalKey[:9] == "facebook:" {
 			threads["facebook_rejected"] = c.Thread.ID
 		}
 	}
-	turn := claimThread(t, f, threads["facebook_rejected"])
-	id := upload(t, f, turn, "photo.jpg", "image/jpeg", fixtureFile(t, "photo.jpg"))
-	sendOn(t, f, threads["facebook_rejected"], []string{id})
+	// The claim takes the conversation from the bot or from the team's waiting list alike.
+	rejected := f.claim(t, threads["facebook_rejected"])
+	id := upload(t, f, rejected.Turn.ID, "photo.jpg", "image/jpeg", fixtureFile(t, "photo.jpg"))
+	f.sendOn(t, threads["facebook_rejected"], "", []string{id})
 	time.Sleep(5 * time.Second)
 	setFaults(t, map[string]any{})
 	seed["threads"] = threads
 	data, _ := json.MarshalIndent(seed, "", "  ")
 	if err := os.WriteFile(filepath.Join(dir, "seed.json"), data, 0o600); err != nil {
 		t.Fatal(err)
-	}
-}
-
-type turnState struct {
-	ID            string `json:"id"`
-	Version       int64  `json:"version"`
-	HandlingState string `json:"handling_state"`
-}
-
-func currentTurn(t *testing.T, f fixture, thread string) turnState {
-	var d struct {
-		Conversation struct {
-			Turn turnState `json:"turn"`
-		} `json:"conversation"`
-	}
-	f.owner.call("GET", f.path("/conversations/"+thread+"/messages?limit=100"), nil, &d, 200)
-	return d.Conversation.Turn
-}
-
-// actionAttempts bounds the retries of an agent action after a turn version conflict.
-const actionAttempts = 20
-
-// claimThread takes the thread's turn as the workspace owner and returns the turn id. The legacy claim and handoff
-// routes were removed (agent conversation migration P9): a turn the bot or the team queue holds is claimed in one
-// step by transferring it to the owner's own human agent. A turn version conflict is retried with a fresh read; any
-// other status fails the test.
-func claimThread(t *testing.T, f fixture, thread string) string {
-	t.Helper()
-	agent := f.ownerAgentID(t)
-	for attempt := 1; ; attempt++ {
-		turn := currentTurn(t, f, thread)
-		if turn.ID == "" {
-			t.Fatalf("claim %s: the conversation has no turn", thread)
-		}
-		if turn.HandlingState == "STAFF_ACTIVE" {
-			return turn.ID
-		}
-		status, raw := f.owner.do("POST", f.path("/turns/"+turn.ID+"/actions/transfer"), map[string]any{"expected_turn_version": turn.Version, "to_agent_id": agent})
-		if status/100 == 2 {
-			return turn.ID
-		}
-		if !versionConflict(status, raw) || attempt == actionAttempts {
-			t.Fatalf("claim %s: %d %s", thread, status, raw)
-		}
-		time.Sleep(300 * time.Millisecond)
-	}
-}
-
-// sendOn sends the attachments as the workspace owner through the agent action send (the legacy turn message route
-// was removed in agent conversation migration P9). Every attempt carries the same client_message_id, so a retry
-// after a turn version conflict cannot send twice; any other status fails the test.
-func sendOn(t *testing.T, f fixture, thread string, attachments []string) {
-	t.Helper()
-	client := uuid.NewString()
-	for attempt := 1; ; attempt++ {
-		turn := currentTurn(t, f, thread)
-		status, raw := f.owner.do("POST", f.path("/turns/"+turn.ID+"/actions/send"), map[string]any{"client_message_id": client, "attachments": attachments, "expected_turn_version": turn.Version})
-		if status/100 == 2 {
-			return
-		}
-		if !versionConflict(status, raw) || attempt == actionAttempts {
-			t.Fatalf("send on %s: %d %s", thread, status, raw)
-		}
-		time.Sleep(300 * time.Millisecond)
 	}
 }

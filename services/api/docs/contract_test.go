@@ -24,7 +24,8 @@ type schema struct {
 }
 type operation struct {
 	Parameters []struct {
-		In string `json:"in"`
+		In   string `json:"in"`
+		Name string `json:"name"`
 	} `json:"parameters"`
 	Responses map[string]struct {
 		Schema schema `json:"schema"`
@@ -111,6 +112,65 @@ func TestGeneratedSwaggerMatchesRegisteredAuthAndHealthRoutes(t *testing.T) {
 				require.Contains(t, failure.Properties, "detail")
 				require.Contains(t, failure.Properties, "http_status")
 			}
+			// EPIC-013 R4: thread actions are addressed by conversation and answer a stale expected_thread_version with
+			// 409 THREAD_VERSION_CONFLICT carrying the current conversation; session actions keep the session conflict.
+			conversationOf := func(value schema) schema {
+				conversation := resolveSchema(t, spec, value)
+				for _, field := range []string{"thread", "turn", "source"} {
+					require.Contains(t, conversation.Properties, field)
+				}
+				thread := resolveSchema(t, spec, conversation.Properties["thread"])
+				for _, field := range []string{"agent_id", "state", "version", "waiting_since", "waiting_reason", "last_seq"} {
+					require.Contains(t, thread.Properties, field)
+				}
+				turn := resolveSchema(t, spec, conversation.Properties["turn"])
+				for _, field := range []string{"handler_kind", "handler_member_id", "handoff_reason", "close_cause"} {
+					require.Contains(t, turn.Properties, field)
+				}
+				for _, gone := range []string{"control", "handling_state", "assignee_id", "assignee_agent_id", "needs_human", "control_generation", "last_handler_id", "team_id"} {
+					require.NotContains(t, turn.Properties, gone)
+					require.NotContains(t, thread.Properties, gone)
+				}
+				return conversation
+			}
+			for _, action := range []string{"claim", "assign", "return-to-bot"} {
+				route := "/api/v1/tenants/{tenantID}/conversations/{id}/actions/" + action
+				op, exists := spec.Paths[route]["post"]
+				require.True(t, exists, "missing thread action %s", action)
+				require.True(t, registered["POST "+strings.NewReplacer("{tenantID}", ":tenantID", "{id}", ":id").Replace(route)], "thread action %s is not registered", action)
+				conversationOf(resolveSchema(t, spec, op.Responses["200"].Schema).Properties["data"])
+				conflict := resolveSchema(t, spec, op.Responses["409"].Schema)
+				require.Contains(t, conflict.Properties, "code")
+				conversationOf(conflict.Properties["data"])
+			}
+			for _, removed := range []string{"/api/v1/tenants/{tenantID}/turns/{id}/actions/resolve", "/api/v1/tenants/{tenantID}/settings/reply-mode", "/api/v1/tenants/{tenantID}/inboxes"} {
+				require.NotContains(t, spec.Paths, removed)
+				require.False(t, registered["POST "+strings.NewReplacer("{tenantID}", ":tenantID", "{id}", ":id").Replace(removed)])
+			}
+			transfer := spec.Paths["/api/v1/tenants/{tenantID}/turns/{id}/actions/transfer"]["post"]
+			conversationOf(resolveSchema(t, spec, transfer.Responses["200"].Schema).Properties["data"])
+			turnConflict := resolveSchema(t, spec, resolveSchema(t, spec, transfer.Responses["409"].Schema).Properties["data"])
+			require.Contains(t, turnConflict.Properties, "handler_kind")
+			approve, exists := spec.Paths["/api/v1/tenants/{tenantID}/drafts/{draftID}/approve"]["post"]
+			require.True(t, exists, "missing draft approve")
+			require.True(t, registered["POST /api/v1/tenants/:tenantID/drafts/:draftID/approve"])
+			approval := resolveSchema(t, spec, resolveSchema(t, spec, approve.Responses["200"].Schema).Properties["data"])
+			require.Contains(t, approval.Properties, "message")
+			conversationOf(approval.Properties["conversation"])
+			message := resolveSchema(t, spec, approval.Properties["message"])
+			require.Contains(t, message.Properties, "thread_seq")
+			require.NotContains(t, message.Properties, "turn_id")
+			list := spec.Paths["/api/v1/tenants/{tenantID}/conversations"]["get"]
+			documented := map[string]bool{}
+			for _, parameter := range list.Parameters {
+				documented[parameter.In+" "+parameter.Name] = true
+			}
+			for _, name := range []string{"filter", "agent_id", "sort", "cursor", "limit"} {
+				require.True(t, documented["query "+name], "conversation list must document query parameter %s", name)
+			}
+			summary := resolveSchema(t, spec, resolveSchema(t, spec, spec.Paths["/api/v1/tenants/{tenantID}/conversations/summary"]["get"].Responses["200"].Schema).Properties["data"])
+			require.Contains(t, summary.Properties, "waiting_staff_count")
+			require.Contains(t, summary.Properties, "review_pending_count")
 			for _, endpoint := range []struct{ method, route string }{
 				{"post", "/api/v1/tenants/{tenantID}/channels/facebook/oauth/start"},
 				{"get", "/api/v1/channels/facebook/oauth/callback"},

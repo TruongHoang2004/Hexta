@@ -51,10 +51,17 @@ func TestBotActionHTTPContract(t *testing.T) {
 	if _, err := settings.UpdateAgent(ctx, tenant, "owner", bot, types.AgentInput{Name: types.DefaultBotName, TeamID: team, Enabled: true, ReviewRequired: true, Default: true}); err != nil {
 		t.Fatal(err)
 	}
-	commands := service.NewMessagingCommandService(repository.NewMessagingRepository(db))
+	store := repository.NewMessagingRepository(db)
+	commands := service.NewMessagingCommandService(store)
+	requireThreadStateWrites(t, db, commands)
 	message, err := commands.Inbound(ctx, tenant, "owner", types.MessagingInbound{ExternalKey: "c1", DisplayName: "Customer", Body: "alo", RequestKey: uuid.NewString()})
 	if err != nil {
 		t.Fatal(err)
+	}
+	// The enabled bot agent's conversation starts with a bot session (EPIC-013 R4).
+	session, err := store.CurrentTurn(ctx, tenant, message.ThreadID)
+	if err != nil || session == nil || session.HandlerKind != types.HandlerBot {
+		t.Fatalf("bot session %+v %v", session, err)
 	}
 	ctrl := NewMessagingCommandController(validator.New(), commands)
 	signer := mustSigner(t, "bot-action-http-test-secret-32-bytes")
@@ -67,7 +74,7 @@ func TestBotActionHTTPContract(t *testing.T) {
 	}
 	call := func(router *gin.Engine, tenantID, token, action, body string, status int) []byte {
 		t.Helper()
-		req := httptest.NewRequest("POST", "/bot/tenants/"+tenantID+"/turns/"+message.TurnID+"/actions/"+action, bytes.NewBufferString(body))
+		req := httptest.NewRequest("POST", "/bot/tenants/"+tenantID+"/turns/"+session.ID+"/actions/"+action, bytes.NewBufferString(body))
 		req.Header.Set("Content-Type", "application/json")
 		if token != "" {
 			req.Header.Set("Authorization", "Bearer "+token)
@@ -102,16 +109,24 @@ func TestBotActionHTTPContract(t *testing.T) {
 		Data dto.BotSendActionResponse `json:"data"`
 	}
 	body := call(router, tenant, token, "send", `{"expected_turn_version":1,"request_id":"`+uuid.NewString()+`","route":"clarify","source":"ai","text":"Bạn cần gì ạ?"}`, 200)
-	if err := json.Unmarshal(body, &sent); err != nil || sent.Data.Status != types.ProposalPending || sent.Data.DraftMessageID == "" || sent.Data.Turn.ID != message.TurnID {
+	if err := json.Unmarshal(body, &sent); err != nil || sent.Data.Status != types.ProposalPending || sent.Data.DraftMessageID == "" || sent.Data.Turn.ID != session.ID {
 		t.Fatalf("bot send: %s", body)
 	}
 	var turn struct {
 		Data dto.MessagingTurn `json:"data"`
 	}
 	body = call(router, tenant, token, "transfer", `{"expected_turn_version":`+itoa(sent.Data.Turn.Version)+`,"reason":"ai_error"}`, 200)
-	if err := json.Unmarshal(body, &turn); err != nil || turn.Data.HandlingState != "WAITING_STAFF" {
+	if err := json.Unmarshal(body, &turn); err != nil || turn.Data.ID != session.ID || turn.Data.Lifecycle != "closed" || turn.Data.CloseCause != types.TurnCloseHandedOff ||
+		turn.Data.HandoffReason != "ai_error" {
 		t.Fatalf("bot transfer: %s", body)
 	}
+	// The bot's handover leaves the conversation waiting for its team (invariant 2); the closed session takes no
+	// further bot action.
+	thread, failure := store.Thread(ctx, tenant, message.ThreadID, false)
+	if failure != nil || thread.State != types.ThreadWaiting || thread.WaitingReason != "ai_error" {
+		t.Fatalf("thread after the bot's handover: %+v %v", thread, failure)
+	}
+	call(router, tenant, token, "send", `{"expected_turn_version":`+itoa(turn.Data.Version)+`,"request_id":"`+uuid.NewString()+`","route":"clarify","source":"ai","text":"Còn đó không?"}`, 409)
 }
 
 func mustSigner(t *testing.T, secret string) *bottoken.Signer {

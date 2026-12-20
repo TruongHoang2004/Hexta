@@ -116,7 +116,7 @@ func TestOutboxRelayIdleAndClaimFailure(t *testing.T) {
 func TestOutboxRelayRoutesEachEventToItsOwnTopic(t *testing.T) {
 	now := time.Date(2026, 11, 14, 10, 0, 0, 0, time.UTC)
 	intent := row(t, "8b0f1c1e-0000-4000-8000-000000000002", delivery.SendRequestedEventType, "i", delivery.SendRequested{Meta: events.Meta{EventID: "8b0f1c1e-0000-4000-8000-000000000002", CorrelationID: "8b0f1c1e-0000-4000-8000-0000000000ff", TenantID: "8b0f1c1e-0000-4000-8000-0000000000aa", OccurredAt: now}, IntentID: "8b0f1c1e-0000-4000-8000-000000000010", AttemptID: "8b0f1c1e-0000-4000-8000-000000000011", ConnectionID: "8b0f1c1e-0000-4000-8000-000000000012", ConnectionVersion: 1, Platform: "facebook", AccountID: "page", RecipientID: "psid", Text: "hi", ExpiresAt: now.Add(5 * time.Minute)})
-	change := row(t, "8b0f1c1e-0000-4000-8000-000000000003", messaging.ConversationChangedEventType, "thread-1", messaging.ConversationChanged{ThreadID: "thread-1", TurnID: "turn-1", TurnVersion: 1})
+	change := row(t, "8b0f1c1e-0000-4000-8000-000000000003", messaging.ConversationChangedEventType, "thread-1", messaging.ConversationChanged{ThreadID: "thread-1", AgentID: "agent-1", State: messaging.ThreadWaiting, ThreadVersion: 1, WaitingSince: &now, WaitingReason: "new_conversation"})
 	store := &fakeOutboxStore{events: []*Event{intent, change}}
 	publisher := &fakePublisher{}
 	relay := NewRelay(store, publisher)

@@ -142,10 +142,14 @@ func TestStoredMessageReachesOpenStreamThroughRedis(t *testing.T) {
 	}
 	db := testutil.Database(t)
 	tenant := uuid.NewString()
-	for _, row := range []any{&model.Tenant{ID: tenant, Name: "Live", Slug: tenant, OwnerID: "owner", Status: model.TenantStatusActive}, &model.TenantMember{TenantID: tenant, UserID: "owner"}, &model.TenantMember{TenantID: tenant, UserID: "sale"}} {
-		if err := db.Create(row).Error; err != nil {
-			t.Fatal(err)
-		}
+	// The tenant is created through the tenant repository so it has its default team and agent (EPIC-013 R4: every
+	// conversation has an agent).
+	tenants := repository.NewTenantDBRepository(db)
+	if _, err := tenants.CreateTenant(context.Background(), &model.Tenant{ID: tenant, Name: "Live", Slug: tenant, OwnerID: "owner", Status: model.TenantStatusActive}, "owner"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tenants.AddTenantMember(context.Background(), &model.TenantMember{TenantID: tenant, UserID: "sale", Role: model.RoleMember}); err != nil {
+		t.Fatal(err)
 	}
 	bus, err := cache.NewRealtimeBusForSettings(cache.RedisSettings{Addr: addr})
 	if err != nil {

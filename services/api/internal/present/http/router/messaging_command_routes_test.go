@@ -21,10 +21,10 @@ func commandRouteEngine(handle func(string) gin.HandlerFunc) *gin.Engine {
 func TestMessagingCommandRoutesAreAllWrites(t *testing.T) {
 	engine := commandRouteEngine((&MessagingCommandGateway{}).Handle)
 	routes := engine.Routes()
-	// 6 conversation commands (simulator, attachments, close, outcome), the 3 agent actions (P5) and ask-bot plus the
-	// 2 draft actions (P6); the legacy turn and proposal routes were removed in P9.
-	if len(routes) != 12 {
-		t.Fatalf("want 12 command routes, got %d", len(routes))
+	// 6 conversation commands (simulator, attachments, close, outcome), the 3 thread actions (EPIC-013 R4), the 2
+	// session actions, ask-bot and the 2 draft actions. resolve was removed in R4 (no needs-human flag).
+	if len(routes) != 14 {
+		t.Fatalf("want 14 command routes, got %d", len(routes))
 	}
 	paths := map[string]bool{}
 	for _, route := range routes {
@@ -33,14 +33,48 @@ func TestMessagingCommandRoutesAreAllWrites(t *testing.T) {
 		}
 		paths[route.Path] = true
 	}
-	for _, action := range []string{"send", "transfer", "resolve", "ask-bot"} {
+	for _, action := range []string{"claim", "assign", "return-to-bot"} {
+		if !paths["/tenants/:tenantID/conversations/:id/actions/"+action] {
+			t.Fatalf("missing thread action %s", action)
+		}
+	}
+	for _, action := range []string{"send", "transfer", "ask-bot"} {
 		if !paths["/tenants/:tenantID/turns/:id/actions/"+action] {
-			t.Fatalf("missing agent action %s", action)
+			t.Fatalf("missing session action %s", action)
+		}
+	}
+	for _, removed := range []string{"/tenants/:tenantID/turns/:id/actions/resolve", "/tenants/:tenantID/turns/:id/actions/claim"} {
+		if paths[removed] {
+			t.Fatalf("removed route %s is still mounted", removed)
 		}
 	}
 	for _, action := range []string{"approve", "reject"} {
 		if !paths["/tenants/:tenantID/drafts/:draftID/"+action] {
 			t.Fatalf("missing draft action %s", action)
+		}
+	}
+}
+
+// The gateway forwards the thread actions like every other write (the API process never writes conversations).
+func TestMessagingCommandGatewayForwardsThreadActions(t *testing.T) {
+	var gotPath string
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer upstream.Close()
+	cfg := &config.Config{}
+	cfg.Messaging.CommandURL = upstream.URL
+	front := httptest.NewServer(commandRouteEngine(NewMessagingCommandGateway(cfg).Handle))
+	defer front.Close()
+	for _, action := range []string{"claim", "assign", "return-to-bot"} {
+		resp, err := http.Post(front.URL+"/tenants/t1/conversations/c1/actions/"+action, "application/json", strings.NewReader(`{"expected_thread_version":1}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusOK || gotPath != "/tenants/t1/conversations/c1/actions/"+action {
+			t.Fatalf("%s not forwarded: status=%d path=%q", action, resp.StatusCode, gotPath)
 		}
 	}
 }

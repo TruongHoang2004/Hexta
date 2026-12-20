@@ -92,7 +92,8 @@ func agentTenant(t *testing.T, db *gorm.DB, status, owner string, members ...str
 
 // TestAgentsHTTPContract covers the read-only agent, team and bot endpoints (200 for members, 400 for a malformed
 // tenant ID, 401 without an actor, 403 for outsiders and suspended tenants) and the agents of a new tenant (E10): a
-// team agent of the default team as the default agent, a disabled default bot agent, and one human agent per member.
+// disabled default bot agent first, then a team agent of the default team as the default agent. An agent is a bot or a
+// team (EPIC-013 R4): there are no human agents.
 func TestAgentsHTTPContract(t *testing.T) {
 	db := testutil.Database(t)
 	owner, member, outsider := uuid.NewString(), uuid.NewString(), uuid.NewString()
@@ -109,38 +110,30 @@ func TestAgentsHTTPContract(t *testing.T) {
 
 	var teams dto.TeamsResponse
 	h.call(http.MethodGet, tenant, "/teams", member, "", http.StatusOK, &teams)
-	if len(teams.Items) != 1 || teams.Items[0].Name != types.DefaultTeamName || !teams.Items[0].IsDefault || len(teams.Items[0].AgentIDs) != 2 {
-		t.Fatalf("one default Sales team holds both members: %+v", teams.Items)
+	if len(teams.Items) != 1 || teams.Items[0].Name != types.DefaultTeamName || !teams.Items[0].IsDefault {
+		t.Fatalf("one default Sales team: %+v", teams.Items)
 	}
 	if members := teams.Items[0].MemberIDs; len(members) != 2 || !slices.Contains(members, owner) || !slices.Contains(members, member) {
 		t.Fatalf("the default team's member_ids are both members: %+v", teams.Items[0])
 	}
 	var agents dto.AgentsResponse
 	h.call(http.MethodGet, tenant, "/agents", member, "", http.StatusOK, &agents)
-	if len(agents.Items) != 4 || agents.Items[0].Type != types.AgentTypeBot || agents.Items[0].BotID == nil || agents.Items[0].MemberID != nil ||
-		agents.Items[0].Status != types.AgentStatusDisabled || agents.Items[0].IsDefault || agents.Items[0].Name != types.DefaultBotName {
-		t.Fatalf("a new tenant has a disabled bot agent first: %+v", agents.Items)
+	if len(agents.Items) != 2 {
+		t.Fatalf("a new tenant has a bot agent and a team agent, no agent per member: %+v", agents.Items)
 	}
-	humans, defaults := map[string]string{}, 0
-	for _, agent := range agents.Items[1:] {
-		switch agent.Type {
-		case types.AgentTypeHuman:
-			if agent.MemberID == nil || agent.BotID != nil || agent.Status != types.AgentStatusActive {
-				t.Fatalf("members are active human agents: %+v", agent)
-			}
-			humans[*agent.MemberID] = agent.ID
-		case types.AgentTypeTeam:
-			if !agent.IsDefault || agent.Kind != types.AgentKindTeam || agent.TeamID != teams.Items[0].ID || agent.SessionInactivityMinutes != types.InactivityDefault ||
-				agent.ConnectionIDs == nil {
-				t.Fatalf("the default agent is a team agent of the default team: %+v", agent)
-			}
-			defaults++
-		default:
-			t.Fatalf("unexpected agent %+v", agent)
-		}
+	bot, team := agents.Items[0], agents.Items[1]
+	if bot.Kind != types.AgentKindBot || bot.BotID == nil || bot.Status != types.AgentStatusDisabled || bot.IsDefault || bot.Name != types.DefaultBotName ||
+		bot.TeamID != teams.Items[0].ID {
+		t.Fatalf("a new tenant has a disabled bot agent first, with the default team as its fallback: %+v", bot)
 	}
-	if humans[owner] == "" || humans[member] == "" || defaults != 1 {
-		t.Fatalf("every member has an agent and one team agent is the default: %+v", agents.Items)
+	if team.Kind != types.AgentKindTeam || !team.IsDefault || team.BotID != nil || team.TeamID != teams.Items[0].ID || team.SessionInactivityMinutes != types.InactivityDefault ||
+		team.ConnectionIDs == nil {
+		t.Fatalf("the default agent is a team agent of the default team: %+v", team)
+	}
+	var bots dto.BotsResponse
+	h.call(http.MethodGet, tenant, "/bots", member, "", http.StatusOK, &bots)
+	if len(bots.Items) != 1 || bots.Items[0].AgentID != bot.ID || !bots.Items[0].IsDefault || bots.Items[0].Enabled {
+		t.Fatalf("the default AI bot is its agent's bot: %+v", bots.Items)
 	}
 }
 
@@ -167,23 +160,26 @@ func TestAgentSettingsHTTPContract(t *testing.T) {
 		raw, _ := json.Marshal(value)
 		return string(raw)
 	}
-	botBody := map[string]any{"kind": "ai", "name": "Shop AI", "team_id": team, "enabled": true, "review_required": true}
+	botBody := map[string]any{"kind": "bot", "name": "Shop AI", "team_id": team, "enabled": true, "review_required": true}
 
-	h.call(http.MethodPost, tenant, "/agents", owner, `{"kind":"script","name":"x","team_id":"`+team+`"}`, http.StatusBadRequest, nil)
-	h.call(http.MethodPost, tenant, "/agents", owner, `{"kind":"ai","name":"x"}`, http.StatusBadRequest, nil)
-	h.call(http.MethodPost, tenant, "/agents", owner, `{"kind":"ai","name":"x","team_id":"`+team+`","session_inactivity_minutes":30}`, http.StatusBadRequest, nil)
+	// Kinds are bot and team (EPIC-013 R4: ai is renamed bot; person and script agents are gone).
+	for _, kind := range []string{"script", "ai", "person"} {
+		h.call(http.MethodPost, tenant, "/agents", owner, `{"kind":"`+kind+`","name":"x","team_id":"`+team+`"}`, http.StatusBadRequest, nil)
+	}
+	h.call(http.MethodPost, tenant, "/agents", owner, `{"kind":"bot","name":"x"}`, http.StatusBadRequest, nil)
+	h.call(http.MethodPost, tenant, "/agents", owner, `{"kind":"bot","name":"x","team_id":"`+team+`","session_inactivity_minutes":30}`, http.StatusBadRequest, nil)
 	h.call(http.MethodPost, tenant, "/agents", owner, body(map[string]any{"kind": "team", "name": "x", "team_id": otherTeams[0].ID}), http.StatusBadRequest, nil)
 	h.call(http.MethodPost, tenant, "/agents", member, body(botBody), http.StatusForbidden, nil)
 	h.call(http.MethodPost, tenant, "/agents", "", body(botBody), http.StatusUnauthorized, nil)
 	var bot dto.Agent
 	h.call(http.MethodPost, tenant, "/agents", owner, body(botBody), http.StatusOK, &bot)
-	if bot.Type != types.AgentTypeBot || bot.Kind != types.BotKindAI || bot.BotID == nil || bot.Name != "Shop AI" || bot.Status != types.AgentStatusActive ||
+	if bot.Kind != types.AgentKindBot || bot.BotID == nil || bot.Name != "Shop AI" || bot.Status != types.AgentStatusActive ||
 		bot.ReviewPolicy != types.ReviewPolicyRequired || bot.IsDefault || bot.TeamID != team {
 		t.Fatalf("create bot agent: %+v", bot)
 	}
 	var bots dto.BotsResponse
 	h.call(http.MethodGet, tenant, "/bots", member, "", http.StatusOK, &bots)
-	if len(bots.Items) != 2 || bots.Items[1].AgentID != bot.ID || bots.Items[1].Brain != types.BotBrainAI || !bots.Items[1].Enabled || !bots.Items[1].ReviewRequired {
+	if len(bots.Items) != 2 || bots.Items[1].AgentID != bot.ID || !bots.Items[1].Enabled || !bots.Items[1].ReviewRequired {
 		t.Fatalf("the bot list holds the new AI bot: %+v", bots.Items)
 	}
 
@@ -202,19 +198,25 @@ func TestAgentSettingsHTTPContract(t *testing.T) {
 	h.call(http.MethodPut, tenant, "/agents/"+bot.ID, owner, body(update), http.StatusBadRequest, nil)
 	var agents dto.AgentsResponse
 	h.call(http.MethodGet, tenant, "/agents", member, "", http.StatusOK, &agents)
-	defaults, human := 0, ""
+	defaults := 0
 	for _, agent := range agents.Items {
 		if agent.IsDefault {
 			defaults++
 		}
-		if agent.Type == types.AgentTypeHuman {
-			human = agent.ID
+		if agent.Kind != types.AgentKindBot && agent.Kind != types.AgentKindTeam {
+			t.Fatalf("an agent is a bot or a team: %+v", agent)
 		}
 	}
 	if defaults != 1 {
 		t.Fatalf("exactly one default agent: %+v", agents.Items)
 	}
-	h.call(http.MethodPut, tenant, "/agents/"+human, owner, body(update), http.StatusNotFound, nil)
+	// Another tenant's agent is not found here.
+	otherAgents, err := agentService.Agents(ctx, other, owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	foreign := otherAgents[0].ID
+	h.call(http.MethodPut, tenant, "/agents/"+foreign, owner, body(update), http.StatusNotFound, nil)
 	// The bot follows the agent's name.
 	h.call(http.MethodGet, tenant, "/bots", member, "", http.StatusOK, &bots)
 	if bots.Items[1].Name != "Shop AI 2" || bots.Items[1].ReviewRequired {
@@ -236,7 +238,7 @@ func TestAgentSettingsHTTPContract(t *testing.T) {
 	h.call(http.MethodPost, tenant, "/agents", owner, body(map[string]any{"kind": "team", "name": "Queue", "team_id": team}), http.StatusOK, &queue)
 	h.call(http.MethodPut, tenant, "/connections/"+connection+"/agent", member, `{"agent_id":"`+queue.ID+`"}`, http.StatusForbidden, nil)
 	h.call(http.MethodPut, tenant, "/connections/"+connection+"/agent", owner, `{"agent_id":"x"}`, http.StatusBadRequest, nil)
-	h.call(http.MethodPut, tenant, "/connections/"+connection+"/agent", owner, `{"agent_id":"`+human+`"}`, http.StatusBadRequest, nil)
+	h.call(http.MethodPut, tenant, "/connections/"+connection+"/agent", owner, `{"agent_id":"`+foreign+`"}`, http.StatusBadRequest, nil)
 	h.call(http.MethodPut, tenant, "/connections/"+uuid.NewString()+"/agent", owner, `{"agent_id":"`+queue.ID+`"}`, http.StatusNotFound, nil)
 	h.call(http.MethodPut, other, "/connections/"+connection+"/agent", owner, `{"agent_id":"`+queue.ID+`"}`, http.StatusBadRequest, nil)
 	var routed dto.Agent

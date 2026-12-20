@@ -28,7 +28,7 @@ func NewAgentController(validate *validator.Validate, agents *service.AgentServi
 
 // ListAgents
 // @Summary List the tenant's agents
-// @Description Active tenant membership required. Routing agents are bot agents (type bot, kind ai: an AI bot; status and review_policy are its enabled and review settings) and team agents (type team); each lists the connections routed to it (connection_ids; a connection without its own agent counts for the default agent, is_default). Human agents mirror tenant members (member_id) until the agent rows are contracted. Bot agents first, then by creation time and id (at most 500).
+// @Description Active tenant membership required. An agent is a bot agent (kind bot: bot_id names its AI bot; status and review_policy are its enabled and review settings; team_id is its fallback team) or a team agent (kind team: team_id is its team); each lists the connections routed to it (connection_ids; a connection without its own agent counts for the default agent, is_default). Bot agents first, then by creation time and id (at most 500).
 // @Tags Agents
 // @Produce json
 // @Security BearerAuth
@@ -42,7 +42,7 @@ func (ctrl *AgentController) ListAgents(c *gin.Context) {
 
 // ListTeams
 // @Summary List the tenant's teams
-// @Description Active tenant membership required. Every tenant has a default "Sales" team holding every member. Default first, then by name and id (at most 100); member_ids and agent_ids ordered. A team agent routes conversations to a team; a bot agent hands them over to its team.
+// @Description Active tenant membership required. Every tenant has a default "Sales" team holding every member. Default first, then by name and id (at most 100); member_ids ordered. A team agent routes conversations to a team; a bot agent hands them over to its team.
 // @Tags Agents
 // @Produce json
 // @Security BearerAuth
@@ -74,7 +74,7 @@ func agentInput(kind, name, team string, enabled, review bool, minutes int, isDe
 
 // CreateAgent
 // @Summary Create a routing agent
-// @Description Tenant owner only (EPIC-013 R3). kind ai creates a bot agent together with its AI bot (enabled and review_required set its state; team_id is its fallback team); kind team creates a team agent of team_id. The agent routes nothing until a connection names it (PUT connections/{id}/agent) or it becomes the default agent (is_default). session_inactivity_minutes (60–10080, default 1440) closes an inactive session. 409 when the tenant already has 100 routing agents.
+// @Description Tenant owner only. kind bot creates a bot agent together with its AI bot (enabled and review_required set its state; team_id is its fallback team); kind team creates a team agent of team_id. The agent routes nothing until a connection names it (PUT connections/{id}/agent) or it becomes the default agent (is_default). session_inactivity_minutes (60–10080, default 1440) closes an inactive session. 409 when the tenant already has 100 routing agents.
 // @Tags Agents
 // @Accept json
 // @Produce json
@@ -101,7 +101,7 @@ func (ctrl *AgentController) CreateAgent(c *gin.Context) {
 
 // UpdateAgent
 // @Summary Replace a routing agent's settings
-// @Description Tenant owner only (EPIC-013 R3). Sets the name, team (a team agent's team, a bot agent's fallback team) and session_inactivity_minutes; a bot agent also takes enabled (disabled: new conversations wait for its team, and a bot-handled conversation is handed to staff by its next customer message) and review_required (every reply waits for staff review). is_default true makes it the default agent; the current default cannot be set false. 404 for a human agent row or another tenant's agent. No optimistic version: the last write wins.
+// @Description Tenant owner only. Sets the name, team (a team agent's team, a bot agent's fallback team) and session_inactivity_minutes; a bot agent also takes enabled (disabled: new conversations wait for its team, and a conversation the bot handles is handed over to the team by its next customer message) and review_required (every reply waits for staff review). is_default true makes it the default agent; the current default cannot be set false. 404 for another tenant's agent. No optimistic version: the last write wins.
 // @Tags Agents
 // @Accept json
 // @Produce json
@@ -129,7 +129,7 @@ func (ctrl *AgentController) UpdateAgent(c *gin.Context) {
 
 // SetConnectionAgent
 // @Summary Set the agent of a channel connection
-// @Description Tenant owner only (EPIC-013 R3). New conversations of the connection go to the agent (a bot or team agent of the tenant). Existing conversations keep their control; their next customer message follows the new agent. 400 for an agent that is not a bot or team agent of this tenant; 404 for an unknown connection.
+// @Description Tenant owner only. New conversations of the connection go to the agent (a bot or team agent of the tenant). A conversation keeps its agent: one that waits for a member or that a member handles finishes on the old agent; one the bot handles is closed (rerouted) by the customer's next message, which starts the customer's conversation with the new agent. 400 for an agent that is not a bot or team agent of this tenant; 404 for an unknown connection.
 // @Tags Agents
 // @Accept json
 // @Produce json
@@ -170,7 +170,7 @@ func (ctrl *AgentController) ListBots(c *gin.Context) {
 
 // UpdateBot
 // @Summary Replace a bot's name and state
-// @Description Tenant owner only. enabled lets the bot agent take new conversations of the connections routed to it (disabled: they wait for its team, and a bot-handled conversation is handed to staff by its next customer message); review_required makes every reply wait for staff review; the AI answer opt-ins apply only while the bot is enabled without review. PUT agents/{id} changes the same name, enabled and review fields.
+// @Description Tenant owner only. enabled lets the bot agent take new conversations of the connections routed to it (disabled: they wait for its team, and a conversation the bot handles is handed over to the team by its next customer message); review_required makes every reply wait for staff review; the AI answer opt-ins apply only while the bot is enabled without review. PUT agents/{id} changes the same name, enabled and review fields.
 // @Tags Agents
 // @Accept json
 // @Produce json
@@ -212,7 +212,7 @@ func agentList[T, D any](ctrl *AgentController, c *gin.Context, read func(contex
 
 // CreateTeam
 // @Summary Create a team
-// @Description Tenant owner only. A team of 1–500 current members, named by user ID (member_ids) or human agent ID (agent_ids). A team agent routes conversations to it; a bot agent hands them over to it.
+// @Description Tenant owner only. A team of 1–500 current members, named by user ID (member_ids). A team agent routes conversations to it; a bot agent hands them over to it.
 // @Tags Agents
 // @Accept json
 // @Produce json

@@ -8,16 +8,8 @@ import (
 	"github.com/TruongHoang2004/Hexta/services/api/internal/repository/replymodel"
 )
 
-// The reply mode is not stored (P9c): it is derived from the default inbox, never read from the settings row.
-func TestSettingsCarryNoStoredMode(t *testing.T) {
-	value, err := Settings(replymodel.Settings{TenantID: "t", AutoSendAnswers: true, Version: 3})
-	if err != nil || !value.Configured || value.Mode != "" || value.Version != 3 || !value.AutoSendAnswers {
-		t.Fatal(value, err)
-	}
-}
-
 func TestProposalRoundTripKeepsMissingSourcesNull(t *testing.T) {
-	routing := types.ReplyProposal{ID: "p", Status: types.ProposalRouting, ControlGeneration: 2, ContextRevision: 5, Version: 1}
+	routing := types.ReplyProposal{ID: "p", Status: types.ProposalRouting, ContextRevision: 5, Version: 1}
 	row := ProposalRow(routing)
 	if row.Source != nil || row.ScriptVersionID != nil || row.AIRunID != nil || row.Text != nil || row.SentMessageID != nil {
 		t.Fatal("empty values must be stored as NULL so the source checks hold", row)

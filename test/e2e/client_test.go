@@ -109,40 +109,79 @@ func uniq(prefix string) string {
 	return fmt.Sprintf("%s%d", prefix, time.Now().UnixNano()%1_000_000_000)
 }
 
-// ownerAgentID returns the workspace owner's human agent. Every scenario uses a fresh tenant whose only member is
-// the owner, so the first active human agent is the owner's.
-func (f fixture) ownerAgentID(t *testing.T) string {
+// actionAttempts bounds the retries of a conversation action after a version conflict.
+const actionAttempts = 20
+
+// claim takes a conversation as the workspace owner with the thread action claim (EPIC-013 R4): it claims a waiting
+// conversation or takes one over from the bot, at the thread version an authoritative read shows. A thread version
+// conflict (the conversation changed state between the read and the claim) is retried with a fresh read; any other
+// failure fails the test. It returns the conversation with the owner's new session.
+func (f fixture) claim(t *testing.T, threadID string) conversation {
 	t.Helper()
-	var agents struct {
-		Items []struct {
-			ID     string `json:"id"`
-			Type   string `json:"type"`
-			Status string `json:"status"`
-		} `json:"items"`
-	}
-	f.owner.call("GET", f.path("/agents"), nil, &agents, 200)
-	for _, a := range agents.Items {
-		if a.Type == "human" && a.Status == "active" {
-			return a.ID
+	return f.threadAction(t, threadID, "claim", nil)
+}
+
+// threadAction posts a thread action (claim, assign, return-to-bot) with the current expected_thread_version, retried
+// after a thread version conflict, and returns the conversation it answers with.
+func (f fixture) threadAction(t *testing.T, threadID, action string, body map[string]any) conversation {
+	t.Helper()
+	for attempt := 1; ; attempt++ {
+		request := map[string]any{"expected_thread_version": f.detail(t, threadID).Conversation.Thread.Version}
+		for key, value := range body {
+			request[key] = value
 		}
+		status, raw := f.owner.do("POST", f.path("/conversations/"+threadID+"/actions/"+action), request)
+		if status/100 == 2 {
+			var env struct {
+				Data conversation `json:"data"`
+			}
+			if err := json.Unmarshal(raw, &env); err != nil {
+				t.Fatalf("%s %s: decode: %s", action, threadID, raw)
+			}
+			return env.Data
+		}
+		if !versionConflict(status, raw) || attempt == actionAttempts {
+			t.Fatalf("%s %s: %d %s", action, threadID, status, raw)
+		}
+		time.Sleep(300 * time.Millisecond)
 	}
-	t.Fatal("no active human agent for the workspace owner")
-	return ""
 }
 
-// claim takes a turn as the workspace owner: the legacy claim route was replaced by transferring the turn to the
-// caller's own human agent (agent conversation migration P9).
-func (f fixture) claim(t *testing.T, turnID string, version int64) {
+// sendOn sends a reply as the workspace owner on the session the owner handles (session action send). Every attempt
+// carries the same client_message_id, so a retry after a session version conflict (a customer message arrived
+// meanwhile) cannot send twice; any other failure fails the test. It returns the first message stored.
+func (f fixture) sendOn(t *testing.T, threadID, text string, attachments []string) message {
 	t.Helper()
-	f.owner.call("POST", f.path("/turns/"+turnID+"/actions/transfer"), map[string]any{"expected_turn_version": version, "to_agent_id": f.ownerAgentID(t)}, nil, 200)
+	client := uuid.NewString()
+	for attempt := 1; ; attempt++ {
+		turn := f.detail(t, threadID).Conversation.Turn
+		if turn == nil || turn.Lifecycle != "open" || turn.HandlerKind != "member" {
+			t.Fatalf("send on %s: the owner does not handle the conversation: %+v", threadID, turn)
+		}
+		body := map[string]any{"client_message_id": client, "text": text, "attachments": attachments, "expected_turn_version": turn.Version}
+		status, raw := f.owner.do("POST", f.path("/turns/"+turn.ID+"/actions/send"), body)
+		if status/100 == 2 {
+			var env struct {
+				Data message `json:"data"`
+			}
+			if err := json.Unmarshal(raw, &env); err != nil {
+				t.Fatalf("send on %s: decode: %s", threadID, raw)
+			}
+			return env.Data
+		}
+		if !versionConflict(status, raw) || attempt == actionAttempts {
+			t.Fatalf("send on %s: %d %s", threadID, status, raw)
+		}
+		time.Sleep(300 * time.Millisecond)
+	}
 }
 
-// versionConflict reports whether an agent action answered 409 TURN_VERSION_CONFLICT: the turn changed between the
-// caller's read and its write (a bot decision or a new customer message), so the action may be retried with a fresh
-// read. Every other failure is final.
+// versionConflict reports whether an action answered 409 TURN_VERSION_CONFLICT or THREAD_VERSION_CONFLICT: the
+// session or the conversation changed between the caller's read and its write (a bot decision, a new customer message
+// or a state change), so the action may be retried with a fresh read. Every other failure is final.
 func versionConflict(status int, raw []byte) bool {
 	var body struct {
 		Code string `json:"code"`
 	}
-	return status == http.StatusConflict && json.Unmarshal(raw, &body) == nil && body.Code == "TURN_VERSION_CONFLICT"
+	return status == http.StatusConflict && json.Unmarshal(raw, &body) == nil && (body.Code == "TURN_VERSION_CONFLICT" || body.Code == "THREAD_VERSION_CONFLICT")
 }

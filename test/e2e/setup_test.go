@@ -133,21 +133,36 @@ func uniqDigits(n int) string {
 	return string(out)
 }
 
-// conversation is the part of a Desk conversation the scenario checks.
+// session is a session (stored as a turn) of a Desk conversation: one handler, the agent's bot or one member, from
+// open to close (EPIC-013 R4).
+type session struct {
+	ID              string  `json:"id"`
+	Lifecycle       string  `json:"lifecycle"`
+	HandlerKind     string  `json:"handler_kind"`
+	HandlerMemberID *string `json:"handler_member_id"`
+	Version         int64   `json:"version"`
+	ContextRevision int64   `json:"context_revision"`
+	CloseCause      string  `json:"close_cause"`
+	HandoffReason   string  `json:"handoff_reason"`
+	ReviewPending   bool    `json:"review_pending"`
+}
+
+// conversation is the part of a Desk conversation the scenario checks: the thread (one customer, one connection, one
+// agent) with its state, and its latest session (nil when it never had one).
 type conversation struct {
 	Thread struct {
-		ID           string `json:"id"`
-		DisplayName  string `json:"display_name"`
-		ExternalKey  string `json:"external_key"`
-		AvatarURL    string `json:"avatar_url"`
-		ConnectionID string `json:"connection_id"`
+		ID            string `json:"id"`
+		DisplayName   string `json:"display_name"`
+		ExternalKey   string `json:"external_key"`
+		AvatarURL     string `json:"avatar_url"`
+		ConnectionID  string `json:"connection_id"`
+		AgentID       string `json:"agent_id"`
+		State         string `json:"state"`
+		Version       int64  `json:"version"`
+		WaitingReason string `json:"waiting_reason"`
+		LastSeq       int64  `json:"last_seq"`
 	} `json:"thread"`
-	Turn *struct {
-		ID              string `json:"id"`
-		Version         int64  `json:"version"`
-		ContextRevision int64  `json:"context_revision"`
-		HandlingState   string `json:"handling_state"`
-	} `json:"turn"`
+	Turn *session `json:"turn"`
 }
 
 type attachment struct {
@@ -164,6 +179,8 @@ type attachment struct {
 
 type message struct {
 	ID                  string       `json:"id"`
+	ThreadSeq           int64        `json:"thread_seq"`
+	ActorID             string       `json:"actor_id"`
 	Direction           string       `json:"direction"`
 	Body                string       `json:"body"`
 	ContentType         string       `json:"content_type"`
@@ -175,6 +192,12 @@ type message struct {
 type detail struct {
 	Conversation conversation `json:"conversation"`
 	Messages     []message    `json:"messages"`
+	Proposals    []proposal   `json:"proposals"`
+	Agent        struct {
+		ID         string  `json:"id"`
+		Kind       string  `json:"kind"`
+		BotAgentID *string `json:"bot_agent_id"`
+	} `json:"agent"`
 }
 
 // conversationFor waits until the Desk lists the conversation on the platform. External keys are hashed, and each

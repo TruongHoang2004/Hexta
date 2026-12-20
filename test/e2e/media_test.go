@@ -221,9 +221,9 @@ func TestStaffUploadsAreDeliveredToBothPlatforms(t *testing.T) {
 		t.Run(c.platform, func(t *testing.T) {
 			f.owner.t = t
 			customerSends(t, c.platform, c.account, c.customer, "", "Shop gửi mình ảnh, video và bảng giá nhé")
-			conv := f.conversationFor(t, c.platform)
-			f.claim(t, conv.Turn.ID, conv.Turn.Version)
-			conv = f.conversationFor(t, c.platform)
+			// A new tenant's default agent is a team agent: the conversation waits until a member claims it, and the
+			// upload belongs to the member session the claim opens (EPIC-013 R4).
+			conv := f.claim(t, f.conversationFor(t, c.platform).Thread.ID)
 			var ids []string
 			want := map[string]string{}
 			for _, file := range files {
@@ -232,7 +232,7 @@ func TestStaffUploadsAreDeliveredToBothPlatforms(t *testing.T) {
 				ids = append(ids, id)
 				want[file.kind] = sha(data)
 			}
-			send(t, f, c.platform, "Gửi bạn ạ", ids)
+			f.sendOn(t, conv.Thread.ID, "Gửi bạn ạ", ids)
 			var sent []mockMessage
 			eventually(t, c.platform+" media sends", 90*time.Second, func() bool {
 				sent = nil
@@ -283,9 +283,7 @@ func TestUploadRejectionsAndProviderMediaFailure(t *testing.T) {
 	f := newTenant(t)
 	customer := uniqDigits(9)
 	customerSends(t, "telegram", f.botID, customer, "", "Cho mình xem file")
-	conv := f.conversationFor(t, "telegram")
-	f.claim(t, conv.Turn.ID, conv.Turn.Version)
-	conv = f.conversationFor(t, "telegram")
+	conv := f.claim(t, f.conversationFor(t, "telegram").Thread.ID)
 
 	// Oversize: a 30 MB video exceeds Telegram's URL send limit and the upload limits.
 	status, raw := f.owner.do("POST", f.path("/turns/"+conv.Turn.ID+"/attachments"), map[string]any{"filename": "big.mp4", "content_type": "video/mp4", "size_bytes": 300 << 20, "client_upload_id": uuid.NewString()})
@@ -325,11 +323,9 @@ func TestProviderRejectsMediaShowsMediaRejected(t *testing.T) {
 		t.Run(c.platform, func(t *testing.T) {
 			f.owner.t = t
 			customerSends(t, c.platform, c.account, c.customer, "", "Gửi mình ảnh mẫu")
-			conv := f.conversationFor(t, c.platform)
-			f.claim(t, conv.Turn.ID, conv.Turn.Version)
-			conv = f.conversationFor(t, c.platform)
+			conv := f.claim(t, f.conversationFor(t, c.platform).Thread.ID)
 			id := upload(t, f, conv.Turn.ID, "photo.jpg", "image/jpeg", fixtureFile(t, "photo.jpg"))
-			send(t, f, c.platform, "", []string{id})
+			f.sendOn(t, conv.Thread.ID, "", []string{id})
 			var last message
 			eventually(t, c.platform+" media_rejected", 60*time.Second, func() bool {
 				for _, m := range f.detail(t, conv.Thread.ID).Messages {
@@ -344,24 +340,4 @@ func TestProviderRejectsMediaShowsMediaRejected(t *testing.T) {
 		})
 	}
 	record("provider_media_rejected", results)
-}
-
-// send replies as staff with the turn version the Desk currently shows. The conversation list is a projection that
-// can trail a just-committed command by a moment, so a version conflict is retried with a fresh read, as the Desk
-// does after its refresh prompt.
-func send(t *testing.T, f fixture, platform, text string, attachments []string) {
-	t.Helper()
-	clientID := uuid.NewString()
-	for attempt := 0; ; attempt++ {
-		conv := f.conversationFor(t, platform)
-		body := map[string]any{"client_message_id": clientID, "text": text, "attachments": attachments, "expected_turn_version": conv.Turn.Version}
-		status, raw := f.owner.do("POST", f.path("/turns/"+conv.Turn.ID+"/actions/send"), body)
-		if status/100 == 2 {
-			return
-		}
-		if status != 409 || attempt == 10 {
-			t.Fatalf("send: %d %s", status, raw)
-		}
-		time.Sleep(300 * time.Millisecond)
-	}
 }

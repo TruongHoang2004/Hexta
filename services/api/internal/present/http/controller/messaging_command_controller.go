@@ -67,14 +67,14 @@ func (ctrl *MessagingCommandController) Inbound(c *gin.Context) {
 }
 
 // Send
-// @Summary Save a simulated reply as the current assigned sale
-// @Description Simulator only; no real provider sending. Requires current active tenant membership.
+// @Summary Save a simulated reply as the session's handler
+// @Description Simulator conversations only; no real provider sending. The caller must be the member who handles the open session; expected_version and context_revision are the session's.
 // @Tags Messaging
 // @Accept json
 // @Produce json
 // @Security BearerAuth
 // @Param tenantID path string true "Tenant ID"
-// @Param id path string true "Resource ID"
+// @Param id path string true "Session (turn) ID"
 // @Param request body dto.MessagingSendRequest true "Command"
 // @Success 200 {object} response.Response[dto.MessagingMessage]
 // @Failure 400,401,403,404,409 {object} apperrors.ErrorResponse
@@ -94,8 +94,8 @@ func (ctrl *MessagingCommandController) Send(c *gin.Context) {
 }
 
 // CloseSession
-// @Summary Close the current conversation session before the 24-hour expiry
-// @Description The assigned sale under staff control or the tenant owner closes the open session (turn) with a required outcome and an optional note (at most 1000 characters). Closing works like expiry: the version and control generation are bumped (pending proposals become stale and queued bot work is dropped), unstarted sends are cancelled, needs-human is cleared and history is kept. The next new customer message opens a new unassigned session. 403 for other members (including an unassigned or bot-handled session unless owner); 409 when the session changed or is already closed.
+// @Summary Close the open session before its inactivity expiry
+// @Description The member who handles the open session, or the tenant owner (any open session, the bot's included), closes it with a required outcome and an optional note (at most 1000 characters). Closing works like expiry: the conversation goes idle, the live bot proposal is dropped, sends not yet dispatched are cancelled and history is kept. The customer's next message starts the conversation again with its agent. 403 for other members; 409 when the session changed or is already closed.
 // @Tags Messaging
 // @Accept json
 // @Produce json
@@ -122,7 +122,7 @@ func (ctrl *MessagingCommandController) CloseSession(c *gin.Context) {
 
 // UpdateSessionOutcome
 // @Summary Record or edit a closed session's outcome and note
-// @Description The tenant owner or the session's last handler sets the outcome (required) and note (at most 1000 characters) of a closed session, including an expired one. The session stays closed. 403 for other members; 409 when the session is open or changed.
+// @Description The tenant owner or the member who handled the session sets the outcome (required) and note (at most 1000 characters) of a closed session, including an expired one. The session stays closed. 403 for other members; 409 when the session is open or changed.
 // @Tags Messaging
 // @Accept json
 // @Produce json
@@ -148,8 +148,8 @@ func (ctrl *MessagingCommandController) UpdateSessionOutcome(c *gin.Context) {
 }
 
 // CreateAttachment
-// @Summary Start uploading a file to send on a turn
-// @Description Assigned sale under sales control only. Returns a presigned PUT (15 minutes) for exactly size_bytes; then call complete. A retry with the same client_upload_id returns the same attachment.
+// @Summary Start uploading a file to send on a session
+// @Description The member who handles the open session only. Returns a presigned PUT (15 minutes) for exactly size_bytes; then call complete. A retry with the same client_upload_id returns the same attachment.
 // @Tags Messaging
 // @Accept json
 // @Produce json

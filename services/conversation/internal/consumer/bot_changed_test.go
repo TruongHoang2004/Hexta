@@ -25,7 +25,7 @@ func botEnvelope(t *testing.T, tenant string, event bots.BotChanged, mutate func
 }
 
 func TestDecodeBotChangedAcceptsOnlyValidCurrentEnvelopes(t *testing.T) {
-	event := bots.BotChanged{TenantID: "t", BotID: "b", AgentID: "a", Name: "Bot", Brain: bots.BrainAI, Enabled: true, Version: 3}
+	event := bots.BotChanged{TenantID: "t", BotID: "b", AgentID: "a", Name: "Bot", Enabled: true, Version: 3}
 	got, ok := DecodeBotChanged(botEnvelope(t, "t", event, nil))
 	require.True(t, ok)
 	require.Equal(t, event, got)
