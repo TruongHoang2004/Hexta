@@ -183,14 +183,16 @@ func (r *StatsRepository) RolledThrough(ctx context.Context) (*time.Time, *apper
 }
 
 func (r *StatsRepository) EarliestActivity(ctx context.Context) (*time.Time, *apperrors.Error) {
-	var earliest *time.Time
+	// NullTime, not *time.Time: GORM scans a time pointer as a struct and rejects the NULL of an empty table (every
+	// database right after the EPIC-013 R4 reset, or a new installation).
+	var earliest sql.NullTime
 	if err := r.db.WithContext(ctx).Raw(`SELECT min(created_at) FROM messaging_threads`).Scan(&earliest).Error; err != nil {
 		return nil, statsDBError(ctx)
 	}
-	if earliest == nil {
+	if !earliest.Valid {
 		return nil, nil
 	}
-	value := earliest.UTC()
+	value := earliest.Time.UTC()
 	return &value, nil
 }
 
