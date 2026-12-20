@@ -18,7 +18,8 @@ inboxes and routing are untouched and still read. No user-visible change. Parent
 ## Starting evidence
 
 - Branch `feat/epic-013-r2-team-members` in worktree `Hexta-epic013-r2`, cut from `origin/main` `72c6932d` (merge of
-  PR #230, R1). R1 merged first, so this branch carries no Atlas checksum conflict with it.
+  PR #230, R1). R1 merged first, so this branch carries no Atlas checksum conflict with it. Delivered as
+  [PR #231](https://github.com/TruongHoang2004/Hexta/pull/231) (open).
 - No R2 worktree, branch or PR existed when this session started. PR #229 (another session: "R0 merged" docs) is open
   and edits the epic README, plan and CHANGELOG too; whichever merges second resolves the text conflict.
 - Plan checked against the code: `agentSync.memberJoined`, team create and update (`ReplySettingsService.CreateTeam`,

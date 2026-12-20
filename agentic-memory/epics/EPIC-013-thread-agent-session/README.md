@@ -91,7 +91,7 @@ for the checks run.
   and released).
 - [2026-12-20 R2 teams of members](sessions/2026-12-20_r2-team-members.md) — in-review: `team_members` with backfill
   from `team_agents`, both written by team create and update and by member join; `member_ids` on the team API and web
-  form.
+  form ([PR #231](https://github.com/TruongHoang2004/Hexta/pull/231), open).
 
 ## Next work
 
